@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,14 +10,20 @@ import { toast } from "sonner";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function readEmail(): string {
+    return (inputRef.current?.value ?? email).trim();
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!email) return;
+    const value = readEmail();
+    if (!value) return;
     setBusy(true);
     try {
       const res = await signIn("nodemailer", {
-        email,
+        email: value,
         redirect: false,
         callbackUrl: "/dashboard",
       });
@@ -32,8 +38,10 @@ export default function LoginPage() {
   }
 
   async function onDevLogin() {
-    if (!email) {
+    const value = readEmail();
+    if (!value) {
       toast.error("Enter an email first");
+      inputRef.current?.focus();
       return;
     }
     setBusy(true);
@@ -41,13 +49,15 @@ export default function LoginPage() {
       const r = await fetch("/api/dev/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: value }),
       });
       if (!r.ok) {
         toast.error(`Dev login failed (${r.status})`);
         return;
       }
       window.location.href = "/dashboard";
+    } catch (err) {
+      toast.error(`Dev login error: ${(err as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -67,12 +77,15 @@ export default function LoginPage() {
         <CardContent>
           <form onSubmit={onSubmit} className="space-y-3">
             <Input
+              ref={inputRef}
               type="email"
+              name="email"
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
               autoFocus
+              autoComplete="email"
             />
             <Button type="submit" disabled={busy} className="w-full">
               {busy ? "Sending…" : "Send magic link"}
