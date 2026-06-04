@@ -7,6 +7,7 @@ import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
 import { ProjectFormDialog } from "@/components/projects/ProjectFormDialog";
 import { SubTaskList } from "@/components/projects/SubTaskList";
@@ -23,8 +24,26 @@ export function ProjectDetail({ id }: { id: string }) {
   const deleteMut = useDeleteProject();
   const [editOpen, setEditOpen] = useState(false);
 
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (error) return <p className="text-sm text-red-400">{(error as Error).message}</p>;
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-10 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Skeleton className="h-64 lg:col-span-2" />
+          <Skeleton className="h-64" />
+        </div>
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+        Failed to load project: {(error as Error).message}
+      </div>
+    );
+  }
   if (!project) return <p className="text-sm text-muted-foreground">Project not found.</p>;
 
   const subtaskCount = project.subtasks.length;

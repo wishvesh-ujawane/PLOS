@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
+import { TopLoader } from "@/components/layout/TopLoader";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let session: Awaited<ReturnType<typeof auth>> = null;
@@ -29,6 +30,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex h-screen overflow-hidden">
+      <TopLoader />
       <Sidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar initialWorkMode={user.workMode ?? "WFH"} />

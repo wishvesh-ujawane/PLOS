@@ -2,10 +2,16 @@
 
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Select } from "@/components/ui/select";
 import { ProjectStatusBadge } from "./ProjectStatusBadge";
-import type { ProjectListItem } from "@/hooks/useProjects";
+import {
+  useUpdateProject,
+  type ProjectListItem,
+  type ProjectStatus,
+} from "@/hooks/useProjects";
 import { formatDate } from "@/lib/utils";
 
 interface Props {
@@ -16,11 +22,23 @@ interface Props {
 const STALL_DAYS = 14;
 
 export function ProjectCard({ project, onEdit }: Props) {
+  const updateMut = useUpdateProject(project.id);
+
   const stalled =
     project.status === "ACTIVE" &&
     Date.now() - new Date(project.updatedAt).getTime() > STALL_DAYS * 86_400_000;
 
   const typeColor = project.type === "OFFICIAL" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400";
+
+  async function onStatusChange(next: ProjectStatus) {
+    if (next === project.status) return;
+    try {
+      await updateMut.mutateAsync({ status: next });
+      toast.success(`Status → ${next.toLowerCase()}`);
+    } catch (err) {
+      toast.error(`Update failed: ${(err as Error).message}`);
+    }
+  }
 
   return (
     <Card className="group relative transition hover:border-primary/40">
@@ -54,6 +72,18 @@ export function ProjectCard({ project, onEdit }: Props) {
             {project.type === "OFFICIAL" ? "Work" : "Personal"}
           </span>
           {stalled && <Badge variant="warning">Stalled {STALL_DAYS}d+</Badge>}
+          <Select
+            value={project.status}
+            onChange={(e) => onStatusChange(e.target.value as ProjectStatus)}
+            disabled={updateMut.isPending}
+            className="ml-auto h-6 w-auto py-0 text-[10px]"
+            aria-label="Change status"
+          >
+            <option value="ACTIVE">Active</option>
+            <option value="PAUSED">Paused</option>
+            <option value="ARCHIVED">Archived</option>
+            <option value="ABANDONED">Abandoned</option>
+          </Select>
         </div>
 
         {project.subtaskCount > 0 ? (
