@@ -1,0 +1,40 @@
+import { auth } from "@/lib/auth";
+import { NextResponse } from "next/server";
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+/** Returns the current user id or throws HttpError(401). */
+export async function requireUserId(): Promise<string> {
+  const session = await auth();
+  if (!session?.user?.id) throw new HttpError(401, "Unauthorized");
+  return session.user.id;
+}
+
+/** Wraps an async route handler with auth + error → JSON conversion. */
+export function withApi<T>(handler: (userId: string) => Promise<T>) {
+  return async () => {
+    try {
+      const userId = await requireUserId();
+      const data = await handler(userId);
+      return NextResponse.json(data);
+    } catch (err) {
+      return toErrorResponse(err);
+    }
+  };
+}
+
+export function toErrorResponse(err: unknown) {
+  if (err instanceof HttpError) {
+    return NextResponse.json({ error: err.message }, { status: err.status });
+  }
+  // Zod
+  if (err && typeof err === "object" && "issues" in err) {
+    return NextResponse.json({ error: "Validation failed", issues: (err as { issues: unknown }).issues }, { status: 422 });
+  }
+  console.error("[api]", err);
+  return NextResponse.json({ error: "Internal error" }, { status: 500 });
+}
