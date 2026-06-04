@@ -62,11 +62,20 @@ export async function POST(req: NextRequest) {
 
     const emailResult = await sendResetEmail({ to: email, resetUrl, expiresInMinutes: RESET_TTL_MIN });
     if (!emailResult.ok) {
-      // Log but don't expose internal error to caller.
       console.error("[forgot-password] email send failed:", emailResult.error);
+      // Surface the failure so the user knows email didn't go out.
+      // Common cause: using onboarding@resend.dev without a verified domain
+      // — Resend only allows that sender to email your own account address.
+      return fail(
+        502,
+        "email_send_failed",
+        `Could not send reset email. ${emailResult.error ?? ""} ` +
+          `If you're using the default Resend sender, verify a domain at ` +
+          `https://resend.com/domains or use your Resend account email.`,
+      );
     }
 
-    // In dev (no Resend key) surface the URL so the flow can be tested.
+    // When RESEND_API_KEY is missing, surface the URL so local dev still works.
     if (!process.env.RESEND_API_KEY) {
       devResetUrl = resetUrl;
     }
