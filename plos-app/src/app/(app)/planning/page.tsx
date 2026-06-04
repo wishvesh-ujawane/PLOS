@@ -64,7 +64,7 @@ export default function PlanningPage() {
     }
   }
 
-  const dateLabel = dateObj.toLocaleDateString(undefined, {
+  const dateLabel = dateObj.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",
