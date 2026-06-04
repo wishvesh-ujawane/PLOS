@@ -1,0 +1,242 @@
+// PLOS — Prisma schema (Phase 1 baseline)
+// Adds: auth tables, User+UserSettings (workMode), Project/Task/SubTask,
+//       Habit/HabitLog, Journal, DailyPlan, and shared enums.
+// Later phases extend with: Persona/ChatSession/ChatMessage, AiUsage, AiCache,
+// Health, Finance, Goals, Ideas, Relations, Learning, Reviews.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum WorkMode {
+  WFH
+  WFO
+  SATURDAY
+  SUNDAY
+}
+
+enum ProjectType {
+  OFFICIAL
+  PERSONAL
+}
+
+enum ProjectStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+  ABANDONED
+}
+
+enum Priority {
+  P1
+  P2
+  P3
+  P4
+}
+
+// ─── NextAuth tables ──────────────────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Core: User ───────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  image         String?
+  emailVerified DateTime?
+  workMode      WorkMode  @default(WFH)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts   Account[]
+  sessions   Session[]
+
+  projects   Project[]
+  tasks      Task[]
+  habits     Habit[]
+  habitLogs  HabitLog[]
+  journals   Journal[]
+  dailyPlans DailyPlan[]
+}
+
+// ─── Projects ─────────────────────────────────────────────────────────────────
+
+model Project {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  type        ProjectType
+  status      ProjectStatus @default(ACTIVE)
+  milestones  String[]      @default([])
+  notes       String?
+  color       String?
+  emoji       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tasks    Task[]
+  subtasks SubTask[]
+
+  @@index([userId, status])
+  @@index([userId, updatedAt])
+}
+
+// ─── Tasks ────────────────────────────────────────────────────────────────────
+
+model Task {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId   String?
+  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  title       String
+  notes       String?
+  priority    Priority  @default(P3)
+  dueDate     DateTime?
+  todayFlag   Boolean   @default(false)
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  order       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  subtasks SubTask[]
+
+  @@index([userId, completed, dueDate])
+  @@index([userId, todayFlag])
+  @@index([projectId])
+}
+
+model SubTask {
+  id        String   @id @default(cuid())
+  taskId    String?
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title     String
+  completed Boolean  @default(false)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([taskId])
+  @@index([projectId])
+}
+
+// ─── Habits & Rituals ─────────────────────────────────────────────────────────
+
+model Habit {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  workModes   WorkMode[] @default([])
+  isRitual    Boolean    @default(false)
+  ritualType  String?    // "morning" | "evening"
+  color       String?
+  order       Int        @default(0)
+  archivedAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  logs HabitLog[]
+
+  @@index([userId, archivedAt])
+}
+
+model HabitLog {
+  id        String   @id @default(cuid())
+  habitId   String
+  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  completed Boolean  @default(true)
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@unique([habitId, date])
+  @@index([userId, date])
+}
+
+// ─── Journal ──────────────────────────────────────────────────────────────────
+
+model Journal {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date      DateTime @db.Date
+  mood      String?  // emoji or 1-5
+  contentJson Json   // Tiptap doc
+  contentText String @default("") // plain-text projection for FTS
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date(sort: Desc)])
+}
+
+// ─── Daily Plan ───────────────────────────────────────────────────────────────
+
+model DailyPlan {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date          DateTime @db.Date
+  workMode      WorkMode
+  topPriorities Json     @default("[]") // string[] of task ids or freeform strings
+  morningNote   String?
+  eveningNote   Json?    // { wentWell, blockers, tomorrow }
+  aiNudge       String?  // PLOS daily greeting, cached once per day
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId, date(sort: Desc)])
+}
