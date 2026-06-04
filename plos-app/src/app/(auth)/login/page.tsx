@@ -10,6 +10,8 @@ import { toast } from "sonner";
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const [username, setUsername] = useState("test");
+  const [password, setPassword] = useState("test123");
   const inputRef = useRef<HTMLInputElement>(null);
 
   function readEmail(): string {
@@ -63,6 +65,29 @@ export default function LoginPage() {
     }
   }
 
+  async function onCredentialsLogin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await fetch("/api/dev/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!r.ok) {
+        toast.error(
+          r.status === 401 ? "Invalid username or password" : `Login failed (${r.status})`,
+        );
+        return;
+      }
+      window.location.href = "/dashboard";
+    } catch (err) {
+      toast.error(`Login error: ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const isDev = process.env.NODE_ENV !== "production";
 
   return (
@@ -108,6 +133,33 @@ export default function LoginPage() {
               </>
             )}
           </form>
+          {isDev && (
+            <form onSubmit={onCredentialsLogin} className="mt-4 space-y-2 border-t border-border pt-4">
+              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                Username / password (dev)
+              </div>
+              <Input
+                type="text"
+                placeholder="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+              />
+              <Input
+                type="password"
+                placeholder="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+              />
+              <Button type="submit" variant="secondary" className="w-full" disabled={busy}>
+                Sign in with username
+              </Button>
+              <p className="text-[10px] text-muted-foreground">
+                Default: <code>test</code> / <code>test123</code>
+              </p>
+            </form>
+          )}
         </CardContent>
       </Card>
     </main>
