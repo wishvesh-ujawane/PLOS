@@ -22,7 +22,9 @@ export default function middleware(req: NextRequest) {
 
 export const config = {
   // Protect pages only. API routes handle auth via requireUserId().
+  // /login, /forgot, /reset, /verify are auth flow pages — must be reachable
+  // without a session.
   matcher: [
-    "/((?!api|login|verify|_next/static|_next/image|favicon.ico|icons).*)",
+    "/((?!api|login|forgot|reset|verify|_next/static|_next/image|favicon.ico|icons).*)",
   ],
 };
