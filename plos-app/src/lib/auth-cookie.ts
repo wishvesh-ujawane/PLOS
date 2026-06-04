@@ -4,9 +4,13 @@ import { prisma } from "@/lib/db";
 
 const SESSION_DAYS = 30;
 
+/**
+ * Match NextAuth's default cookie-name logic: in production it expects the
+ * `__Secure-authjs.session-token` cookie. We can't rely on NEXTAUTH_URL being
+ * set in every environment, so use NODE_ENV (the same signal NextAuth uses).
+ */
 function shouldUseSecureCookies(): boolean {
-  const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "";
-  return url.startsWith("https://");
+  return process.env.NODE_ENV === "production";
 }
 
 function cookieName(secure: boolean) {
