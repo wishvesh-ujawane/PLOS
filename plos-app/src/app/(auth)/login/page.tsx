@@ -31,6 +31,30 @@ export default function LoginPage() {
     }
   }
 
+  async function onDevLogin() {
+    if (!email) {
+      toast.error("Enter an email first");
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await fetch("/api/dev/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      if (!r.ok) {
+        toast.error(`Dev login failed (${r.status})`);
+        return;
+      }
+      window.location.href = "/dashboard";
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const isDev = process.env.NODE_ENV !== "production";
+
   return (
     <main className="min-h-screen grid place-items-center px-4">
       <Card className="w-full max-w-sm">
@@ -53,6 +77,23 @@ export default function LoginPage() {
             <Button type="submit" disabled={busy} className="w-full">
               {busy ? "Sending…" : "Send magic link"}
             </Button>
+            {isDev && (
+              <>
+                <div className="relative my-2 text-center text-[10px] uppercase tracking-wider text-muted-foreground">
+                  <span className="bg-card px-2">Dev only</span>
+                  <div className="absolute inset-x-0 top-1/2 -z-10 h-px bg-border" />
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  onClick={onDevLogin}
+                  disabled={busy}
+                >
+                  Skip email & sign in
+                </Button>
+              </>
+            )}
           </form>
         </CardContent>
       </Card>
