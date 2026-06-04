@@ -1,14 +1,26 @@
-import NextAuth from "next-auth";
-import { authConfig } from "@/lib/auth.config";
+import { NextRequest, NextResponse } from "next/server";
 
 /**
- * Edge-safe NextAuth instance for middleware.
- * Does NOT load the Prisma adapter or Nodemailer (those are Node-only).
- * It can still read the session cookie and gate routes.
+ * Edge-safe middleware. Just checks for the session cookie's presence.
+ * Real validation happens in the (app) layout via `auth()` (Node runtime,
+ * Prisma adapter, database sessions).
+ *
+ * NextAuth's middleware helper would try to JWE-decrypt the cookie, which
+ * fails for DB-strategy sessions whose cookie is a raw token.
  */
-const { auth: middleware } = NextAuth(authConfig);
+const SESSION_COOKIES = [
+  "__Secure-authjs.session-token",
+  "authjs.session-token",
+];
 
-export default middleware;
+export default function middleware(req: NextRequest) {
+  const hasSession = SESSION_COOKIES.some((name) => req.cookies.get(name));
+  if (hasSession) return NextResponse.next();
+
+  const url = new URL("/login", req.url);
+  url.searchParams.set("callbackUrl", req.nextUrl.href);
+  return NextResponse.redirect(url);
+}
 
 export const config = {
   // Protect pages only. API routes handle auth via requireUserId().
