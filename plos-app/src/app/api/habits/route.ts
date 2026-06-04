@@ -3,12 +3,6 @@ import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { habitCreateSchema } from "@/lib/validations/habit";
 
-function parseDate(s: string): Date {
-  // yyyy-mm-dd → UTC midnight
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-
 function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
@@ -105,6 +99,3 @@ export async function POST(req: NextRequest) {
     return toErrorResponse(err);
   }
 }
-
-// helper exported for the log route
-export { parseDate, isoDay };
