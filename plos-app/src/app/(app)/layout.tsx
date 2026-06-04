@@ -1,22 +1,24 @@
 import { redirect } from "next/navigation";
+import type { Session } from "next-auth";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { TopLoader } from "@/components/layout/TopLoader";
+import type { WorkMode } from "@/lib/validations/habit";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  let session: Awaited<ReturnType<typeof auth>> = null;
+  let session: Session | null = null;
   try {
-    session = await auth();
+    session = (await auth()) as Session | null;
   } catch (err) {
     console.error("[app-layout] auth() failed:", err);
     redirect("/login?reason=auth_error");
   }
   if (!session?.user?.id) redirect("/login?reason=no_session");
 
-  let user: { workMode: string } | null = null;
+  let user: { workMode: WorkMode } | null = null;
   try {
     user = await prisma.user.findUnique({
       where: { id: session.user.id },
