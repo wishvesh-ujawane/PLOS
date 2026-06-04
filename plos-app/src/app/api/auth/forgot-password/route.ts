@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { forgotPasswordSchema } from "@/lib/validations/auth";
+import { sendResetEmail } from "@/lib/email";
 
 const RESET_TTL_MIN = 30;
 
@@ -20,8 +21,8 @@ function originFromReq(req: NextRequest): string {
 /**
  * Issues a single-use password-reset token (stored in VerificationToken).
  * Always returns ok:true regardless of whether the email exists (no enumeration).
- * Because no email provider is configured, the reset URL is returned in the
- * JSON response so the user can copy it.
+ * Sends the reset link via Resend if RESEND_API_KEY is configured;
+ * falls back to returning the URL in the JSON response for local dev.
  */
 export async function POST(req: NextRequest) {
   let body: unknown;
@@ -43,14 +44,12 @@ export async function POST(req: NextRequest) {
 
   const user = await prisma.user.findUnique({ where: { email } });
 
-  // Always respond ok to avoid leaking which emails exist. Only generate a
-  // real link when the user actually exists.
-  let resetUrl: string | undefined;
+  // Always respond ok to avoid leaking which emails exist.
+  let devResetUrl: string | undefined;
   if (user) {
     const token = randomBytes(32).toString("hex");
     const expires = new Date(Date.now() + RESET_TTL_MIN * 60_000);
     try {
-      // Clean any prior reset tokens for this email.
       await prisma.verificationToken.deleteMany({ where: { identifier: email } });
       await prisma.verificationToken.create({
         data: { identifier: email, token, expires },
@@ -59,15 +58,26 @@ export async function POST(req: NextRequest) {
       return fail(500, "db_error", `Could not issue token: ${(err as Error).message}`);
     }
     const origin = originFromReq(req);
-    resetUrl = `${origin}/reset?token=${token}&email=${encodeURIComponent(email)}`;
+    const resetUrl = `${origin}/reset?token=${token}&email=${encodeURIComponent(email)}`;
+
+    const emailResult = await sendResetEmail({ to: email, resetUrl, expiresInMinutes: RESET_TTL_MIN });
+    if (!emailResult.ok) {
+      // Log but don't expose internal error to caller.
+      console.error("[forgot-password] email send failed:", emailResult.error);
+    }
+
+    // In dev (no Resend key) surface the URL so the flow can be tested.
+    if (!process.env.RESEND_API_KEY) {
+      devResetUrl = resetUrl;
+    }
   }
 
   return NextResponse.json({
     ok: true,
     message:
-      "If an account exists for that email, a reset link has been generated.",
-    // Until email is wired up, return the URL so the user can click it.
-    resetUrl,
+      "If an account exists for that email, a reset link has been sent.",
+    // Only included when RESEND_API_KEY is not set (local dev convenience).
+    ...(devResetUrl ? { devResetUrl } : {}),
     expiresInMinutes: RESET_TTL_MIN,
   });
 }

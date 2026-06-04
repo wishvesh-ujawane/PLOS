@@ -16,7 +16,8 @@ import { toast } from "sonner";
 type ApiResponse = {
   ok: boolean;
   message?: string;
-  resetUrl?: string;
+  /** Only present in dev when RESEND_API_KEY is not set */
+  devResetUrl?: string;
   expiresInMinutes?: number;
 };
 
@@ -55,9 +56,9 @@ export default function ForgotPasswordPage() {
   }
 
   async function copyLink() {
-    if (!result?.resetUrl) return;
+    if (!result?.devResetUrl) return;
     try {
-      await navigator.clipboard.writeText(result.resetUrl);
+      await navigator.clipboard.writeText(result.devResetUrl);
       toast.success("Link copied to clipboard");
     } catch {
       toast.error("Could not copy — select the link manually");
@@ -108,24 +109,23 @@ export default function ForgotPasswordPage() {
           {result && (
             <div className="space-y-3 text-xs">
               <p className="text-muted-foreground">{result.message}</p>
-              {result.resetUrl ? (
+              {result.devResetUrl ? (
                 <>
                   <p>
-                    Email is not yet configured, so here is your link
-                    {result.expiresInMinutes
+                    <span className="font-medium text-yellow-600">Dev mode</span> — email not configured.
+                    Your reset link{result.expiresInMinutes
                       ? ` (expires in ${result.expiresInMinutes} min)`
-                      : ""}
-                    :
+                      : ""}:
                   </p>
                   <div className="break-all rounded-md border border-border bg-muted/40 p-2 font-mono text-[11px]">
-                    {result.resetUrl}
+                    {result.devResetUrl}
                   </div>
                   <div className="flex gap-2">
                     <Button type="button" variant="secondary" className="flex-1" onClick={copyLink}>
                       Copy link
                     </Button>
                     <a
-                      href={result.resetUrl}
+                      href={result.devResetUrl}
                       className="inline-flex flex-1 items-center justify-center rounded-md bg-primary px-3 py-2 text-xs text-primary-foreground hover:opacity-90"
                     >
                       Open
@@ -133,7 +133,7 @@ export default function ForgotPasswordPage() {
                   </div>
                 </>
               ) : (
-                <p>If that email is registered, a reset link has been generated.</p>
+                <p>Check your email for the reset link.</p>
               )}
               <div className="pt-2 text-center">
                 <Link href="/login" className="text-muted-foreground hover:text-foreground">

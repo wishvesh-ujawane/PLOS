@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  check:
+    name: Lint · Type-check · Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plos-app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Prisma generate needs placeholder DB URLs; the real DB is not
+      # needed for type-check / lint / build (Next.js does not hit the
+      # DB at build time).
+      - name: Generate Prisma client
+        run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
+          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build
+        run: npm run build
+        env:
+          # Provide the minimum set of env vars Next needs to complete a build.
+          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
+          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
+          NEXTAUTH_SECRET: ci-secret-placeholder-min-16-chars
+          NEXTAUTH_URL: http://localhost:3000

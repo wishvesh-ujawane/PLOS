@@ -42,14 +42,5 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     return fail(500, "db_error", `Could not create session: ${(err as Error).message}`);
   }
-  if (process.env.NODE_ENV !== "production") {
-    // eslint-disable-next-line no-console
-    console.log("[auth/sign-in] issued session", {
-      userId: user.id,
-      cookieHeaders: res.headers.get("set-cookie"),
-      xfwdProto: req.headers.get("x-forwarded-proto"),
-      host: req.headers.get("host"),
-    });
-  }
   return res;
 }
