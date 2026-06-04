@@ -55,7 +55,7 @@ export function TemplateEditor({ workMode }: Props) {
       await upsert.mutateAsync({ workMode, slots, isDefault: true });
       toast.success(`${workMode} template saved`);
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error((e as Error).message, { duration: 8000 });
     }
   }
 

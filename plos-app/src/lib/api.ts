@@ -33,7 +33,17 @@ export function toErrorResponse(err: unknown) {
   }
   // Zod
   if (err && typeof err === "object" && "issues" in err) {
-    return NextResponse.json({ error: "Validation failed", issues: (err as { issues: unknown }).issues }, { status: 422 });
+    const issues = (err as { issues: Array<{ path: (string | number)[]; message: string }> }).issues;
+    const summary = issues
+      .map((i) => {
+        const p = i.path.length ? i.path.join(".") : "(root)";
+        return `${p}: ${i.message}`;
+      })
+      .join("; ");
+    return NextResponse.json(
+      { error: `Validation failed — ${summary}`, issues },
+      { status: 422 },
+    );
   }
   console.error("[api]", err);
   return NextResponse.json({ error: "Internal error" }, { status: 500 });
