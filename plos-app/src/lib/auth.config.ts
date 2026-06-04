@@ -7,6 +7,8 @@ import type { NextAuthConfig } from "next-auth";
  * and Email provider.
  */
 export const authConfig = {
+  // Trust the forwarded host (required for Codespaces, Vercel preview, etc.).
+  trustHost: true,
   pages: {
     signIn: "/login",
     verifyRequest: "/verify",
