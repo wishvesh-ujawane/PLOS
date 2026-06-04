@@ -26,32 +26,44 @@ function cookieName(secure: boolean) {
   return secure ? "__Secure-authjs.session-token" : "authjs.session-token";
 }
 
+function fail(status: number, code: string, message: string) {
+  return NextResponse.json({ ok: false, code, message }, { status });
+}
+
 export async function POST(req: NextRequest) {
   if (process.env.NODE_ENV === "production") {
-    return new NextResponse("Not found", { status: 404 });
+    return fail(404, "not_found", "Endpoint disabled in production");
   }
 
-  let email: string;
+  let body: unknown;
   try {
-    const body = await req.json();
-    ({ email } = schema.parse(body));
+    body = await req.json();
   } catch {
-    return NextResponse.json({ error: "Invalid email" }, { status: 400 });
+    return fail(400, "invalid_json", "Request body must be valid JSON");
   }
 
-  // Upsert user (mark verified so it behaves like a real magic-link user).
-  const user = await prisma.user.upsert({
-    where: { email },
-    create: { email, emailVerified: new Date() },
-    update: { emailVerified: new Date() },
-  });
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return fail(400, "invalid_email", parsed.error.issues[0]?.message ?? "Invalid email");
+  }
+  const { email } = parsed.data;
 
-  const sessionToken = randomBytes(32).toString("hex");
+  let user;
+  let sessionToken: string;
   const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
-
-  await prisma.session.create({
-    data: { sessionToken, userId: user.id, expires },
-  });
+  try {
+    user = await prisma.user.upsert({
+      where: { email },
+      create: { email, emailVerified: new Date() },
+      update: { emailVerified: new Date() },
+    });
+    sessionToken = randomBytes(32).toString("hex");
+    await prisma.session.create({
+      data: { sessionToken, userId: user.id, expires },
+    });
+  } catch (err) {
+    return fail(500, "db_error", `Database error: ${(err as Error).message}`);
+  }
 
   const res = NextResponse.json({ ok: true, userId: user.id });
   const secure = useSecureCookies();
