@@ -33,7 +33,7 @@ export function DashboardStats() {
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="inline-flex items-center gap-2 text-sm">
-            <Target className="h-4 w-4 text-primary" /> Today's tasks
+            <Target className="h-4 w-4 text-primary" /> Today&apos;s tasks
           </CardTitle>
         </CardHeader>
         <CardContent>

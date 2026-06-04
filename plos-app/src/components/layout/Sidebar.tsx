@@ -18,26 +18,48 @@ import {
   Lightbulb,
   MessageSquare,
   Settings,
+  CalendarDays,
 } from "lucide-react";
 
-type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }> };
+type Item = {
+  href: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  accent?: string;
+};
 type Group = { label: string; items: Item[] };
 
 const groups: Group[] = [
-  { label: "Today", items: [{ href: "/dashboard", label: "Dashboard", icon: LayoutDashboard }] },
   {
-    label: "Do",
+    label: "Overview",
     items: [
-      { href: "/projects", label: "Projects", icon: FolderKanban },
-      { href: "/tasks", label: "Tasks", icon: CheckSquare },
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/planning", label: "Daily Planning", icon: CalendarDays },
+      { href: "/chat", label: "PLOS Chat", icon: MessageSquare },
     ],
   },
   {
-    label: "Build",
+    label: "Do",
     items: [
-      { href: "/habits", label: "Habits", icon: Repeat },
-      { href: "/goals", label: "Goals", icon: Target },
-      { href: "/learning", label: "Learning", icon: GraduationCap },
+      { href: "/projects", label: "Projects", icon: FolderKanban, accent: "bg-plos-work" },
+      { href: "/tasks", label: "Tasks", icon: CheckSquare, accent: "bg-plos-work" },
+      { href: "/ideas", label: "Ideas", icon: Lightbulb, accent: "bg-plos-ideas" },
+    ],
+  },
+  {
+    label: "Grow",
+    items: [
+      { href: "/goals", label: "Goals", icon: Target, accent: "bg-plos-career" },
+      { href: "/habits", label: "Habits", icon: Repeat, accent: "bg-plos-personal" },
+      { href: "/learning", label: "Learning", icon: GraduationCap, accent: "bg-plos-learning" },
+    ],
+  },
+  {
+    label: "Life",
+    items: [
+      { href: "/health", label: "Health", icon: HeartPulse, accent: "bg-plos-health" },
+      { href: "/finance", label: "Finance", icon: Wallet, accent: "bg-plos-finance" },
+      { href: "/relations", label: "Relations", icon: Users, accent: "bg-plos-relations" },
     ],
   },
   {
@@ -47,29 +69,28 @@ const groups: Group[] = [
       { href: "/reviews/weekly", label: "Reviews", icon: ClipboardCheck },
     ],
   },
-  {
-    label: "Live",
-    items: [
-      { href: "/health", label: "Health", icon: HeartPulse },
-      { href: "/finance", label: "Finance", icon: Wallet },
-      { href: "/relations", label: "Relations", icon: Users },
-      { href: "/ideas", label: "Ideas", icon: Lightbulb },
-    ],
-  },
-  { label: "Think", items: [{ href: "/chat", label: "PLOS Chat", icon: MessageSquare }] },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   return (
-    <aside className="hidden md:flex w-56 shrink-0 flex-col border-r bg-card/30 px-3 py-4">
-      <Link href="/dashboard" className="px-2 mb-4 text-sm font-semibold tracking-wide">
-        PLOS
+    <aside className="hidden md:flex w-60 shrink-0 flex-col border-r bg-card/40 px-3 py-4">
+      <Link
+        href="/dashboard"
+        className="mb-5 flex items-center gap-2 px-2 text-sm font-semibold tracking-wide"
+      >
+        <span className="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground text-xs">
+          P
+        </span>
+        <span>PLOS</span>
+        <span className="ml-auto text-[10px] uppercase tracking-wider text-muted-foreground">
+          Life&nbsp;OS
+        </span>
       </Link>
       <nav className="flex-1 space-y-4 overflow-y-auto">
         {groups.map((g) => (
           <div key={g.label}>
-            <p className="px-2 mb-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+            <p className="px-2 mb-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">
               {g.label}
             </p>
             <ul className="space-y-0.5">
@@ -81,14 +102,23 @@ export function Sidebar() {
                     <Link
                       href={it.href}
                       className={cn(
-                        "flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+                        "group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors",
                         active
                           ? "bg-accent text-accent-foreground"
                           : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                       )}
                     >
-                      <Icon className="h-4 w-4" />
-                      {it.label}
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="flex-1 truncate">{it.label}</span>
+                      {it.accent ? (
+                        <span
+                          className={cn(
+                            "h-1.5 w-1.5 rounded-full transition-opacity",
+                            it.accent,
+                            active ? "opacity-100" : "opacity-50 group-hover:opacity-80",
+                          )}
+                        />
+                      ) : null}
                     </Link>
                   </li>
                 );
@@ -97,13 +127,15 @@ export function Sidebar() {
           </div>
         ))}
       </nav>
-      <Link
-        href="/settings"
-        className="mt-2 flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-      >
-        <Settings className="h-4 w-4" />
-        Settings
-      </Link>
+      <div className="mt-2 border-t pt-3">
+        <Link
+          href="/settings"
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+        >
+          <Settings className="h-4 w-4" />
+          Settings
+        </Link>
+      </div>
     </aside>
   );
 }

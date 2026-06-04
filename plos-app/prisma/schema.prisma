@@ -42,6 +42,44 @@ enum Priority {
   P4
 }
 
+enum GoalHorizon {
+  SHORT
+  MEDIUM
+  LONG
+}
+
+enum GoalCategory {
+  CAREER
+  HEALTH
+  LEARNING
+  FINANCE
+  RELATIONS
+  PERSONAL
+}
+
+enum HealthType {
+  STEPS
+  SLEEP
+  WATER
+  WORKOUT
+  WEIGHT
+  MOOD
+}
+
+enum LearningType {
+  COURSE
+  BOOK
+  SKILL
+  CERTIFICATION
+}
+
+enum LearningStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  DROPPED
+}
+
 // ─── NextAuth tables ──────────────────────────────────────────────────────────
 
 model Account {
@@ -100,6 +138,10 @@ model User {
   habitLogs  HabitLog[]
   journals   Journal[]
   dailyPlans DailyPlan[]
+  goals      Goal[]
+  ideas      Idea[]
+  healthLogs HealthLog[]
+  learningItems LearningItem[]
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
@@ -239,4 +281,90 @@ model DailyPlan {
 
   @@unique([userId, date])
   @@index([userId, date(sort: Desc)])
+}
+
+// --- Goals --------------------------------------------------------------------
+
+model Goal {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title        String
+  description  String?
+  category     GoalCategory @default(PERSONAL)
+  horizon      GoalHorizon  @default(MEDIUM)
+  targetDate   DateTime?
+  progress     Int          @default(0)  // 0-100, manual or computed
+  unit         String?                    // "books", "km", "USD", etc.
+  targetValue  Float?
+  currentValue Float?
+  milestones   String[]     @default([])
+  completedAt  DateTime?
+  archivedAt   DateTime?
+  color        String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([userId, archivedAt])
+  @@index([userId, category])
+}
+
+// --- Ideas --------------------------------------------------------------------
+
+model Idea {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content     String
+  tags        String[] @default([])
+  promotedToProjectId String?
+  archivedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId, archivedAt])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+// --- Health -------------------------------------------------------------------
+
+model HealthLog {
+  id        String     @id @default(cuid())
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      HealthType
+  date      DateTime   @db.Date
+  value     Float                          // steps count, hours of sleep, liters of water, kg of weight, etc.
+  unit      String?                         // "steps" | "hr" | "L" | "kg" | "min"
+  note      String?
+  createdAt DateTime   @default(now())
+
+  @@index([userId, type, date])
+  @@index([userId, date(sort: Desc)])
+}
+
+// --- Learning -----------------------------------------------------------------
+
+model LearningItem {
+  id          String         @id @default(cuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  type        LearningType   @default(COURSE)
+  status      LearningStatus @default(ACTIVE)
+  provider    String?                          // "Frontend Masters", "Duolingo"
+  url         String?
+  notes       String?
+  progress    Int            @default(0)       // 0-100
+  totalUnits  Int?                              // total lessons/pages/etc.
+  doneUnits   Int?
+  level       String?                           // "Beginner" | "Intermediate" | "Advanced"
+  startedAt   DateTime?
+  completedAt DateTime?
+  archivedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([userId, archivedAt])
+  @@index([userId, status])
 }
