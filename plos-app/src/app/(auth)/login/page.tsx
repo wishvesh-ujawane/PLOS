@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -222,6 +223,14 @@ function LoginInner() {
               <Button type="submit" disabled={busy} className="w-full">
                 {busy ? "Signing in…" : "Sign in"}
               </Button>
+              <div className="text-center text-xs">
+                <Link
+                  href="/forgot"
+                  className="text-muted-foreground hover:text-foreground"
+                >
+                  Forgot password?
+                </Link>
+              </div>
             </form>
           ) : (
             <form onSubmit={onSignUp} className="space-y-3">

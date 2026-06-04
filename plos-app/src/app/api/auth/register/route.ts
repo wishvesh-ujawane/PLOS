@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
 
   const res = NextResponse.json({ ok: true, userId: user.id });
   try {
-    await createSessionCookie(res, user.id);
+    await createSessionCookie(req, res, user.id);
   } catch (err) {
     return fail(500, "db_error", `Could not create session: ${(err as Error).message}`);
   }
