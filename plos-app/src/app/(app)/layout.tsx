@@ -16,6 +16,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     console.error("[app-layout] auth() failed:", err);
     redirect("/login?reason=auth_error");
   }
+  if (process.env.NODE_ENV !== "production") {
+    // eslint-disable-next-line no-console
+    console.log("[app-layout] auth() returned:", session ? { userId: session.user?.id, expires: session.expires } : null);
+  }
   if (!session?.user?.id) redirect("/login?reason=no_session");
 
   let user: { workMode: WorkMode } | null = null;

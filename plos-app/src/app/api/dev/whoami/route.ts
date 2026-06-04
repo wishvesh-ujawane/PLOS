@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { SESSION_COOKIE_NAME, readSessionCookie } from "@/lib/auth-cookie";
 
 /**
  * DEV-ONLY debug endpoint. GET /api/dev/whoami
@@ -17,11 +18,10 @@ export async function GET(req: NextRequest) {
   const cookies = req.cookies.getAll().map((c) => ({
     name: c.name,
     valueLength: c.value.length,
+    valuePreview: c.value.slice(0, 8) + "…",
   }));
 
-  const secureToken = req.cookies.get("__Secure-authjs.session-token")?.value;
-  const plainToken = req.cookies.get("authjs.session-token")?.value;
-  const token = secureToken ?? plainToken;
+  const token = readSessionCookie(req);
 
   let dbSession: { userId: string; expires: Date } | null = null;
   if (token) {
@@ -31,21 +31,34 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  let session = null;
+  let session: unknown = null;
+  let authError: string | null = null;
   try {
     session = await auth();
   } catch (err) {
-    session = { error: (err as Error).message };
+    authError = (err as Error).message;
   }
 
-  return NextResponse.json({
-    nextAuthUrl: process.env.NEXTAUTH_URL,
-    nodeEnv: process.env.NODE_ENV,
-    cookies,
-    hasSecureSessionCookie: !!secureToken,
-    hasPlainSessionCookie: !!plainToken,
-    dbSessionFound: !!dbSession,
-    dbSession,
-    authResolves: session,
-  });
+  return NextResponse.json(
+    {
+      nextAuthUrl: process.env.NEXTAUTH_URL,
+      nodeEnv: process.env.NODE_ENV,
+      requestUrl: req.url,
+      xForwardedProto: req.headers.get("x-forwarded-proto"),
+      sessionCookieName: SESSION_COOKIE_NAME,
+      pinnedCookieFound: !!req.cookies.get(SESSION_COOKIE_NAME),
+      legacyCookies: {
+        secure: !!req.cookies.get("__Secure-authjs.session-token"),
+        plain: !!req.cookies.get("authjs.session-token"),
+      },
+      allCookies: cookies,
+      tokenUsedForLookup: token ? `${token.slice(0, 8)}… (len=${token.length})` : null,
+      dbSessionFound: !!dbSession,
+      dbSession,
+      authResolves: session,
+      authError,
+    },
+    { status: 200 },
+  );
 }
+
