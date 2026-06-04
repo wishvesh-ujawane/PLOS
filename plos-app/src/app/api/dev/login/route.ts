@@ -16,11 +16,16 @@ const schema = z.object({ email: z.string().email() });
 
 const SESSION_DAYS = 30;
 
-function cookieName() {
-  // NextAuth v5 cookie names. `__Secure-` prefix is added on https.
-  return process.env.NODE_ENV === "production"
-    ? "__Secure-authjs.session-token"
-    : "authjs.session-token";
+function isSecureRequest(req: NextRequest): boolean {
+  // Trust X-Forwarded-Proto (Codespaces, Vercel, etc.), fall back to URL.
+  const xfp = req.headers.get("x-forwarded-proto");
+  if (xfp) return xfp.split(",")[0].trim() === "https";
+  return new URL(req.url).protocol === "https:";
+}
+
+function cookieName(secure: boolean) {
+  // NextAuth v5 cookie names. `__Secure-` prefix is required on https.
+  return secure ? "__Secure-authjs.session-token" : "authjs.session-token";
 }
 
 export async function POST(req: NextRequest) {
@@ -51,10 +56,11 @@ export async function POST(req: NextRequest) {
   });
 
   const res = NextResponse.json({ ok: true, userId: user.id });
-  res.cookies.set(cookieName(), sessionToken, {
+  const secure = isSecureRequest(req);
+  res.cookies.set(cookieName(secure), sessionToken, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure,
     path: "/",
     expires,
   });
