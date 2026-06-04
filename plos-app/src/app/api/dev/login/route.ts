@@ -16,7 +16,7 @@ const schema = z.object({ email: z.string().email() });
 
 const SESSION_DAYS = 30;
 
-function useSecureCookies(): boolean {
+function shouldUseSecureCookies(): boolean {
   // Match NextAuth v5's logic: secure cookie name when AUTH_URL/NEXTAUTH_URL is https.
   const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "";
   return url.startsWith("https://");
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true, userId: user.id });
-  const secure = useSecureCookies();
+  const secure = shouldUseSecureCookies();
   res.cookies.set(cookieName(secure), sessionToken, {
     httpOnly: true,
     sameSite: "lax",

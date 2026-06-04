@@ -24,7 +24,7 @@ const DEV_USERNAME = "test";
 const DEV_PASSWORD = "test123";
 const DEV_EMAIL = "test@plos.dev";
 
-function useSecureCookies(): boolean {
+function shouldUseSecureCookies(): boolean {
   const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "";
   return url.startsWith("https://");
 }
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
   }
 
   const res = NextResponse.json({ ok: true, userId: user.id });
-  const secure = useSecureCookies();
+  const secure = shouldUseSecureCookies();
   res.cookies.set(cookieName(secure), sessionToken, {
     httpOnly: true,
     sameSite: "lax",
