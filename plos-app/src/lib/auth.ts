@@ -1,5 +1,4 @@
 import NextAuth from "next-auth";
-import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
 import { authConfig } from "@/lib/auth.config";
@@ -10,9 +9,11 @@ import { SESSION_COOKIE_NAME } from "@/lib/auth-cookie";
  * - Email/password auth is handled via our own /api/auth/sign-in and
  *   /api/auth/register routes (they hash with bcrypt and create Session rows
  *   directly, then set the session cookie). NextAuth here just reads those
- *   sessions via the Prisma adapter.
- * - The Credentials provider below exists only to satisfy NextAuth v5's
- *   requirement that at least one provider is registered; it never authorizes.
+ *   sessions via the Prisma adapter (database strategy).
+ * - We deliberately register ZERO providers. NextAuth v5 throws
+ *   `UnsupportedStrategy` if a Credentials provider is paired with
+ *   `session.strategy = "database"`, and we never use NextAuth's own
+ *   signIn/signOut flow — only `auth()` to read the session.
  * - We pin the cookie name to a single value across all environments so the
  *   cookie we set in /api/auth/* always matches the one NextAuth reads back,
  *   regardless of NEXTAUTH_URL or NODE_ENV mismatches (Codespaces HTTPS dev,
@@ -36,13 +37,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     },
   },
-  providers: [
-    Credentials({
-      credentials: { email: {}, password: {} },
-      // Always return null — sign-in goes through /api/auth/sign-in instead.
-      authorize: async () => null,
-    }),
-  ],
+  providers: [],
   callbacks: {
     ...authConfig.callbacks,
     async session({ session, user }) {
