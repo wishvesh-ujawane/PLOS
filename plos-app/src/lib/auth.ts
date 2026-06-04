@@ -1,34 +1,27 @@
 import NextAuth from "next-auth";
-import Nodemailer from "next-auth/providers/nodemailer";
+import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/db";
-import { env } from "@/lib/env";
 import { authConfig } from "@/lib/auth.config";
 
 /**
  * Full NextAuth (v5) configuration — Node runtime only.
- * - Email magic-link via Resend SMTP (nodemailer transport).
- * - Prisma adapter for persistence.
- * - DB sessions so middleware can read auth state reliably.
- *
- * Middleware uses `auth.config.ts` (edge-safe, no Node modules).
+ * - Email/password auth is handled via our own /api/auth/sign-in and
+ *   /api/auth/register routes (they hash with bcrypt and create Session rows
+ *   directly, then set the `authjs.session-token` cookie). NextAuth here just
+ *   reads those sessions via the Prisma adapter.
+ * - The Credentials provider below exists only to satisfy NextAuth v5's
+ *   requirement that at least one provider is registered; it never authorizes.
  */
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
   session: { strategy: "database" },
   providers: [
-    Nodemailer({
-      from: env.EMAIL_FROM,
-      server: {
-        host: "smtp.resend.com",
-        port: 465,
-        secure: true,
-        auth: {
-          user: "resend",
-          pass: env.RESEND_API_KEY,
-        },
-      },
+    Credentials({
+      credentials: { email: {}, password: {} },
+      // Always return null — sign-in goes through /api/auth/sign-in instead.
+      authorize: async () => null,
     }),
   ],
   callbacks: {

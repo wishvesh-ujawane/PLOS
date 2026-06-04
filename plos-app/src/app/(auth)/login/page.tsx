@@ -1,14 +1,20 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { signIn } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
 import { toast } from "sonner";
 
 type ApiError = { ok: false; code: string; message: string };
+type Mode = "signin" | "signup";
 
 async function parseError(r: Response): Promise<string> {
   try {
@@ -30,7 +36,7 @@ async function parseError(r: Response): Promise<string> {
 function describeNetworkError(err: unknown): string {
   const msg = (err as Error)?.message ?? String(err);
   if (/failed to fetch|networkerror/i.test(msg)) {
-    return "Network error — server unreachable. Is the dev server running and the port public?";
+    return "Network error — server unreachable.";
   }
   return msg;
 }
@@ -44,13 +50,15 @@ export default function LoginPage() {
 }
 
 function LoginInner() {
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [username, setUsername] = useState("test");
-  const [password, setPassword] = useState("test123");
-  const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const search = useSearchParams();
+  const [mode, setMode] = useState<Mode>("signin");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
 
   useEffect(() => {
     const reason = search.get("reason");
@@ -69,79 +77,24 @@ function LoginInner() {
     toast.error(msg);
   }
 
-  function readEmail(): string {
-    return (inputRef.current?.value ?? email).trim();
+  function switchMode(next: Mode) {
+    setMode(next);
+    setError(null);
   }
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSignIn(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const value = readEmail();
-    if (!value) {
-      setErr("Enter an email first");
+    if (!email.trim() || !password) {
+      setErr("Email and password are required");
       return;
     }
     setBusy(true);
     try {
-      const res = await signIn("nodemailer", {
-        email: value,
-        redirect: false,
-        callbackUrl: "/dashboard",
-      });
-      if (res?.error) {
-        setErr(
-          "Could not send sign-in link. RESEND_API_KEY is likely missing — use the dev login below instead.",
-        );
-        return;
-      }
-      window.location.href = "/verify";
-    } catch (err) {
-      setErr(`Magic-link failed: ${describeNetworkError(err)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onDevLogin() {
-    setError(null);
-    const value = readEmail();
-    if (!value) {
-      setErr("Enter an email first");
-      inputRef.current?.focus();
-      return;
-    }
-    setBusy(true);
-    try {
-      const r = await fetch("/api/dev/login", {
+      const r = await fetch("/api/auth/sign-in", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: value }),
-      });
-      if (!r.ok) {
-        setErr(`Dev login failed: ${await parseError(r)}`);
-        return;
-      }
-      window.location.href = "/dashboard";
-    } catch (err) {
-      setErr(`Dev login error: ${describeNetworkError(err)}`);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onCredentialsLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    if (!username.trim() || !password) {
-      setErr("Username and password are required");
-      return;
-    }
-    setBusy(true);
-    try {
-      const r = await fetch("/api/dev/credentials", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
       if (!r.ok) {
         setErr(await parseError(r));
@@ -155,7 +108,41 @@ function LoginInner() {
     }
   }
 
-  const isDev = process.env.NODE_ENV !== "production";
+  async function onSignUp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password) {
+      setErr("All fields are required");
+      return;
+    }
+    if (password.length < 8) {
+      setErr("Password must be at least 8 characters");
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: email.trim(),
+          password,
+        }),
+      });
+      if (!r.ok) {
+        setErr(await parseError(r));
+        return;
+      }
+      toast.success("Account created");
+      window.location.href = "/dashboard";
+    } catch (err) {
+      setErr(`Sign-up error: ${describeNetworkError(err)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <main className="min-h-screen grid place-items-center px-4">
@@ -163,10 +150,37 @@ function LoginInner() {
         <CardHeader>
           <CardTitle className="text-base">Welcome to PLOS</CardTitle>
           <CardDescription>
-            Your second brain. Sign in with a magic link.
+            {mode === "signin"
+              ? "Sign in with your email and password."
+              : "Create your account to get started."}
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="mb-4 grid grid-cols-2 gap-1 rounded-md border border-border p-1 text-xs">
+            <button
+              type="button"
+              onClick={() => switchMode("signin")}
+              className={`rounded-sm px-2 py-1.5 transition ${
+                mode === "signin"
+                  ? "bg-secondary text-secondary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("signup")}
+              className={`rounded-sm px-2 py-1.5 transition ${
+                mode === "signup"
+                  ? "bg-secondary text-secondary-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Sign up
+            </button>
+          </div>
+
           {error && (
             <div
               role="alert"
@@ -184,73 +198,71 @@ function LoginInner() {
             </div>
           )}
 
-          <form onSubmit={onSubmit} className="space-y-3">
-            <Input
-              ref={inputRef}
-              type="email"
-              name="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              autoFocus
-              autoComplete="email"
-            />
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy ? "Sending…" : "Send magic link"}
-            </Button>
-            {isDev && (
-              <>
-                <div className="relative my-2 text-center text-[10px] uppercase tracking-wider text-muted-foreground">
-                  <span className="bg-card px-2">Dev only</span>
-                  <div className="absolute inset-x-0 top-1/2 -z-10 h-px bg-border" />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={onDevLogin}
-                  disabled={busy}
-                >
-                  Skip email & sign in
-                </Button>
-              </>
-            )}
-          </form>
-
-          {isDev && (
-            <form
-              onSubmit={onCredentialsLogin}
-              className="mt-4 space-y-2 border-t border-border pt-4"
-            >
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Username / password (dev)
-              </div>
+          {mode === "signin" ? (
+            <form onSubmit={onSignIn} className="space-y-3">
               <Input
-                type="text"
-                placeholder="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
+                type="email"
+                name="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoFocus
+                autoComplete="email"
               />
               <Input
                 type="password"
-                placeholder="password"
+                name="password"
+                placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                required
                 autoComplete="current-password"
               />
-              <Button
-                type="submit"
-                variant="secondary"
-                className="w-full"
-                disabled={busy}
-              >
-                {busy ? "Signing in…" : "Sign in with username"}
+              <Button type="submit" disabled={busy} className="w-full">
+                {busy ? "Signing in…" : "Sign in"}
               </Button>
-              <p className="text-[10px] text-muted-foreground">
-                Default: <code>test</code> / <code>test123</code>
-              </p>
+            </form>
+          ) : (
+            <form onSubmit={onSignUp} className="space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  type="text"
+                  placeholder="First name"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  required
+                  autoComplete="given-name"
+                />
+                <Input
+                  type="text"
+                  placeholder="Last name"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  required
+                  autoComplete="family-name"
+                />
+              </div>
+              <Input
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                autoComplete="email"
+              />
+              <Input
+                type="password"
+                placeholder="Password (min. 8 characters)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete="new-password"
+                minLength={8}
+              />
+              <Button type="submit" disabled={busy} className="w-full">
+                {busy ? "Creating account…" : "Create account"}
+              </Button>
             </form>
           )}
         </CardContent>

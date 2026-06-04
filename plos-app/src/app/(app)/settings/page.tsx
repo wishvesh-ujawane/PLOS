@@ -1,11 +1,21 @@
 "use client";
 
-import { signOut, useSession } from "next-auth/react";
+import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 export default function SettingsPage() {
   const { data } = useSession();
+
+  async function handleSignOut() {
+    try {
+      await fetch("/api/auth/sign-out", { method: "POST" });
+    } catch {
+      /* ignore — still redirect */
+    }
+    window.location.href = "/login";
+  }
+
   return (
     <div className="space-y-4 max-w-xl">
       <h1 className="text-2xl font-semibold">Settings</h1>
@@ -15,7 +25,7 @@ export default function SettingsPage() {
           <CardDescription>{data?.user?.email ?? "Loading…"}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" onClick={() => signOut({ callbackUrl: "/login" })}>
+          <Button variant="outline" onClick={handleSignOut}>
             Sign out
           </Button>
         </CardContent>

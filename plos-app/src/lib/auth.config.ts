@@ -11,7 +11,6 @@ export const authConfig = {
   trustHost: true,
   pages: {
     signIn: "/login",
-    verifyRequest: "/verify",
   },
   // Providers are declared in the full config (auth.ts).
   // Middleware only needs to know how to read the session cookie.
