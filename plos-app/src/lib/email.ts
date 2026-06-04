@@ -1,6 +1,5 @@
 import { Resend } from "resend";
 
-const resend = new Resend(process.env.RESEND_API_KEY || undefined);
 const FROM = process.env.EMAIL_FROM ?? "PLOS <onboarding@resend.dev>";
 
 interface SendResetEmailArgs {
@@ -13,13 +12,16 @@ interface SendResetEmailArgs {
  * Send a password-reset email via Resend.
  * If RESEND_API_KEY is not configured, logs the URL to the console
  * (dev fallback) and returns ok:true without actually sending.
+ * The Resend client is lazy-initialized so the module loads cleanly
+ * at build time even when the key is absent.
  */
 export async function sendResetEmail({
   to,
   resetUrl,
   expiresInMinutes,
 }: SendResetEmailArgs): Promise<{ ok: boolean; error?: string }> {
-  if (!process.env.RESEND_API_KEY) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
     // Dev / not-yet-configured fallback — log only, never crashes the request.
     // eslint-disable-next-line no-console
     console.info("[email] RESEND_API_KEY not set, skipping send.", { to, resetUrl });
@@ -27,6 +29,7 @@ export async function sendResetEmail({
   }
 
   try {
+    const resend = new Resend(apiKey);
     await resend.emails.send({
       from: FROM,
       to,
