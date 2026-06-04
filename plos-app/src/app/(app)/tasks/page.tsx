@@ -1,8 +1,5 @@
-export default function Stub() {
-  return (
-    <div className="space-y-2">
-      <h1 className="text-2xl font-semibold">Tasks</h1>
-      <p className="text-sm text-muted-foreground">Coming in Phase 1, step 9.</p>
-    </div>
-  );
+import { TaskList } from "@/components/tasks/TaskList";
+
+export default function TasksPage() {
+  return <TaskList />;
 }
