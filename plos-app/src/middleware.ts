@@ -4,11 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
  * Edge-safe middleware. Just checks for the session cookie's presence.
  * Real validation happens in the (app) layout via `auth()` (Node runtime,
  * Prisma adapter, database sessions).
- *
- * NextAuth's middleware helper would try to JWE-decrypt the cookie, which
- * fails for DB-strategy sessions whose cookie is a raw token.
  */
 const SESSION_COOKIES = [
+  "plos.session-token",
   "__Secure-authjs.session-token",
   "authjs.session-token",
 ];

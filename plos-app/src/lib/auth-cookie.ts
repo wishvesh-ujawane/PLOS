@@ -5,15 +5,19 @@ import { prisma } from "@/lib/db";
 const SESSION_DAYS = 30;
 
 /**
- * Mirror NextAuth's default cookie-name logic: NextAuth picks the
- * `__Secure-` prefixed cookie when the request comes in over HTTPS.
- * We must agree, otherwise the cookie we set won't be the one the
- * adapter reads back.
- *
- * Detect HTTPS via the `x-forwarded-proto` header (set by Vercel,
- * Codespaces, and any reverse proxy) with NODE_ENV=production as a
- * fallback so direct HTTPS deployments still work.
+ * Single, environment-independent cookie name for the session token.
+ * Pinned in NextAuth's `cookies.sessionToken.name` so reads and writes
+ * always agree, regardless of NEXTAUTH_URL / NODE_ENV.
  */
+export const SESSION_COOKIE_NAME = "plos.session-token";
+
+// Legacy NextAuth default names we may still encounter on returning users.
+// Clear them on sign-out so they can't shadow the new one.
+const LEGACY_COOKIE_NAMES = [
+  "__Secure-authjs.session-token",
+  "authjs.session-token",
+];
+
 function isHttpsRequest(req: NextRequest): boolean {
   const proto = req.headers.get("x-forwarded-proto");
   if (proto) return proto.split(",")[0]!.trim().toLowerCase() === "https";
@@ -25,12 +29,8 @@ function isHttpsRequest(req: NextRequest): boolean {
   return process.env.NODE_ENV === "production";
 }
 
-function cookieName(secure: boolean) {
-  return secure ? "__Secure-authjs.session-token" : "authjs.session-token";
-}
-
 /**
- * Create a DB Session row for the given user and attach the auth cookie
+ * Create a DB Session row for the given user and attach the session cookie
  * to the response. Mirrors what NextAuth's PrismaAdapter does internally.
  */
 export async function createSessionCookie(
@@ -44,7 +44,7 @@ export async function createSessionCookie(
     data: { sessionToken, userId, expires },
   });
   const secure = isHttpsRequest(req);
-  res.cookies.set(cookieName(secure), sessionToken, {
+  res.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
     httpOnly: true,
     sameSite: "lax",
     secure,
@@ -55,8 +55,7 @@ export async function createSessionCookie(
 
 export function clearSessionCookie(req: NextRequest, res: NextResponse): void {
   const secure = isHttpsRequest(req);
-  // Clear BOTH variants in case a previous deploy set the other one.
-  for (const name of ["__Secure-authjs.session-token", "authjs.session-token"]) {
+  for (const name of [SESSION_COOKIE_NAME, ...LEGACY_COOKIE_NAMES]) {
     res.cookies.set(name, "", {
       httpOnly: true,
       sameSite: "lax",
@@ -69,8 +68,10 @@ export function clearSessionCookie(req: NextRequest, res: NextResponse): void {
 
 export function readSessionCookie(req: NextRequest): string | undefined {
   return (
+    req.cookies.get(SESSION_COOKIE_NAME)?.value ??
     req.cookies.get("__Secure-authjs.session-token")?.value ??
     req.cookies.get("authjs.session-token")?.value
   );
 }
+
 
