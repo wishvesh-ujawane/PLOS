@@ -1,0 +1,146 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/fetcher";
+import type {
+  BlockKind,
+  BlockSource,
+  TemplateSlot,
+  TimeBlockCreateInput,
+  TimeBlockUpdateInput,
+  TemplateUpsertInput,
+  GenerateDayInput,
+  ReplanInput,
+} from "@/lib/validations/timeBlock";
+import type { WorkMode } from "@/lib/validations/habit";
+
+export type { BlockKind, BlockSource, TemplateSlot, WorkMode };
+
+export interface TimeBlockItem {
+  id: string;
+  date: string;
+  startMin: number;
+  endMin: number;
+  title: string;
+  kind: BlockKind;
+  color: string | null;
+  notes: string | null;
+  flex: boolean;
+  locked: boolean;
+  completed: boolean;
+  source: BlockSource;
+  projectId: string | null;
+  taskId: string | null;
+  habitId: string | null;
+  templateSlotId: string | null;
+  project: { id: string; title: string; emoji: string | null; color: string | null } | null;
+  task: { id: string; title: string; completed: boolean } | null;
+  habit: { id: string; title: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TemplateItem {
+  id?: string;
+  workMode: WorkMode;
+  slots: TemplateSlot[];
+  isDefault: boolean;
+  isStarter?: boolean; // true when fallback default returned (no row in DB yet)
+}
+
+/* -------------------------------------------------------------------------- */
+/* Blocks for a day                                                            */
+/* -------------------------------------------------------------------------- */
+
+export function useTimeBlocks(date: string) {
+  return useQuery({
+    queryKey: ["time-blocks", date],
+    queryFn: () => api<TimeBlockItem[]>(`/api/time-blocks?date=${date}`),
+    enabled: !!date,
+  });
+}
+
+export function useCreateTimeBlock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TimeBlockCreateInput) =>
+      api<TimeBlockItem>("/api/time-blocks", { method: "POST", body: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}
+
+export function useUpdateTimeBlock(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TimeBlockUpdateInput) =>
+      api<TimeBlockItem>(`/api/time-blocks/${id}`, { method: "PATCH", body: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}
+
+export function useDeleteTimeBlock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/time-blocks/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Templates                                                                   */
+/* -------------------------------------------------------------------------- */
+
+export function useTemplate(mode: WorkMode | null) {
+  return useQuery({
+    queryKey: ["time-block-template", mode],
+    queryFn: () => api<TemplateItem>(`/api/time-blocks/templates?mode=${mode}`),
+    enabled: !!mode,
+  });
+}
+
+export function useAllTemplates() {
+  return useQuery({
+    queryKey: ["time-block-templates"],
+    queryFn: () => api<TemplateItem[]>("/api/time-blocks/templates"),
+  });
+}
+
+export function useUpsertTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TemplateUpsertInput) =>
+      api<TemplateItem>("/api/time-blocks/templates", { method: "PUT", body: input }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["time-block-template"] });
+      qc.invalidateQueries({ queryKey: ["time-block-templates"] });
+    },
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* Generate & re-plan                                                          */
+/* -------------------------------------------------------------------------- */
+
+export function useGenerateDay() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: GenerateDayInput) =>
+      api<{ created: number; workMode: WorkMode }>("/api/time-blocks/generate", {
+        method: "POST",
+        body: input,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}
+
+export function useReplanDay() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ReplanInput) =>
+      api<{ committed: boolean; kept: number; shifted: number; dropped: number }>(
+        "/api/time-blocks/replan",
+        { method: "POST", body: input },
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}

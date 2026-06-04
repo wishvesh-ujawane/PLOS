@@ -80,6 +80,28 @@ enum LearningStatus {
   DROPPED
 }
 
+enum BlockKind {
+  DEEP_WORK
+  MEETING
+  BREAK
+  EXERCISE
+  MEAL
+  COMMUTE
+  PERSONAL
+  RITUAL
+  ADMIN
+  LEARNING
+  SLEEP
+  FLEX
+}
+
+enum BlockSource {
+  TEMPLATE
+  MANUAL
+  AI
+  CALENDAR
+}
+
 // ─── NextAuth tables ──────────────────────────────────────────────────────────
 
 model Account {
@@ -129,19 +151,21 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  accounts   Account[]
-  sessions   Session[]
+  accounts Account[]
+  sessions Session[]
 
-  projects   Project[]
-  tasks      Task[]
-  habits     Habit[]
-  habitLogs  HabitLog[]
-  journals   Journal[]
-  dailyPlans DailyPlan[]
-  goals      Goal[]
-  ideas      Idea[]
-  healthLogs HealthLog[]
-  learningItems LearningItem[]
+  projects           Project[]
+  tasks              Task[]
+  habits             Habit[]
+  habitLogs          HabitLog[]
+  journals           Journal[]
+  dailyPlans         DailyPlan[]
+  goals              Goal[]
+  ideas              Idea[]
+  healthLogs         HealthLog[]
+  learningItems      LearningItem[]
+  timeBlocks         TimeBlock[]
+  timeBlockTemplates TimeBlockTemplate[]
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
@@ -161,8 +185,9 @@ model Project {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
-  tasks    Task[]
-  subtasks SubTask[]
+  tasks      Task[]
+  subtasks   SubTask[]
+  timeBlocks TimeBlock[]
 
   @@index([userId, status])
   @@index([userId, updatedAt])
@@ -187,7 +212,8 @@ model Task {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  subtasks SubTask[]
+  subtasks   SubTask[]
+  timeBlocks TimeBlock[]
 
   @@index([userId, completed, dueDate])
   @@index([userId, todayFlag])
@@ -220,14 +246,15 @@ model Habit {
   description String?
   workModes   WorkMode[] @default([])
   isRitual    Boolean    @default(false)
-  ritualType  String?    // "morning" | "evening"
+  ritualType  String? // "morning" | "evening"
   color       String?
   order       Int        @default(0)
   archivedAt  DateTime?
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
 
-  logs HabitLog[]
+  logs       HabitLog[]
+  timeBlocks TimeBlock[]
 
   @@index([userId, archivedAt])
 }
@@ -250,15 +277,15 @@ model HabitLog {
 // ─── Journal ──────────────────────────────────────────────────────────────────
 
 model Journal {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date      DateTime @db.Date
-  mood      String?  // emoji or 1-5
-  contentJson Json   // Tiptap doc
-  contentText String @default("") // plain-text projection for FTS
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date        DateTime @db.Date
+  mood        String? // emoji or 1-5
+  contentJson Json // Tiptap doc
+  contentText String   @default("") // plain-text projection for FTS
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@unique([userId, date])
   @@index([userId, date(sort: Desc)])
@@ -274,8 +301,8 @@ model DailyPlan {
   workMode      WorkMode
   topPriorities Json     @default("[]") // string[] of task ids or freeform strings
   morningNote   String?
-  eveningNote   Json?    // { wentWell, blockers, tomorrow }
-  aiNudge       String?  // PLOS daily greeting, cached once per day
+  eveningNote   Json? // { wentWell, blockers, tomorrow }
+  aiNudge       String? // PLOS daily greeting, cached once per day
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -294,8 +321,8 @@ model Goal {
   category     GoalCategory @default(PERSONAL)
   horizon      GoalHorizon  @default(MEDIUM)
   targetDate   DateTime?
-  progress     Int          @default(0)  // 0-100, manual or computed
-  unit         String?                    // "books", "km", "USD", etc.
+  progress     Int          @default(0) // 0-100, manual or computed
+  unit         String? // "books", "km", "USD", etc.
   targetValue  Float?
   currentValue Float?
   milestones   String[]     @default([])
@@ -312,15 +339,15 @@ model Goal {
 // --- Ideas --------------------------------------------------------------------
 
 model Idea {
-  id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  content     String
-  tags        String[] @default([])
+  id                  String    @id @default(cuid())
+  userId              String
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content             String
+  tags                String[]  @default([])
   promotedToProjectId String?
-  archivedAt  DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  archivedAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   @@index([userId, archivedAt])
   @@index([userId, createdAt(sort: Desc)])
@@ -334,8 +361,8 @@ model HealthLog {
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   type      HealthType
   date      DateTime   @db.Date
-  value     Float                          // steps count, hours of sleep, liters of water, kg of weight, etc.
-  unit      String?                         // "steps" | "hr" | "L" | "kg" | "min"
+  value     Float // steps count, hours of sleep, liters of water, kg of weight, etc.
+  unit      String? // "steps" | "hr" | "L" | "kg" | "min"
   note      String?
   createdAt DateTime   @default(now())
 
@@ -352,13 +379,13 @@ model LearningItem {
   title       String
   type        LearningType   @default(COURSE)
   status      LearningStatus @default(ACTIVE)
-  provider    String?                          // "Frontend Masters", "Duolingo"
+  provider    String? // "Frontend Masters", "Duolingo"
   url         String?
   notes       String?
-  progress    Int            @default(0)       // 0-100
-  totalUnits  Int?                              // total lessons/pages/etc.
+  progress    Int            @default(0) // 0-100
+  totalUnits  Int? // total lessons/pages/etc.
   doneUnits   Int?
-  level       String?                           // "Beginner" | "Intermediate" | "Advanced"
+  level       String? // "Beginner" | "Intermediate" | "Advanced"
   startedAt   DateTime?
   completedAt DateTime?
   archivedAt  DateTime?
@@ -367,4 +394,55 @@ model LearningItem {
 
   @@index([userId, archivedAt])
   @@index([userId, status])
+}
+
+// --- Time Blocks --------------------------------------------------------------
+// Daily plans materialise concrete TimeBlock rows for a date.
+// Templates store the per-WorkMode default day (one row per slot).
+// AI re-plan uses the lex + locked flags to decide what can move.
+
+model TimeBlock {
+  id             String      @id @default(cuid())
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date           DateTime    @db.Date
+  // Minutes from start of local day (0-1439). Avoids timezone math everywhere.
+  startMin       Int
+  endMin         Int
+  title          String
+  kind           BlockKind   @default(DEEP_WORK)
+  color          String? // hex override; otherwise derived from kind
+  notes          String?
+  flex           Boolean     @default(true) // movable by AI re-plan
+  locked         Boolean     @default(false) // never move (calendar meeting, etc.)
+  completed      Boolean     @default(false)
+  source         BlockSource @default(MANUAL)
+  // Optional links
+  projectId      String?
+  project        Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  taskId         String?
+  task           Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  habitId        String?
+  habit          Habit?      @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  templateSlotId String? // origin slot id (if generated from a template)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@index([userId, date])
+  @@index([userId, date, startMin])
+}
+
+model TimeBlockTemplate {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workMode  WorkMode
+  // Slots stored as JSON for compactness; each: {id,title,startMin,endMin,kind,flex,projectId?,habitId?,color?,notes?}
+  slots     Json     @default("[]")
+  isDefault Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, workMode])
+  @@index([userId])
 }
