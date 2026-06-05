@@ -28,8 +28,6 @@ export default function ForgotPasswordPage() {
   const [resetBusy, setResetBusy] = useState(false);
   const [resetError, setResetError] = useState<string | null>(null);
 
-  // ─── Step 1: verify account ───────────────────────────────────────────────
-
   async function onEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
     setEmailError(null);
@@ -50,11 +48,9 @@ export default function ForgotPasswordPage() {
         return;
       }
       if (!data.userFound) {
-        // Generic wording — don't reveal whether email is registered
         setEmailError("No account found for that email address.");
         return;
       }
-      // Account confirmed — move to password step
       setStep("password");
     } catch (err) {
       setEmailError((err as Error).message);
@@ -62,8 +58,6 @@ export default function ForgotPasswordPage() {
       setEmailBusy(false);
     }
   }
-
-  // ─── Step 2: set new password ─────────────────────────────────────────────
 
   async function onResetSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -73,7 +67,7 @@ export default function ForgotPasswordPage() {
       return;
     }
     if (password !== confirm) {
-      setResetError("Passwords don't match");
+      setResetError("Passwords do not match");
       return;
     }
     setResetBusy(true);
@@ -88,7 +82,6 @@ export default function ForgotPasswordPage() {
         setResetError(data.message ?? "Could not update password. Try again.");
         return;
       }
-      // Session cookie is set by the API — redirect straight to the app
       window.location.href = "/dashboard";
     } catch (err) {
       setResetError((err as Error).message);
@@ -97,13 +90,9 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  // ─── Render ───────────────────────────────────────────────────────────────
-
   return (
     <main className="min-h-screen grid place-items-center px-4">
       <Card className="w-full max-w-sm">
-
-        {/* ── Step 1: email ── */}
         {step === "email" && (
           <>
             <CardHeader>
@@ -132,7 +121,7 @@ export default function ForgotPasswordPage() {
                   autoComplete="email"
                 />
                 <Button type="submit" disabled={emailBusy} className="w-full">
-                  {emailBusy ? "Checking…" : "Continue"}
+                  {emailBusy ? "Checking..." : "Continue"}
                 </Button>
                 <div className="text-center text-xs">
                   <Link href="/login" className="text-muted-foreground hover:text-foreground">
@@ -144,7 +133,6 @@ export default function ForgotPasswordPage() {
           </>
         )}
 
-        {/* ── Step 2: new password ── */}
         {step === "password" && (
           <>
             <CardHeader>
@@ -182,7 +170,7 @@ export default function ForgotPasswordPage() {
                   autoComplete="new-password"
                 />
                 <Button type="submit" disabled={resetBusy} className="w-full">
-                  {resetBusy ? "Saving…" : "Save new password"}
+                  {resetBusy ? "Saving..." : "Save new password"}
                 </Button>
                 <div className="text-center text-xs">
                   <button
@@ -190,150 +178,13 @@ export default function ForgotPasswordPage() {
                     onClick={() => { setStep("email"); setPassword(""); setConfirm(""); setResetError(null); }}
                     className="text-muted-foreground hover:text-foreground"
                   >
-                    ← Use a different email
+                    Use a different email
                   </button>
                 </div>
               </form>
             </CardContent>
           </>
         )}
-
-      </Card>
-    </main>
-  );
-}
-
-
-type ApiResponse = {
-  ok: boolean;
-  message?: string;
-  /** Only present in dev when RESEND_API_KEY is not set */
-  devResetUrl?: string;
-  expiresInMinutes?: number;
-};
-
-export default function ForgotPasswordPage() {
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<ApiResponse | null>(null);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setResult(null);
-    if (!email.trim()) {
-      setError("Enter your email first");
-      return;
-    }
-    setBusy(true);
-    try {
-      const r = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-      const data = (await r.json()) as ApiResponse & { code?: string };
-      if (!r.ok) {
-        setError(data.message ?? "Request failed");
-        return;
-      }
-      setResult(data);
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function copyLink() {
-    if (!result?.devResetUrl) return;
-    try {
-      await navigator.clipboard.writeText(result.devResetUrl);
-      toast.success("Link copied to clipboard");
-    } catch {
-      toast.error("Could not copy — select the link manually");
-    }
-  }
-
-  return (
-    <main className="min-h-screen grid place-items-center px-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle className="text-base">Forgot password</CardTitle>
-          <CardDescription>
-            Enter your email and we’ll generate a reset link.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {error && (
-            <div
-              role="alert"
-              className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive"
-            >
-              {error}
-            </div>
-          )}
-
-          {!result && (
-            <form onSubmit={onSubmit} className="space-y-3">
-              <Input
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                autoFocus
-                autoComplete="email"
-              />
-              <Button type="submit" disabled={busy} className="w-full">
-                {busy ? "Generating…" : "Generate reset link"}
-              </Button>
-              <div className="text-center text-xs">
-                <Link href="/login" className="text-muted-foreground hover:text-foreground">
-                  Back to sign in
-                </Link>
-              </div>
-            </form>
-          )}
-
-          {result && (
-            <div className="space-y-3 text-xs">
-              <p className="text-muted-foreground">{result.message}</p>
-              {result.devResetUrl ? (
-                <>
-                  <p>
-                    <span className="font-medium text-yellow-600">Dev mode</span> — email not configured.
-                    Your reset link{result.expiresInMinutes
-                      ? ` (expires in ${result.expiresInMinutes} min)`
-                      : ""}:
-                  </p>
-                  <div className="break-all rounded-md border border-border bg-muted/40 p-2 font-mono text-[11px]">
-                    {result.devResetUrl}
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="button" variant="secondary" className="flex-1" onClick={copyLink}>
-                      Copy link
-                    </Button>
-                    <a
-                      href={result.devResetUrl}
-                      className="inline-flex flex-1 items-center justify-center rounded-md bg-primary px-3 py-2 text-xs text-primary-foreground hover:opacity-90"
-                    >
-                      Open
-                    </a>
-                  </div>
-                </>
-              ) : (
-                <p>Check your email for the reset link.</p>
-              )}
-              <div className="pt-2 text-center">
-                <Link href="/login" className="text-muted-foreground hover:text-foreground">
-                  Back to sign in
-                </Link>
-              </div>
-            </div>
-          )}
-        </CardContent>
       </Card>
     </main>
   );

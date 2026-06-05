@@ -10,8 +10,7 @@ function fail(status: number, code: string, message: string) {
  * POST /api/auth/forgot-password
  * Step 1 of the direct-reset flow.
  * Checks whether an account exists for the given email.
- * Returns { ok: true, userFound: boolean } — no token, no email sent.
- * userFound is intentionally opaque to the UI wording to avoid enumeration.
+ * Returns { ok: true, userFound: boolean } - no token, no email sent.
  */
 export async function POST(req: NextRequest) {
   let body: unknown;
