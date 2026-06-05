@@ -1,8 +1,13 @@
-"use client";
+/**
+ * /reset is no longer used — the password-reset flow is now inline on /forgot.
+ * This redirect ensures old bookmarked /reset?token=... links degrade gracefully.
+ */
+import { redirect } from "next/navigation";
 
-import { Suspense, useState } from "react";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+export default function ResetPasswordPage() {
+  redirect("/forgot");
+}
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {

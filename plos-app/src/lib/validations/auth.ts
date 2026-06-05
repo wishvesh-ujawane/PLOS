@@ -15,12 +15,13 @@ export const signInSchema = z.object({
   password: z.string().min(1, "Password is required"),
 });
 
+/** Step 1 — verify the account exists */
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
 });
 
+/** Step 2 — set new password directly (no token required) */
 export const resetPasswordSchema = z.object({
-  token: z.string().min(20, "Invalid reset token"),
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
   password: z
     .string()
