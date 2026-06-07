@@ -1,0 +1,855 @@
+﻿  Γû▓ Next.js 14.2.35
+  - Environments: .env.local
+
+   Creating an optimized production build ...
+ Γ£ô Compiled successfully
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/46) ...
+   Generating static pages (11/46) 
+node.exe : [api] n [Error]: Dynamic server usage: Route /api/journal couldn't 
+be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+At line:1 char:1
++ & "C:\nvm4w\nodejs/node.exe" "C:\nvm4w\nodejs/node_modules/npm/bin/np ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: ([api] n [Error]...ic-server-error 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at i (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\daily-plan\route.js:1:3136)
+    at x (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\journal\route.js:1:1244)
+    at D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-serv
+er\app-route.runtime.prod.js:6:38417
+    at D:\Digital 
+Space\PLOS\plos-app\node_modules\next\dist\server\lib\trace\tracer.js:140:36
+    at NoopContextManager.with (D:\Digital Space\PLOS\plos-app\node_modules\nex
+t\dist\compiled\@opentelemetry\api\index.js:1:7062)
+    at ContextAPI.with (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\c
+ompiled\@opentelemetry\api\index.js:1:518)
+    at NoopTracer.startActiveSpan (D:\Digital Space\PLOS\plos-app\node_modules\
+next\dist\compiled\@opentelemetry\api\index.js:1:18093) {
+  description: "Route /api/journal couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[api] n [Error]: Dynamic server usage: Route /api/time-blocks/templates 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at n (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\goals\[id]\route.js:1:2912)
+    at c (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\time-blocks\templates\route.js:1:991)
+    at D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-serv
+er\app-route.runtime.prod.js:6:38417
+    at D:\Digital 
+Space\PLOS\plos-app\node_modules\next\dist\server\lib\trace\tracer.js:140:36
+    at NoopContextManager.with (D:\Digital Space\PLOS\plos-app\node_modules\nex
+t\dist\compiled\@opentelemetry\api\index.js:1:7062)
+    at ContextAPI.with (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\c
+ompiled\@opentelemetry\api\index.js:1:518)
+    at NoopTracer.startActiveSpan (D:\Digital Space\PLOS\plos-app\node_modules\
+next\dist\compiled\@opentelemetry\api\index.js:1:18093) {
+  description: "Route /api/time-blocks/templates couldn't be rendered 
+statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+   Generating static pages (22/46) 
+[api] n [Error]: Dynamic server usage: Route /api/daily-plan couldn't be 
+rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at i (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\habits\[id]\route.js:1:2594)
+    at h (D:\Digital 
+Space\PLOS\plos-app\.next\server\app\api\daily-plan\route.js:1:1469)
+    at D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-serv
+er\app-route.runtime.prod.js:6:38417
+    at D:\Digital 
+Space\PLOS\plos-app\node_modules\next\dist\server\lib\trace\tracer.js:140:36
+    at NoopContextManager.with (D:\Digital Space\PLOS\plos-app\node_modules\nex
+t\dist\compiled\@opentelemetry\api\index.js:1:7062)
+    at ContextAPI.with (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\c
+ompiled\@opentelemetry\api\index.js:1:518)
+    at NoopTracer.startActiveSpan (D:\Digital Space\PLOS\plos-app\node_modules\
+next\dist\compiled\@opentelemetry\api\index.js:1:18093) {
+  description: "Route /api/daily-plan couldn't be rendered statically because 
+it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /chat 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /chat couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /chat 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /chat couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /dashboard 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /dashboard couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /dashboard 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /dashboard couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /journal 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /journal couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /journal 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /journal couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /health 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /health couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /health 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /health couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /ideas 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /ideas couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /ideas 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /ideas couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /projects 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /projects couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /projects 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /projects couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /planning 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /planning couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /planning 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /planning couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /finance 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /finance couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /finance 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /finance couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route 
+/reviews/weekly couldn't be rendered statically because it used `headers`. See 
+more info here: https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /reviews/weekly couldn't be rendered statically because 
+it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route 
+/reviews/weekly couldn't be rendered statically because it used `headers`. See 
+more info here: https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /reviews/weekly couldn't be rendered statically because 
+it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /relations 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /relations couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /relations 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /relations couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /settings 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /settings couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /settings 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /settings couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /habits 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /habits couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /habits 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /habits couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /tasks 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /tasks couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /tasks 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /tasks couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+   Generating static pages (34/46) 
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /goals 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /goals couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /goals 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /goals couldn't be rendered statically because it used 
+`headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /learning 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /learning couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+[app-layout] auth() failed: n [Error]: Dynamic server usage: Route /learning 
+couldn't be rendered statically because it used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error
+    at l (D:\Digital Space\PLOS\plos-app\.next\server\chunks\8948.js:1:37208)
+    at d (D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:1:1429)
+    at D:\Digital Space\PLOS\plos-app\.next\server\chunks\7002.js:404:60645
+    at p (D:\Digital Space\PLOS\plos-app\.next\server\chunks\1134.js:7:2220)
+    at em (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:134808)
+    at e (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-s
+erver\app-page.runtime.prod.js:12:137693)
+    at e_ (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:138168)
+    at Array.toJSON (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\comp
+iled\next-server\app-page.runtime.prod.js:12:135777)
+    at stringify (<anonymous>)
+    at eE (D:\Digital Space\PLOS\plos-app\node_modules\next\dist\compiled\next-
+server\app-page.runtime.prod.js:12:142242) {
+  description: "Route /learning couldn't be rendered statically because it 
+used `headers`. See more info here: 
+https://nextjs.org/docs/messages/dynamic-server-error",
+  digest: 'DYNAMIC_SERVER_USAGE'
+}
+ Γ£ô Generating static pages (46/46)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                              Size     First Load JS
+Γöî ╞Æ /                                    156 B          87.5 kB
+Γö£ Γùï /_not-found                          873 B          88.2 kB
+Γö£ ╞Æ /api/auth/[...nextauth]              0 B                0 B
+Γö£ ╞Æ /api/auth/forgot-password            0 B                0 B
+Γö£ ╞Æ /api/auth/register                   0 B                0 B
+Γö£ ╞Æ /api/auth/reset-password             0 B                0 B
+Γö£ ╞Æ /api/auth/sign-in                    0 B                0 B
+Γö£ ╞Æ /api/auth/sign-out                   0 B                0 B
+Γö£ ╞Æ /api/daily-plan                      0 B                0 B
+Γö£ ╞Æ /api/dev/credentials                 0 B                0 B
+Γö£ ╞Æ /api/dev/login                       0 B                0 B
+Γö£ Γùï /api/dev/whoami                      0 B                0 B
+Γö£ ╞Æ /api/goals                           0 B                0 B
+Γö£ ╞Æ /api/goals/[id]                      0 B                0 B
+Γö£ ╞Æ /api/habits                          0 B                0 B
+Γö£ ╞Æ /api/habits/[id]                     0 B                0 B
+Γö£ ╞Æ /api/habits/[id]/log                 0 B                0 B
+Γö£ ╞Æ /api/health                          0 B                0 B
+Γö£ ╞Æ /api/health/[id]                     0 B                0 B
+Γö£ ╞Æ /api/ideas                           0 B                0 B
+Γö£ ╞Æ /api/ideas/[id]                      0 B                0 B
+Γö£ ╞Æ /api/journal                         0 B                0 B
+Γö£ ╞Æ /api/learning                        0 B                0 B
+Γö£ ╞Æ /api/learning/[id]                   0 B                0 B
+Γö£ Γùï /api/ping                            0 B                0 B
+Γö£ ╞Æ /api/projects                        0 B                0 B
+Γö£ ╞Æ /api/projects/[id]                   0 B                0 B
+Γö£ ╞Æ /api/projects/[id]/subtasks          0 B                0 B
+Γö£ ╞Æ /api/subtasks/[id]                   0 B                0 B
+Γö£ ╞Æ /api/tasks                           0 B                0 B
+Γö£ ╞Æ /api/tasks/[id]                      0 B                0 B
+Γö£ ╞Æ /api/time-blocks                     0 B                0 B
+Γö£ ╞Æ /api/time-blocks/[id]                0 B                0 B
+Γö£ ╞Æ /api/time-blocks/generate            0 B                0 B
+Γö£ ╞Æ /api/time-blocks/replan              0 B                0 B
+Γö£ ╞Æ /api/time-blocks/templates           0 B                0 B
+Γö£ ╞Æ /api/user/work-mode                  0 B                0 B
+Γö£ ╞Æ /chat                                156 B          87.5 kB
+Γö£ ╞Æ /dashboard                           5.34 kB         131 kB
+Γö£ ╞Æ /finance                             156 B          87.5 kB
+Γö£ Γùï /forgot                              2.3 kB          107 kB
+Γö£ ╞Æ /goals                               6.33 kB         123 kB
+Γö£ ╞Æ /habits                              5.27 kB         122 kB
+Γö£ ╞Æ /health                              5.37 kB         122 kB
+Γö£ ╞Æ /ideas                               4.29 kB         121 kB
+Γö£ ╞Æ /journal                             3.39 kB         120 kB
+Γö£ ╞Æ /learning                            6.76 kB         123 kB
+Γö£ Γùï /login                               2.92 kB         117 kB
+Γö£ ╞Æ /planning                            8.75 kB         125 kB
+Γö£ ╞Æ /projects                            2.12 kB         132 kB
+Γö£ ╞Æ /projects/[id]                       2.65 kB         132 kB
+Γö£ ╞Æ /relations                           156 B          87.5 kB
+Γö£ Γùï /reset                               156 B          87.5 kB
+Γö£ ╞Æ /reviews/weekly                      156 B          87.5 kB
+Γö£ ╞Æ /settings                            1.43 kB         101 kB
+Γöö ╞Æ /tasks                               6.51 kB         132 kB
++ First Load JS shared by all            87.3 kB
+  Γö£ chunks/117-f029800658d3e8c1.js       31.7 kB
+  Γö£ chunks/fd9d1056-6c3c5b1e091a7145.js  53.6 kB
+  Γöö other shared chunks (total)          1.96 kB
+
+
+╞Æ Middleware                             26.6 kB
+
+Γùï  (Static)   prerendered as static content
+╞Æ  (Dynamic)  server-rendered on demand
+
