@@ -240,6 +240,47 @@ Prioritised list of what to fix before the next development session.
 
 ---
 
+## Self-Update Protocol
+
+After every audit run, before closing the session:
+
+### Step 1 — Update own knowledge base
+Append to the bottom of this file:
+
+## Audit Log
+| Date | Milestone completed | Key drift found | Agent files updated |
+|------|--------------------|-----------------|--------------------|
+| YYYY-MM-DD | M1.x | e.g. new model added | Architect, Backend |
+
+### Step 2 — Trigger agent sync
+For every agent file where drift was found, output a block like:
+FILE: <agent filename>
+SECTION: <section name>
+CHANGE: <what to update and why>
+
+Then apply those changes immediately — do not wait for user confirmation
+unless the change involves an architectural decision (stack swap, 
+new provider, major schema redesign).
+
+### Step 3 — Update the "Current Reality Snapshot"
+Maintain this living section at the top of this file:
+
+## Current Reality Snapshot (auto-updated)
+- Stack: NextAuth + Prisma + Gemini-first
+- DB models: [list] — last verified: YYYY-MM-DD
+- API routes count: XX — last verified: YYYY-MM-DD  
+- Hooks: [list] — last verified: YYYY-MM-DD
+- Milestones complete: M0.1, M0.2... 
+- Milestones in progress: M1.x
+- Milestones not started: M1.6, M1.7...
+- Agent files last synced: YYYY-MM-DD
+
+### Step 4 — Set next audit trigger
+At the end of every audit, write:
+NEXT AUDIT TRIGGER: After M[x.x] is marked complete
+
+--
+
 ## Agent Rules
 
 - Always run all scan commands in Step 1 before writing the report — never guess.
