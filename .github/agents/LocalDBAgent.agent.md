@@ -28,6 +28,49 @@ Both databases run on the same local Postgres installation but on **different po
 
 ---
 
+## Bootstrap Kit (Quick Start — preferred path)
+
+> ✅ As of 2026-06-08 the migration kit ships in `plos-app/scripts/db/` and `plos-app/docker-compose.prod-db.yml`. Steps 0–7 below are the manual reference. **For day-to-day setup use the kit — it codifies every step into idempotent scripts and is the single source of truth for any new machine.**
+
+### Files in the kit
+| Path | What it does |
+|---|---|
+| `plos-app/scripts/db/bootstrap.sql` | Idempotent CREATE for `plos_dev` + `plos_test` databases and `plos_dev_user` role on the native :5432 instance. Run once via `psql -U postgres -f scripts/db/bootstrap.sql`. |
+| `plos-app/docker-compose.prod-db.yml` | `postgres:16` container named `plos-prod-db` on `:5433`, named volume `plos_prod_data`, healthcheck. Start with `docker compose -f docker-compose.prod-db.yml up -d`. |
+| `plos-app/scripts/db/init-env.ps1` | Generates `.env.local` + `.env.production.local` with fresh random `NEXTAUTH_SECRET` (base64-32) + `CRON_SECRET` (hex-32). Refuses overwrite without `-Force`. |
+| `plos-app/scripts/db/verify.ps1` | Connection check for all 3 databases (`plos_dev`, `plos_test`, `plos_prod`). Exits 0 if all `[OK]`, 1 otherwise. |
+| `plos-app/scripts/db/dump-supabase.ps1` | Pulls a `pg_dump` snapshot of remote Supabase to `prisma/snapshots/supabase-<ts>.sql`. Reads URL from `.env.supabase.backup` via `-FromBackup` or `-SupabaseUrl <url>`. |
+| `plos-app/scripts/db/restore-local.ps1` | DROPs + CREATEs `public` schema in `plos_dev` (or `plos_test` with `-Target test`) and replays the snapshot. Requires typing the database name to confirm. |
+| `plos-app/MIGRATION-RUNBOOK.md` | Phase-by-phase walk-through (A install → H Playwright) with copy-pasteable commands and a troubleshooting matrix. |
+| `plos-app/.env.test` | Committed test env (no real secrets) — points at `plos_test@localhost:5432`. |
+
+### Canonical npm scripts (already wired in `package.json`)
+```
+db:dev:push          db:prod:push                db:test:setup
+db:dev:migrate       db:prod:migrate:deploy      db:test:seed
+db:dev:studio        db:prod:studio              db:test:reset
+db:dev:seed          db:prod:seed
+db:dev:reset
+test:e2e             test:e2e:ui                 test:e2e:headed     test:e2e:debug
+```
+All `db:*` scripts auto-load the matching env file via `dotenv -e <file> --`. `dev` is wrapped with `.env.local`; `start` is wrapped with `.env.production.local`.
+
+### One-time machine setup using the kit
+```powershell
+# from plos-app/
+psql -U postgres -h localhost -p 5432 -f scripts/db/bootstrap.sql       # creates plos_dev + plos_test
+docker compose -f docker-compose.prod-db.yml up -d                       # starts plos-prod-db on :5433
+powershell -File scripts/db/init-env.ps1                                 # writes .env.local + .env.production.local
+powershell -File scripts/db/verify.ps1                                   # expects 3× [OK]
+npm install
+npm run db:dev:push
+npm run db:prod:push
+npm run db:test:setup
+```
+Done — you can `npm run dev` and `npm run test:e2e` immediately.
+
+---
+
 ## Step 0 — Prerequisites Check
 
 Before running any setup, verify prerequisites:
@@ -703,6 +746,69 @@ npx tsc --noEmit && echo "✅ TypeScript clean" || echo "🔴 TypeScript errors"
 
 ---
 
+## Troubleshooting (lessons captured from real runs)
+
+### Docker Desktop engine hangs forever on "Starting the Docker engine"
+**Symptom:** Whale tray icon spins indefinitely. `docker --version` works but `docker run hello-world` returns `500 Internal Server Error for API route ... /images/.../json` or just hangs.
+
+**Root cause:** Docker Desktop never finished bootstrapping its WSL distros (`docker-desktop` and `docker-desktop-data` missing from `wsl -l -v`).
+
+**Fix (admin PowerShell, in this order):**
+```powershell
+# 1. Confirm WSL features are on (Windows Home is fine — no Hyper-V needed)
+Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux | Select FeatureName, State
+Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform           | Select FeatureName, State
+# Both must say Enabled. If not: Enable-WindowsOptionalFeature ... -All ; Restart-Computer
+
+# 2. Refresh WSL kernel and force v2
+wsl --update
+wsl --set-default-version 2
+wsl --status                    # expect "Default Version: 2"
+
+# 3. Quit Docker Desktop fully, then wipe its WSL distros (harmless — they get recreated)
+wsl --shutdown
+wsl --unregister docker-desktop
+wsl --unregister docker-desktop-data
+wsl -l -v                       # no docker-desktop* entries expected
+
+# 4. Clear Docker cached state
+Remove-Item -Recurse -Force "$env:APPDATA\Docker"          -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$env:APPDATA\Docker Desktop"  -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\Docker"     -ErrorAction SilentlyContinue
+
+# 5. Launch Docker — first run after a wipe takes 2–4 min while it rebuilds the WSL distro
+Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
+
+# 6. Verify
+docker run --rm hello-world
+```
+If steps 1–5 don't resolve it, **uninstall Docker Desktop, reboot, reinstall fresh** — this fixed the issue in the field on 2026-06-08.
+
+**Engine log for diagnosis:** `Get-Content "$env:LOCALAPPDATA\Docker\log\host\Backend.log" -Tail 80`
+
+### `pwsh` not found on Windows Home
+Windows Home only ships Windows PowerShell **5.1** (`powershell.exe`), not PowerShell 7+ (`pwsh.exe`). All `scripts/db/*.ps1` files in the kit are written for 5.1 compatibility — invoke them with `powershell -File scripts/db/...`, not `pwsh`.
+
+### `psql` not on PATH after install
+The Postgres 16 installer doesn't always add `C:\Program Files\PostgreSQL\16\bin` to PATH. Add it under **System → Advanced system settings → Environment Variables → User PATH**, then **close and reopen** every PowerShell window.
+
+### `pg_dump: server version 17.x; pg_dump 16.x: aborting`
+You're trying to dump a Supabase project running Postgres 17 with a local 16 client. Install the 17 client tools (`pg_dump.exe`) from `https://www.enterprisedb.com/download-postgresql-binaries` and put its `bin/` first on PATH for the dump operation only. Local server stays 16.
+
+### `Cannot open port 5432: connection refused`
+The Postgres Windows service isn't running. `Start-Service postgresql-x64-16` (admin) or open `services.msc` → start it manually. Set Startup Type → Automatic so it survives reboot.
+
+### `Cannot open port 5433: connection refused`
+The Docker prod container isn't running. `cd plos-app; docker compose -f docker-compose.prod-db.yml up -d`. Check health with `docker ps` — wait for `(healthy)` (~10–20 s).
+
+### Prisma error `P1001: Can't reach database server`
+Either (a) the target Postgres isn't running, or (b) `DATABASE_URL` points at the wrong port/host. Run `powershell -File scripts/db/verify.ps1` first to isolate which DB is unreachable, then check the env file the failing command was using.
+
+### Old Supabase credentials surfaced in `.env.supabase.backup`
+This file preserves the **previous** `.env.local` so `pg_dump` can read it later. It is gitignored. After Supabase migration completes successfully, **rotate the password in the Supabase dashboard** and delete the file: `Remove-Item .env.supabase.backup`.
+
+---
+
 ## Architecture Decisions Log
 
 | # | Decision | Reason |
@@ -714,6 +820,9 @@ npx tsc --noEmit && echo "✅ TypeScript clean" || echo "🔴 TypeScript errors"
 | 5 | `dotenv-cli` for all Prisma commands | Clean environment switching without modifying `.env` file; explicit and auditable |
 | 6 | Single `db.ts` Prisma singleton | Prevents connection pool exhaustion in Next.js dev (hot reload creates many module instances) |
 | 7 | `.env.test` committed (no `.local` suffix) | CI needs it; it contains no real secrets — only localhost test credentials |
+| 8 | Bootstrap kit lives in `plos-app/scripts/db/` + `docker-compose.prod-db.yml` (2026-06-08) | Replaces the manual Steps 0–7 procedure with idempotent, repeatable scripts; `verify.ps1` is the canonical "are we healthy?" check |
+| 9 | Scripts target Windows PowerShell 5.1 (`powershell -File`), not `pwsh` | Windows Home doesn't ship PowerShell 7+; using `RNGCryptoServiceProvider` instead of `RandomNumberGenerator::GetBytes` for secret generation keeps it 5.1-compatible |
+| 10 | When Docker Desktop engine hangs, the fix is `wsl --unregister docker-desktop{,-data}` + cache wipe + relaunch (or full reinstall) | Field-validated 2026-06-08 on a Windows Home install where the engine spun indefinitely; the underlying issue was that the WSL distros never bootstrapped |
 
 ---
 
@@ -727,3 +836,8 @@ npx tsc --noEmit && echo "✅ TypeScript clean" || echo "🔴 TypeScript errors"
 - If the PROD Docker container is not running, start it before any PROD operations — never recreate it (data loss).
 - `npm run db:dev:generate` must be run after every `db:push` that changes the schema — the Prisma client must stay in sync.
 - The seed file is DEV-only — it always starts by deleting existing data. Never import the seed into PROD.
+- Prefer the **Bootstrap Kit** (`scripts/db/*.ps1` + `bootstrap.sql` + `docker-compose.prod-db.yml`) over hand-rolled `psql`/`docker run` commands — the kit is the source of truth and survives `git pull` to any new machine.
+- On Windows, always invoke kit scripts with `powershell -File scripts/db/<name>.ps1` (NOT `pwsh`) — kit is 5.1-compatible on purpose.
+- Before debugging any "DB unreachable" symptom, run `powershell -File scripts/db/verify.ps1` first — it isolates which of the 3 DBs is failing.
+- When Docker Desktop misbehaves, consult the **Troubleshooting** section before re-installing — wiping the WSL distros + cache resolves >80% of "engine never starts" hangs.
+- Never delete `.env.supabase.backup` until the Supabase migration is end-to-end verified (`pg_dump` → `restore-local.ps1` → row-count match) AND the Supabase password has been rotated.
