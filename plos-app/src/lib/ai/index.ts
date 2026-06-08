@@ -31,12 +31,22 @@ const registry: Record<AiProviderId, AiProvider | null> = {
 
 function resolveChain(): AiProvider[] {
   const primary = (process.env.DEFAULT_AI_PROVIDER || "gemini") as AiProviderId;
-  const fallback = (process.env.AI_FALLBACK_CHAIN || "")
+  const explicit = (process.env.AI_FALLBACK_CHAIN || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean) as AiProviderId[];
 
-  const order = [primary, ...fallback];
+  // Implicit fallback: any provider that has a working key but wasn't named
+  // gets appended to the end of the chain automatically. This means a user who
+  // sets OPENAI_API_KEY without touching AI_FALLBACK_CHAIN still gets failover
+  // when Gemini 503's. Order of implicit appendage: openai, anthropic, groq, ollama.
+  const implicitOrder: AiProviderId[] = ["openai", "anthropic", "groq", "ollama"];
+  const implicit = implicitOrder.filter((id) => {
+    const p = registry[id];
+    return p !== null && p.available();
+  });
+
+  const order = [primary, ...explicit, ...implicit];
   const seen = new Set<AiProviderId>();
   return order
     .filter((id) => {
@@ -80,9 +90,11 @@ export async function complete(req: AiCompletionRequest): Promise<AiCompletionRe
 }
 
 /**
- * Streaming variant. Yields chunks from the first provider that successfully
- * STARTS streaming. We don't fall back mid-stream — once tokens have reached
- * the client, switching providers would produce a Frankenstein reply.
+ * Streaming variant. Tries each provider in order. Falls back to the next
+ * provider ONLY if the current one fails before yielding any tokens — once
+ * the client has seen text from provider A, we never switch to provider B
+ * (that would produce a Frankenstein reply). If A fails mid-stream we
+ * propagate the error so the UI can show it and the user can retry.
  */
 export async function* completeStream(
   req: AiCompletionRequest & { signal?: AbortSignal },
@@ -90,7 +102,7 @@ export async function* completeStream(
   const chain = resolveChain().filter((p) => typeof p.completeStream === "function");
   if (chain.length === 0) {
     throw new AiUnavailableError(
-      "No AI provider with streaming support is configured. Set GEMINI_API_KEY in .env.local.",
+      "No AI provider with streaming support is configured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.local.",
     );
   }
 
@@ -98,15 +110,28 @@ export async function* completeStream(
 
   for (const provider of chain) {
     const modelName = req.model || provider.defaultModel();
+    let yieldedAny = false;
     try {
       const stream = provider.completeStream!({ ...req, model: modelName });
       for await (const chunk of stream) {
+        yieldedAny = true;
         yield { ...chunk, provider: provider.id, model: modelName };
       }
       return;
     } catch (err) {
-      console.warn(`[ai] streaming provider ${provider.id} failed:`, err);
+      console.warn(
+        `[ai] streaming provider ${provider.id} failed (yieldedAny=${yieldedAny}):`,
+        err,
+      );
       errors.push({ provider: provider.id, error: err });
+      // Frankenstein guard: never silently switch providers mid-stream.
+      if (yieldedAny) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new AiUnavailableError(
+          `${provider.id} failed mid-stream after partial output: ${msg}`,
+        );
+      }
+      // else: zero tokens emitted — safe to try the next provider.
     }
   }
 

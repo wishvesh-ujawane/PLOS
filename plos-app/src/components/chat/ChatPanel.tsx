@@ -15,6 +15,7 @@ import {
   Pin,
   PinOff,
   Pencil,
+  MoreHorizontal,
   Bookmark,
   CheckSquare,
   Target,
@@ -227,10 +228,36 @@ function SessionRow({
   onTogglePin: () => void;
   onDelete: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  // Close on outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onDocClick(e: MouseEvent) {
+      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  function handleSelectAction(fn: () => void) {
+    setMenuOpen(false);
+    // Defer slightly so the menu closes visually before any modal/confirm fires.
+    setTimeout(fn, 0);
+  }
+
   return (
     <div
       className={cn(
-        "group relative rounded-md px-2 py-1.5 text-sm transition-colors",
+        "group relative flex items-center gap-1 rounded-md pl-2 pr-1 py-1.5 text-sm transition-colors",
         active
           ? "bg-accent text-accent-foreground"
           : "hover:bg-accent/60 text-foreground/85",
@@ -249,59 +276,99 @@ function SessionRow({
           className="w-full bg-transparent text-sm outline-none"
         />
       ) : (
-        <button
-          onClick={onSelect}
-          className="block w-full truncate text-left"
-          title={session.title}
-        >
-          <span className="flex items-center gap-1.5">
-            {session.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
-            <span className="truncate">{session.title}</span>
-          </span>
-          <span className="block text-[10px] text-muted-foreground">
-            {session._count.messages} msg
-          </span>
-        </button>
-      )}
-      {!editing && (
-        <div className="absolute right-1 top-1 hidden gap-0.5 group-hover:flex">
+        <>
           <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onStartEdit();
-            }}
-            className="rounded p-1 hover:bg-background"
-            title="Rename"
+            onClick={onSelect}
+            className="min-w-0 flex-1 truncate text-left"
+            title={session.title}
           >
-            <Pencil className="h-3 w-3" />
+            <span className="flex items-center gap-1.5">
+              {session.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
+              <span className="truncate">{session.title}</span>
+            </span>
+            <span className="block text-[10px] text-muted-foreground">
+              {session._count.messages} msg
+            </span>
           </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onTogglePin();
-            }}
-            className="rounded p-1 hover:bg-background"
-            title={session.pinned ? "Unpin" : "Pin"}
-          >
-            {session.pinned ? (
-              <PinOff className="h-3 w-3" />
-            ) : (
-              <Pin className="h-3 w-3" />
+
+          <div ref={menuRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-label="Chat options"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen((v) => !v);
+              }}
+              className={cn(
+                "rounded p-1 transition-colors",
+                menuOpen
+                  ? "bg-background text-foreground"
+                  : "opacity-0 hover:bg-background group-hover:opacity-100 focus:opacity-100 focus-visible:opacity-100",
+                active && "opacity-100",
+              )}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {menuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-1 w-40 overflow-hidden rounded-md border border-border bg-popover text-popover-foreground shadow-md"
+              >
+                <MenuItem
+                  icon={Pencil}
+                  label="Rename"
+                  onClick={() => handleSelectAction(onStartEdit)}
+                />
+                <MenuItem
+                  icon={session.pinned ? PinOff : Pin}
+                  label={session.pinned ? "Unpin" : "Pin"}
+                  onClick={() => handleSelectAction(onTogglePin)}
+                />
+                <div className="my-1 h-px bg-border" />
+                <MenuItem
+                  icon={Trash2}
+                  label="Delete"
+                  destructive
+                  onClick={() => handleSelectAction(onDelete)}
+                />
+              </div>
             )}
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onDelete();
-            }}
-            className="rounded p-1 hover:bg-destructive/20 hover:text-destructive"
-            title="Delete"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
-        </div>
+          </div>
+        </>
       )}
     </div>
+  );
+}
+
+function MenuItem({
+  icon: Icon,
+  label,
+  onClick,
+  destructive,
+}: {
+  icon: React.ElementType;
+  label: string;
+  onClick: () => void;
+  destructive?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className={cn(
+        "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors",
+        destructive
+          ? "text-destructive hover:bg-destructive/10"
+          : "hover:bg-accent",
+      )}
+    >
+      <Icon className="h-3.5 w-3.5" />
+      {label}
+    </button>
   );
 }
 
