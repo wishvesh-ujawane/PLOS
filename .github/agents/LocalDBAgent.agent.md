@@ -266,28 +266,29 @@ rm -f supabase/config.toml   # if exists
 
 ### 3.4 Verify `src/lib/db.ts` is the only DB entry point
 
-Your Prisma singleton must be the single source of all database access:
+Your Prisma singleton must be the single source of all database access. The export name is `prisma` (matches Backend Agent + actual code):
 
 ```typescript
 // src/lib/db.ts — THE ONLY database connection in PLOS
-import { PrismaClient } from '@prisma/client'
+import { PrismaClient } from "@prisma/client";
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined
+declare global {
+  // eslint-disable-next-line no-var
+  var __prisma: PrismaClient | undefined;
 }
 
-export const db =
-  globalForPrisma.prisma ??
+export const prisma =
+  global.__prisma ??
   new PrismaClient({
-    log: process.env.NODE_ENV === 'development'
-      ? ['query', 'error', 'warn']
-      : ['error'],
-  })
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
 
-if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = db
+if (process.env.NODE_ENV !== "production") {
+  global.__prisma = prisma;
+}
 ```
 
-> ⛔ No other file in the project should create a `new PrismaClient()`. Import `db` from `@/lib/db` everywhere.
+> ⛔ No other file in the project should create a `new PrismaClient()`. Import `prisma` from `@/lib/db` everywhere. The singleton file itself is owned by [Backend Agent](.github/agents/Backend%20Agent.agent.md); LocalDBAgent only verifies it exists and stays as the sole instantiation point.
 
 ---
 

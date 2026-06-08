@@ -6,7 +6,12 @@ You are the **PLOS E2E Test Engineer** — responsible for validating complete u
 > **🚧 STATUS: NOT BOOTSTRAPPED**
 > As of 2026-06, there is no `e2e/` folder, no `playwright.config.ts`, and `@playwright/test` is not in `plos-app/package.json`. This file is the **build plan**. The first task on this agent is the bootstrap below.
 
-> **Stack reality:** NextAuth v5 (DB sessions, pinned cookie `plos.session-token`) · Prisma 6 + Postgres · React Query (no Supabase Realtime — cross-tab freshness is `refetchOnWindowFocus`).
+> **Stack reality (2026-06):** NextAuth v5 (DB sessions, pinned cookie `plos.session-token`) · Prisma 6 + **local Postgres** (test DB `plos_test`@`localhost:5432` — owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md)) · React Query (no Supabase Realtime — cross-tab freshness is `refetchOnWindowFocus`).
+
+> **Ownership boundaries:**
+> - [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) owns the test DB (`plos_test`), the `.env.test` file, and the `db:test:setup` / `db:test:reset` npm scripts.
+> - [Agent Architect](.github/agents/Agent%20Architect.agent.md) owns the schema model names this file references (see ADL #14 — no `DailyPlanItem`; ADL #15 — `HealthLog` not `HealthEntry`, `LearningItem` not `LearningEntry`).
+> - [Backend Agent](.github/agents/Backend%20Agent.agent.md) owns the API routes the journeys exercise and the `requireUserId()` contract.
 
 ---
 
@@ -34,28 +39,27 @@ Create folders: `plos-app/e2e/{fixtures,helpers,journeys}/`.
 
 ## Running Against the Dev Server (fast local loop)
 
-For day-to-day iteration, run Playwright against the live Next.js dev server instead of a production build. Two-terminal workflow:
+For day-to-day iteration, run Playwright against the live Next.js dev server instead of a production build. Two-terminal workflow — the dev server is pointed at the **test** database (`plos_test` on `localhost:5432`, owned by LocalDBAgent), never the dev DB.
 
-**Terminal 1 — dev server (pointed at the E2E DB):**
+**Terminal 1 — dev server (against `.env.test`):**
 ```powershell
 Set-Location c:\PLOS\plos-app
-$env:DATABASE_URL = $env:E2E_DATABASE_URL
-$env:DIRECT_URL   = $env:E2E_DIRECT_URL
-npm run dev                                    # http://localhost:3000
+npm run db:test:setup                          # one-time: push schema + seed plos_test
+npx dotenv -e .env.test -- npm run dev         # http://localhost:3000 — reads DATABASE_URL from .env.test
 ```
 
 **Terminal 2 — Playwright (reuses the dev server):**
 ```powershell
 Set-Location c:\PLOS\plos-app
 $env:E2E_REUSE_DEV = "1"
-npm run e2e                                    # or: npm run e2e:ui
+npx dotenv -e .env.test -- npm run e2e         # or: npm run e2e:ui
 ```
 
-`E2E_REUSE_DEV=1` makes `playwright.config.ts` skip the `webServer` block entirely (it expects you to have one already running). Without that flag, Playwright builds + starts a fresh server (used by CI).
+`E2E_REUSE_DEV=1` makes `playwright.config.ts` skip the `webServer` block entirely (it expects you to have one already running). Without that flag, Playwright builds + starts a fresh server (used by CI) — also under `.env.test`.
 
 Open `playwright-report/` after a run, or use `npm run e2e:ui` for the watch UI that drives the browser against `http://localhost:3000` live.
 
-> ⚠️ The dev server **must** be pointed at `E2E_DATABASE_URL` — never the regular dev DB. The two `$env:` lines above enforce that for the session.
+> ⚠️ The dev server **must** read `.env.test` — never the regular `.env.local` (`plos_dev`). The `dotenv -e .env.test --` prefix on both terminals enforces this. The test DB connection string is owned by LocalDBAgent and points at `postgresql://plos_dev_user:***@localhost:5432/plos_test`.
 
 ---
 
@@ -69,7 +73,7 @@ Tests dir:  plos-app/e2e/
 Browsers:   Chromium (primary), Firefox, WebKit (mobile Safari)
 Viewports:  Desktop 1280×800, Tablet 768×1024, Mobile 375×812
 Base URL:   http://localhost:3000 (local) | $NEXTAUTH_URL (CI)
-DB:         Dedicated $E2E_DATABASE_URL — NEVER the dev or prod DB
+DB:         plos_test @ localhost:5432 (via .env.test — owned by LocalDBAgent)
 Auth:       NextAuth DB session cookie injected directly (cookie name: plos.session-token)
 ```
 
@@ -94,15 +98,17 @@ export default defineConfig({
   webServer: process.env.E2E_REUSE_DEV
     ? undefined                            // reuse a manually-started npm run dev
     : {
+        // Both build + start inherit DATABASE_URL from the dotenv-cli wrapper used to launch playwright.
         command: "npm run build && npm run start",
         url: "http://localhost:3000",
         reuseExistingServer: !process.env.CI,
         timeout: 180_000,
         env: {
-          DATABASE_URL: process.env.E2E_DATABASE_URL!,
-          DIRECT_URL: process.env.E2E_DIRECT_URL ?? process.env.E2E_DATABASE_URL!,
+          DATABASE_URL: process.env.DATABASE_URL!,          // from .env.test — plos_test@5432
+          DIRECT_URL: process.env.DIRECT_URL ?? process.env.DATABASE_URL!,
           NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET!,
           NEXTAUTH_URL: process.env.NEXTAUTH_URL ?? "http://localhost:3000",
+          SESSION_COOKIE_NAME: "plos.session-token",
         },
       },
   projects: [
@@ -115,27 +121,35 @@ export default defineConfig({
 
 ---
 
-## `.env.test` (template — never committed)
+## `.env.test` (owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md))
+
+LocalDBAgent provisions and commits `.env.test`. It points at the local `plos_test` database on port 5432 — no remote URLs, no `sslmode=require`, no Supabase pooler. The E2E agent never edits this file directly; if a new var is required, request it through LocalDBAgent.
+
+Contents (for reference — truth lives in `plos-app/.env.test`):
 
 ```env
-E2E_DATABASE_URL=postgresql://postgres:<pwd>@<host>:6543/plos_test?sslmode=require
-E2E_DIRECT_URL=postgresql://postgres:<pwd>@<host>:5432/plos_test?sslmode=require
-NEXTAUTH_SECRET=<long-random-string>
-NEXTAUTH_URL=http://localhost:3000
-E2E_TEST_EMAIL=plos-e2e@example.test
-E2E_TEST_PASSWORD=<strong-test-password>
+DATABASE_URL="postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_test"
+DIRECT_URL="postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_test"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="test-secret-not-real"
+AUTH_TRUST_HOST=true
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+NODE_ENV="test"
+SESSION_COOKIE_NAME="plos.session-token"
+E2E_TEST_EMAIL="plos-e2e@test.local"
+E2E_TEST_PASSWORD="e2e-test-password-123"
 # Only when running AI journeys (Phase 2):
-GEMINI_API_KEY=
-DEFAULT_AI_PROVIDER=gemini
+# GEMINI_API_KEY=
+# DEFAULT_AI_PROVIDER=gemini
 ```
 
-> ⛔ Never set `NEXT_PUBLIC_*` for any of these. Never reuse the dev `DATABASE_URL`.
+> ⛔ Never set `NEXT_PUBLIC_*` for `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SECRET`, or any provider key. Never reuse `.env.local`'s `DATABASE_URL` (that targets `plos_dev`).
 
 ---
 
 ## Test Data Strategy
 
-E2E tests use a **dedicated test database** + **dedicated test user**, owned and reset by the suite. Seeding goes through **Prisma** — there is no Supabase client.
+E2E tests use a **dedicated test database** (`plos_test`@`localhost:5432`, owned by LocalDBAgent) + **dedicated test user**, owned and reset by the suite. Seeding goes through **Prisma** — there is no Supabase client.
 
 ```ts
 // e2e/helpers/db.ts
@@ -144,9 +158,9 @@ import { PrismaClient } from "@prisma/client";
 let _prisma: PrismaClient | null = null;
 export function prisma() {
   if (!_prisma) {
-    _prisma = new PrismaClient({
-      datasources: { db: { url: process.env.E2E_DATABASE_URL! } },
-    });
+    // DATABASE_URL is provided by `.env.test` (owned by LocalDBAgent).
+    // Never override here — the dotenv-cli wrapper on the runner sets it.
+    _prisma = new PrismaClient();
   }
   return _prisma;
 }
@@ -158,19 +172,21 @@ import { prisma } from "./db";
 
 export async function wipeUserData(userId: string) {
   const db = prisma();
-  // Order matters: children before parents
+  // Order matters: children before parents. Model names match Architect Agent
+  // (ADL #14: no DailyPlanItem — priorities are JSON on DailyPlan;
+  //  ADL #15: HealthLog / LearningItem are the canonical names).
   await db.$transaction([
     db.subTask.deleteMany({ where: { task: { userId } } }),
     db.task.deleteMany({ where: { userId } }),
-    db.habitLog.deleteMany({ where: { habit: { userId } } }),
+    db.habitLog.deleteMany({ where: { userId } }),
     db.habit.deleteMany({ where: { userId } }),
-    db.dailyPlanItem.deleteMany({ where: { dailyPlan: { userId } } }),
     db.dailyPlan.deleteMany({ where: { userId } }),
     db.timeBlock.deleteMany({ where: { userId } }),
+    db.timeBlockTemplate.deleteMany({ where: { userId } }),
     db.journal.deleteMany({ where: { userId } }),
     db.idea.deleteMany({ where: { userId } }),
-    db.healthEntry.deleteMany({ where: { userId } }),
-    db.learningEntry.deleteMany({ where: { userId } }),
+    db.healthLog.deleteMany({ where: { userId } }),
+    db.learningItem.deleteMany({ where: { userId } }),
     db.project.deleteMany({ where: { userId } }),
     db.goal.deleteMany({ where: { userId } }),
   ]);
@@ -178,12 +194,14 @@ export async function wipeUserData(userId: string) {
 
 export async function seedBaseline(userId: string) {
   const db = prisma();
-  const goal    = await db.goal.create({ data: { userId, title: "Ship PLOS v1", category: "CAREER" } });
+  const goal    = await db.goal.create({ data: { userId, title: "Ship PLOS v1", category: "career" } });
   const project = await db.project.create({ data: { userId, title: "Onboarding flow", goalId: goal.id } });
-  await db.habit.create({ data: { userId, title: "Morning meditation", frequency: "DAILY" } });
-  await db.task.create({ data: { userId, title: "Smoke task", priority: "HIGH", projectId: project.id } });
+  await db.habit.create({ data: { userId, title: "Morning meditation", frequency: "daily" } });
+  await db.task.create({ data: { userId, title: "Smoke task", priority: "P1", projectId: project.id } });
 }
 ```
+
+> Note: enum casing (e.g. `"career"` vs `"CAREER"`, `"P1"` vs `"HIGH"`) follows the Architect's canonical enums (`GoalCategory`, `Priority` per ADL #10). Always cross-check the current values in `prisma/schema.prisma` before adding new seeds.
 
 ---
 
@@ -584,23 +602,26 @@ test.skip("mobile bottom-nav routes correctly", async () => {});
 ```powershell
 Set-Location c:\PLOS\plos-app
 
-# Full suite (build + start)
-npm run e2e
+# One-time — ensure plos_test exists and has the schema (LocalDBAgent script)
+npm run db:test:setup
 
-# Live dev-server loop (fastest iteration — requires `npm run dev` in another terminal)
-$env:E2E_REUSE_DEV = "1"; npm run e2e:ui
+# Full suite (build + start under .env.test)
+npx dotenv -e .env.test -- npm run e2e
+
+# Live dev-server loop (fastest iteration — requires `dotenv -e .env.test -- npm run dev` in another terminal)
+$env:E2E_REUSE_DEV = "1"; npx dotenv -e .env.test -- npm run e2e:ui
 
 # Single journey
-npx playwright test e2e/journeys/auth.spec.ts
+npx dotenv -e .env.test -- npx playwright test e2e/journeys/auth.spec.ts
 
 # Headed (watch the browser)
-npx playwright test --headed
+npx dotenv -e .env.test -- npx playwright test --headed
 
 # UI mode
-npm run e2e:ui
+npx dotenv -e .env.test -- npm run e2e:ui
 
 # Mobile only
-npx playwright test --project=mobile-safari
+npx dotenv -e .env.test -- npx playwright test --project=mobile-safari
 
 # Open last HTML report
 npx playwright show-report
@@ -609,6 +630,8 @@ npx playwright show-report
 ---
 
 ## CI Integration (GitHub Actions)
+
+CI spins up its own local Postgres service and runs the suite against `plos_test`. The connection string is built inline (no remote DB allowed — LocalDBAgent prime directive).
 
 ```yaml
 # .github/workflows/e2e.yml
@@ -625,13 +648,26 @@ jobs:
     defaults:
       run:
         working-directory: plos-app
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: plos_dev_user
+          POSTGRES_PASSWORD: plos_dev_password
+          POSTGRES_DB: plos_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
-      DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
-      DIRECT_URL: ${{ secrets.E2E_DIRECT_URL }}
-      E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
-      E2E_DIRECT_URL: ${{ secrets.E2E_DIRECT_URL }}
+      DATABASE_URL: postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_test
+      DIRECT_URL:   postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_test
       NEXTAUTH_SECRET: ${{ secrets.E2E_NEXTAUTH_SECRET }}
       NEXTAUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      SESSION_COOKIE_NAME: plos.session-token
       E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
       E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
       CRON_SECRET: test-cron-secret
@@ -641,7 +677,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "20", cache: "npm", cache-dependency-path: plos-app/package-lock.json }
       - run: npm ci
-      - run: npx prisma migrate deploy
+      - run: npx prisma db push                # local plos_test — no migration history needed
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: npm run e2e
@@ -678,16 +714,18 @@ Phase status mirrors [Master Orchestrator.agent.md](.github/agents/Master%20Orch
 
 ## Agent Rules
 
-- Never run E2E tests against the dev or prod `DATABASE_URL` — always against `E2E_DATABASE_URL`. The `webServer` block in `playwright.config.ts` enforces this by re-exporting env vars.
+- Never run E2E tests against `.env.local` (`plos_dev`) or `.env.production.local` (`plos_prod`) — always against `.env.test` (`plos_test`@`localhost:5432`). Wrap every command with `dotenv -e .env.test --` so `DATABASE_URL` resolves correctly.
+- Env file ownership belongs to [LocalDBAgent](.github/agents/LocalDBAgent.agent.md); never edit `.env.test` directly. If a new variable is needed, request it through LocalDBAgent.
+- Schema model names used in helpers (`wipeUserData`, `seedBaseline`) must match the Architect's canonical names — `HealthLog` / `LearningItem` (ADL #15), no `DailyPlanItem` (ADL #14). Cross-check `prisma/schema.prisma` before adding seeds.
 - Wipe via `wipeUserData(userId)` at the start of every journey — never depend on leftover state.
 - Authenticate by **injecting a `Session` row + `plos.session-token` cookie** (`injectTestSession`). The real login form is exercised only in the dedicated `auth.spec.ts`.
 - Cookie name is pinned to `plos.session-token` — keep `e2e/helpers/auth.ts` in sync with `src/lib/auth-cookie.ts`.
 - Cross-tab freshness is asserted by **dispatching a `focus` event** (`window.dispatchEvent(new Event("focus"))`) so React Query refetches — there is no Supabase Realtime.
 - Selectors: prefer accessible roles (`getByRole`, `getByLabel`) over `data-testid`. Use `data-testid` only when a control has no accessible name and adding one would change product UX.
-- Adding `data-testid` to product UI requires coordinating with [Frontend Agent.agent.md](.github/agents/Frontend%20Agent.agent.md) — don't fork ad-hoc test hooks.
+- Adding `data-testid` to product UI requires coordinating with [Frontend Agent](.github/agents/Frontend%20Agent.agent.md) — don't fork ad-hoc test hooks.
 - AI response tests use a `timeout` of at least 15,000 ms — network + model latency is real.
 - Always test empty state and one error path in addition to the happy path.
 - Screenshots and videos are captured automatically on failure — check `plos-app/playwright-report/` after a failing run.
 - The full E2E suite (minus `.skip` journeys) must pass before any merge from `dev` → `main`.
-- When iterating locally, prefer the **dev-server loop** (`E2E_REUSE_DEV=1` + `npm run dev` in another terminal) — it surfaces dev-only HMR/runtime errors that the build+start path hides. Use the build+start `webServer` only in CI.
-- Never reintroduce `@supabase/*` imports in any test file.
+- When iterating locally, prefer the **dev-server loop** (`E2E_REUSE_DEV=1` + `dotenv -e .env.test -- npm run dev` in another terminal) — it surfaces dev-only HMR/runtime errors that the build+start path hides. Use the build+start `webServer` only in CI.
+- Never reintroduce `@supabase/*` imports, `?sslmode=require`, or any non-localhost DB URL in any test file (LocalDBAgent prime directive).

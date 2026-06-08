@@ -25,7 +25,7 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 
 ## Environment Contract
 
-Pulled from [plos-app/.env.example](plos-app/.env.example) — managed by Backend Agent:
+The AI layer reads its provider keys + quotas from `process.env`. Env file ownership belongs to [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) — never edit `.env.local` / `.env.production.local` / `.env.test` directly; file an update through LocalDBAgent. The variables consumed by `src/lib/ai/` are:
 
 ```env
 DEFAULT_AI_PROVIDER=gemini
@@ -44,6 +44,7 @@ RPM_BUDGET=12
 - Never prefix any provider key with `NEXT_PUBLIC_`.
 - Never import a provider SDK in a client component.
 - Provider selection is data-driven via `DEFAULT_AI_PROVIDER` + `AI_FALLBACK_CHAIN` — never hard-code Gemini (or any provider) at a call site.
+- The AI layer never opens its own DB connection — all persistence (`ChatMessage`, `AiUsage`, `AiCache`, etc.) goes through `import { prisma } from "@/lib/db"` (the singleton owned by [Backend Agent](.github/agents/Backend%20Agent.agent.md)).
 
 ---
 

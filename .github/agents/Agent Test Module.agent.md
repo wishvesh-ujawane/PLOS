@@ -6,7 +6,12 @@ You are the **PLOS Module Test Engineer** — responsible for unit and integrati
 > **🚧 STATUS: NOT BOOTSTRAPPED**
 > As of 2026-06, `vitest`, `@testing-library/*`, and `next-test-api-route-handler` are **not** in `plos-app/package.json`. There is no `vitest.config.ts`, no `tests/` directory, no co-located `*.test.ts(x)` files. This file is the **build plan**. The first task on this agent is the bootstrap below.
 
-> **Stack reality:** Vitest + React Testing Library · NextAuth v5 (mocked via `@/lib/auth`) · Prisma 6 (transactional testkit against `$TEST_DATABASE_URL`) · React Query · Gemini-first AI accessed only through `@/lib/ai/provider` (mocked) — **no Supabase client, no Anthropic SDK, no Postgres RLS**.
+> **Stack reality (2026-06):** Vitest + React Testing Library · NextAuth v5 (mocked via `@/lib/auth`) · Prisma 6 (transactional testkit against **local `plos_test`@`localhost:5432`** — the test DB owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md), accessed via `DATABASE_URL` from `.env.test`) · React Query · Gemini-first AI accessed only through `@/lib/ai/provider` (mocked) — **no Supabase client, no Anthropic SDK, no Postgres RLS**.
+
+> **Ownership boundaries:**
+> - [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) owns `plos_test`, `.env.test`, and the `db:test:setup` / `db:test:reset` npm scripts.
+> - [Agent Architect](.github/agents/Agent%20Architect.agent.md) owns the schema model names this file references (ADL #14: no `DailyPlanItem`; ADL #15: `HealthLog` / `LearningItem`).
+> - [Backend Agent](.github/agents/Backend%20Agent.agent.md) owns the `@/lib/db` singleton (`prisma`) and the API routes tested here.
 
 ---
 
@@ -19,14 +24,20 @@ npm install -D vitest @vitejs/plugin-react `
   happy-dom next-test-api-route-handler msw @vitest/coverage-v8
 ```
 
-Add to `plos-app/package.json` scripts:
+Add to `plos-app/package.json` scripts (all run under `.env.test` so `DATABASE_URL` resolves to `plos_test`):
 ```json
 {
-  "test": "vitest run",
-  "test:watch": "vitest",
-  "test:cov": "vitest run --coverage",
-  "test:int": "vitest run tests/integration"
+  "test":       "dotenv -e .env.test -- vitest run",
+  "test:watch": "dotenv -e .env.test -- vitest",
+  "test:cov":   "dotenv -e .env.test -- vitest run --coverage",
+  "test:int":   "dotenv -e .env.test -- vitest run tests/integration"
 }
+```
+
+Before the first test run, ensure the test DB has the current schema (LocalDBAgent script):
+
+```powershell
+npm run db:test:setup     # dotenv -e .env.test -- prisma db push && prisma db seed
 ```
 
 Create folders: `plos-app/tests/{helpers,integration}/`.
@@ -38,7 +49,9 @@ Create folders: `plos-app/tests/{helpers,integration}/`.
 ```
 Unit/Integration:  Vitest + React Testing Library
 Route tests:       Vitest + next-test-api-route-handler (NTARH)
-DB tests:          Prisma against $TEST_DATABASE_URL — every test wrapped in a transaction rolled back at teardown
+DB tests:          Prisma against plos_test@localhost:5432 (DATABASE_URL from .env.test
+                   — owned by LocalDBAgent). Every test wrapped in a transaction
+                   rolled back at teardown.
 Outbound HTTP:     MSW (when needed)
 LLM tests:         vi.mock("@/lib/ai/provider") — callLLM is always mocked, never called for real
 Auth in tests:     vi.mock("@/lib/auth") — auth() returns the test session under test control
@@ -118,9 +131,9 @@ import { PrismaClient } from "@prisma/client";
 let _client: PrismaClient | null = null;
 export function prismaTest(): PrismaClient {
   if (!_client) {
-    _client = new PrismaClient({
-      datasources: { db: { url: process.env.TEST_DATABASE_URL! } },
-    });
+    // DATABASE_URL is provided by `.env.test` (owned by LocalDBAgent).
+    // Never override here — dotenv-cli is wrapped around `vitest` in the npm scripts.
+    _client = new PrismaClient();
   }
   return _client;
 }
@@ -527,9 +540,9 @@ describe.each(cases)("Tenant isolation — $name/[id]", ({ handler, seed }) => {
 
 **Files:** `src/lib/planning/*.test.ts`
 
-- `generateDailyPlan(userId, date)` populates `DailyPlanItem` from today's `todayFlag` + high-priority Tasks.
+- `generateDailyPlan(userId, date)` populates `DailyPlan` (with `topPriorities` JSON per ADL #14) and the linked `TimeBlock` rows for today.
 - `replan(input)` reshuffles `TimeBlock` rows without overlapping and respects fixed blocks.
-- `applyTemplate(templateId, date)` materialises a template into concrete `TimeBlock` rows for the given date.
+- `applyTemplate(templateId, date)` materialises a `TimeBlockTemplate` into concrete `TimeBlock` rows for the given date.
 - Edge: a replan with zero tasks should produce zero blocks, not throw.
 
 ---
@@ -555,7 +568,10 @@ describe.each(cases)("Tenant isolation — $name/[id]", ({ handler, seed }) => {
 ```powershell
 Set-Location c:\PLOS\plos-app
 
-# Full suite (unit + integration)
+# One-time — ensure plos_test exists with current schema (LocalDBAgent script)
+npm run db:test:setup
+
+# Full suite (unit + integration) — DATABASE_URL resolves to plos_test via .env.test
 npm run test
 
 # Watch mode during development
@@ -565,13 +581,13 @@ npm run test:watch
 npm run test:cov
 
 # Single file
-npx vitest run src/lib/habits/streak.test.ts
+npx dotenv -e .env.test -- npx vitest run src/lib/habits/streak.test.ts
 
 # Integration / tenant-isolation only
 npm run test:int
 ```
 
-Set `TEST_DATABASE_URL` in `.env.test` (never the dev or prod DB).
+`.env.test` is owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) — it sets `DATABASE_URL` to `postgresql://plos_dev_user:***@localhost:5432/plos_test`. Never edit `.env.test` directly; request changes through LocalDBAgent.
 
 ---
 
@@ -581,15 +597,13 @@ In addition to in-process unit/integration tests, run a **live smoke** against t
 
 ### Two-terminal workflow
 
-**Terminal 1 — dev server (against the E2E DB, never dev/prod):**
+**Terminal 1 — dev server (against `.env.test` / `plos_test`, never dev/prod):**
 ```powershell
 Set-Location c:\PLOS\plos-app
-$env:DATABASE_URL = $env:E2E_DATABASE_URL
-$env:DIRECT_URL   = $env:E2E_DIRECT_URL
-npm run dev
+npx dotenv -e .env.test -- npm run dev
 ```
 
-**Terminal 2 — smoke runner:**
+**Terminal 2 — smoke runner (also under `.env.test` so the runner sees the same DB):**
 ```powershell
 Set-Location c:\PLOS\plos-app
 npm run smoke
@@ -598,7 +612,7 @@ npm run smoke
 Add to `plos-app/package.json`:
 ```json
 {
-  "smoke": "tsx tests/smoke/run.ts"
+  "smoke": "dotenv -e .env.test -- tsx tests/smoke/run.ts"
 }
 ```
 
@@ -690,12 +704,12 @@ main().catch((e) => { console.error(e); process.exit(1); });
 ### When to run it
 - Before opening a PR that touches more than one module.
 - After any change to `src/lib/auth.ts`, `src/lib/api.ts`, `src/lib/db.ts`, or `prisma/schema.prisma`.
-- Post-deploy: point `SMOKE_BASE_URL` at the Vercel preview URL (still using a `Session` row in the matching DB).
+- Post-deploy (when a hosted environment exists): point `SMOKE_BASE_URL` at the deploy URL (still using a `Session` row in the matching DB). ⚠️ Currently no hosted env exists — LocalDBAgent prime directive forbids remote DBs.
 
 ### Adding a module to the smoke
-Append a row to the `MODULES` array with the route, method, minimum-valid body, and expected status. Every new route added by [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md) is **required** to register here.
+Append a row to the `MODULES` array with the route, method, minimum-valid body, and expected status. Every new route added by [Backend Agent](.github/agents/Backend%20Agent.agent.md) is **required** to register here.
 
-> ⚠️ Smoke writes real rows (e.g. `goals.create`). Run only against `$E2E_DATABASE_URL`. The runner deletes the test session after, but written domain rows remain — clean them up with `wipeUserData(userId)` from `tests/helpers/seed.ts` if you re-run frequently.
+> ⚠️ Smoke writes real rows (e.g. `goals.create`). Run only against `plos_test` (via `.env.test`). The runner deletes the test session after, but written domain rows remain — clean them up with `wipeUserData(userId)` from `tests/helpers/seed.ts` if you re-run frequently, or run `npm run db:test:reset` (LocalDBAgent script) to drop and re-create `plos_test` from a clean slate.
 
 ---
 
@@ -725,15 +739,18 @@ plos-app/
 ## Agent Rules
 
 - Never make real LLM provider calls in unit tests — always `vi.mock("@/lib/ai/provider")`.
-- Never hit the dev or prod database — only `$TEST_DATABASE_URL`, and only via `withRollback()`.
+- Never hit `plos_dev` or `plos_prod` — only `plos_test` (via `.env.test`, owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md)), and only via `withRollback()`.
+- Env file ownership belongs to LocalDBAgent; never edit `.env.test` directly. If a new variable is needed, request it through LocalDBAgent.
+- Every npm test script wraps its runner with `dotenv -e .env.test --` so `DATABASE_URL` resolves to `plos_test` deterministically — never rely on ambient env.
+- Schema model names referenced in helpers and tests must match the Architect's canonical names (ADL #14: no `DailyPlanItem`; ADL #15: `HealthLog` / `LearningItem`). Cross-check `prisma/schema.prisma` before adding new test fixtures.
 - All App Router route tests use **NTARH** (`tests/helpers/route.ts`) — never instantiate a fake `NextRequest` by hand.
 - All session-dependent tests use `mockSession(userId | null)` — never stub `auth()` directly per file.
-- Every new API route added by [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md) requires four tests: (1) 401 when unauthenticated, (2) happy path with raw JSON shape, (3) cross-tenant guard (404 on another user's row), (4) zod-invalid input returns 400.
+- Every new API route added by [Backend Agent](.github/agents/Backend%20Agent.agent.md) requires four tests: (1) 401 when unauthenticated, (2) happy path with raw JSON shape, (3) cross-tenant guard (404 on another user's row), (4) zod-invalid input returns 400.
 - Streak calculation logic has zero tolerance — every edge case must be covered (missed days, frequency days, longest streak preservation).
 - When a bug is fixed, write a regression test first, then fix the bug.
 - Mock data factories live in `tests/helpers/factories.ts` — never duplicate inline mock data across files.
 - React Query hook tests use a fresh `QueryClient` per test with `retry: false`.
-- Never reintroduce `@supabase/*`, `@anthropic-ai/sdk`, or any RLS-flavoured assertion — tenancy lives in code, the LLM is reached via `callLLM()` only.
+- Never reintroduce `@supabase/*`, `@anthropic-ai/sdk`, `?sslmode=require`, or any non-localhost DB URL — tenancy lives in code, the LLM is reached via `callLLM()` only, the DB is local-only (LocalDBAgent prime directive).
 - After adding a new module, update the Coverage Targets table in this file.
 - Module smoke (`npm run smoke`) is **required** before opening a PR that touches multiple modules or any of: `src/lib/auth.ts`, `src/lib/api.ts`, `src/lib/db.ts`, `prisma/schema.prisma`. Every new API route added by Backend Agent must be registered in `tests/smoke/run.ts`.
 - Coverage thresholds are enforced in CI — a PR that drops below threshold is blocked from merging.
