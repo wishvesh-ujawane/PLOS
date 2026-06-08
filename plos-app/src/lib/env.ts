@@ -18,7 +18,9 @@ const serverSchema = z.object({
   AI_FALLBACK_CHAIN: z.string().optional().default(""),
 
   GEMINI_API_KEY: z.string().optional().default(""),
+  GEMINI_MODEL: z.string().optional().default(""),
   OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().optional().default(""),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
   OLLAMA_BASE_URL: z.string().optional().default(""),
   GROQ_API_KEY: z.string().optional().default(""),

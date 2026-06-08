@@ -42,12 +42,29 @@ export interface AiCompletionResponse {
 
 export type AiProviderId = "gemini" | "openai" | "anthropic" | "ollama" | "groq";
 
+/** A single chunk yielded by a streaming completion. */
+export interface AiStreamChunk {
+  /** Incremental text delta since the last chunk. */
+  delta: string;
+  /** Provider's finish reason, when known. */
+  finishReason?: string;
+}
+
 export interface AiProvider {
   readonly id: AiProviderId;
   /** Whether this provider is configured (e.g. has an API key). */
   available(): boolean;
+  /** Default model name when the caller does not specify one. Provider-specific. */
+  defaultModel(): string;
   /** Make a single completion call. May throw. */
   complete(req: AiCompletionRequest): Promise<AiCompletionResponse>;
+  /**
+   * Optional streaming completion. Yields deltas as they arrive. Implementations
+   * should respect req.signal (AbortSignal) when provided.
+   */
+  completeStream?(
+    req: AiCompletionRequest & { signal?: AbortSignal },
+  ): AsyncIterable<AiStreamChunk>;
 }
 
 /** Thrown when no configured provider can handle the request. */

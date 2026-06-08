@@ -1,34 +1,204 @@
 "use client";
 
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type { ChatMessage } from "@/lib/validations/chat";
 
-export interface ChatAction {
-  type: "feature_request";
+export type ChatRole = "USER" | "ASSISTANT" | "SYSTEM";
+
+export type SavedAs =
+  | { kind: "backlog"; id: string; title: string }
+  | { kind: "task"; id: string; title: string }
+  | { kind: "goal"; id: string; title: string }
+  | { kind: "idea"; id: string; title: string }
+  | { kind: "journal"; id: string; date: string }
+  | { kind: "memory"; id: string; content: string }
+  | { kind: "error"; error: string };
+
+export interface ChatMessageRow {
+  id: string;
+  role: ChatRole;
+  content: string;
+  provider: string | null;
+  model: string | null;
+  errorCode: string | null;
+  actionsJson: SavedAs[] | null;
+  createdAt: string;
+}
+
+export interface ChatSession {
+  id: string;
   title: string;
-  description?: string;
-  area?: string;
-  priority?: "P1" | "P2" | "P3" | "P4";
-  savedAs?: { id: string; kind: string };
+  persona: string;
+  pinned: boolean;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  _count: { messages: number };
 }
 
-export interface ChatResponse {
-  reply: string;
-  actions: ChatAction[];
-  backlogSaved: number;
-  provider: string;
-  model: string;
+export interface ChatSessionDetail extends ChatSession {
+  messages: ChatMessageRow[];
 }
 
-export interface ChatRequest {
-  messages: ChatMessage[];
-  persona?: "builder";
-}
+// ─── Sessions ────────────────────────────────────────────────────────────────
 
-export function useSendChat() {
-  return useMutation<ChatResponse, Error, ChatRequest>({
-    mutationFn: (input) =>
-      api<ChatResponse>("/api/ai/chat", { method: "POST", body: input }),
+export function useChatSessions(includeArchived = false) {
+  return useQuery({
+    queryKey: ["chat-sessions", { includeArchived }],
+    queryFn: () =>
+      api<{ sessions: ChatSession[] }>(
+        `/api/ai/sessions${includeArchived ? "?archived=true" : ""}`,
+      ).then((r) => r.sessions),
   });
+}
+
+export function useChatSession(id: string | null) {
+  return useQuery({
+    queryKey: ["chat-session", id],
+    enabled: Boolean(id),
+    queryFn: () =>
+      api<{ session: ChatSessionDetail }>(`/api/ai/sessions/${id}`).then(
+        (r) => r.session,
+      ),
+  });
+}
+
+export function useUpdateChatSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...patch
+    }: {
+      id: string;
+      title?: string;
+      pinned?: boolean;
+      archived?: boolean;
+    }) =>
+      api<{ session: ChatSession }>(`/api/ai/sessions/${id}`, {
+        method: "PATCH",
+        body: patch,
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["chat-sessions"] });
+      qc.invalidateQueries({ queryKey: ["chat-session", vars.id] });
+    },
+  });
+}
+
+export function useDeleteChatSession() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api<{ ok: true }>(`/api/ai/sessions/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["chat-sessions"] }),
+  });
+}
+
+// ─── Streaming send ──────────────────────────────────────────────────────────
+
+export interface ChatStreamEvents {
+  onSession?: (sessionId: string) => void;
+  onToken?: (delta: string) => void;
+  onDone?: (info: {
+    sessionId: string;
+    messageId: string;
+    actions: SavedAs[];
+    provider: string;
+    model: string;
+  }) => void;
+  onError?: (info: { status: number; message: string }) => void;
+}
+
+export interface SendOptions {
+  sessionId?: string;
+  content: string;
+  persona?: "builder";
+  signal?: AbortSignal;
+  events?: ChatStreamEvents;
+}
+
+/**
+ * Calls /api/ai/chat as an SSE stream, parses events, and invokes callbacks.
+ * Returns a promise that resolves when the stream ends.
+ */
+export async function sendChatStream(opts: SendOptions): Promise<void> {
+  const res = await fetch("/api/ai/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      sessionId: opts.sessionId,
+      content: opts.content,
+      persona: opts.persona ?? "builder",
+    }),
+    signal: opts.signal,
+  });
+
+  if (!res.ok || !res.body) {
+    const text = await res.text().catch(() => "");
+    let message = text || res.statusText || "Chat request failed";
+    try {
+      const j = JSON.parse(text);
+      if (j?.error) message = j.error;
+    } catch {
+      /* ignore */
+    }
+    opts.events?.onError?.({ status: res.status, message });
+    return;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await reader.read();
+    } catch {
+      // Aborted or network blip — exit silently; caller decides what to do.
+      return;
+    }
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+
+    // SSE frames are separated by a blank line.
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+
+    for (const frame of frames) {
+      const dataLine = frame.split("\n").find((l) => l.startsWith("data: "));
+      if (!dataLine) continue;
+      const payload = dataLine.slice(6).trim();
+      if (payload === "[DONE]") return;
+      try {
+        const evt = JSON.parse(payload);
+        switch (evt.type) {
+          case "session":
+            opts.events?.onSession?.(evt.sessionId);
+            break;
+          case "token":
+            opts.events?.onToken?.(evt.delta);
+            break;
+          case "done":
+            opts.events?.onDone?.({
+              sessionId: evt.sessionId,
+              messageId: evt.messageId,
+              actions: evt.actions ?? [],
+              provider: evt.provider ?? "",
+              model: evt.model ?? "",
+            });
+            break;
+          case "error":
+            opts.events?.onError?.({
+              status: evt.status ?? 500,
+              message: evt.message ?? "Stream error",
+            });
+            break;
+        }
+      } catch {
+        // ignore malformed frame
+      }
+    }
+  }
 }

@@ -1,222 +1,744 @@
 "use client";
 
-import * as React from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import Link from "next/link";
-import { Card } from "@/components/ui/card";
+import {
+  Bot,
+  User as UserIcon,
+  Send,
+  StopCircle,
+  Plus,
+  Trash2,
+  Pin,
+  PinOff,
+  Pencil,
+  Bookmark,
+  CheckSquare,
+  Target,
+  Lightbulb,
+  BookOpen,
+  Brain,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { useSendChat, type ChatAction } from "@/hooks/useChat";
-import { useQueryClient } from "@tanstack/react-query";
-import { Send, Sparkles, Bookmark, Loader2, Bot, User, AlertCircle, Trash2 } from "lucide-react";
+import {
+  useChatSessions,
+  useChatSession,
+  useUpdateChatSession,
+  useDeleteChatSession,
+  sendChatStream,
+  type ChatSession,
+  type ChatMessageRow,
+  type SavedAs,
+} from "@/hooks/useChat";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 
-interface ChatTurn {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  actions?: ChatAction[];
-  error?: string;
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function relativeBucket(dateIso: string): string {
+  const d = new Date(dateIso);
+  const today = new Date();
+  const startToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const startYday = new Date(startToday.getTime() - 86400_000);
+  const startWeek = new Date(startToday.getTime() - 7 * 86400_000);
+  if (d >= startToday) return "Today";
+  if (d >= startYday) return "Yesterday";
+  if (d >= startWeek) return "This week";
+  return "Older";
 }
 
-const GREETING =
-  "Hey — PLOS Builder here. Tell me what you want to add or change. I'll save anything that looks like a feature request to your backlog so you can pick it up later.";
-
-export function ChatPanel() {
-  const [turns, setTurns] = React.useState<ChatTurn[]>([
-    { id: "intro", role: "assistant", content: GREETING },
-  ]);
-  const [draft, setDraft] = React.useState("");
-  const sendMutation = useSendChat();
-  const qc = useQueryClient();
-  const scrollerRef = React.useRef<HTMLDivElement>(null);
-  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-
-  React.useEffect(() => {
-    const el = scrollerRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [turns, sendMutation.isPending]);
-
-  async function send() {
-    const text = draft.trim();
-    if (!text || sendMutation.isPending) return;
-
-    const userTurn: ChatTurn = {
-      id: crypto.randomUUID(),
-      role: "user",
-      content: text,
-    };
-    const nextTurns = [...turns, userTurn];
-    setTurns(nextTurns);
-    setDraft("");
-
-    // Build history for the API: skip the static intro, send everything else
-    const apiMessages = nextTurns
-      .filter((t) => t.id !== "intro")
-      .map((t) => ({ role: t.role, content: t.content }));
-
-    try {
-      const result = await sendMutation.mutateAsync({
-        messages: apiMessages,
-        persona: "builder",
-      });
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: result.reply,
-          actions: result.actions,
-        },
-      ]);
-      if (result.backlogSaved > 0) {
-        toast.success(
-          result.backlogSaved === 1
-            ? "1 item saved to backlog"
-            : `${result.backlogSaved} items saved to backlog`,
-        );
-        qc.invalidateQueries({ queryKey: ["backlog"] });
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Chat failed";
-      setTurns((prev) => [
-        ...prev,
-        {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: msg,
-          error: msg,
-        },
-      ]);
+function groupSessions(sessions: ChatSession[]) {
+  const pinned: ChatSession[] = [];
+  const buckets: Record<string, ChatSession[]> = {};
+  for (const s of sessions) {
+    if (s.pinned) {
+      pinned.push(s);
+      continue;
     }
+    const b = relativeBucket(s.updatedAt);
+    (buckets[b] ||= []).push(s);
+  }
+  return { pinned, buckets };
+}
+
+// ─── Sidebar ─────────────────────────────────────────────────────────────────
+
+function ChatSidebar({
+  activeId,
+  onSelect,
+  onNew,
+}: {
+  activeId: string | null;
+  onSelect: (id: string) => void;
+  onNew: () => void;
+}) {
+  const { data: sessions = [], isLoading } = useChatSessions();
+  const grouped = useMemo(() => groupSessions(sessions), [sessions]);
+  const updateMut = useUpdateChatSession();
+  const deleteMut = useDeleteChatSession();
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+
+  function startEdit(s: ChatSession) {
+    setEditingId(s.id);
+    setEditTitle(s.title);
+  }
+  function commitEdit() {
+    if (!editingId) return;
+    const t = editTitle.trim();
+    if (t) updateMut.mutate({ id: editingId, title: t });
+    setEditingId(null);
   }
 
-  function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      send();
-    }
-  }
-
-  function clearChat() {
-    setTurns([{ id: "intro", role: "assistant", content: GREETING }]);
-    setDraft("");
-    textareaRef.current?.focus();
-  }
+  const bucketOrder = ["Today", "Yesterday", "This week", "Older"];
 
   return (
-    <div className="flex h-[calc(100vh-9rem)] flex-col gap-3">
-      <Card
-        ref={scrollerRef}
-        className="flex-1 overflow-y-auto p-4 sm:p-6"
-      >
-        <div className="mx-auto max-w-3xl space-y-4">
-          {turns.map((t) => (
-            <ChatBubble key={t.id} turn={t} />
-          ))}
-          {sendMutation.isPending ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Builder is thinking…
-            </div>
-          ) : null}
-        </div>
-      </Card>
-
-      <Card className="p-3 sm:p-4">
-        <div className="mx-auto max-w-3xl space-y-2">
-          <Textarea
-            ref={textareaRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKeyDown}
-            disabled={sendMutation.isPending}
-            placeholder="Ask anything or describe a feature you want… (Enter to send, Shift+Enter for newline)"
-            className="min-h-[60px] resize-y"
-          />
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Builder persona</span>
-              <span aria-hidden>·</span>
-              <Link href="/backlog" className="underline-offset-2 hover:underline">
-                View backlog
-              </Link>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={clearChat}
-                disabled={sendMutation.isPending || turns.length <= 1}
-              >
-                <Trash2 className="mr-1 h-3.5 w-3.5" />
-                Clear
-              </Button>
-              <Button
-                type="button"
-                onClick={send}
-                disabled={sendMutation.isPending || !draft.trim()}
-              >
-                <Send className="mr-1 h-4 w-4" />
-                Send
-              </Button>
-            </div>
+    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-border bg-card/40">
+      <div className="border-b border-border p-3">
+        <Button onClick={onNew} className="w-full justify-start gap-2" size="sm">
+          <Plus className="h-4 w-4" />
+          New chat
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto px-2 py-2">
+        {isLoading ? (
+          <div className="flex items-center gap-2 px-2 py-4 text-xs text-muted-foreground">
+            <Loader2 className="h-3 w-3 animate-spin" /> Loading…
           </div>
-        </div>
-      </Card>
+        ) : sessions.length === 0 ? (
+          <div className="px-2 py-4 text-xs text-muted-foreground">
+            No conversations yet.
+          </div>
+        ) : (
+          <>
+            {grouped.pinned.length > 0 && (
+              <SidebarGroup label="Pinned">
+                {grouped.pinned.map((s) => (
+                  <SessionRow
+                    key={s.id}
+                    session={s}
+                    active={s.id === activeId}
+                    editing={editingId === s.id}
+                    editTitle={editTitle}
+                    onEditTitle={setEditTitle}
+                    onSelect={() => onSelect(s.id)}
+                    onStartEdit={() => startEdit(s)}
+                    onCommitEdit={commitEdit}
+                    onTogglePin={() =>
+                      updateMut.mutate({ id: s.id, pinned: !s.pinned })
+                    }
+                    onDelete={() => {
+                      if (confirm(`Delete chat "${s.title}"?`)) {
+                        deleteMut.mutate(s.id, {
+                          onSuccess: () => {
+                            if (s.id === activeId) onNew();
+                          },
+                        });
+                      }
+                    }}
+                  />
+                ))}
+              </SidebarGroup>
+            )}
+            {bucketOrder.map(
+              (b) =>
+                grouped.buckets[b]?.length > 0 && (
+                  <SidebarGroup key={b} label={b}>
+                    {grouped.buckets[b].map((s) => (
+                      <SessionRow
+                        key={s.id}
+                        session={s}
+                        active={s.id === activeId}
+                        editing={editingId === s.id}
+                        editTitle={editTitle}
+                        onEditTitle={setEditTitle}
+                        onSelect={() => onSelect(s.id)}
+                        onStartEdit={() => startEdit(s)}
+                        onCommitEdit={commitEdit}
+                        onTogglePin={() =>
+                          updateMut.mutate({ id: s.id, pinned: !s.pinned })
+                        }
+                        onDelete={() => {
+                          if (confirm(`Delete chat "${s.title}"?`)) {
+                            deleteMut.mutate(s.id, {
+                              onSuccess: () => {
+                                if (s.id === activeId) onNew();
+                              },
+                            });
+                          }
+                        }}
+                      />
+                    ))}
+                  </SidebarGroup>
+                ),
+            )}
+          </>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function SidebarGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mb-3">
+      <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+        {label}
+      </div>
+      <div className="space-y-0.5">{children}</div>
     </div>
   );
 }
 
-function ChatBubble({ turn }: { turn: ChatTurn }) {
-  const isUser = turn.role === "user";
+function SessionRow({
+  session,
+  active,
+  editing,
+  editTitle,
+  onEditTitle,
+  onSelect,
+  onStartEdit,
+  onCommitEdit,
+  onTogglePin,
+  onDelete,
+}: {
+  session: ChatSession;
+  active: boolean;
+  editing: boolean;
+  editTitle: string;
+  onEditTitle: (s: string) => void;
+  onSelect: () => void;
+  onStartEdit: () => void;
+  onCommitEdit: () => void;
+  onTogglePin: () => void;
+  onDelete: () => void;
+}) {
   return (
-    <div className={cn("flex gap-3", isUser && "flex-row-reverse")}>
-      <div
-        className={cn(
-          "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs",
-          isUser
-            ? "bg-primary text-primary-foreground"
-            : turn.error
-              ? "bg-destructive/10 text-destructive"
-              : "bg-secondary text-secondary-foreground",
-        )}
-      >
-        {isUser ? <User className="h-3.5 w-3.5" /> : turn.error ? <AlertCircle className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
-      </div>
-      <div className={cn("min-w-0 max-w-[85%] space-y-2", isUser && "items-end")}>
+    <div
+      className={cn(
+        "group relative rounded-md px-2 py-1.5 text-sm transition-colors",
+        active
+          ? "bg-accent text-accent-foreground"
+          : "hover:bg-accent/60 text-foreground/85",
+      )}
+    >
+      {editing ? (
+        <input
+          autoFocus
+          value={editTitle}
+          onChange={(e) => onEditTitle(e.target.value)}
+          onBlur={onCommitEdit}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onCommitEdit();
+            if (e.key === "Escape") onCommitEdit();
+          }}
+          className="w-full bg-transparent text-sm outline-none"
+        />
+      ) : (
+        <button
+          onClick={onSelect}
+          className="block w-full truncate text-left"
+          title={session.title}
+        >
+          <span className="flex items-center gap-1.5">
+            {session.pinned && <Pin className="h-3 w-3 shrink-0 text-primary" />}
+            <span className="truncate">{session.title}</span>
+          </span>
+          <span className="block text-[10px] text-muted-foreground">
+            {session._count.messages} msg
+          </span>
+        </button>
+      )}
+      {!editing && (
+        <div className="absolute right-1 top-1 hidden gap-0.5 group-hover:flex">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onStartEdit();
+            }}
+            className="rounded p-1 hover:bg-background"
+            title="Rename"
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePin();
+            }}
+            className="rounded p-1 hover:bg-background"
+            title={session.pinned ? "Unpin" : "Pin"}
+          >
+            {session.pinned ? (
+              <PinOff className="h-3 w-3" />
+            ) : (
+              <Pin className="h-3 w-3" />
+            )}
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+            className="rounded p-1 hover:bg-destructive/20 hover:text-destructive"
+            title="Delete"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Message bubble ──────────────────────────────────────────────────────────
+
+const SAVED_META: Record<
+  SavedAs["kind"],
+  { label: string; icon: React.ElementType; href?: (s: SavedAs) => string; variant: "outline" | "secondary" }
+> = {
+  backlog: { label: "backlog", icon: Bookmark, href: () => "/backlog", variant: "outline" },
+  task: { label: "task", icon: CheckSquare, href: () => "/tasks", variant: "outline" },
+  goal: { label: "goal", icon: Target, href: () => "/goals", variant: "outline" },
+  idea: { label: "idea", icon: Lightbulb, href: () => "/ideas", variant: "outline" },
+  journal: { label: "journal", icon: BookOpen, href: () => "/journal", variant: "outline" },
+  memory: { label: "memory", icon: Brain, href: () => "/settings", variant: "secondary" },
+  error: { label: "error", icon: AlertCircle, variant: "secondary" },
+};
+
+function SavedChip({ saved }: { saved: SavedAs }) {
+  const meta = SAVED_META[saved.kind];
+  const Icon = meta.icon;
+  const label =
+    saved.kind === "error"
+      ? `Couldn't save: ${saved.error.slice(0, 80)}`
+      : saved.kind === "journal"
+        ? `Journal · ${saved.date}`
+        : saved.kind === "memory"
+          ? `Remembered: ${saved.content.slice(0, 60)}`
+          : `${meta.label}: ${saved.title}`;
+  const body = (
+    <Badge
+      variant={meta.variant}
+      className="gap-1 max-w-full truncate text-[11px]"
+      title={label}
+    >
+      <Icon className="h-3 w-3 shrink-0" />
+      <span className="truncate">{label}</span>
+    </Badge>
+  );
+  if (meta.href && saved.kind !== "error") {
+    return (
+      <Link href={meta.href(saved)} className="inline-block max-w-full">
+        {body}
+      </Link>
+    );
+  }
+  return body;
+}
+
+function MessageBubble({
+  role,
+  content,
+  actions,
+  streaming,
+  error,
+}: {
+  role: "USER" | "ASSISTANT" | "SYSTEM";
+  content: string;
+  actions?: SavedAs[];
+  streaming?: boolean;
+  error?: string | null;
+}) {
+  const isUser = role === "USER";
+  const Icon = isUser ? UserIcon : Bot;
+  return (
+    <div className={cn("flex w-full gap-3", isUser && "justify-end")}>
+      {!isUser && (
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <Icon className="h-4 w-4" />
+        </div>
+      )}
+      <div className={cn("flex max-w-[min(80%,720px)] flex-col gap-1.5", isUser && "items-end")}>
         <div
           className={cn(
-            "rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words",
+            "whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
             isUser
-              ? "bg-primary text-primary-foreground rounded-tr-sm"
-              : turn.error
-                ? "bg-destructive/10 text-destructive rounded-tl-sm border border-destructive/20"
-                : "bg-muted rounded-tl-sm",
+              ? "bg-primary text-primary-foreground"
+              : "bg-card text-foreground border border-border",
+            error && "border-destructive/60",
           )}
         >
-          {turn.content}
+          {content}
+          {streaming && (
+            <span className="ml-1 inline-block h-3.5 w-1.5 -mb-0.5 animate-pulse bg-current align-middle opacity-70" />
+          )}
+          {error && (
+            <div className="mt-1 text-xs text-destructive">{error}</div>
+          )}
         </div>
-        {turn.actions && turn.actions.length > 0 ? (
-          <div className={cn("space-y-1.5", isUser && "flex flex-col items-end")}>
-            {turn.actions.map((a, i) => (
-              <Link
-                key={i}
-                href="/backlog"
-                className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-              >
-                <Bookmark className="h-3 w-3" />
-                <span className="font-medium text-foreground">Saved to backlog:</span>
-                <span className="max-w-[260px] truncate">{a.title}</span>
-                {a.area ? <Badge variant="outline" className="ml-1 text-[10px]">{a.area}</Badge> : null}
-                {a.priority ? <Badge variant="outline" className="text-[10px]">{a.priority}</Badge> : null}
-              </Link>
+        {actions && actions.length > 0 && (
+          <div className="flex flex-wrap gap-1">
+            {actions.map((a, i) => (
+              <SavedChip key={i} saved={a} />
             ))}
           </div>
-        ) : null}
+        )}
+      </div>
+      {isUser && (
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Icon className="h-4 w-4" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Intro card ──────────────────────────────────────────────────────────────
+
+const INTRO_SUGGESTIONS = [
+  "Help me plan tomorrow",
+  "I want a Pomodoro timer on the planning page",
+  "Add a task to call mum this Friday",
+  "Remember that I'm a Next.js developer",
+];
+
+function IntroCard({ onPick }: { onPick: (s: string) => void }) {
+  return (
+    <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 py-8 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary">
+        <Bot className="h-7 w-7" />
+      </div>
+      <div>
+        <h2 className="text-lg font-semibold">PLOS Builder</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Your product partner and life-OS co-pilot. I can chat, file tasks,
+          capture ideas, log feature requests, and remember things about you.
+        </p>
+      </div>
+      <div className="grid w-full gap-2 sm:grid-cols-2">
+        {INTRO_SUGGESTIONS.map((s) => (
+          <button
+            key={s}
+            onClick={() => onPick(s)}
+            className="rounded-lg border border-border bg-card/40 px-3 py-2 text-left text-sm hover:bg-accent"
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main ────────────────────────────────────────────────────────────────────
+
+export function ChatPanel() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const qc = useQueryClient();
+
+  const sessionIdFromUrl = params.get("s");
+  const [activeId, setActiveId] = useState<string | null>(sessionIdFromUrl);
+
+  // Local streaming state. We merge this with persisted DB messages.
+  const [draftMessages, setDraftMessages] = useState<
+    Array<
+      Pick<ChatMessageRow, "id" | "role" | "content"> & {
+        streaming?: boolean;
+        actions?: SavedAs[];
+        error?: string | null;
+      }
+    >
+  >([]);
+  const [input, setInput] = useState("");
+  const [sending, setSending] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Sync URL → activeId
+  useEffect(() => {
+    setActiveId(sessionIdFromUrl);
+    setDraftMessages([]);
+  }, [sessionIdFromUrl]);
+
+  const { data: session, isLoading: loadingSession } = useChatSession(activeId);
+
+  // Combined list: persisted + draft (last assistant draft if streaming)
+  const persisted = session?.messages ?? [];
+  const messages = useMemo(() => {
+    if (draftMessages.length === 0) return persisted;
+    // draftMessages includes the just-sent user + the streaming assistant.
+    // Persisted may already contain the user (after first reload of stream).
+    return [...persisted, ...draftMessages];
+  }, [persisted, draftMessages]);
+
+  // Auto-scroll on new content
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages.length, draftMessages]);
+
+  function selectSession(id: string) {
+    abortRef.current?.abort();
+    setActiveId(id);
+    setDraftMessages([]);
+    router.push(`/chat?s=${id}`);
+  }
+
+  function newChat() {
+    abortRef.current?.abort();
+    setActiveId(null);
+    setDraftMessages([]);
+    setInput("");
+    router.push("/chat");
+    composerRef.current?.focus();
+  }
+
+  async function send(message: string) {
+    const text = message.trim();
+    if (!text || sending) return;
+    setSending(true);
+    setInput("");
+
+    const userTurn = {
+      id: `draft-user-${Date.now()}`,
+      role: "USER" as const,
+      content: text,
+    };
+    const assistantTurn = {
+      id: `draft-asst-${Date.now()}`,
+      role: "ASSISTANT" as const,
+      content: "",
+      streaming: true,
+      actions: undefined as SavedAs[] | undefined,
+      error: null as string | null,
+    };
+    setDraftMessages([userTurn, assistantTurn]);
+
+    const aborter = new AbortController();
+    abortRef.current = aborter;
+
+    let liveAssistantText = "";
+    let liveActions: SavedAs[] = [];
+    let liveError: string | null = null;
+
+    try {
+      await sendChatStream({
+        sessionId: activeId ?? undefined,
+        content: text,
+        signal: aborter.signal,
+        events: {
+          onSession: (id) => {
+            if (!activeId) {
+              setActiveId(id);
+              router.replace(`/chat?s=${id}`);
+            }
+          },
+          onToken: (delta) => {
+            liveAssistantText += delta;
+            setDraftMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last) next[next.length - 1] = { ...last, content: liveAssistantText };
+              return next;
+            });
+          },
+          onDone: ({ actions }) => {
+            liveActions = actions;
+            setDraftMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last)
+                next[next.length - 1] = {
+                  ...last,
+                  streaming: false,
+                  actions: actions,
+                };
+              return next;
+            });
+            if (actions.length) {
+              const kinds = actions.reduce<Record<string, number>>((acc, a) => {
+                acc[a.kind] = (acc[a.kind] ?? 0) + 1;
+                return acc;
+              }, {});
+              const summary = Object.entries(kinds)
+                .map(([k, n]) => `${n} ${k}${n > 1 ? "s" : ""}`)
+                .join(", ");
+              toast.success(`Saved: ${summary}`);
+              // Invalidate affected module queries.
+              for (const a of actions) {
+                qc.invalidateQueries({ queryKey: [a.kind] });
+                if (a.kind === "backlog") qc.invalidateQueries({ queryKey: ["backlog"] });
+                if (a.kind === "task") qc.invalidateQueries({ queryKey: ["tasks"] });
+                if (a.kind === "goal") qc.invalidateQueries({ queryKey: ["goals"] });
+                if (a.kind === "idea") qc.invalidateQueries({ queryKey: ["ideas"] });
+                if (a.kind === "journal") qc.invalidateQueries({ queryKey: ["journal"] });
+                if (a.kind === "memory") qc.invalidateQueries({ queryKey: ["ai-memory"] });
+              }
+            }
+          },
+          onError: ({ status, message }) => {
+            liveError = `${status === 503 ? "AI temporarily unavailable" : "Error"}: ${message}`;
+            setDraftMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last)
+                next[next.length - 1] = {
+                  ...last,
+                  streaming: false,
+                  error: liveError,
+                };
+              return next;
+            });
+          },
+        },
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Stream failed";
+      setDraftMessages((prev) => {
+        const next = [...prev];
+        const last = next[next.length - 1];
+        if (last) next[next.length - 1] = { ...last, streaming: false, error: msg };
+        return next;
+      });
+    } finally {
+      setSending(false);
+      abortRef.current = null;
+      // Refresh persisted history so the draft messages get replaced by real rows.
+      // Small delay lets the server-side commit complete.
+      setTimeout(() => {
+        qc.invalidateQueries({ queryKey: ["chat-sessions"] });
+        if (activeId) qc.invalidateQueries({ queryKey: ["chat-session", activeId] });
+        // We may have just learned the id from onSession — re-invalidate using
+        // closure variables in that case.
+        setDraftMessages([]);
+      }, 250);
+      // Silence unused-variable warnings in dev — these are kept for clarity.
+      void liveAssistantText;
+      void liveActions;
+      void liveError;
+    }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
+    setSending(false);
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      send(input);
+    }
+  }
+
+  const showIntro = !activeId && messages.length === 0 && !sending;
+
+  return (
+    <div className="flex h-[calc(100vh-7rem)] -m-6 overflow-hidden border-t border-border">
+      <ChatSidebar
+        activeId={activeId}
+        onSelect={selectSession}
+        onNew={newChat}
+      />
+      <div className="flex flex-1 flex-col overflow-hidden">
+        {/* Header */}
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card/40 px-4">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium">
+              {session?.title ?? (activeId ? "Loading…" : "New chat")}
+            </div>
+            <div className="text-[10px] text-muted-foreground">
+              PLOS Builder · gemini
+            </div>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+          {loadingSession && activeId && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" /> Loading conversation…
+            </div>
+          )}
+          {showIntro && <IntroCard onPick={(s) => send(s)} />}
+          <div className="mx-auto flex max-w-3xl flex-col gap-4">
+            {messages.map((m) => {
+              const isDraft = "streaming" in m;
+              const actions = isDraft
+                ? m.actions
+                : ((m as ChatMessageRow).actionsJson as SavedAs[] | null) ?? undefined;
+              const streaming = isDraft ? m.streaming : false;
+              const error = isDraft ? m.error : null;
+              return (
+                <MessageBubble
+                  key={m.id}
+                  role={m.role}
+                  content={m.content}
+                  actions={actions ?? undefined}
+                  streaming={streaming}
+                  error={error}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Composer */}
+        <div className="shrink-0 border-t border-border bg-card/40 p-3">
+          <div className="mx-auto flex max-w-3xl items-end gap-2">
+            <Textarea
+              ref={composerRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Talk to PLOS Builder… (Shift+Enter for new line)"
+              rows={1}
+              className="max-h-40 min-h-[40px] resize-none"
+            />
+            {sending ? (
+              <Button
+                onClick={stop}
+                variant="destructive"
+                size="icon"
+                title="Stop"
+              >
+                <StopCircle className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button
+                onClick={() => send(input)}
+                disabled={!input.trim()}
+                size="icon"
+                title="Send (Enter)"
+              >
+                <Send className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+          <div className="mx-auto mt-1.5 max-w-3xl text-[10px] text-muted-foreground">
+            Replies stream live. Press the stop button to interrupt.
+            Feature requests, tasks, goals, ideas, journal moments and personal
+            facts are captured automatically.
+          </div>
+        </div>
       </div>
     </div>
   );

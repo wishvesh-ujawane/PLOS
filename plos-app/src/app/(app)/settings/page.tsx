@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { MemorySection } from "@/components/settings/MemorySection";
 
 export default function SettingsPage() {
   const { data } = useSession();
@@ -17,7 +18,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4 max-w-xl">
+    <div className="space-y-4 max-w-2xl">
       <h1 className="text-2xl font-semibold">Settings</h1>
       <Card>
         <CardHeader>
@@ -30,6 +31,7 @@ export default function SettingsPage() {
           </Button>
         </CardContent>
       </Card>
+      <MemorySection />
     </div>
   );
 }

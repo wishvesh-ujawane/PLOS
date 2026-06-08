@@ -8,6 +8,7 @@ import type {
   AiCompletionRequest,
   AiCompletionResponse,
   AiProvider,
+  AiStreamChunk,
 } from "../types";
 
 const DEFAULT_MODEL = process.env.DEFAULT_AI_MODEL || "gemini-1.5-flash";
@@ -36,6 +37,10 @@ export const geminiProvider: AiProvider = {
 
   available() {
     return Boolean(process.env.GEMINI_API_KEY);
+  },
+
+  defaultModel() {
+    return process.env.GEMINI_MODEL || process.env.DEFAULT_AI_MODEL || DEFAULT_MODEL;
   },
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
@@ -85,5 +90,49 @@ export const geminiProvider: AiProvider = {
         outputTokens: usageMeta?.candidatesTokenCount,
       },
     };
+  },
+
+  async *completeStream(
+    req: AiCompletionRequest & { signal?: AbortSignal },
+  ): AsyncIterable<AiStreamChunk> {
+    const modelName = req.model || DEFAULT_MODEL;
+    const model = getModel(modelName, req.system, req.jsonMode);
+    if (!model) {
+      throw new Error("Gemini provider is not configured (missing GEMINI_API_KEY).");
+    }
+
+    const history = req.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
+
+    if (history.length === 0) {
+      throw new Error("Gemini: at least one user message is required.");
+    }
+
+    const last = history[history.length - 1];
+    const priorHistory = history.slice(0, -1);
+
+    const chat = model.startChat({
+      history: priorHistory,
+      generationConfig: {
+        temperature: req.temperature ?? 0.7,
+        maxOutputTokens: req.maxOutputTokens ?? 2048,
+      },
+    });
+
+    const stream = await chat.sendMessageStream(last.parts[0].text);
+
+    for await (const chunk of stream.stream) {
+      if (req.signal?.aborted) {
+        // Best-effort abort — Gemini SDK doesn't yet support cancel mid-stream,
+        // but stopping iteration prevents further deltas reaching the client.
+        return;
+      }
+      const delta = chunk.text();
+      if (delta) yield { delta };
+    }
   },
 };
