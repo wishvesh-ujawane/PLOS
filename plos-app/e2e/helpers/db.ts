@@ -1,0 +1,91 @@
+/**
+ * DB helpers for E2E tests.
+ * Direct Prisma access against `plos_test` (NEVER against dev / prod).
+ *
+ * Use these in test.beforeEach to keep specs independent.
+ */
+import { PrismaClient } from "@prisma/client";
+
+let _prisma: PrismaClient | null = null;
+
+export function prismaTest(): PrismaClient {
+  if (_prisma) return _prisma;
+  const url = process.env.DATABASE_URL ?? "";
+  if (!/\/plos_test(\b|$|\?)/i.test(url)) {
+    throw new Error(`[prismaTest] DATABASE_URL must end in /plos_test. Got: ${url}`);
+  }
+  _prisma = new PrismaClient();
+  return _prisma;
+}
+
+/**
+ * Remove every row of user-scoped data for the given user.
+ * Leaves the User row itself intact (auth helpers depend on it).
+ */
+export async function wipeUserData(userId: string): Promise<void> {
+  const p = prismaTest();
+  // Order matters: children before parents (FKs).
+  await p.subTask.deleteMany({ where: { project: { userId } } });
+  await p.task.deleteMany({ where: { userId } });
+  await p.timeBlock.deleteMany({ where: { userId } });
+  await p.timeBlockTemplate.deleteMany({ where: { userId } });
+  await p.habitLog.deleteMany({ where: { userId } });
+  await p.habit.deleteMany({ where: { userId } });
+  await p.dailyPlan.deleteMany({ where: { userId } });
+  await p.journal.deleteMany({ where: { userId } });
+  await p.healthLog.deleteMany({ where: { userId } });
+  await p.learningItem.deleteMany({ where: { userId } });
+  await p.idea.deleteMany({ where: { userId } });
+  await p.goal.deleteMany({ where: { userId } });
+  await p.project.deleteMany({ where: { userId } });
+  // Sessions cleared so the cookie set in a previous test doesn't bleed.
+  await p.session.deleteMany({ where: { userId } });
+}
+
+/**
+ * Optional baseline data for read-only tests that just need *something*
+ * on the page. Specs that exercise creation should NOT call this.
+ */
+export async function seedBaseline(userId: string): Promise<void> {
+  const p = prismaTest();
+  await p.task.createMany({
+    data: [
+      {
+        userId,
+        title: "Baseline task A",
+        priority: "P2",
+      },
+      {
+        userId,
+        title: "Baseline task B",
+        priority: "P3",
+      },
+    ],
+  });
+  await p.habit.create({
+    data: {
+      userId,
+      title: "Baseline habit",
+    },
+  });
+  await p.goal.create({
+    data: {
+      userId,
+      title: "Baseline goal",
+      category: "PERSONAL",
+      horizon: "MEDIUM",
+    },
+  });
+}
+
+/**
+ * Look up the canonical E2E user by email. Created by global.setup.ts.
+ */
+export async function getE2EUserId(): Promise<string> {
+  const email = process.env.E2E_TEST_EMAIL ?? "plos-e2e@test.local";
+  const user = await prismaTest().user.findUnique({ where: { email } });
+  if (!user) {
+    throw new Error(`[getE2EUserId] User ${email} not found. Did global setup run?`);
+  }
+  return user.id;
+}

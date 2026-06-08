@@ -31,6 +31,11 @@ yarn-error.log*
 .env.*.local
 .env.development
 .env.production
+.env.supabase.backup
+# NOTE: .env.test is INTENTIONALLY tracked (no real secrets, points to localhost test DB)
+
+# database snapshots (raw SQL dumps)
+prisma/snapshots/
 
 # vercel
 .vercel

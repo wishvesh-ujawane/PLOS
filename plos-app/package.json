@@ -3,16 +3,34 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "dotenv -e .env.local -- next dev",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "dotenv -e .env.production.local -- next start",
+    "start:dev-build": "dotenv -e .env.local -- next start",
     "lint": "next lint",
     "postinstall": "prisma generate",
+
     "db:generate": "prisma generate",
-    "db:push": "dotenv -e .env.local -- prisma db push",
-    "db:migrate": "dotenv -e .env.local -- prisma migrate dev",
-    "db:studio": "dotenv -e .env.local -- prisma studio",
-    "db:seed": "dotenv -e .env.local -- tsx prisma/seed.ts"
+
+    "db:dev:push": "dotenv -e .env.local -- prisma db push",
+    "db:dev:migrate": "dotenv -e .env.local -- prisma migrate dev",
+    "db:dev:studio": "dotenv -e .env.local -- prisma studio",
+    "db:dev:seed": "dotenv -e .env.local -- tsx prisma/seed.ts",
+    "db:dev:reset": "dotenv -e .env.local -- prisma migrate reset --force",
+
+    "db:prod:push": "dotenv -e .env.production.local -- prisma db push",
+    "db:prod:migrate:deploy": "dotenv -e .env.production.local -- prisma migrate deploy",
+    "db:prod:studio": "dotenv -e .env.production.local -- prisma studio",
+    "db:prod:seed": "dotenv -e .env.production.local -- tsx prisma/seed.ts",
+
+    "db:test:setup": "dotenv -e .env.test -- prisma db push --force-reset --skip-generate",
+    "db:test:seed": "dotenv -e .env.test -- tsx prisma/seed.ts",
+    "db:test:reset": "dotenv -e .env.test -- prisma migrate reset --force --skip-seed",
+
+    "test:e2e": "dotenv -e .env.test -- playwright test",
+    "test:e2e:ui": "dotenv -e .env.test -- playwright test --ui",
+    "test:e2e:headed": "dotenv -e .env.test -- playwright test --headed",
+    "test:e2e:debug": "dotenv -e .env.test -- playwright test --debug"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.2",
@@ -48,6 +66,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@playwright/test": "^1.49.1",
     "@types/bcryptjs": "^2.4.6",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^20",
