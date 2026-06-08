@@ -29,10 +29,6 @@ const serverSchema = z.object({
   CRON_SECRET: z.string().min(8).optional().default("dev-cron-secret"),
   PERSONA_SEED_DIR: z.string().default("prisma/personas"),
 
-  // Supabase JS client (public, safe to expose)
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url().optional().default(""),
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().optional().default(""),
-
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
 });
 

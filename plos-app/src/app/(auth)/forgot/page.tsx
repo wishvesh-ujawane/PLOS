@@ -42,9 +42,14 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim() }),
       });
-      const data = (await r.json()) as { ok: boolean; userFound?: boolean; message?: string };
+      const data = (await r.json()) as {
+        ok?: boolean;
+        userFound?: boolean;
+        message?: string;
+        error?: string;
+      };
       if (!r.ok) {
-        setEmailError(data.message ?? "Something went wrong. Try again.");
+        setEmailError(data.error ?? data.message ?? "Something went wrong. Try again.");
         return;
       }
       if (!data.userFound) {
@@ -77,9 +82,9 @@ export default function ForgotPasswordPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = (await r.json()) as { ok: boolean; message?: string };
+      const data = (await r.json()) as { ok?: boolean; message?: string; error?: string };
       if (!r.ok) {
-        setResetError(data.message ?? "Could not update password. Try again.");
+        setResetError(data.error ?? data.message ?? "Could not update password. Try again.");
         return;
       }
       window.location.href = "/dashboard";

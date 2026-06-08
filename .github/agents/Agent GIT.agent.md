@@ -20,12 +20,12 @@ Branches:
 ### Branch naming convention
 
 ```
-feat/m0.2-supabase-auth
+feat/m0.2-nextauth-prisma
 feat/m1.1-goals-module
-feat/m1.5-morning-dashboard
-feat/m2.3-nudge-engine
+feat/m1.5-dashboard
+feat/m2.0-ai-chat
 fix/habit-streak-reset
-chore/update-supabase-ssr
+chore/update-prisma
 ```
 
 Format: `<type>/m<phase>.<milestone>-<short-description>`
@@ -56,27 +56,28 @@ Follow **Conventional Commits** with PLOS phase tags.
 | `style` | Formatting, no logic change |
 
 ### Scope = PLOS module or layer
-`auth` · `goals` · `tasks` · `habits` · `planner` · `dashboard` · `ai` · `db` · `rls` · `ui` · `ci`
+`auth` · `goals` · `projects` · `tasks` · `habits` · `planning` · `journal` · `ideas` · `health` · `learning` · `dashboard` · `ai` · `prisma` · `db` · `ui` · `ci`
 
 ### Examples
 
 ```
-feat(auth): add Google SSO with Supabase and route protection
+feat(auth): add NextAuth email+password with Prisma adapter and route gate
 
-- Browser/server Supabase clients created
-- Middleware redirects unauthenticated users to /login
-- profiles table with RLS and auto-insert trigger
-- OAuth callback route at /auth/callback
+- NextAuth v5 server handlers in src/lib/auth.ts
+- Prisma adapter wired to User/Account/Session/VerificationToken
+- (app)/layout.tsx calls auth() and redirects on no session
+- Edge middleware checks pinned cookie plos.session-token only
+- /api/auth/{signup,forgot,reset} routes with bcrypt + zod
 
-Phase: 0 · Milestone: M0.2
+Phase: 1 · Milestone: M0.2
 ```
 
 ```
-feat(goals): implement goals and projects CRUD module
+feat(goals): implement Goal CRUD module
 
-- Goals table migration with RLS policies
-- Create/edit/archive goal UI
-- Link projects to goals
+- Goal model added to prisma/schema.prisma (userId-scoped, indexed)
+- /api/goals and /api/goals/[id] using requireUserId() + toErrorResponse()
+- useGoals hook (React Query) + GoalList + GoalFormDialog UI
 - Progress bar 0-100
 
 Phase: 1 · Milestone: M1.1
@@ -141,13 +142,16 @@ Before every push, verify ALL of the following:
 ```
 [ ] git status shows no .env.local or any *.env files
 [ ] git status shows no node_modules changes
-[ ] No console.log() statements left in committed code
+[ ] No console.log() / console.debug() left in committed code
 [ ] No TODO comments that should be resolved before this commit
 [ ] No hardcoded API keys, URLs, or user IDs anywhere in the diff
-[ ] TypeScript compiles: npx tsc --noEmit passes with 0 errors
-[ ] ESLint passes: npx eslint . --ext .ts,.tsx shows 0 errors
-[ ] Every new DB table in this commit has a migration file
-[ ] Every new DB table has RLS enabled in its migration
+[ ] TypeScript compiles: cd plos-app; npx tsc --noEmit passes with 0 errors
+[ ] ESLint passes: cd plos-app; npx eslint . --ext .ts,.tsx shows 0 errors
+[ ] If prisma/schema.prisma changed: npx prisma format and npx prisma validate are clean
+[ ] If prisma/schema.prisma changed: an accompanying migration is staged (or noted in PR)
+[ ] Every new /api/**/route.ts (outside auth/* and ping) calls requireUserId()
+[ ] No NEXT_PUBLIC_ prefix on server secrets (DATABASE_URL, NEXTAUTH_SECRET, provider keys, CRON_SECRET)
+[ ] No new @supabase/* SDK imports (Supabase is DB host only — access goes through Prisma)
 [ ] Commit message includes Phase and Milestone reference
 ```
 
@@ -155,7 +159,7 @@ Before every push, verify ALL of the following:
 
 ## .gitignore — Required Entries
 
-Ensure these are always in `.gitignore`:
+Ensure these are always in `plos-app/.gitignore`:
 
 ```gitignore
 # Environment
@@ -174,14 +178,17 @@ node_modules/
 out/
 build/
 
-# Supabase
-supabase/.branches
-supabase/.temp
+# Prisma
+# prisma/migrations is COMMITTED — do not ignore.
+# Only ignore generated client if it lives outside node_modules.
 
-# Misc
+# Tooling / OS
 .DS_Store
 *.log
 .vercel
+coverage/
+playwright-report/
+test-results/
 ```
 
 ---
@@ -203,16 +210,17 @@ Phase X · M<X>.<Y> · <Milestone title>
 
 ## DB changes
 - [ ] No DB changes
-- [ ] Migration file included: `supabase/migrations/YYYYMMDDHHMMSS_*.sql`
-- [ ] RLS policies added for all new tables
-- [ ] TypeScript types regenerated
+- [ ] `prisma/schema.prisma` updated — `npx prisma format && npx prisma validate` clean
+- [ ] Migration created via `npx prisma migrate dev --name <change>` and committed under `prisma/migrations/`
+- [ ] All new models are `userId`-scoped and `@@index([userId])` where reads filter by it
+- [ ] Cascade `onDelete` set on `userId` FKs
 
 ## Testing done
-- [ ] Ran locally with `npm run dev`
-- [ ] Tested auth flow end-to-end
+- [ ] Ran locally with `cd plos-app; npm run dev`
+- [ ] Tested auth flow end-to-end (signup → login → protected route → logout)
 - [ ] Tested on mobile viewport (375px)
-- [ ] TypeScript: `npx tsc --noEmit` — 0 errors
-- [ ] ESLint: `npx eslint .` — 0 errors
+- [ ] TypeScript: `cd plos-app; npx tsc --noEmit` — 0 errors
+- [ ] ESLint: `cd plos-app; npx eslint .` — 0 errors
 
 ## Screenshots
 <add if UI changes>
@@ -225,15 +233,15 @@ Phase X · M<X>.<Y> · <Milestone title>
 When a full milestone is complete, make a summary commit on `dev`:
 
 ```
-chore(milestone): complete M1.1 Goals & Projects module
+chore(milestone): complete M1.1 Goals module
 
 All deliverables for milestone M1.1 are complete:
-✓ goals table + RLS migration
-✓ projects table + RLS migration  
-✓ Create/edit/archive goal UI
-✓ Link projects to goals
-✓ Progress bar 0-100
-✓ TypeScript types updated
+✓ Goal model in prisma/schema.prisma + migration
+✓ /api/goals + /api/goals/[id] (requireUserId + zod)
+✓ useGoals / useCreateGoal / useUpdateGoal / useDeleteGoal hooks
+✓ GoalList + GoalFormDialog UI
+✓ categoryMeta + progress bar
+✓ TypeScript & ESLint clean
 
 Phase: 1 · Milestone: M1.1 · Status: COMPLETE
 ```

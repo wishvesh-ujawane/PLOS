@@ -1,22 +1,37 @@
-import { NextResponse } from "next/server";
-import { z } from "zod";
-import { auth } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { requireUserId, toErrorResponse } from "@/lib/api";
+import { workModeUpdateSchema } from "@/lib/validations/user";
 
-const Body = z.object({
-  workMode: z.enum(["WFH", "WFO", "SATURDAY", "SUNDAY"]),
-});
+/**
+ * GET   /api/user/work-mode  →  { workMode }
+ * PATCH /api/user/work-mode { workMode }  →  { ok: true, workMode }
+ */
+export async function GET() {
+  try {
+    const userId = await requireUserId();
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { workMode: true },
+    });
+    return NextResponse.json({ workMode: user?.workMode ?? "WFH" });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
+}
 
-export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user?.id) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-
-  const parsed = Body.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-
-  await prisma.user.update({
-    where: { id: session.user.id },
-    data: { workMode: parsed.data.workMode },
-  });
-  return NextResponse.json({ ok: true });
+export async function PATCH(req: NextRequest) {
+  try {
+    const userId = await requireUserId();
+    const body = await req.json();
+    const { workMode } = workModeUpdateSchema.parse(body);
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { workMode },
+      select: { workMode: true },
+    });
+    return NextResponse.json({ ok: true, workMode: user.workMode });
+  } catch (err) {
+    return toErrorResponse(err);
+  }
 }

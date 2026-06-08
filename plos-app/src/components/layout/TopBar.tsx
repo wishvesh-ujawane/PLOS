@@ -24,7 +24,7 @@ export function TopBar({ initialWorkMode }: { initialWorkMode: WorkMode }) {
   async function onChangeMode(m: WorkMode) {
     setWorkMode(m);
     await fetch("/api/user/work-mode", {
-      method: "POST",
+      method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workMode: m }),
     });

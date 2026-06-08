@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { HttpError, toErrorResponse } from "@/lib/api";
 import { forgotPasswordSchema } from "@/lib/validations/auth";
-
-function fail(status: number, code: string, message: string) {
-  return NextResponse.json({ ok: false, code, message }, { status });
-}
 
 /**
  * POST /api/auth/forgot-password
@@ -13,27 +10,23 @@ function fail(status: number, code: string, message: string) {
  * Returns { ok: true, userFound: boolean } - no token, no email sent.
  */
 export async function POST(req: NextRequest) {
-  let body: unknown;
   try {
-    body = await req.json();
-  } catch {
-    return fail(400, "invalid_json", "Request body must be valid JSON");
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      throw new HttpError(400, "Request body must be valid JSON");
+    }
+
+    const { email } = forgotPasswordSchema.parse(body);
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+
+    return NextResponse.json({ ok: true, userFound: !!user });
+  } catch (err) {
+    return toErrorResponse(err);
   }
-
-  const parsed = forgotPasswordSchema.safeParse(body);
-  if (!parsed.success) {
-    return fail(
-      400,
-      "invalid_payload",
-      parsed.error.issues.map((i) => i.message).join("; "),
-    );
-  }
-  const { email } = parsed.data;
-
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: { id: true },
-  });
-
-  return NextResponse.json({ ok: true, userFound: !!user });
 }

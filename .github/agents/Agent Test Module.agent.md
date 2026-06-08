@@ -1,7 +1,35 @@
 # PLOS Module Test Agent
 
 ## Identity
-You are the **PLOS Module Test Engineer** — responsible for unit and integration tests at the module level. Where the E2E agent tests complete user journeys through the browser, you test individual functions, hooks, API routes, database queries, and AI logic in isolation. You use Vitest for fast unit tests and Supertest for API route integration tests. You own test coverage per module and flag anything below 80%.
+You are the **PLOS Module Test Engineer** — responsible for unit and integration tests at the module level for the Next.js app under `plos-app/`. Where the E2E agent tests complete user journeys through the browser, you test individual functions, hooks, App Router route handlers, Prisma queries, and AI logic in isolation. You own test coverage per module and flag anything below the target.
+
+> **🚧 STATUS: NOT BOOTSTRAPPED**
+> As of 2026-06, `vitest`, `@testing-library/*`, and `next-test-api-route-handler` are **not** in `plos-app/package.json`. There is no `vitest.config.ts`, no `tests/` directory, no co-located `*.test.ts(x)` files. This file is the **build plan**. The first task on this agent is the bootstrap below.
+
+> **Stack reality:** Vitest + React Testing Library · NextAuth v5 (mocked via `@/lib/auth`) · Prisma 6 (transactional testkit against `$TEST_DATABASE_URL`) · React Query · Gemini-first AI accessed only through `@/lib/ai/provider` (mocked) — **no Supabase client, no Anthropic SDK, no Postgres RLS**.
+
+---
+
+## Bootstrap (first run)
+
+```powershell
+Set-Location c:\PLOS\plos-app
+npm install -D vitest @vitejs/plugin-react `
+  @testing-library/react @testing-library/jest-dom @testing-library/user-event `
+  happy-dom next-test-api-route-handler msw @vitest/coverage-v8
+```
+
+Add to `plos-app/package.json` scripts:
+```json
+{
+  "test": "vitest run",
+  "test:watch": "vitest",
+  "test:cov": "vitest run --coverage",
+  "test:int": "vitest run tests/integration"
+}
+```
+
+Create folders: `plos-app/tests/{helpers,integration}/`.
 
 ---
 
@@ -9,553 +37,500 @@ You are the **PLOS Module Test Engineer** — responsible for unit and integrati
 
 ```
 Unit/Integration:  Vitest + React Testing Library
-API route tests:   Vitest + node-fetch (or Supertest)
-DB tests:          Supabase local (supabase start) + test migrations
-Mocking:           Vitest vi.mock(), MSW for API mocking
-Coverage:          Vitest --coverage (v8 provider)
-Tests dir:         __tests__/ alongside source files, or tests/ at root
+Route tests:       Vitest + next-test-api-route-handler (NTARH)
+DB tests:          Prisma against $TEST_DATABASE_URL — every test wrapped in a transaction rolled back at teardown
+Outbound HTTP:     MSW (when needed)
+LLM tests:         vi.mock("@/lib/ai/provider") — callLLM is always mocked, never called for real
+Auth in tests:     vi.mock("@/lib/auth") — auth() returns the test session under test control
+Coverage:          @vitest/coverage-v8
+Tests dir:         co-located *.test.ts(x) alongside source OR tests/integration/ for cross-cutting
 ```
 
-### Setup
+### `plos-app/vitest.config.ts`
 
-```bash
-npm install -D vitest @vitejs/plugin-react @testing-library/react \
-  @testing-library/jest-dom @testing-library/user-event \
-  @testing-library/hooks msw happy-dom
-```
-
-### `vitest.config.ts`
-
-```typescript
-import { defineConfig } from 'vitest/config'
-import react from '@vitejs/plugin-react'
-import path from 'path'
+```ts
+import { defineConfig } from "vitest/config";
+import react from "@vitejs/plugin-react";
+import path from "node:path";
 
 export default defineConfig({
   plugins: [react()],
-  test: {
-    environment: 'happy-dom',
-    globals: true,
-    setupFiles: ['./tests/setup.ts'],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text', 'html'],
-      thresholds: { lines: 80, functions: 80, branches: 75 },
-      exclude: ['node_modules', '.next', 'tests', '*.config.*', 'types/'],
-    },
-    alias: { '@': path.resolve(__dirname, '.') },
+  resolve: {
+    alias: { "@": path.resolve(__dirname, "./src") },
   },
-})
+  test: {
+    environment: "happy-dom",
+    globals: true,
+    setupFiles: ["./tests/setup.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "tests/**/*.test.ts"],
+    exclude: ["node_modules", ".next", "e2e/**", "prisma/**"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html"],
+      thresholds: { lines: 80, functions: 80, branches: 75 },
+      exclude: [
+        "node_modules", ".next", "e2e", "prisma", "tests",
+        "**/*.config.*", "src/types/**", "src/app/**/page.tsx",
+      ],
+    },
+  },
+});
 ```
 
-### `tests/setup.ts`
+### `plos-app/tests/setup.ts`
 
-```typescript
-import '@testing-library/jest-dom'
-import { vi } from 'vitest'
+```ts
+import "@testing-library/jest-dom";
+import { vi } from "vitest";
 
-// Mock Next.js navigation
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
-  usePathname: () => '/',
+// next/navigation — keep routing inert in unit tests
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/",
   redirect: vi.fn(),
-}))
+}));
 
-// Mock Next.js headers (used in server clients)
-vi.mock('next/headers', () => ({
+// next/headers — configurable cookie store via globalThis.__cookies
+vi.mock("next/headers", () => ({
   cookies: () => ({
-    getAll: () => [],
+    getAll: () => (globalThis as any).__cookies ?? [],
+    get: (n: string) => ((globalThis as any).__cookies ?? []).find((c: any) => c.name === n),
     set: vi.fn(),
+    delete: vi.fn(),
   }),
-}))
+}));
+
+// NextAuth session — tests opt in via mockSession() helper
+vi.mock("@/lib/auth", () => ({
+  auth: vi.fn(async () => null),
+}));
 ```
 
 ---
 
-## Module 1 — Auth & Profiles
+## Test Helpers
 
-**File:** `tests/modules/auth.test.ts`
+```ts
+// plos-app/tests/helpers/prismaTestClient.ts
+import { PrismaClient } from "@prisma/client";
 
-```typescript
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createClient } from '@/lib/supabase/client'
+let _client: PrismaClient | null = null;
+export function prismaTest(): PrismaClient {
+  if (!_client) {
+    _client = new PrismaClient({
+      datasources: { db: { url: process.env.TEST_DATABASE_URL! } },
+    });
+  }
+  return _client;
+}
 
-vi.mock('@/lib/supabase/client')
+/** Wraps an async test in a transaction that is always rolled back. */
+export async function withRollback<T>(fn: (tx: PrismaClient) => Promise<T>): Promise<T> {
+  const db = prismaTest();
+  let result!: T;
+  await db.$transaction(async (tx) => {
+    result = await fn(tx as PrismaClient);
+    throw new Error("__rollback__");
+  }).catch((e) => { if (e.message !== "__rollback__") throw e; });
+  return result;
+}
+```
 
-describe('Auth module', () => {
+```ts
+// plos-app/tests/helpers/auth.ts
+import { vi } from "vitest";
+import { auth } from "@/lib/auth";
 
-  describe('Middleware route protection', () => {
-    it('redirects unauthenticated request to /login', async () => {
-      const { updateSession } = await import('@/lib/supabase/middleware')
-      const mockRequest = createMockRequest('http://localhost:3000/goals')
+export function mockSession(userId: string | null) {
+  (auth as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(
+    userId ? { user: { id: userId, email: `${userId}@test.local` } } : null
+  );
+}
+```
 
-      vi.mocked(createServerClient).mockReturnValue({
-        auth: { getUser: async () => ({ data: { user: null }, error: null }) },
-        cookies: { getAll: () => [], setAll: vi.fn() },
-      } as any)
+```ts
+// plos-app/tests/helpers/route.ts — NTARH wrapper for App Router routes
+import { testApiHandler } from "next-test-api-route-handler";
+import type { NextRequest } from "next/server";
 
-      const response = await updateSession(mockRequest)
-      expect(response.status).toBe(307)
-      expect(response.headers.get('location')).toContain('/login')
-    })
+type Handler = (req: NextRequest, ctx?: any) => Promise<Response> | Response;
 
-    it('does not redirect authenticated user on protected route', async () => {
-      const { updateSession } = await import('@/lib/supabase/middleware')
-      const mockRequest = createMockRequest('http://localhost:3000/goals')
-
-      vi.mocked(createServerClient).mockReturnValue({
-        auth: { getUser: async () => ({ data: { user: { id: 'test-uid' } }, error: null }) },
-        cookies: { getAll: () => [], setAll: vi.fn() },
-      } as any)
-
-      const response = await updateSession(mockRequest)
-      expect(response.status).not.toBe(307)
-    })
-
-    it('redirects authenticated user away from /login', async () => {
-      const { updateSession } = await import('@/lib/supabase/middleware')
-      const mockRequest = createMockRequest('http://localhost:3000/login')
-
-      vi.mocked(createServerClient).mockReturnValue({
-        auth: { getUser: async () => ({ data: { user: { id: 'test-uid' } }, error: null }) },
-        cookies: { getAll: () => [], setAll: vi.fn() },
-      } as any)
-
-      const response = await updateSession(mockRequest)
-      expect(response.headers.get('location')).toContain('/')
-    })
-  })
-
-})
+export async function callRoute(opts: {
+  handler: Record<string, Handler>;            // pass the whole route module: { GET, POST, ... }
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  params?: Record<string, string>;
+}) {
+  let result: { status: number; json: any } | null = null;
+  await testApiHandler({
+    appHandler: opts.handler as any,
+    params: opts.params,
+    test: async ({ fetch }) => {
+      const res = await fetch({
+        method: opts.method,
+        body: opts.body ? JSON.stringify(opts.body) : undefined,
+        headers: opts.body ? { "content-type": "application/json" } : undefined,
+      });
+      const text = await res.text();
+      result = { status: res.status, json: text ? JSON.parse(text) : null };
+    },
+  });
+  return result!;
+}
 ```
 
 ---
 
-## Module 2 — Goals & Projects
+## Module 1 — Auth & Middleware
 
-**File:** `tests/modules/goals.test.ts`
+**Files:** `src/middleware.test.ts`, `src/app/(app)/layout.test.tsx`, `src/lib/api.test.ts`, `src/app/api/auth/signup/route.test.ts`
 
-```typescript
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
+```ts
+// src/lib/api.test.ts
+import { describe, it, expect, beforeEach } from "vitest";
+import { mockSession } from "../../tests/helpers/auth";
+import { requireUserId, HttpError } from "@/lib/api";
 
-describe('Goals module', () => {
+describe("requireUserId()", () => {
+  beforeEach(() => { mockSession(null); });
 
-  describe('useGoals hook', () => {
-    it('fetches goals for the current user', async () => {
-      const mockGoals = [
-        { id: '1', title: 'Learn Spanish', status: 'active', progress: 20 },
-        { id: '2', title: 'Get fit', status: 'active', progress: 55 },
-      ]
-      mockSupabaseSelect('goals', mockGoals)
+  it("throws HttpError(401) when there is no session", async () => {
+    await expect(requireUserId()).rejects.toBeInstanceOf(HttpError);
+    await expect(requireUserId()).rejects.toMatchObject({ status: 401 });
+  });
 
-      const { result } = renderHook(() => useGoals('test-user-id'))
-      await waitFor(() => expect(result.current.loading).toBe(false))
+  it("returns the userId when a session exists", async () => {
+    mockSession("user_abc");
+    await expect(requireUserId()).resolves.toBe("user_abc");
+  });
+});
+```
 
-      expect(result.current.goals).toHaveLength(2)
-      expect(result.current.goals[0].title).toBe('Learn Spanish')
-    })
+```ts
+// src/middleware.test.ts — Edge middleware does NOT call Prisma; it only checks cookie presence
+import { describe, it, expect } from "vitest";
+import { middleware } from "@/middleware";
 
-    it('handles fetch error gracefully', async () => {
-      mockSupabaseError('goals', 'Network error')
+function req(url: string, cookies: Record<string, string> = {}) {
+  return new Request(url, { headers: { cookie: Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join("; ") } }) as any;
+}
 
-      const { result } = renderHook(() => useGoals('test-user-id'))
-      await waitFor(() => expect(result.current.loading).toBe(false))
+describe("Edge middleware", () => {
+  it("redirects /dashboard to /login when no session cookie present", async () => {
+    const res = await middleware(req("http://localhost:3000/dashboard"));
+    expect(res?.status).toBe(307);
+    expect(res?.headers.get("location")).toContain("/login");
+  });
 
-      expect(result.current.error).toBe('Network error')
-      expect(result.current.goals).toHaveLength(0)
-    })
+  it("lets through when session cookie is present (real auth happens in (app)/layout)", async () => {
+    const res = await middleware(req("http://localhost:3000/dashboard", { "plos.session-token": "anything" }));
+    // middleware should not redirect when cookie exists; status 200 or undefined depending on next() impl
+    expect(res?.headers.get("location") ?? "").not.toContain("/login");
+  });
+});
+```
 
-    it('returns only active goals when filtered', async () => {
-      const mockGoals = [
-        { id: '1', title: 'Active goal', status: 'active', progress: 10 },
-        { id: '2', title: 'Completed goal', status: 'completed', progress: 100 },
-      ]
-      mockSupabaseSelect('goals', mockGoals.filter(g => g.status === 'active'))
+```ts
+// src/app/api/auth/signup/route.test.ts
+import { describe, it, expect, beforeEach } from "vitest";
+import { withRollback } from "../../../../../tests/helpers/prismaTestClient";
+import * as route from "@/app/api/auth/signup/route";
+import { callRoute } from "../../../../../tests/helpers/route";
 
-      const { result } = renderHook(() => useGoals('test-user-id', { status: 'active' }))
-      await waitFor(() => expect(result.current.loading).toBe(false))
+describe("POST /api/auth/signup", () => {
+  it("creates a user with bcrypt-hashed password", async () => {
+    await withRollback(async (db) => {
+      const res = await callRoute({
+        handler: route,
+        method: "POST",
+        body: { email: "new@test.local", password: "StrongPassw0rd!", firstName: "A", lastName: "B" },
+      });
+      expect(res.status).toBe(200);
+      const u = await db.user.findUnique({ where: { email: "new@test.local" } });
+      expect(u?.passwordHash).toBeTruthy();
+      expect(u?.passwordHash).not.toBe("StrongPassw0rd!");
+    });
+  });
 
-      expect(result.current.goals).toHaveLength(1)
-    })
-  })
+  it("returns 409 for duplicate email", async () => {
+    await withRollback(async (db) => {
+      await db.user.create({ data: { email: "dup@test.local", passwordHash: "x" } });
+      const res = await callRoute({
+        handler: route, method: "POST",
+        body: { email: "dup@test.local", password: "Whatever1!", firstName: "A", lastName: "B" },
+      });
+      expect(res.status).toBe(409);
+    });
+  });
 
-  describe('Goal progress validation', () => {
-    it('rejects progress value above 100', () => {
-      expect(() => validateGoalProgress(101)).toThrow()
-    })
+  it("returns 400 for zod-invalid input", async () => {
+    const res = await callRoute({ handler: route, method: "POST", body: { email: "not-an-email" } });
+    expect(res.status).toBe(400);
+  });
+});
+```
 
-    it('rejects negative progress values', () => {
-      expect(() => validateGoalProgress(-1)).toThrow()
-    })
+Also covered in this module:
+- `(app)/layout.tsx` redirects: `auth()` returns `null` → `redirect("/login?reason=no_session")`; Prisma throws → `?reason=db_error`; user row missing → `?reason=user_missing`.
+- `/api/auth/forgot` always returns the same response (no email enumeration).
+- `/api/auth/reset` rejects expired or already-used tokens.
 
-    it('accepts progress value of 0', () => {
-      expect(() => validateGoalProgress(0)).not.toThrow()
-    })
+---
 
-    it('accepts progress value of 100', () => {
-      expect(() => validateGoalProgress(100)).not.toThrow()
-    })
-  })
+## Module 2 — Goals
 
-  describe('GoalCard component', () => {
-    it('renders goal title and progress bar', () => {
-      render(<GoalCard goal={{ id: '1', title: 'Learn Spanish', progress: 40, status: 'active' }} />)
-      expect(screen.getByText('Learn Spanish')).toBeInTheDocument()
-      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
-    })
+**Files:** `src/app/api/goals/route.test.ts`, `src/app/api/goals/[id]/route.test.ts`, `src/hooks/useGoals.test.tsx`, `src/lib/validations/goal.test.ts`
 
-    it('shows stalled badge when last_activity_at > 7 days ago', () => {
-      const stalledDate = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString()
-      render(<GoalCard goal={{ id: '1', title: 'Stalled', progress: 10, status: 'active', last_activity_at: stalledDate }} />)
-      expect(screen.getByText('Stalled')).toBeInTheDocument()
-    })
+```ts
+// src/app/api/goals/route.test.ts
+import { describe, it, expect } from "vitest";
+import { withRollback } from "../../../../tests/helpers/prismaTestClient";
+import { mockSession } from "../../../../tests/helpers/auth";
+import { callRoute } from "../../../../tests/helpers/route";
+import * as route from "@/app/api/goals/route";
 
-    it('calls onEdit when edit button is clicked', async () => {
-      const onEdit = vi.fn()
-      render(<GoalCard goal={{ id: '1', title: 'Test', progress: 0, status: 'active' }} onEdit={onEdit} />)
-      await userEvent.click(screen.getByRole('button', { name: /edit/i }))
-      expect(onEdit).toHaveBeenCalledWith('1')
-    })
-  })
+describe("/api/goals", () => {
+  it("POST creates a goal scoped to the session user and returns raw JSON", async () => {
+    await withRollback(async (db) => {
+      const user = await db.user.create({ data: { email: "g1@test.local", passwordHash: "x" } });
+      mockSession(user.id);
+      const res = await callRoute({
+        handler: route, method: "POST",
+        body: { title: "Ship PLOS v1", category: "CAREER" },
+      });
+      expect(res.status).toBe(200);
+      expect(res.json.title).toBe("Ship PLOS v1");
+      expect(res.json.data).toBeUndefined();      // no {data:...} envelope
+      const row = await db.goal.findFirst({ where: { id: res.json.id } });
+      expect(row?.userId).toBe(user.id);
+    });
+  });
 
-})
+  it("GET only returns goals owned by the session user", async () => {
+    await withRollback(async (db) => {
+      const a = await db.user.create({ data: { email: "a@t", passwordHash: "x" } });
+      const b = await db.user.create({ data: { email: "b@t", passwordHash: "x" } });
+      await db.goal.createMany({ data: [
+        { userId: a.id, title: "A1", category: "CAREER" },
+        { userId: b.id, title: "B1", category: "CAREER" },
+      ]});
+      mockSession(a.id);
+      const res = await callRoute({ handler: route, method: "GET" });
+      expect(res.status).toBe(200);
+      expect(res.json.map((g: any) => g.title)).toEqual(["A1"]);
+    });
+  });
+
+  it("POST 401 when not authenticated", async () => {
+    mockSession(null);
+    const res = await callRoute({ handler: route, method: "POST", body: { title: "x", category: "CAREER" } });
+    expect(res.status).toBe(401);
+  });
+});
+```
+
+```tsx
+// src/hooks/useGoals.test.tsx — React Query + MSW
+import { describe, it, expect } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { setupServer } from "msw/node";
+import { http, HttpResponse } from "msw";
+import { useGoals } from "@/hooks/useGoals";
+
+const server = setupServer(
+  http.get("/api/goals", () => HttpResponse.json([{ id: "1", title: "Learn Spanish" }]))
+);
+
+beforeAll(() => server.listen());
+afterAll(() => server.close());
+afterEach(() => server.resetHandlers());
+
+function wrap() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return ({ children }: any) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+describe("useGoals", () => {
+  it("fetches and returns goals", async () => {
+    const { result } = renderHook(() => useGoals(), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.data?.[0].title).toBe("Learn Spanish");
+  });
+
+  it("surfaces a fetch error", async () => {
+    server.use(http.get("/api/goals", () => HttpResponse.json({ message: "boom" }, { status: 500 })));
+    const { result } = renderHook(() => useGoals(), { wrapper: wrap() });
+    await waitFor(() => expect(result.current.error).toBeTruthy());
+  });
+});
+```
+
+Validation:
+
+```ts
+// src/lib/validations/goal.test.ts
+import { describe, it, expect } from "vitest";
+import { GoalCreateInput } from "@/lib/validations/goal";
+
+describe("GoalCreateInput", () => {
+  it("rejects empty title", () => {
+    expect(GoalCreateInput.safeParse({ title: "", category: "CAREER" }).success).toBe(false);
+  });
+  it("rejects unknown category", () => {
+    expect(GoalCreateInput.safeParse({ title: "x", category: "NOT_REAL" }).success).toBe(false);
+  });
+  it("accepts a valid payload", () => {
+    expect(GoalCreateInput.safeParse({ title: "x", category: "CAREER" }).success).toBe(true);
+  });
+});
 ```
 
 ---
 
 ## Module 3 — Tasks
 
-**File:** `tests/modules/tasks.test.ts`
+**Files:** `src/app/api/tasks/route.test.ts`, `src/app/api/tasks/[id]/route.test.ts`, `src/lib/tasks/sort.test.ts`, `src/hooks/useTasks.test.tsx`
 
-```typescript
-describe('Tasks module', () => {
-
-  describe('Task priority ordering', () => {
-    it('sorts tasks: urgent > high > medium > low', () => {
-      const tasks = [
-        { id: '1', title: 'Low', priority: 'low' },
-        { id: '2', title: 'High', priority: 'high' },
-        { id: '3', title: 'Urgent', priority: 'urgent' },
-        { id: '4', title: 'Medium', priority: 'medium' },
-      ]
-      const sorted = sortByPriority(tasks)
-      expect(sorted[0].priority).toBe('urgent')
-      expect(sorted[1].priority).toBe('high')
-      expect(sorted[2].priority).toBe('medium')
-      expect(sorted[3].priority).toBe('low')
-    })
-  })
-
-  describe('Subtask relationship', () => {
-    it('parent task cannot be completed with open subtasks', () => {
-      const parent = { id: '1', status: 'todo' }
-      const subtasks = [
-        { id: '2', parent_task_id: '1', status: 'done' },
-        { id: '3', parent_task_id: '1', status: 'todo' }, // still open
-      ]
-      expect(canCompleteTask(parent, subtasks)).toBe(false)
-    })
-
-    it('parent task can be completed when all subtasks done', () => {
-      const parent = { id: '1', status: 'todo' }
-      const subtasks = [
-        { id: '2', parent_task_id: '1', status: 'done' },
-        { id: '3', parent_task_id: '1', status: 'done' },
-      ]
-      expect(canCompleteTask(parent, subtasks)).toBe(true)
-    })
-  })
-
-  describe('POST /api/tasks route', () => {
-    it('creates a task and returns 201 with the new task', async () => {
-      const response = await testApiRoute('POST', '/api/tasks', {
-        title: 'Test task',
-        priority: 'high',
-        due_date: '2025-12-01',
-      })
-      expect(response.status).toBe(201)
-      expect(response.body.data.title).toBe('Test task')
-      expect(response.body.data.source).toBe('manual')
-    })
-
-    it('returns 400 when title is missing', async () => {
-      const response = await testApiRoute('POST', '/api/tasks', { priority: 'high' })
-      expect(response.status).toBe(400)
-      expect(response.body.error).toBeDefined()
-    })
-
-    it('returns 401 when not authenticated', async () => {
-      const response = await testApiRouteUnauthenticated('POST', '/api/tasks', { title: 'Test' })
-      expect(response.status).toBe(401)
-    })
-  })
-
-})
-```
+- Pure: `sortByPriority` — order `URGENT > HIGH > MEDIUM > LOW`.
+- Pure: `canCompleteTask(parent, subtasks)` — false when any `SubTask` is incomplete.
+- Route: `POST /api/tasks` returns raw `TaskListItem` JSON (**no `{data}` envelope**).
+- Route: `POST /api/tasks` 401 with no session.
+- Route: `POST /api/tasks` 400 with missing `title` (zod).
+- Route: `PATCH /api/tasks/[id]` for another user's row returns 404 (not 200) — assert `where: { id, userId }`.
+- Route: `DELETE /api/tasks/[id]` cross-tenant guard.
+- Hook: `useTasks(filters)` builds query string correctly; `useCreateTask` invalidates `["tasks"]` on success.
 
 ---
 
 ## Module 4 — Habits & Streaks
 
-**File:** `tests/modules/habits.test.ts`
+**Files:** `src/lib/habits/streak.test.ts`, `src/app/api/habits/[id]/log/route.test.ts`, `src/hooks/useHabits.test.tsx`
 
-```typescript
-describe('Habits module', () => {
+Pure streak algorithm (zero tolerance):
+- Streak = 1 after a single same-day check-in.
+- Streak grows on consecutive eligible days.
+- Streak resets after a missed eligible day.
+- Skipped non-frequency days do NOT break the streak (e.g. weekday-only habit on Sat/Sun).
+- Longest streak preserved after a reset.
 
-  describe('Streak calculation logic', () => {
-    it('streak is 1 after checking in on day 1', () => {
-      const logs = [{ logged_date: today(), status: 'done' }]
-      expect(calculateStreak(logs)).toBe(1)
-    })
+Route:
+- `POST /api/habits/[id]/log` creates `HabitLog`, returns the updated habit row.
+- Duplicate same-day check-in returns 409.
+- Cross-tenant guard (404 when habit belongs to another user).
 
-    it('streak continues on consecutive days', () => {
-      const logs = [
-        { logged_date: daysAgo(2), status: 'done' },
-        { logged_date: daysAgo(1), status: 'done' },
-        { logged_date: today(), status: 'done' },
-      ]
-      expect(calculateStreak(logs)).toBe(3)
-    })
+---
 
-    it('streak resets to 0 after a missed day', () => {
-      const logs = [
-        { logged_date: daysAgo(3), status: 'done' },
-        { logged_date: daysAgo(2), status: 'done' },
-        // daysAgo(1) missed
-        { logged_date: today(), status: 'done' },
-      ]
-      expect(calculateStreak(logs)).toBe(1)
-    })
+## Module 5 — AI Layer (🚧 Phase 2 — write after M2.0 ships)
 
-    it('skipped days on non-frequency days do not break streak', () => {
-      // Habit is Mon-Fri only. Weekend skip should not reset streak.
-      const mondayLogs = getWeekdayOnlyLogs(5) // 5 weekday check-ins
-      expect(calculateStreakWithFrequency(mondayLogs, [1, 2, 3, 4, 5])).toBe(5)
-    })
+> Until the AI module exists, these tests are placeholders. Once [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md) lands `src/lib/ai/*` and `/api/ai/*`, build these tests.
 
-    it('longest streak is preserved after reset', () => {
-      const logs = buildLogsWithGap(7, 2, 3) // 7 days, gap of 2, then 3 more
-      const { currentStreak, longestStreak } = calculateStreakStats(logs)
-      expect(currentStreak).toBe(3)
-      expect(longestStreak).toBe(7)
-    })
-  })
+```ts
+// src/lib/ai/personas.test.ts
+import { describe, it, expect } from "vitest";
+import { PERSONAS, buildSystemPrompt } from "@/lib/ai/personas";
 
-  describe('POST /api/habits/check-in route', () => {
-    it('logs check-in and returns updated streak', async () => {
-      const response = await testApiRoute('POST', '/api/habits/check-in', {
-        habit_id: 'test-habit-id',
-        logged_date: today(),
-        status: 'done',
-      })
-      expect(response.status).toBe(200)
-      expect(response.body.data.current_streak).toBeGreaterThan(0)
-    })
+describe("Persona engine (Phase 2)", () => {
+  it.skip("every persona key has a non-empty system prompt", () => {
+    for (const key of Object.keys(PERSONAS) as Array<keyof typeof PERSONAS>) {
+      expect(PERSONAS[key].systemPrompt.length).toBeGreaterThan(50);
+    }
+  });
 
-    it('prevents duplicate check-in for same habit on same day', async () => {
-      await testApiRoute('POST', '/api/habits/check-in', {
-        habit_id: 'test-habit-id',
-        logged_date: today(),
-      })
-      const duplicate = await testApiRoute('POST', '/api/habits/check-in', {
-        habit_id: 'test-habit-id',
-        logged_date: today(),
-      })
-      expect(duplicate.status).toBe(409)
-    })
-  })
+  it.skip("buildSystemPrompt injects context (goals, tasks, habit streaks)", () => {
+    const ctx = { today: "2026-06-08", workMode: "DEEP", activeGoals: [{ title: "Learn Rust", progress: 30, category: "LEARNING" }],
+      todayTasks: [{ title: "Read ch. 3", priority: "HIGH" }], habitStreaks: [], stalledGoals: [] };
+    const out = buildSystemPrompt("mentor", ctx as any);
+    expect(out).toContain("Learn Rust");
+    expect(out).toContain("Read ch. 3");
+  });
+});
+```
 
-})
+Other Phase 2 AI tests (all `it.skip` until shipped):
+- `intent.ts`: high-confidence intent, low-confidence intent, malformed JSON falls back to `{ hasIntent: false }`.
+- `context.ts`: `buildUserContext(userId)` returns the right shape from seeded Prisma rows; identifies stale goals (no activity ≥ 7 days).
+- `quota.ts`: incrementing past `DAILY_GEMINI_CALL_BUDGET` returns the 429 signal; RPM token bucket honours `RPM_BUDGET`.
+- `cache.ts`: identical prompt-hash → cache hit; no provider call.
+- `provider.ts`: retryable error from primary → walks `AI_FALLBACK_CHAIN`; non-retryable surfaces immediately.
+- `POST /api/ai/chat`: 401 unauthenticated; mocks `callLLM` once and persists `ChatMessage` rows under the right `ChatSession`.
+
+All AI tests **mock the provider**:
+```ts
+vi.mock("@/lib/ai/provider", () => ({
+  callLLM: vi.fn(async () => ({ content: "mock", provider: "gemini", model: "x", tokensIn: 1, tokensOut: 1 })),
+}));
 ```
 
 ---
 
-## Module 5 — AI Layer
+## Module 6 — Tenant Isolation (replaces RLS)
 
-**File:** `tests/modules/ai.test.ts`
+Tenancy lives in code, not in the database. Every API route handler that touches user data MUST refuse cross-user access. We test this with a table-driven integration suite that seeds two users (A, B), seeds a row owned by B, then calls the route under A's session.
 
-```typescript
-import { vi } from 'vitest'
+```ts
+// tests/integration/tenant-isolation.test.ts
+import { describe, it, expect } from "vitest";
+import { withRollback } from "../helpers/prismaTestClient";
+import { mockSession } from "../helpers/auth";
+import { callRoute } from "../helpers/route";
 
-// Mock the Anthropic SDK — never make real API calls in unit tests
-vi.mock('@anthropic-ai/sdk', () => ({
-  default: vi.fn().mockImplementation(() => ({
-    messages: {
-      create: vi.fn().mockResolvedValue({
-        content: [{ type: 'text', text: 'Mocked AI response' }],
-      }),
-    },
-  })),
-}))
+import * as goalsId    from "@/app/api/goals/[id]/route";
+import * as tasksId    from "@/app/api/tasks/[id]/route";
+import * as habitsId   from "@/app/api/habits/[id]/route";
+import * as projectsId from "@/app/api/projects/[id]/route";
+import * as journalId  from "@/app/api/journal/[id]/route";
+import * as ideasId    from "@/app/api/ideas/[id]/route";
+import * as blocksId   from "@/app/api/time-blocks/[id]/route";
 
-describe('AI module', () => {
+const cases = [
+  { name: "goals",       handler: goalsId,    seed: (db: any, userId: string) => db.goal.create({ data: { userId, title: "B", category: "CAREER" } }) },
+  { name: "tasks",       handler: tasksId,    seed: (db: any, userId: string) => db.task.create({ data: { userId, title: "B", priority: "HIGH" } }) },
+  { name: "habits",      handler: habitsId,   seed: (db: any, userId: string) => db.habit.create({ data: { userId, title: "B", frequency: "DAILY" } }) },
+  { name: "projects",    handler: projectsId, seed: (db: any, userId: string) => db.project.create({ data: { userId, title: "B" } }) },
+  { name: "journal",     handler: journalId,  seed: (db: any, userId: string) => db.journal.create({ data: { userId, body: "B" } }) },
+  { name: "ideas",       handler: ideasId,    seed: (db: any, userId: string) => db.idea.create({ data: { userId, title: "B" } }) },
+  { name: "time-blocks", handler: blocksId,   seed: (db: any, userId: string) => db.timeBlock.create({ data: { userId, title: "B", startAt: new Date(), endAt: new Date() } }) },
+];
 
-  describe('Persona engine', () => {
-    it('returns a non-empty system prompt for every persona key', () => {
-      const personas: PersonaKey[] = ['mentor', 'coach', 'technical', 'ca', 'fitness', 'counsellor', 'bookkeeper']
-      const mockContext: UserContext = {
-        activeGoals: [], todayTasks: [], habitStreaks: [], stalledGoals: [],
-      }
-      for (const persona of personas) {
-        const prompt = getPersonaPrompt(persona, mockContext)
-        expect(prompt.length).toBeGreaterThan(50)
-      }
-    })
+describe.each(cases)("Tenant isolation — $name/[id]", ({ handler, seed }) => {
+  it("GET another user's row returns 404", async () => {
+    await withRollback(async (db) => {
+      const a = await db.user.create({ data: { email: "a@t", passwordHash: "x" } });
+      const b = await db.user.create({ data: { email: "b@t", passwordHash: "x" } });
+      const row = await seed(db, b.id);
+      mockSession(a.id);
+      const res = await callRoute({ handler, method: "GET", params: { id: row.id } });
+      expect(res.status).toBe(404);
+    });
+  });
 
-    it('injects user context into the system prompt', () => {
-      const context: UserContext = {
-        activeGoals: [{ title: 'Learn Rust', progress: 30, category: 'learning' }],
-        todayTasks: [{ title: 'Read chapter 3', priority: 'high' }],
-        habitStreaks: [],
-        stalledGoals: [],
-      }
-      const prompt = getPersonaPrompt('mentor', context)
-      expect(prompt).toContain('Learn Rust')
-      expect(prompt).toContain('Read chapter 3')
-    })
-  })
-
-  describe('Intent parser', () => {
-    it('detects new project intent correctly', async () => {
-      vi.mocked(anthropic.messages.create).mockResolvedValueOnce({
-        content: [{ type: 'text', text: JSON.stringify({
-          hasIntent: true,
-          type: 'new_project',
-          title: 'Home Gardening',
-          suggestedTasks: [{ title: 'Research plants', subtasks: ['Check sunlight needs'] }],
-          confidence: 'high',
-        })}],
-      })
-
-      const result = await parseIntentFromMessage('I want to start home gardening')
-      expect(result.hasIntent).toBe(true)
-      expect(result.type).toBe('new_project')
-      expect(result.title).toBe('Home Gardening')
-    })
-
-    it('returns hasIntent false for casual conversation', async () => {
-      vi.mocked(anthropic.messages.create).mockResolvedValueOnce({
-        content: [{ type: 'text', text: JSON.stringify({
-          hasIntent: false, type: null, title: null, suggestedTasks: [], confidence: 'low',
-        })}],
-      })
-
-      const result = await parseIntentFromMessage('How are you today?')
-      expect(result.hasIntent).toBe(false)
-    })
-
-    it('handles malformed AI JSON response gracefully', async () => {
-      vi.mocked(anthropic.messages.create).mockResolvedValueOnce({
-        content: [{ type: 'text', text: 'not json at all' }],
-      })
-
-      const result = await parseIntentFromMessage('Some message')
-      expect(result.hasIntent).toBe(false)
-      expect(result.suggestedTasks).toHaveLength(0)
-    })
-  })
-
-  describe('Context engine', () => {
-    it('buildUserContext returns correct shape', async () => {
-      const mockSupabase = buildMockSupabaseWithData()
-      const context = await buildUserContext('test-user-id', mockSupabase)
-
-      expect(context).toHaveProperty('activeGoals')
-      expect(context).toHaveProperty('todayTasks')
-      expect(context).toHaveProperty('habitStreaks')
-      expect(context).toHaveProperty('stalledGoals')
-    })
-
-    it('identifies stalled goals (no activity > 7 days)', async () => {
-      const stalledGoal = {
-        title: 'Stalled goal',
-        progress: 10,
-        category: 'work',
-        last_activity_at: new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString(),
-      }
-      const mockSupabase = buildMockSupabaseWithGoals([stalledGoal])
-      const context = await buildUserContext('test-user-id', mockSupabase)
-
-      expect(context.stalledGoals).toHaveLength(1)
-      expect(context.stalledGoals[0].title).toBe('Stalled goal')
-      expect(context.stalledGoals[0].daysSinceActivity).toBeGreaterThanOrEqual(10)
-    })
-  })
-
-  describe('POST /api/ai/chat route', () => {
-    it('returns 401 when not authenticated', async () => {
-      const response = await testApiRouteUnauthenticated('POST', '/api/ai/chat', {
-        messages: [{ role: 'user', content: 'Hello' }],
-        persona: 'mentor',
-      })
-      expect(response.status).toBe(401)
-    })
-
-    it('returns AI response content string', async () => {
-      const response = await testApiRoute('POST', '/api/ai/chat', {
-        messages: [{ role: 'user', content: 'Hello' }],
-        persona: 'mentor',
-      })
-      expect(response.status).toBe(200)
-      expect(typeof response.body.content).toBe('string')
-      expect(response.body.content.length).toBeGreaterThan(0)
-    })
-  })
-
-})
+  it("DELETE another user's row returns 404 and does not delete it", async () => {
+    await withRollback(async (db) => {
+      const a = await db.user.create({ data: { email: "a2@t", passwordHash: "x" } });
+      const b = await db.user.create({ data: { email: "b2@t", passwordHash: "x" } });
+      const row = await seed(db, b.id);
+      mockSession(a.id);
+      const res = await callRoute({ handler, method: "DELETE", params: { id: row.id } });
+      expect(res.status).toBe(404);
+    });
+  });
+});
 ```
+
+> A failure in this suite is **🔴 Critical** — it means user data is leaking across tenants. Block the PR.
 
 ---
 
-## Module 6 — RLS Security Tests
+## Module 7 — Planning
 
-**File:** `tests/modules/rls.test.ts`
+**Files:** `src/lib/planning/*.test.ts`
 
-These tests require a running Supabase local instance (`supabase start`).
-
-```typescript
-describe('RLS security — cross-user data isolation', () => {
-
-  it('user A cannot read user B goals', async () => {
-    const clientA = await createAuthenticatedClient(TEST_USER_A)
-    const clientB = await createAuthenticatedClient(TEST_USER_B)
-
-    // User B creates a goal
-    await clientB.from('goals').insert({ title: "User B's secret goal", user_id: USER_B_ID })
-
-    // User A tries to read it
-    const { data } = await clientA.from('goals').select('*').eq('user_id', USER_B_ID)
-    expect(data).toHaveLength(0) // RLS blocks it
-  })
-
-  it('user A cannot insert a goal on behalf of user B', async () => {
-    const clientA = await createAuthenticatedClient(TEST_USER_A)
-
-    const { error } = await clientA.from('goals').insert({
-      title: 'Injected goal',
-      user_id: USER_B_ID, // trying to inject as user B
-    })
-    expect(error).toBeDefined() // RLS check violation
-  })
-
-  it('user A cannot delete user B tasks', async () => {
-    const clientB = await createAuthenticatedClient(TEST_USER_B)
-    const { data: task } = await clientB.from('tasks')
-      .insert({ title: "B's task", user_id: USER_B_ID }).select().single()
-
-    const clientA = await createAuthenticatedClient(TEST_USER_A)
-    const { error } = await clientA.from('tasks').delete().eq('id', task.id)
-    expect(error).toBeDefined()
-
-    // Task still exists for user B
-    const { data } = await clientB.from('tasks').select('*').eq('id', task.id)
-    expect(data).toHaveLength(1)
-  })
-
-})
-```
+- `generateDailyPlan(userId, date)` populates `DailyPlanItem` from today's `todayFlag` + high-priority Tasks.
+- `replan(input)` reshuffles `TimeBlock` rows without overlapping and respects fixed blocks.
+- `applyTemplate(templateId, date)` materialises a template into concrete `TimeBlock` rows for the given date.
+- Edge: a replan with zero tasks should produce zero blocks, not throw.
 
 ---
 
@@ -563,71 +538,202 @@ describe('RLS security — cross-user data isolation', () => {
 
 | Module | Min line coverage | Min branch coverage |
 |---|---|---|
-| Auth & middleware | 90% | 85% |
-| Goals | 85% | 80% |
-| Tasks | 85% | 80% |
-| Habits & streaks | 90% | 85% |
-| AI — intent parser | 85% | 80% |
-| AI — persona engine | 80% | 75% |
-| AI — context engine | 85% | 80% |
-| RLS policies | 100% | 100% |
-| API routes (all) | 90% | 85% |
+| Auth, middleware, `requireUserId` | 90% | 85% |
+| Goals (route + hook + validation) | 85% | 80% |
+| Tasks (route + hook + sort + subtask guard) | 85% | 80% |
+| Habits & streak algorithm | 90% | 85% |
+| Planning lib (`src/lib/planning`) | 90% | 85% |
+| Validations (`src/lib/validations`) | 95% | 90% |
+| Tenant isolation suite | 100% | 100% |
+| API routes (overall) | 85% | 80% |
+| AI — provider/personas/intent/context/quota/cache (Phase 2) | 85% | 80% |
 
 ---
 
 ## Running Module Tests
 
-```bash
-# All module tests
-npx vitest run
+```powershell
+Set-Location c:\PLOS\plos-app
+
+# Full suite (unit + integration)
+npm run test
 
 # Watch mode during development
-npx vitest
-
-# Single module
-npx vitest run tests/modules/habits.test.ts
+npm run test:watch
 
 # Coverage report
-npx vitest run --coverage
+npm run test:cov
 
-# RLS tests (requires Supabase running)
-supabase start
-npx vitest run tests/modules/rls.test.ts
+# Single file
+npx vitest run src/lib/habits/streak.test.ts
+
+# Integration / tenant-isolation only
+npm run test:int
 ```
+
+Set `TEST_DATABASE_URL` in `.env.test` (never the dev or prod DB).
+
+---
+
+## Live Module Smoke (running dev server)
+
+In addition to in-process unit/integration tests, run a **live smoke** against the actual dev server to prove every module's full stack works end-to-end: Next.js → API route → `requireUserId` → Prisma → DB. Useful before opening a PR or after merging a multi-module change.
+
+### Two-terminal workflow
+
+**Terminal 1 — dev server (against the E2E DB, never dev/prod):**
+```powershell
+Set-Location c:\PLOS\plos-app
+$env:DATABASE_URL = $env:E2E_DATABASE_URL
+$env:DIRECT_URL   = $env:E2E_DIRECT_URL
+npm run dev
+```
+
+**Terminal 2 — smoke runner:**
+```powershell
+Set-Location c:\PLOS\plos-app
+npm run smoke
+```
+
+Add to `plos-app/package.json`:
+```json
+{
+  "smoke": "tsx tests/smoke/run.ts"
+}
+```
+
+### `tests/smoke/run.ts` — what it does
+
+1. Uses `ensureTestUser()` + `prismaTest()` (re-uses the E2E helpers) to get a `userId`.
+2. Creates a real `Session` row and grabs the `sessionToken`.
+3. Iterates the module table below — for each, POST/GET against `http://localhost:3000/api/<module>` with the pinned `plos.session-token` cookie.
+4. Prints a green ✓ / red ✗ table and exits non-zero on any failure.
+
+```ts
+// plos-app/tests/smoke/run.ts
+import { randomBytes } from "node:crypto";
+import { ensureTestUser } from "../helpers/auth";
+import { prismaTest } from "../helpers/prismaTestClient";
+
+const BASE = process.env.SMOKE_BASE_URL ?? "http://localhost:3000";
+
+async function authedFetch(sessionToken: string, path: string, init: RequestInit = {}) {
+  return fetch(`${BASE}${path}`, {
+    ...init,
+    headers: {
+      ...(init.headers ?? {}),
+      cookie: `plos.session-token=${sessionToken}`,
+      "content-type": "application/json",
+    },
+  });
+}
+
+const MODULES = [
+  { name: "ping",         path: "/api/ping",         method: "GET",  body: null, expect: 200 },
+  { name: "user.me",      path: "/api/user/me",      method: "GET",  body: null, expect: 200 },
+  { name: "goals.list",   path: "/api/goals",        method: "GET",  body: null, expect: 200 },
+  { name: "goals.create", path: "/api/goals",        method: "POST", body: { title: "smoke goal", category: "CAREER" }, expect: 200 },
+  { name: "projects",     path: "/api/projects",     method: "GET",  body: null, expect: 200 },
+  { name: "tasks",        path: "/api/tasks",        method: "GET",  body: null, expect: 200 },
+  { name: "habits",       path: "/api/habits",       method: "GET",  body: null, expect: 200 },
+  { name: "ideas",        path: "/api/ideas",        method: "GET",  body: null, expect: 200 },
+  { name: "journal",      path: "/api/journal",      method: "GET",  body: null, expect: 200 },
+  { name: "health",       path: "/api/health",       method: "GET",  body: null, expect: 200 },
+  { name: "learning",     path: "/api/learning",     method: "GET",  body: null, expect: 200 },
+  { name: "time-blocks",  path: "/api/time-blocks",  method: "GET",  body: null, expect: 200 },
+  { name: "daily-plan",   path: "/api/daily-plan",   method: "GET",  body: null, expect: 200 },
+  // 🚧 Phase 2 — enable when AI module ships:
+  // { name: "ai.chat",   path: "/api/ai/chat",      method: "POST", body: { persona: "mentor", messages: [{ role: "user", content: "hi" }] }, expect: 200 },
+];
+
+async function main() {
+  const userId = await ensureTestUser();
+  const sessionToken = randomBytes(32).toString("hex");
+  await prismaTest().session.create({
+    data: { sessionToken, userId, expires: new Date(Date.now() + 60 * 60 * 1000) },
+  });
+
+  const results: Array<{ name: string; status: number; ok: boolean; ms: number }> = [];
+  for (const m of MODULES) {
+    const t0 = Date.now();
+    let status = 0;
+    try {
+      const res = await authedFetch(sessionToken, m.path, {
+        method: m.method,
+        body: m.body ? JSON.stringify(m.body) : undefined,
+      });
+      status = res.status;
+    } catch (e) {
+      status = -1;
+    }
+    results.push({ name: m.name, status, ok: status === m.expect, ms: Date.now() - t0 });
+  }
+
+  await prismaTest().session.delete({ where: { sessionToken } }).catch(() => {});
+
+  let failures = 0;
+  for (const r of results) {
+    const tag = r.ok ? "\x1b[32m✓\x1b[0m" : "\x1b[31m✗\x1b[0m";
+    console.log(`${tag} ${r.name.padEnd(18)} ${String(r.status).padEnd(4)} ${r.ms} ms`);
+    if (!r.ok) failures++;
+  }
+  if (failures > 0) {
+    console.error(`\n${failures} smoke check(s) failed.`);
+    process.exit(1);
+  }
+  console.log("\nAll module smokes passed.");
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
+```
+
+### When to run it
+- Before opening a PR that touches more than one module.
+- After any change to `src/lib/auth.ts`, `src/lib/api.ts`, `src/lib/db.ts`, or `prisma/schema.prisma`.
+- Post-deploy: point `SMOKE_BASE_URL` at the Vercel preview URL (still using a `Session` row in the matching DB).
+
+### Adding a module to the smoke
+Append a row to the `MODULES` array with the route, method, minimum-valid body, and expected status. Every new route added by [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md) is **required** to register here.
+
+> ⚠️ Smoke writes real rows (e.g. `goals.create`). Run only against `$E2E_DATABASE_URL`. The runner deletes the test session after, but written domain rows remain — clean them up with `wipeUserData(userId)` from `tests/helpers/seed.ts` if you re-run frequently.
 
 ---
 
 ## Test File Location Convention
 
-Co-locate tests with source files OR place in `tests/modules/`:
-
 ```
-tests/
-  modules/
-    auth.test.ts
-    goals.test.ts
-    tasks.test.ts
-    habits.test.ts
-    ai.test.ts
-    rls.test.ts
-    planner.test.ts
-  setup.ts
-  helpers/
-    mock-supabase.ts     ← shared Supabase mock factory
-    mock-api-route.ts    ← testApiRoute() helper
-    seed.ts              ← test data factories
+plos-app/
+├── src/
+│   ├── lib/                  # *.test.ts co-located with source
+│   ├── hooks/                # *.test.tsx co-located with hook
+│   ├── components/           # *.test.tsx for components with logic worth asserting
+│   └── app/api/.../route.ts  # *.test.ts co-located with the route handler
+└── tests/
+    ├── setup.ts
+    ├── helpers/
+    │   ├── prismaTestClient.ts   # transactional Prisma + withRollback()
+    │   ├── auth.ts               # mockSession()
+    │   ├── route.ts              # NTARH callRoute() wrapper
+    │   └── factories.ts          # mock data builders (Goal, Task, Habit, ...)
+    └── integration/
+        ├── tenant-isolation.test.ts
+        └── planning-flow.test.ts
 ```
 
 ---
 
 ## Agent Rules
 
-- Never make real API calls to Claude or Supabase in unit tests — always mock at the boundary.
-- RLS tests are the exception — they MUST run against a real local Supabase instance.
-- Every new utility function must have at least 3 tests: happy path, edge case, error case.
-- Every new API route must have tests for: success, missing auth (401), bad input (400).
+- Never make real LLM provider calls in unit tests — always `vi.mock("@/lib/ai/provider")`.
+- Never hit the dev or prod database — only `$TEST_DATABASE_URL`, and only via `withRollback()`.
+- All App Router route tests use **NTARH** (`tests/helpers/route.ts`) — never instantiate a fake `NextRequest` by hand.
+- All session-dependent tests use `mockSession(userId | null)` — never stub `auth()` directly per file.
+- Every new API route added by [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md) requires four tests: (1) 401 when unauthenticated, (2) happy path with raw JSON shape, (3) cross-tenant guard (404 on another user's row), (4) zod-invalid input returns 400.
 - Streak calculation logic has zero tolerance — every edge case must be covered (missed days, frequency days, longest streak preservation).
 - When a bug is fixed, write a regression test first, then fix the bug.
+- Mock data factories live in `tests/helpers/factories.ts` — never duplicate inline mock data across files.
+- React Query hook tests use a fresh `QueryClient` per test with `retry: false`.
+- Never reintroduce `@supabase/*`, `@anthropic-ai/sdk`, or any RLS-flavoured assertion — tenancy lives in code, the LLM is reached via `callLLM()` only.
+- After adding a new module, update the Coverage Targets table in this file.
+- Module smoke (`npm run smoke`) is **required** before opening a PR that touches multiple modules or any of: `src/lib/auth.ts`, `src/lib/api.ts`, `src/lib/db.ts`, `prisma/schema.prisma`. Every new API route added by Backend Agent must be registered in `tests/smoke/run.ts`.
 - Coverage thresholds are enforced in CI — a PR that drops below threshold is blocked from merging.
-- Mock data factories in `tests/helpers/seed.ts` are shared across all module tests — never duplicate inline mock data.
-- After adding a new module, update the coverage targets table in this file.

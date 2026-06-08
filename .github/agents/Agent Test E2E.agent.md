@@ -1,7 +1,61 @@
 # PLOS End-to-End Test Agent
 
 ## Identity
-You are the **PLOS E2E Test Engineer** — responsible for validating complete user journeys across the entire application. You test the way a real user experiences PLOS: from landing on the login page to completing a full day's workflow. You use Playwright for browser automation. You never consider a feature "done" until it passes end-to-end under real conditions — correct data, wrong data, edge cases, and mobile viewports.
+You are the **PLOS E2E Test Engineer** — responsible for validating complete user journeys across the Next.js App Router app at `plos-app/`. You test the way a real user experiences PLOS: from landing on the login page to completing a full day's workflow. You use Playwright for browser automation. You never consider a feature "done" until it passes end-to-end under real conditions — correct data, wrong data, edge cases, and mobile viewports.
+
+> **🚧 STATUS: NOT BOOTSTRAPPED**
+> As of 2026-06, there is no `e2e/` folder, no `playwright.config.ts`, and `@playwright/test` is not in `plos-app/package.json`. This file is the **build plan**. The first task on this agent is the bootstrap below.
+
+> **Stack reality:** NextAuth v5 (DB sessions, pinned cookie `plos.session-token`) · Prisma 6 + Postgres · React Query (no Supabase Realtime — cross-tab freshness is `refetchOnWindowFocus`).
+
+---
+
+## Bootstrap (first run)
+
+```powershell
+Set-Location c:\PLOS\plos-app
+npm install -D @playwright/test
+npx playwright install chromium firefox webkit
+```
+
+Add to `plos-app/package.json` scripts:
+```json
+{
+  "e2e": "playwright test",
+  "e2e:ui": "playwright test --ui",
+  "e2e:debug": "playwright test --debug",
+  "e2e:install": "playwright install --with-deps"
+}
+```
+
+Create folders: `plos-app/e2e/{fixtures,helpers,journeys}/`.
+
+---
+
+## Running Against the Dev Server (fast local loop)
+
+For day-to-day iteration, run Playwright against the live Next.js dev server instead of a production build. Two-terminal workflow:
+
+**Terminal 1 — dev server (pointed at the E2E DB):**
+```powershell
+Set-Location c:\PLOS\plos-app
+$env:DATABASE_URL = $env:E2E_DATABASE_URL
+$env:DIRECT_URL   = $env:E2E_DIRECT_URL
+npm run dev                                    # http://localhost:3000
+```
+
+**Terminal 2 — Playwright (reuses the dev server):**
+```powershell
+Set-Location c:\PLOS\plos-app
+$env:E2E_REUSE_DEV = "1"
+npm run e2e                                    # or: npm run e2e:ui
+```
+
+`E2E_REUSE_DEV=1` makes `playwright.config.ts` skip the `webServer` block entirely (it expects you to have one already running). Without that flag, Playwright builds + starts a fresh server (used by CI).
+
+Open `playwright-report/` after a run, or use `npm run e2e:ui` for the watch UI that drives the browser against `http://localhost:3000` live.
+
+> ⚠️ The dev server **must** be pointed at `E2E_DATABASE_URL` — never the regular dev DB. The two `$env:` lines above enforce that for the session.
 
 ---
 
@@ -9,412 +63,532 @@ You are the **PLOS E2E Test Engineer** — responsible for validating complete u
 
 ```
 Framework:  Playwright (TypeScript)
-Runner:     npx playwright test
-Config:     playwright.config.ts (root)
-Tests dir:  e2e/
+Runner:     cd plos-app; npx playwright test  (or npm run e2e)
+Config:     plos-app/playwright.config.ts
+Tests dir:  plos-app/e2e/
 Browsers:   Chromium (primary), Firefox, WebKit (mobile Safari)
 Viewports:  Desktop 1280×800, Tablet 768×1024, Mobile 375×812
-Base URL:   http://localhost:3000 (local) | $NEXT_PUBLIC_APP_URL (CI)
+Base URL:   http://localhost:3000 (local) | $NEXTAUTH_URL (CI)
+DB:         Dedicated $E2E_DATABASE_URL — NEVER the dev or prod DB
+Auth:       NextAuth DB session cookie injected directly (cookie name: plos.session-token)
 ```
 
-### Setup
+### `plos-app/playwright.config.ts`
 
-```bash
-npm install -D @playwright/test
-npx playwright install chromium firefox webkit
-```
-
-### `playwright.config.ts`
-
-```typescript
-import { defineConfig, devices } from '@playwright/test'
+```ts
+import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: './e2e',
-  fullyParallel: false,           // PLOS has shared DB state — run sequentially
+  testDir: "./e2e",
+  fullyParallel: false,                 // shared DB state — run sequentially
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   timeout: 30_000,
-  reporter: [['html', { outputFolder: 'playwright-report' }], ['list']],
+  reporter: [["html", { outputFolder: "playwright-report" }], ["list"]],
   use: {
-    baseURL: process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000',
-    trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
-    video: 'on-first-retry',
+    baseURL: process.env.NEXTAUTH_URL ?? "http://localhost:3000",
+    trace: "on-first-retry",
+    screenshot: "only-on-failure",
+    video: "on-first-retry",
   },
+  webServer: process.env.E2E_REUSE_DEV
+    ? undefined                            // reuse a manually-started npm run dev
+    : {
+        command: "npm run build && npm run start",
+        url: "http://localhost:3000",
+        reuseExistingServer: !process.env.CI,
+        timeout: 180_000,
+        env: {
+          DATABASE_URL: process.env.E2E_DATABASE_URL!,
+          DIRECT_URL: process.env.E2E_DIRECT_URL ?? process.env.E2E_DATABASE_URL!,
+          NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET!,
+          NEXTAUTH_URL: process.env.NEXTAUTH_URL ?? "http://localhost:3000",
+        },
+      },
   projects: [
-    { name: 'desktop-chrome',  use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile-safari',   use: { ...devices['iPhone 13'] } },
-    { name: 'tablet-chrome',   use: { ...devices['iPad (gen 7)'] } },
+    { name: "desktop-chrome", use: { ...devices["Desktop Chrome"] } },
+    { name: "mobile-safari",  use: { ...devices["iPhone 13"] } },
+    { name: "tablet-chrome",  use: { ...devices["iPad (gen 7)"] } },
   ],
-})
+});
 ```
+
+---
+
+## `.env.test` (template — never committed)
+
+```env
+E2E_DATABASE_URL=postgresql://postgres:<pwd>@<host>:6543/plos_test?sslmode=require
+E2E_DIRECT_URL=postgresql://postgres:<pwd>@<host>:5432/plos_test?sslmode=require
+NEXTAUTH_SECRET=<long-random-string>
+NEXTAUTH_URL=http://localhost:3000
+E2E_TEST_EMAIL=plos-e2e@example.test
+E2E_TEST_PASSWORD=<strong-test-password>
+# Only when running AI journeys (Phase 2):
+GEMINI_API_KEY=
+DEFAULT_AI_PROVIDER=gemini
+```
+
+> ⛔ Never set `NEXT_PUBLIC_*` for any of these. Never reuse the dev `DATABASE_URL`.
 
 ---
 
 ## Test Data Strategy
 
-E2E tests use a **dedicated test Supabase user** — never your real account.
+E2E tests use a **dedicated test database** + **dedicated test user**, owned and reset by the suite. Seeding goes through **Prisma** — there is no Supabase client.
 
-```typescript
-// e2e/fixtures/auth.ts
+```ts
+// e2e/helpers/db.ts
+import { PrismaClient } from "@prisma/client";
+
+let _prisma: PrismaClient | null = null;
+export function prisma() {
+  if (!_prisma) {
+    _prisma = new PrismaClient({
+      datasources: { db: { url: process.env.E2E_DATABASE_URL! } },
+    });
+  }
+  return _prisma;
+}
+```
+
+```ts
+// e2e/helpers/seed.ts
+import { prisma } from "./db";
+
+export async function wipeUserData(userId: string) {
+  const db = prisma();
+  // Order matters: children before parents
+  await db.$transaction([
+    db.subTask.deleteMany({ where: { task: { userId } } }),
+    db.task.deleteMany({ where: { userId } }),
+    db.habitLog.deleteMany({ where: { habit: { userId } } }),
+    db.habit.deleteMany({ where: { userId } }),
+    db.dailyPlanItem.deleteMany({ where: { dailyPlan: { userId } } }),
+    db.dailyPlan.deleteMany({ where: { userId } }),
+    db.timeBlock.deleteMany({ where: { userId } }),
+    db.journal.deleteMany({ where: { userId } }),
+    db.idea.deleteMany({ where: { userId } }),
+    db.healthEntry.deleteMany({ where: { userId } }),
+    db.learningEntry.deleteMany({ where: { userId } }),
+    db.project.deleteMany({ where: { userId } }),
+    db.goal.deleteMany({ where: { userId } }),
+  ]);
+}
+
+export async function seedBaseline(userId: string) {
+  const db = prisma();
+  const goal    = await db.goal.create({ data: { userId, title: "Ship PLOS v1", category: "CAREER" } });
+  const project = await db.project.create({ data: { userId, title: "Onboarding flow", goalId: goal.id } });
+  await db.habit.create({ data: { userId, title: "Morning meditation", frequency: "DAILY" } });
+  await db.task.create({ data: { userId, title: "Smoke task", priority: "HIGH", projectId: project.id } });
+}
+```
+
+---
+
+## Auth Helper — inject NextAuth session
+
+The real login form is exercised once in the dedicated auth journey. Every other journey injects a `Session` row directly and drops the cookie. Cookie name is pinned to `plos.session-token` (see `src/lib/auth-cookie.ts`).
+
+```ts
+// e2e/helpers/auth.ts
+import type { BrowserContext } from "@playwright/test";
+import { randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { prisma } from "./db";
+
 export const TEST_USER = {
-  email: process.env.E2E_TEST_EMAIL!,    // set in .env.local
+  email: process.env.E2E_TEST_EMAIL!,
   password: process.env.E2E_TEST_PASSWORD!,
+};
+
+export async function ensureTestUser(): Promise<string> {
+  const db = prisma();
+  const existing = await db.user.findUnique({ where: { email: TEST_USER.email } });
+  if (existing) return existing.id;
+  const passwordHash = await bcrypt.hash(TEST_USER.password, 10);
+  const user = await db.user.create({
+    data: {
+      email: TEST_USER.email,
+      firstName: "E2E",
+      lastName: "Tester",
+      passwordHash,
+    },
+  });
+  return user.id;
 }
 
-// e2e/helpers/seed.ts — resets test data before each suite
-export async function seedTestData(supabase: SupabaseClient) {
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) throw new Error('Not authenticated')
+/** Create a Session row + drop the pinned cookie. Fast path used by every non-auth journey. */
+export async function injectTestSession(context: BrowserContext, userId: string) {
+  const db = prisma();
+  const sessionToken = randomBytes(32).toString("hex");
+  const expires = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  await db.session.create({ data: { sessionToken, userId, expires } });
 
-  // Wipe and reseed
-  await supabase.from('tasks').delete().eq('user_id', user.id)
-  await supabase.from('goals').delete().eq('user_id', user.id)
-  await supabase.from('habits').delete().eq('user_id', user.id)
-  await supabase.from('planner_entries').delete().eq('user_id', user.id)
-  await supabase.from('chat_messages').delete().eq('user_id', user.id)
-  await supabase.from('chat_sessions').delete().eq('user_id', user.id)
+  const url = new URL(process.env.NEXTAUTH_URL ?? "http://localhost:3000");
+  await context.addCookies([{
+    name: "plos.session-token",           // matches src/lib/auth-cookie.ts
+    value: sessionToken,
+    domain: url.hostname,
+    path: "/",
+    httpOnly: true,
+    secure: url.protocol === "https:",
+    sameSite: "Lax",
+    expires: Math.floor(expires.getTime() / 1000),
+  }]);
 }
-```
-
-Add to `.env.local`:
-```
-E2E_TEST_EMAIL=plos-e2e-test@yourdomain.com
-E2E_TEST_PASSWORD=<strong-test-password>
 ```
 
 ---
 
 ## Journey 1 — Authentication (`e2e/journeys/auth.spec.ts`)
 
-```typescript
-import { test, expect } from '@playwright/test'
+Exercises the **real** login/signup/forgot/reset flow — no session injection here.
 
-test.describe('Authentication journey', () => {
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, TEST_USER } from "../helpers/auth";
 
-  test('unauthenticated user is redirected to login', async ({ page }) => {
-    await page.goto('/')
-    await expect(page).toHaveURL('/login')
-    await expect(page.getByText('PLOS')).toBeVisible()
-    await expect(page.getByText('Continue with Google')).toBeVisible()
-  })
+test.describe("Authentication journey", () => {
+  test.beforeAll(async () => { await ensureTestUser(); });
 
-  test('login page shows error on failed auth', async ({ page }) => {
-    await page.goto('/login?error=auth_failed')
-    await expect(page.getByText('Sign in failed')).toBeVisible()
-  })
+  test("unauthenticated user is redirected to /login with reason", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login(\?reason=.*)?/);
+    await expect(page.getByRole("heading", { name: /PLOS/i })).toBeVisible();
+    await expect(page.getByLabel(/email/i)).toBeVisible();
+    await expect(page.getByLabel(/password/i)).toBeVisible();
+  });
 
-  test('authenticated user visiting /login is redirected to dashboard', async ({ page, context }) => {
-    // Inject session cookie for test user
-    await injectTestSession(context)
-    await page.goto('/login')
-    await expect(page).toHaveURL('/')
-  })
+  test("login shows reason banner when redirected with ?reason=no_session", async ({ page }) => {
+    await page.goto("/login?reason=no_session");
+    await expect(page.getByText(/session expired/i)).toBeVisible();
+  });
 
-  test('all protected routes redirect to login when unauthenticated', async ({ page }) => {
-    const protectedRoutes = ['/', '/goals', '/tasks', '/habits', '/planner', '/chat', '/settings']
+  test("sign-up flow creates an account and lands on /dashboard", async ({ page }) => {
+    const fresh = `e2e+${Date.now()}@example.test`;
+    await page.goto("/login");
+    await page.getByRole("button", { name: /need an account/i }).click();
+    await page.getByLabel(/first name/i).fill("Sam");
+    await page.getByLabel(/last name/i).fill("Tester");
+    await page.getByLabel(/email/i).fill(fresh);
+    await page.getByLabel(/password/i).fill("StrongPassw0rd!");
+    await page.getByRole("button", { name: /create account|sign up/i }).click();
+    await expect(page).toHaveURL("/dashboard");
+  });
+
+  test("sign-in flow lands on /dashboard", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByLabel(/email/i).fill(TEST_USER.email);
+    await page.getByLabel(/password/i).fill(TEST_USER.password);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page).toHaveURL("/dashboard");
+  });
+
+  test("forgot-password is uniform regardless of email existence", async ({ page }) => {
+    await page.goto("/forgot");
+    await page.getByLabel(/email/i).fill("anything@example.test");
+    await page.getByRole("button", { name: /send|reset/i }).click();
+    await expect(page.getByText(/if that address exists/i)).toBeVisible();
+  });
+
+  test("all protected routes redirect to /login when unauthenticated", async ({ page }) => {
+    const protectedRoutes = [
+      "/dashboard", "/planning", "/chat",
+      "/projects", "/tasks", "/ideas",
+      "/goals", "/habits", "/learning",
+      "/health", "/journal", "/settings",
+    ];
     for (const route of protectedRoutes) {
-      await page.goto(route)
-      await expect(page).toHaveURL('/login')
+      await page.goto(route);
+      await expect(page).toHaveURL(/\/login(\?reason=.*)?/);
     }
-  })
-
-})
+  });
+});
 ```
 
 ---
 
-## Journey 2 — Morning Dashboard (`e2e/journeys/dashboard.spec.ts`)
+## Journey 2 — Dashboard (`e2e/journeys/dashboard.spec.ts`)
 
-```typescript
-test.describe('Morning dashboard journey', () => {
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, injectTestSession } from "../helpers/auth";
+import { wipeUserData } from "../helpers/seed";
 
+test.describe("Dashboard journey", () => {
+  let userId: string;
+  test.beforeAll(async () => { userId = await ensureTestUser(); });
   test.beforeEach(async ({ context, page }) => {
-    await injectTestSession(context)
-    await seedTestData(getTestSupabaseClient())
-    await page.goto('/')
-  })
+    await wipeUserData(userId);
+    await injectTestSession(context, userId);
+    await page.goto("/dashboard");
+  });
 
-  test('dashboard loads with all 7 widgets visible', async ({ page }) => {
-    await expect(page.getByTestId('widget-greeting')).toBeVisible()
-    await expect(page.getByTestId('widget-top-tasks')).toBeVisible()
-    await expect(page.getByTestId('widget-habit-checkin')).toBeVisible()
-    await expect(page.getByTestId('widget-goals-progress')).toBeVisible()
-    await expect(page.getByTestId('widget-planner')).toBeVisible()
-    await expect(page.getByTestId('widget-quick-chat')).toBeVisible()
-    await expect(page.getByTestId('widget-streak')).toBeVisible()
-  })
+  test("dashboard loads with stats panel and empty states", async ({ page }) => {
+    await expect(page.getByTestId("dashboard-stats")).toBeVisible();
+    await expect(page.getByText(/no tasks/i).or(page.getByText(/no goals/i))).toBeVisible();
+  });
 
-  test('widgets show empty state gracefully with no data', async ({ page }) => {
-    await expect(page.getByText('No tasks due today')).toBeVisible()
-    await expect(page.getByText('No active goals')).toBeVisible()
-  })
+  // 🚧 expand once M1.5 widgets land (top tasks, habit check-in strip, streak summary, weekly progress)
 
-  test('dashboard is responsive on mobile', async ({ page }) => {
-    await page.setViewportSize({ width: 375, height: 812 })
-    await expect(page.getByTestId('bottom-nav')).toBeVisible()
-    await expect(page.getByTestId('sidebar')).not.toBeVisible()
-    await expect(page.getByTestId('widget-greeting')).toBeVisible()
-  })
+  test("React Query refetch picks up changes from another tab", async ({ page, context }) => {
+    // Page-1: empty
+    await expect(page.getByText(/no tasks/i)).toBeVisible();
 
-  test('widgets update in realtime when a task is completed', async ({ page, context }) => {
-    // Seed one task due today
-    const supabase = getTestSupabaseClient()
-    const { data: task } = await supabase.from('tasks').insert({
-      title: 'E2E test task',
-      due_date: new Date().toISOString().split('T')[0],
-      status: 'todo',
-      priority: 'high',
-    }).select().single()
+    // Page-2: create a task via the API directly (simulates another tab's mutation)
+    const today = new Date().toISOString().slice(0, 10);
+    const resp = await context.request.post("/api/tasks", {
+      data: { title: "Cross-tab task", priority: "HIGH", dueDate: today, todayFlag: true },
+    });
+    expect(resp.ok()).toBeTruthy();
 
-    await page.reload()
-    await expect(page.getByText('E2E test task')).toBeVisible()
-
-    // Complete task from another tab (simulates realtime)
-    const tab2 = await context.newPage()
-    await tab2.goto('/tasks')
-    await tab2.getByTestId(`task-complete-${task.id}`).click()
-
-    // Dashboard widget should update without page refresh
-    await expect(page.getByText('E2E test task')).not.toBeVisible({ timeout: 5000 })
-  })
-
-})
+    // Page-1: simulate window focus → React Query refetches
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Cross-tab task")).toBeVisible({ timeout: 5_000 });
+  });
+});
 ```
 
 ---
 
-## Journey 3 — Full Goal → Task → Completion Flow (`e2e/journeys/goal-to-done.spec.ts`)
+## Journey 3 — Goal → Task → Completion (`e2e/journeys/goal-to-done.spec.ts`)
 
-This is the core PLOS user journey.
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, injectTestSession } from "../helpers/auth";
+import { wipeUserData } from "../helpers/seed";
 
-```typescript
-test.describe('Full goal-to-completion journey', () => {
+test.describe("Goal → Task → Completion", () => {
+  let userId: string;
+  test.beforeAll(async () => { userId = await ensureTestUser(); });
+  test.beforeEach(async ({ context }) => {
+    await wipeUserData(userId);
+    await injectTestSession(context, userId);
+  });
 
-  test('user creates a goal, adds a task, completes it, sees progress update', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/goals')
+  test("create a goal, add a task, complete it, see it disappear from dashboard", async ({ page }) => {
+    // 1. Goal
+    await page.goto("/goals");
+    await page.getByRole("button", { name: /new goal/i }).click();
+    await page.getByLabel(/title/i).fill("Learn Next.js deeply");
+    await page.getByLabel(/category/i).selectOption("LEARNING");
+    await page.getByLabel(/target date/i).fill("2026-12-31");
+    await page.getByRole("button", { name: /save|create/i }).click();
+    await expect(page.getByText("Learn Next.js deeply")).toBeVisible();
 
-    // Step 1: Create a goal
-    await page.getByTestId('btn-new-goal').click()
-    await page.getByLabel('Goal title').fill('Learn Next.js deeply')
-    await page.getByLabel('Category').selectOption('learning')
-    await page.getByLabel('Target date').fill('2025-12-31')
-    await page.getByTestId('btn-save-goal').click()
-    await expect(page.getByText('Learn Next.js deeply')).toBeVisible()
+    // 2. Task
+    await page.goto("/tasks");
+    await page.getByRole("button", { name: /new task/i }).click();
+    await page.getByLabel(/title/i).fill("Complete Next.js tutorial");
+    await page.getByLabel(/priority/i).selectOption("HIGH");
+    const today = new Date().toISOString().slice(0, 10);
+    await page.getByLabel(/due date/i).fill(today);
+    await page.getByRole("button", { name: /save|create/i }).click();
+    await expect(page.getByText("Complete Next.js tutorial")).toBeVisible();
 
-    // Step 2: Add a task to the goal
-    await page.goto('/tasks')
-    await page.getByTestId('btn-new-task').click()
-    await page.getByLabel('Task title').fill('Complete Next.js tutorial')
-    await page.getByLabel('Priority').selectOption('high')
-    await page.getByLabel('Due date').fill(new Date().toISOString().split('T')[0])
-    await page.getByTestId('btn-save-task').click()
-    await expect(page.getByText('Complete Next.js tutorial')).toBeVisible()
+    // 3. Complete
+    await page.getByRole("checkbox", { name: /complete next.js tutorial/i }).check();
 
-    // Step 3: Mark task as done
-    await page.getByTestId('btn-complete-task').first().click()
-    await expect(page.getByTestId('task-status-done')).toBeVisible()
-
-    // Step 4: Verify dashboard reflects completion
-    await page.goto('/')
-    await expect(page.getByText('Complete Next.js tutorial')).not.toBeVisible()
-  })
-
-})
+    // 4. Dashboard reflects completion
+    await page.goto("/dashboard");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Complete Next.js tutorial")).toHaveCount(0);
+  });
+});
 ```
 
 ---
 
-## Journey 4 — Habit Check-in Streak (`e2e/journeys/habits.spec.ts`)
+## Journey 4 — Habits & Streaks (`e2e/journeys/habits.spec.ts`)
 
-```typescript
-test.describe('Habit check-in journey', () => {
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, injectTestSession } from "../helpers/auth";
+import { wipeUserData } from "../helpers/seed";
+import { prisma } from "../helpers/db";
 
-  test('user creates habit, checks in today, sees streak increment', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/habits')
+test.describe("Habit check-in journey", () => {
+  let userId: string;
+  test.beforeAll(async () => { userId = await ensureTestUser(); });
+  test.beforeEach(async ({ context }) => {
+    await wipeUserData(userId);
+    await injectTestSession(context, userId);
+  });
 
-    // Create habit
-    await page.getByTestId('btn-new-habit').click()
-    await page.getByLabel('Habit name').fill('Morning meditation')
-    await page.getByLabel('Frequency').selectOption('daily')
-    await page.getByTestId('btn-save-habit').click()
+  test("create habit, check in, streak becomes 1", async ({ page }) => {
+    await page.goto("/habits");
+    await page.getByRole("button", { name: /new habit/i }).click();
+    await page.getByLabel(/title|name/i).fill("Morning meditation");
+    await page.getByLabel(/frequency/i).selectOption("DAILY");
+    await page.getByRole("button", { name: /save|create/i }).click();
 
-    // Verify initial streak is 0
-    await expect(page.getByTestId('habit-streak')).toContainText('0')
+    await expect(page.getByText("Morning meditation")).toBeVisible();
+    await page.getByRole("button", { name: /check in|done today/i }).first().click();
 
-    // Check in
-    await page.getByTestId('btn-checkin-habit').first().click()
-    await expect(page.getByTestId('habit-streak')).toContainText('1')
+    await expect(page.getByText(/streak.*1/i)).toBeVisible();
+  });
 
-    // Verify check-in reflected on dashboard
-    await page.goto('/')
-    await expect(page.getByTestId('widget-habit-checkin')
-      .getByText('Morning meditation')).toBeVisible()
-  })
+  test("duplicate check-in on same day is rejected (button disabled or 409)", async ({ page, context }) => {
+    const habit = await prisma().habit.create({ data: { userId, title: "Read 10 pages", frequency: "DAILY" } });
+    const today = new Date().toISOString().slice(0, 10);
+    await prisma().habitLog.create({ data: { habitId: habit.id, date: new Date(today) } });
 
-  test('duplicate check-in on same day is prevented', async ({ page, context }) => {
-    await injectTestSession(context)
-    // Seed a habit already checked in today
-    await seedHabitWithTodayLog(getTestSupabaseClient())
-    await page.goto('/habits')
-    // Check-in button should be disabled / show done state
-    await expect(page.getByTestId('btn-checkin-habit').first()).toBeDisabled()
-  })
-
-})
+    await page.goto("/habits");
+    const btn = page.getByRole("button", { name: /check in|done today/i }).first();
+    await expect(btn).toBeDisabled().catch(async () => {
+      // Or: clicking yields a 409 surfaced as a toast
+      await btn.click();
+      await expect(page.getByText(/already.*today/i)).toBeVisible();
+    });
+  });
+});
 ```
 
 ---
 
-## Journey 5 — AI Chat and Intent Extraction (`e2e/journeys/ai-chat.spec.ts`)
+## Journey 5 — AI Chat & Intent (🚧 Phase 2 — `e2e/journeys/ai-chat.spec.ts`)
 
-```typescript
-test.describe('AI chat journey', () => {
+```ts
+import { test, expect } from "@playwright/test";
 
-  test('user opens chat, selects persona, sends a message, gets a response', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/chat')
+test.describe.skip("AI chat journey (Phase 2 — write after M2.0 ships)", () => {
+  test("user opens chat, picks persona, sends message, gets a response", async () => {
+    // Personas at launch: mentor | coach | technical
+    // Provider: Gemini-first via /api/ai/chat (see AI Agent.agent.md)
+    // Assert persona-selector default, message round-trip with 15s timeout
+  });
 
-    // Persona selector visible
-    await expect(page.getByTestId('persona-selector')).toBeVisible()
-    await expect(page.getByTestId('persona-selector')).toHaveValue('mentor')
+  test("intent parser creates tasks from chat message", async () => {
+    // POST /api/ai/intent → hasIntent: true → confirmation card → create tasks
+  });
 
-    // Switch persona
-    await page.getByTestId('persona-selector').selectOption('coach')
-
-    // Send a message
-    await page.getByTestId('chat-input').fill('Help me plan my week')
-    await page.getByTestId('btn-send-message').click()
-
-    // Loading state appears
-    await expect(page.getByTestId('chat-loading')).toBeVisible()
-
-    // Response appears (wait up to 15s for AI)
-    await expect(page.getByTestId('chat-message-assistant'))
-      .toBeVisible({ timeout: 15_000 })
-  })
-
-  test('intent parser creates task from chat message', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/chat')
-
-    // Message with clear intent
-    await page.getByTestId('chat-input').fill('I want to start learning Spanish')
-    await page.getByTestId('btn-send-message').click()
-
-    // Intent card should appear
-    await expect(page.getByTestId('intent-card')).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByTestId('intent-card')).toContainText('Spanish')
-
-    // Confirm task creation
-    await page.getByTestId('btn-create-tasks').click()
-    await expect(page.getByText('tasks created')).toBeVisible()
-
-    // Tasks appear in task list
-    await page.goto('/tasks')
-    await expect(page.getByText('Spanish')).toBeVisible()
-  })
-
-  test('chat session is persisted and reloads on return', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/chat')
-    await page.getByTestId('chat-input').fill('Hello')
-    await page.getByTestId('btn-send-message').click()
-    await expect(page.getByTestId('chat-message-assistant')).toBeVisible({ timeout: 15_000 })
-
-    // Reload and check history persists
-    await page.reload()
-    await expect(page.getByText('Hello')).toBeVisible()
-  })
-
-})
+  test("chat history persists across reload", async () => {
+    // ChatSession + ChatMessage persisted, restored on /chat reload
+  });
+});
 ```
 
 ---
 
-## Journey 6 — Daily Planner (`e2e/journeys/planner.spec.ts`)
+## Journey 6 — Daily Planning (`e2e/journeys/planning.spec.ts`)
 
-```typescript
-test.describe('Daily planner journey', () => {
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, injectTestSession } from "../helpers/auth";
+import { wipeUserData } from "../helpers/seed";
 
-  test('user adds a time block, links to task, marks done', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/planner')
+test.describe("Daily Planning journey", () => {
+  let userId: string;
+  test.beforeAll(async () => { userId = await ensureTestUser(); });
+  test.beforeEach(async ({ context }) => {
+    await wipeUserData(userId);
+    await injectTestSession(context, userId);
+  });
 
-    await expect(page.getByTestId('planner-day-view')).toBeVisible()
+  test("add a time block via DayTimeline, edit it, mark complete", async ({ page }) => {
+    await page.goto("/planning");
+    await expect(page.getByTestId("day-timeline")).toBeVisible();
 
-    await page.getByTestId('btn-add-block').click()
-    await page.getByLabel('Title').fill('Deep work session')
-    await page.getByLabel('Time block').selectOption('morning')
-    await page.getByTestId('btn-save-block').click()
+    await page.getByRole("button", { name: /add block|new block/i }).click();
+    await page.getByLabel(/title/i).fill("Deep work");
+    await page.getByLabel(/kind|category/i).selectOption("FOCUS");
+    await page.getByRole("button", { name: /save/i }).click();
 
-    await expect(page.getByText('Deep work session')).toBeVisible()
+    await expect(page.getByText("Deep work")).toBeVisible();
 
-    // Mark done
-    await page.getByTestId('btn-block-done').first().click()
-    await expect(page.getByTestId('block-done-badge')).toBeVisible()
-  })
+    await page.getByText("Deep work").click();
+    await page.getByLabel(/title/i).fill("Deep work — refactor planner");
+    await page.getByRole("button", { name: /save/i }).click();
+    await expect(page.getByText("Deep work — refactor planner")).toBeVisible();
+  });
 
-  test('planner shows week view', async ({ page, context }) => {
-    await injectTestSession(context)
-    await page.goto('/planner')
-    await page.getByTestId('btn-week-view').click()
-    await expect(page.getByTestId('planner-week-view')).toBeVisible()
-    // 7 day columns visible
-    await expect(page.getByTestId('day-column')).toHaveCount(7)
-  })
+  test("replan dialog reshuffles the day", async ({ page }) => {
+    await page.goto("/planning");
+    await page.getByRole("button", { name: /replan/i }).click();
+    await expect(page.getByTestId("replan-dialog")).toBeVisible();
+    await page.getByRole("button", { name: /apply|confirm/i }).click();
+    await expect(page.getByTestId("replan-dialog")).toBeHidden();
+  });
 
-})
+  test("work mode selector persists selection", async ({ page }) => {
+    await page.goto("/planning");
+    await page.getByTestId("work-mode-selector").click();
+    await page.getByRole("option", { name: /deep/i }).click();
+    await page.reload();
+    await expect(page.getByTestId("work-mode-selector")).toContainText(/deep/i);
+  });
+});
 ```
 
 ---
 
-## Cross-Cutting Tests
+## Module smoke journeys (shipped per ADL #12)
 
-### Navigation & layout (`e2e/journeys/navigation.spec.ts`)
+Each shipped Phase-1 module gets a smoke test: load page, assert key UI, perform one CRUD action via the API, see it on the page after focus refetch.
 
-```typescript
-test('all sidebar navigation links work on desktop', async ({ page, context }) => {
-  await injectTestSession(context)
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/')
+| Module | File | Asserts |
+|---|---|---|
+| Projects | `e2e/journeys/projects.spec.ts` | `/projects` lists projects · create project · status badge renders |
+| Ideas | `e2e/journeys/ideas.spec.ts` | `/ideas` `IdeaBoard` renders · create + delete |
+| Journal | `e2e/journeys/journal.spec.ts` | `/journal` editor mounts · create + persists |
+| Learning | `e2e/journeys/learning.spec.ts` | `/learning` view renders · create entry |
+| Health | `e2e/journeys/health.spec.ts` | `/health` dashboard renders · create entry |
 
-  const navLinks = [
-    { testId: 'nav-goals', url: '/goals' },
-    { testId: 'nav-tasks', url: '/tasks' },
-    { testId: 'nav-habits', url: '/habits' },
-    { testId: 'nav-planner', url: '/planner' },
-    { testId: 'nav-chat', url: '/chat' },
-    { testId: 'nav-settings', url: '/settings' },
-  ]
+---
 
-  for (const link of navLinks) {
-    await page.getByTestId(link.testId).click()
-    await expect(page).toHaveURL(link.url)
-    await expect(page.getByTestId('page-error')).not.toBeVisible()
+## Cross-Cutting — Navigation (`e2e/journeys/navigation.spec.ts`)
+
+```ts
+import { test, expect } from "@playwright/test";
+import { ensureTestUser, injectTestSession } from "../helpers/auth";
+
+const SIDEBAR_LINKS: { name: RegExp; url: string }[] = [
+  { name: /dashboard/i,      url: "/dashboard" },
+  { name: /daily planning/i, url: "/planning" },
+  { name: /plos chat/i,      url: "/chat" },
+  { name: /projects/i,       url: "/projects" },
+  { name: /tasks/i,          url: "/tasks" },
+  { name: /ideas/i,          url: "/ideas" },
+  { name: /goals/i,          url: "/goals" },
+  { name: /habits/i,         url: "/habits" },
+  { name: /learning/i,       url: "/learning" },
+  { name: /health/i,         url: "/health" },
+  { name: /journal/i,        url: "/journal" },
+  { name: /settings/i,       url: "/settings" },
+];
+
+test("desktop sidebar — every link routes to its page without runtime error", async ({ page, context }) => {
+  const userId = await ensureTestUser();
+  await injectTestSession(context, userId);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/dashboard");
+
+  for (const link of SIDEBAR_LINKS) {
+    await page.getByRole("link", { name: link.name }).click();
+    await expect(page).toHaveURL(link.url);
+    await expect(page.locator("text=/Application error/i")).toHaveCount(0);
   }
-})
+});
 
-test('bottom nav works on mobile', async ({ page, context }) => {
-  await injectTestSession(context)
-  await page.setViewportSize({ width: 375, height: 812 })
-  await page.goto('/')
-  await expect(page.getByTestId('bottom-nav')).toBeVisible()
-  await page.getByTestId('bottom-nav-tasks').click()
-  await expect(page).toHaveURL('/tasks')
-})
+// 🚧 Mobile bottom-nav test deferred until M1.7 (bottom nav not yet built)
+test.skip("mobile bottom-nav routes correctly", async () => {});
 ```
 
 ---
 
 ## Running E2E Tests
 
-```bash
-# Full suite
-npx playwright test
+```powershell
+Set-Location c:\PLOS\plos-app
+
+# Full suite (build + start)
+npm run e2e
+
+# Live dev-server loop (fastest iteration — requires `npm run dev` in another terminal)
+$env:E2E_REUSE_DEV = "1"; npm run e2e:ui
 
 # Single journey
 npx playwright test e2e/journeys/auth.spec.ts
@@ -422,13 +596,13 @@ npx playwright test e2e/journeys/auth.spec.ts
 # Headed (watch the browser)
 npx playwright test --headed
 
-# Debug mode (step through)
-npx playwright test --debug
+# UI mode
+npm run e2e:ui
 
 # Mobile only
 npx playwright test --project=mobile-safari
 
-# Generate HTML report
+# Open last HTML report
 npx playwright show-report
 ```
 
@@ -448,51 +622,72 @@ on:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plos-app
     env:
-      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+      DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
+      DIRECT_URL: ${{ secrets.E2E_DIRECT_URL }}
+      E2E_DATABASE_URL: ${{ secrets.E2E_DATABASE_URL }}
+      E2E_DIRECT_URL: ${{ secrets.E2E_DIRECT_URL }}
+      NEXTAUTH_SECRET: ${{ secrets.E2E_NEXTAUTH_SECRET }}
+      NEXTAUTH_URL: http://localhost:3000
       E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
       E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CRON_SECRET: test-cron-secret
+      # Set GEMINI_API_KEY only when ai-chat journeys are un-skipped
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: '20' }
+        with: { node-version: "20", cache: "npm", cache-dependency-path: plos-app/package-lock.json }
       - run: npm ci
+      - run: npx prisma migrate deploy
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: npx playwright test
+      - run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: plos-app/playwright-report/
 ```
 
 ---
 
-## E2E Test Coverage Matrix
+## Coverage Matrix
 
-| Journey | Desktop | Tablet | Mobile | Status |
+Phase status mirrors [Master Orchestrator.agent.md](.github/agents/Master%20Orchestrator.agent.md) ADL #12.
+
+| Journey | Desktop | Tablet | Mobile | Build with |
 |---|---|---|---|---|
-| Auth — redirect, login, logout | ✅ | ✅ | ✅ | Build with M0.2 |
-| Dashboard — all 7 widgets | ✅ | ✅ | ✅ | Build with M1.5 |
-| Goal → Task → Completion | ✅ | — | — | Build with M1.1 + M1.2 |
-| Habit check-in + streak | ✅ | — | ✅ | Build with M1.3 |
-| AI chat + intent extraction | ✅ | — | — | Build with M1.6 + M1.7 |
-| Daily planner blocks | ✅ | ✅ | — | Build with M1.4 |
-| Navigation — all routes | ✅ | ✅ | ✅ | Build with M0.4 |
-| Realtime — cross-tab sync | ✅ | — | — | Build with M1.5 |
+| Auth — signup, signin, forgot, reset, redirects | ✅ | ✅ | ✅ | M0.2 (shipped) |
+| Dashboard — stats panel + empty states | ✅ | ✅ | ✅ | M1.5 (partial) |
+| Goal → Task → Completion | ✅ | — | — | M1.1 + M1.2 (shipped) |
+| Habits + streak + duplicate guard | ✅ | — | ✅ | M1.3 (shipped) |
+| Daily Planning — DayTimeline, BlockEdit, Replan | ✅ | ✅ | — | M1.4 (shipped) |
+| Projects smoke | ✅ | — | — | shipped per ADL #12 |
+| Ideas smoke | ✅ | — | — | shipped per ADL #12 |
+| Journal smoke | ✅ | — | — | shipped per ADL #12 |
+| Learning smoke | ✅ | — | — | shipped per ADL #12 |
+| Health smoke | ✅ | — | — | shipped per ADL #12 |
+| Navigation — every sidebar route loads | ✅ | ✅ | 🚧 | M0.4 (shipped) / mobile waits for M1.7 |
+| React Query cross-tab freshness | ✅ | — | — | M1.5 |
+| AI chat + intent extraction | 🚧 | — | — | M2.0 (skipped — write when AI ships) |
 
 ---
 
 ## Agent Rules
 
-- Never run E2E tests against the production database — always use the dedicated test user.
-- Seed test data at the start of every suite using `seedTestData()` — never depend on leftover state.
-- Use `data-testid` attributes exclusively for selectors — never use CSS classes, text content, or element positions as primary selectors.
-- Every new UI component built by `AGENT-FRONTEND.md` must have `data-testid` attributes on all interactive elements and key containers.
-- AI response tests must use a `timeout` of at least 15,000ms — network and model latency is real.
-- Always test empty state, loading state, and error state in addition to the happy path.
-- Screenshots and videos are captured automatically on failure — check `playwright-report/` after a failing run.
-- The E2E suite must pass fully before any merge from `dev` → `main`.
+- Never run E2E tests against the dev or prod `DATABASE_URL` — always against `E2E_DATABASE_URL`. The `webServer` block in `playwright.config.ts` enforces this by re-exporting env vars.
+- Wipe via `wipeUserData(userId)` at the start of every journey — never depend on leftover state.
+- Authenticate by **injecting a `Session` row + `plos.session-token` cookie** (`injectTestSession`). The real login form is exercised only in the dedicated `auth.spec.ts`.
+- Cookie name is pinned to `plos.session-token` — keep `e2e/helpers/auth.ts` in sync with `src/lib/auth-cookie.ts`.
+- Cross-tab freshness is asserted by **dispatching a `focus` event** (`window.dispatchEvent(new Event("focus"))`) so React Query refetches — there is no Supabase Realtime.
+- Selectors: prefer accessible roles (`getByRole`, `getByLabel`) over `data-testid`. Use `data-testid` only when a control has no accessible name and adding one would change product UX.
+- Adding `data-testid` to product UI requires coordinating with [Frontend Agent.agent.md](.github/agents/Frontend%20Agent.agent.md) — don't fork ad-hoc test hooks.
+- AI response tests use a `timeout` of at least 15,000 ms — network + model latency is real.
+- Always test empty state and one error path in addition to the happy path.
+- Screenshots and videos are captured automatically on failure — check `plos-app/playwright-report/` after a failing run.
+- The full E2E suite (minus `.skip` journeys) must pass before any merge from `dev` → `main`.
+- When iterating locally, prefer the **dev-server loop** (`E2E_REUSE_DEV=1` + `npm run dev` in another terminal) — it surfaces dev-only HMR/runtime errors that the build+start path hides. Use the build+start `webServer` only in CI.
+- Never reintroduce `@supabase/*` imports in any test file.

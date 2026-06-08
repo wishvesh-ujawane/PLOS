@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { createSessionCookie } from "@/lib/auth-cookie";
 
 /**
  * DEV-ONLY login endpoint. Bypasses email magic links entirely.
@@ -10,21 +10,12 @@ import { prisma } from "@/lib/db";
  * sets the auth cookie, returns 200.
  *
  * Guarded by NODE_ENV: returns 404 in production. Do NOT enable in prod.
+ *
+ * The session cookie is written via `createSessionCookie` so the name matches
+ * the one pinned in NextAuth (`SESSION_COOKIE_NAME` in `@/lib/auth-cookie`).
  */
 
 const schema = z.object({ email: z.string().email() });
-
-const SESSION_DAYS = 30;
-
-function shouldUseSecureCookies(): boolean {
-  // Match NextAuth v5's logic: secure cookie name when AUTH_URL/NEXTAUTH_URL is https.
-  const url = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL ?? "";
-  return url.startsWith("https://");
-}
-
-function cookieName(secure: boolean) {
-  return secure ? "__Secure-authjs.session-token" : "authjs.session-token";
-}
 
 function fail(status: number, code: string, message: string) {
   return NextResponse.json({ ok: false, code, message }, { status });
@@ -49,30 +40,21 @@ export async function POST(req: NextRequest) {
   const { email } = parsed.data;
 
   let user;
-  let sessionToken: string;
-  const expires = new Date(Date.now() + SESSION_DAYS * 86_400_000);
   try {
     user = await prisma.user.upsert({
       where: { email },
       create: { email, emailVerified: new Date() },
       update: { emailVerified: new Date() },
     });
-    sessionToken = randomBytes(32).toString("hex");
-    await prisma.session.create({
-      data: { sessionToken, userId: user.id, expires },
-    });
   } catch (err) {
     return fail(500, "db_error", `Database error: ${(err as Error).message}`);
   }
 
   const res = NextResponse.json({ ok: true, userId: user.id });
-  const secure = shouldUseSecureCookies();
-  res.cookies.set(cookieName(secure), sessionToken, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure,
-    path: "/",
-    expires,
-  });
+  try {
+    await createSessionCookie(req, res, user.id);
+  } catch (err) {
+    return fail(500, "db_error", `Could not create session: ${(err as Error).message}`);
+  }
   return res;
 }

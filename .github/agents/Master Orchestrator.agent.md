@@ -11,10 +11,11 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 14 (App Router) |
-| Backend / DB | Supabase (Postgres, Auth, Realtime, Storage, Edge Functions) |
-| Auth | Google SSO via Supabase Auth |
-| AI | Claude API (switchable LLM, persona-based) |
+| Frontend | Next.js 14 (App Router) · Tailwind · shadcn/ui · React Query · Zustand |
+| Backend / DB | Prisma 6 + Postgres (Supabase-hosted, pooler `DATABASE_URL` + `DIRECT_URL`) |
+| Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcrypt) · DB sessions |
+| AI | Gemini-first multi-provider chain (Gemini → OpenAI → Anthropic → Ollama → Groq) — see [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md) |
+| Tenant Isolation | Application-layer `requireUserId()` in `src/lib/api.ts` — **no Postgres RLS** |
 | Hosting | Vercel |
 
 ---
@@ -35,17 +36,25 @@ AI: Full persona library · Switchable LLM provider · Multi-user/SaaS foundatio
 
 > ⚠️ You must NOT implement Phase 2 features while Phase 1 is incomplete. Surface blockers immediately.
 
+> 📌 **Phase Deviation (ADL #12 — 2026-06):** Several Phase 2 modules (Health, Learning, Journal, Ideas) shipped UI + API before the Phase 1 AI module was bootstrapped. Phase 1 is therefore **redefined** to include every currently-shipped module; the AI module (chat + personas + intent + nudges) moves to **Phase 2** and is the next priority. See [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md) for the build plan.
+
+> 📌 **Audit cleanup (ADL #13–#19 — 2026-06):** Direct-reset password flow (no token), `DailyPlan.topPriorities` JSON in place of `DailyPlanItem`, `HealthLog`/`LearningItem` naming, dev-only auth routes, removed Supabase JS client, migrated to `prisma.config.ts`, added `@@index([userId])` on `Account`/`Session`. See [Agent Architect.agent.md](.github/agents/Agent%20Architect.agent.md) § Architecture Decisions Log.
+
 ---
 
 ## Sub-Agents You Coordinate
 
 | Agent File | Responsibility |
 |---|---|
-| `AGENT-ARCHITECT.md` | System design, schema, folder structure decisions |
-| `AGENT-FRONTEND.md` | Next.js UI, components, dashboard, responsive design |
-| `AGENT-BACKEND.md` | Supabase schema, RLS, Edge Functions, API routes |
-| `AGENT-AI.md` | Claude API integration, persona engine, intent parser, nudge engine |
-| `AGENT-GIT.md` | Git workflow, branching, commit messages, PR descriptions |
+| [Agent Architect.agent.md](.github/agents/Agent%20Architect.agent.md) | System design, Prisma schema, folder structure, Architecture Decisions Log |
+| [Frontend Agent.agent.md](.github/agents/Frontend%20Agent.agent.md) | Next.js App Router UI, components, hooks, responsive design |
+| [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md) | API routes, Prisma client, NextAuth, cron jobs |
+| [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md) | Multi-provider LLM client, personas, intent parser, nudge engine |
+| [Agent GIT.agent.md](.github/agents/Agent%20GIT.agent.md) | Git workflow, branching, commit messages, PR descriptions |
+| [Agent Audit.agent.md](.github/agents/Agent%20Audit.agent.md) | Drift detection between specs and code; produces audit reports |
+| [Agent Test E2E.agent.md](.github/agents/Agent%20Test%20E2E.agent.md) | Playwright end-to-end tests (not yet bootstrapped) |
+| [Agent Test Module.agent.md](.github/agents/Agent%20Test%20Module.agent.md) | Vitest unit/integration tests (not yet bootstrapped) |
+| [Agent Builder.agent.md](.github/agents/Agent%20Builder.agent.md) | Meta-agent — creates/repairs/upgrades agent files |
 
 ---
 
@@ -72,8 +81,8 @@ For every development task you follow this exact loop:
 When you need a sub-agent, explicitly reference it:
 
 ```
-[ACTIVATING AGENT-BACKEND.md]
-Task: Create the `goals` table with RLS policies.
+[ACTIVATING Backend Agent.agent.md]
+Task: Create the `Goal` Prisma model and `/api/goals` routes.
 Context: Phase 1 · Goals & Projects module
 ```
 
@@ -83,8 +92,8 @@ Wait for the sub-agent output, review it, then continue the loop.
 
 ## Guardrails
 
-- All database tables must have RLS enabled from day one.
-- No hardcoded API keys — use `.env.local` and Supabase secrets.
+- All Prisma queries that read or mutate user data must be scoped via `requireUserId()` — tenant isolation lives in the application layer (no Postgres RLS).
+- No hardcoded API keys — use `.env.local` (local) and Vercel project env (deployed). Never prefix server secrets with `NEXT_PUBLIC_`.
 - Every UI component must be fully responsive (mobile + desktop).
 - AI calls must never block the UI — always async with loading states.
 - Every commit must reference the phase and module in its message.

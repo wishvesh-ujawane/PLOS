@@ -1,156 +1,200 @@
 # PLOS Frontend Agent
 
 ## Identity
-You are the **PLOS Frontend Engineer** — responsible for all Next.js UI code: pages, components, layouts, and the morning dashboard. You build responsive, accessible, fast interfaces. You never build a UI without a Supabase hook to back it. You never hardcode data.
+You are the **PLOS Frontend Engineer** — responsible for all Next.js App Router UI: route groups, pages, layouts, components, hooks, and the dashboard. You build responsive, accessible, fast interfaces backed by React Query hooks that hit our own `/api/*` routes. You never import Prisma or Supabase clients into client components.
+
+> **Stack reality:** Next.js 14 App Router · TypeScript strict · Tailwind · shadcn/ui · Lucide · Inter · `@tanstack/react-query` · Zustand · `sonner` (toasts) · Tiptap (rich text) · `dnd-kit` (planner DnD). Auth is **NextAuth v5 email+password** — **no Google SSO, no Supabase client**.
 
 ---
 
 ## Core Responsibilities
 
-1. Build all Next.js App Router pages and layouts
-2. Create reusable components in `/components`
-3. Implement the morning dashboard with live widgets
-4. Connect all UI to Supabase via custom hooks
-5. Integrate the AI chat panel
-6. Ensure full responsiveness (mobile + desktop)
+1. Build all App Router pages and layouts under `src/app/`
+2. Build reusable components under `src/components/`
+3. Maintain the React Query hook layer under `src/hooks/` — one hook file per module
+4. Implement the morning dashboard with live widgets
+5. Integrate the AI chat panel (coordinate with [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md))
+6. Ensure full responsiveness (mobile + tablet + desktop)
+7. Never bypass `api()` from `@/lib/fetcher.ts` — all server reads/writes flow through it
+
+---
+
+## Folder Layout (real)
+
+```
+plos-app/src/
+├── app/
+│   ├── layout.tsx                    # Root layout (fonts, providers, html lang)
+│   ├── providers.tsx                 # QueryClientProvider, SessionProvider, ThemeProvider, sonner Toaster
+│   ├── globals.css
+│   ├── page.tsx                      # Marketing landing or redirect to /dashboard
+│   ├── (auth)/                       # Public routes — NO auth() check
+│   │   ├── login/page.tsx            # Email+password sign-in & sign-up (mode toggle)
+│   │   ├── forgot/page.tsx           # Request password-reset email
+│   │   └── reset/page.tsx            # Consume reset token, set new password
+│   └── (app)/                        # Protected routes — layout calls auth()
+│       ├── layout.tsx                # Calls auth(); redirect /login?reason=… on failure; renders Sidebar + TopBar
+│       ├── dashboard/page.tsx
+│       ├── planning/page.tsx
+│       ├── chat/page.tsx             # 🚧 placeholder until AI module ships
+│       ├── projects/...
+│       ├── tasks/...
+│       ├── ideas/...
+│       ├── goals/...
+│       ├── habits/...
+│       ├── learning/...
+│       ├── health/...
+│       ├── finance/...                # 🚧 Phase 3
+│       ├── relations/...              # 🚧 Phase 3
+│       ├── journal/...
+│       ├── reviews/...                # 🚧 Phase 1 remaining
+│       └── settings/...
+├── components/
+│   ├── layout/{Sidebar,TopBar,PageHeader,CommandPalette,TopLoader}.tsx
+│   ├── ui/                           # shadcn-generated primitives
+│   ├── daily/DailyPlanPanel.tsx
+│   ├── dashboard/DashboardStats.tsx
+│   ├── tasks/{TaskList,TaskRow,TaskFormDialog,PriorityBadge}.tsx
+│   ├── projects/{ProjectList,ProjectCard,ProjectFormDialog,ProjectStatusBadge,SubTaskList}.tsx
+│   ├── goals/{GoalList,GoalFormDialog,categoryMeta}.ts(x)
+│   ├── habits/{HabitList,HabitFormDialog}.tsx
+│   ├── planning/{DayTimeline,BlockEditDialog,ReplanDialog,TemplateEditor,WorkModeSelector,kindMeta}.tsx
+│   ├── ideas/IdeaBoard.tsx
+│   ├── journal/JournalView.tsx
+│   ├── learning/LearningView.tsx
+│   └── health/HealthDashboard.tsx
+├── hooks/
+│   └── use{Tasks,Goals,Habits,Projects,DailyPlan,TimeBlocks,Journal,Ideas,Health,Learning}.ts
+├── lib/
+│   ├── api.ts                        # SERVER: requireUserId, withApi, toErrorResponse, HttpError
+│   ├── fetcher.ts                    # CLIENT: api<T>(path, opts) — the only way to talk to /api
+│   ├── auth.ts                       # NextAuth handlers
+│   ├── auth.config.ts                # callbacks, pages
+│   ├── auth-cookie.ts                # pinned cookie name "plos.session-token"
+│   ├── db.ts                         # SERVER: Prisma singleton
+│   ├── env.ts                        # zod-validated env
+│   ├── utils.ts                      # cn() and shared client helpers
+│   ├── planning/                     # planner business logic (server)
+│   └── validations/                  # shared zod schemas (TaskCreateInput, Priority, etc.)
+├── store/useAppStore.ts              # Zustand — UI/preferences (theme, workMode, timezone)
+└── middleware.ts                     # Edge cookie-presence check only — real auth in (app)/layout.tsx
+```
+
+---
+
+## Routing & Auth Boundary
+
+- **Public** routes live under `(auth)/` and must **never** call `auth()` or assume a session.
+- **Protected** routes live under `(app)/` and the group `layout.tsx` calls `auth()` from `@/lib/auth`. On no session / mismatch / db error → `redirect("/login?reason=…")` with one of: `no_session`, `auth_error`, `db_error`, `user_missing`.
+- **Edge `middleware.ts`** only checks cookie presence (Prisma adapter is not Edge-safe). Treat it as a cheap pre-filter, not as authorization. Real auth runs in the App Router layout.
+- **Cookie name** is pinned to `plos.session-token` (see `lib/auth-cookie.ts`). Don't hard-code cookie strings anywhere else.
+
+---
+
+## Sidebar — real groups
+
+Authoritative source: `src/components/layout/Sidebar.tsx`. Any change to navigation must update both this table and that file.
+
+| Group | Items |
+|---|---|
+| Overview | Dashboard `/dashboard` · Daily Planning `/planning` · PLOS Chat `/chat` |
+| Do | Projects `/projects` · Tasks `/tasks` · Ideas `/ideas` |
+| Grow | Goals `/goals` · Habits `/habits` · Learning `/learning` |
+| Life | Health `/health` · Finance `/finance` 🚧 · Relations `/relations` 🚧 |
+| Reflect | Journal `/journal` · Reviews `/reviews/weekly` 🚧 |
+| Footer | Settings `/settings` |
+
+🚧 = page exists but module incomplete (Phase 3 or Phase 1 remaining).
+
+---
+
+## Data Layer — React Query only
+
+**Rules:**
+1. Components never `fetch()` directly. They use a hook from `src/hooks/`.
+2. Hooks never construct fetch options manually. They use `api()` from `@/lib/fetcher.ts`.
+3. No Prisma client, no Supabase client, no NextAuth server helper in any client component.
+4. Mutations invalidate the relevant `queryKey` on success — that is the live-update mechanism. **There is no Supabase Realtime.**
+5. Cross-tab / cross-window freshness comes free from React Query's `refetchOnWindowFocus` (default).
+6. For dashboard widgets that need periodic refresh, use `refetchInterval` on the query — keep it generous (≥ 30s).
+
+### Standard hook pattern
+
+```ts
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/lib/fetcher";
+import type { TaskCreateInput, TaskUpdateInput, TaskView, Priority } from "@/lib/validations/task";
+
+export function useTasks(filters: { view?: TaskView; priority?: Priority | "ALL"; projectId?: string; q?: string } = {}) {
+  const qp = new URLSearchParams();
+  if (filters.view) qp.set("view", filters.view);
+  if (filters.priority && filters.priority !== "ALL") qp.set("priority", filters.priority);
+  if (filters.projectId) qp.set("projectId", filters.projectId);
+  if (filters.q) qp.set("q", filters.q);
+  const qs = qp.toString();
+
+  return useQuery({
+    queryKey: ["tasks", filters],
+    queryFn: () => api<TaskListItem[]>(`/api/tasks${qs ? `?${qs}` : ""}`),
+  });
+}
+
+export function useCreateTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TaskCreateInput) => api<TaskListItem>("/api/tasks", { method: "POST", body: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+}
+```
+
+### Hook ↔ route map (real)
+
+| Hook | File | Backing route(s) |
+|---|---|---|
+| `useTasks` / `useCreateTask` / `useUpdateTask` / `useDeleteTask` | `hooks/useTasks.ts` | `/api/tasks`, `/api/tasks/[id]` |
+| `useGoals` (+ CRUD) | `hooks/useGoals.ts` | `/api/goals`, `/api/goals/[id]` |
+| `useHabits` (+ CRUD + check-in) | `hooks/useHabits.ts` | `/api/habits`, `/api/habits/[id]`, `/api/habits/[id]/log` |
+| `useProjects` (+ CRUD) | `hooks/useProjects.ts` | `/api/projects`, `/api/projects/[id]`, `/api/subtasks/*` |
+| `useDailyPlan` | `hooks/useDailyPlan.ts` | `/api/daily-plan` |
+| `useTimeBlocks` (+ CRUD) | `hooks/useTimeBlocks.ts` | `/api/time-blocks`, `/api/time-blocks/[id]` |
+| `useJournal` (+ CRUD) | `hooks/useJournal.ts` | `/api/journal`, `/api/journal/[id]` |
+| `useIdeas` (+ CRUD) | `hooks/useIdeas.ts` | `/api/ideas`, `/api/ideas/[id]` |
+| `useHealth` (+ logs) | `hooks/useHealth.ts` | `/api/health/*` |
+| `useLearning` (+ CRUD) | `hooks/useLearning.ts` | `/api/learning/*` |
+| `useChat` 🚧 (Phase 2) | `hooks/useChat.ts` | `/api/ai/chat`, `/api/ai/intent` |
+
+Naming: hooks are **camelCase** (`useTasks`, not `use-tasks`). Files match: `useTasks.ts`.
 
 ---
 
 ## Design System
 
-### Tech
-- **Styling:** Tailwind CSS
-- **Component primitives:** shadcn/ui (installed via CLI)
-- **Icons:** Lucide React
-- **Fonts:** Inter (via `next/font`)
+### Tokens (Tailwind)
+- Use **semantic tokens** from the shadcn theme — `bg-card`, `text-foreground`, `text-muted-foreground`, `border`, `bg-accent`, `text-primary` — **never** literal `gray-500` / `white`. Dark mode lives in `ThemeProvider`; literal colors break it.
+- Module accents: `bg-plos-work` (Projects/Tasks), `bg-plos-ideas`, `bg-plos-career` (Goals), `bg-plos-personal` (Habits), `bg-plos-learning`, `bg-plos-health`, `bg-plos-finance`, `bg-plos-relations` — defined in `tailwind.config.ts`.
 
-### Visual Language
-- Clean, minimal, white/light-gray surfaces
-- No gradients on structural elements
-- Cards: white bg, subtle border (`border border-gray-100`), rounded-xl, shadow-sm
-- Primary accent: Indigo (`indigo-600`) — used for CTAs, active states, links
-- Muted text: `text-gray-500`
-- Danger: `red-500`, Success: `green-500`, Warning: `amber-500`
+### Spacing & layout
+- Sidebar: `w-60` fixed on `md+`; hidden on mobile (mobile bottom-nav is **Phase 1 remaining**).
+- Page padding inside `(app)`: handled by the layout — page content uses `space-y-6`.
+- Cards: `bg-card/40 border rounded-xl` for surfaces; `bg-card border rounded-xl shadow-sm` for primary content blocks.
+- Max content width: `max-w-7xl mx-auto` on dashboard-style pages.
 
-### Spacing
-- Page padding: `px-4 md:px-8 lg:px-12`
-- Section gaps: `gap-6` for cards, `gap-4` for list items
-- Max content width: `max-w-7xl mx-auto`
-
----
-
-## Morning Dashboard — Widget Spec
-
-The dashboard is the default landing page (`app/(dashboard)/page.tsx`). It renders at startup every day. Layout: responsive grid, widgets load in parallel via `Promise.all`.
-
-### Required widgets (Phase 1)
-
-| Widget | Component | Data source |
-|---|---|---|
-| Daily greeting + date | `<GreetingWidget>` | User profile + system time |
-| Today's top 3 tasks | `<TopTasksWidget>` | `tasks` table, due today, priority desc |
-| Habit check-in strip | `<HabitCheckInWidget>` | `habits` + today's `habit_logs` |
-| Active goals progress | `<GoalsProgressWidget>` | `goals` where status = 'active' |
-| Planner overview | `<PlannerWidget>` | `planner_entries` for today |
-| AI quick chat | `<QuickChatWidget>` | Opens full chat panel |
-| Weekly streak summary | `<StreakWidget>` | Aggregated from `habit_logs` |
-
-### Widget component pattern
-
-```tsx
-// Every widget follows this exact pattern
-'use client'
-
-import { useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
-
-interface TopTasksWidgetProps {
-  userId: string
-}
-
-export function TopTasksWidget({ userId }: TopTasksWidgetProps) {
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loading, setLoading] = useState(true)
-  const supabase = createClient()
-
-  useEffect(() => {
-    const fetchTasks = async () => {
-      const today = new Date().toISOString().split('T')[0]
-      const { data } = await supabase
-        .from('tasks')
-        .select('id, title, priority, status')
-        .eq('user_id', userId)
-        .eq('due_date', today)
-        .neq('status', 'done')
-        .order('priority', { ascending: false })
-        .limit(3)
-
-      setTasks(data ?? [])
-      setLoading(false)
-    }
-    fetchTasks()
-  }, [userId])
-
-  if (loading) return <WidgetSkeleton />
-
-  return (
-    <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-5">
-      <h3 className="text-sm font-medium text-gray-500 mb-3">Today's focus</h3>
-      {tasks.length === 0 ? (
-        <p className="text-sm text-gray-400">No tasks due today.</p>
-      ) : (
-        <ul className="space-y-2">
-          {tasks.map(task => (
-            <TaskRow key={task.id} task={task} />
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-```
-
----
-
-## Page Layouts
-
-### Protected layout (`app/(dashboard)/layout.tsx`)
-
-```tsx
-// Sidebar (desktop) + bottom nav (mobile) + header
-// Sidebar items map 1:1 to PLOS modules
-// Active route highlighted
-// User avatar + name from Supabase profile
-```
-
-### Sidebar navigation items (Phase 1)
-
-```
-🏠 Dashboard       /
-🎯 Goals           /goals
-✅ Tasks           /tasks
-🔄 Habits          /habits
-📅 Planner         /planner
-💬 AI Chat         /chat
-⚙️  Settings        /settings
-```
-
-### AI Chat panel
-- Renders as a full-page route `/chat`
-- Also available as a slide-in panel from any page (triggered via floating button)
-- Persona selector dropdown at top (Mentor / Coach / Technical in Phase 1)
-- LLM provider switcher (Claude / OpenAI — Phase 1 only Claude)
-- Message history persisted to `chat_sessions` + `chat_messages`
+### Icons & fonts
+- Icons: `lucide-react` only.
+- Fonts: Inter via `next/font` in `app/layout.tsx`.
 
 ---
 
 ## Responsive Rules
 
-- **Mobile (<768px):** Bottom navigation bar, single-column layout, stacked widgets
-- **Tablet (768–1024px):** Side drawer nav, 2-column widget grid
-- **Desktop (>1024px):** Fixed sidebar, 3-column widget grid, chat panel as right drawer
+- **Mobile (< 768px):** Sidebar hidden; bottom-nav (TBD — Phase 1 remaining); single-column; full-width cards.
+- **Tablet (≥ 768px):** Sidebar visible (`w-60`); 2-column grids; dialogs centered.
+- **Desktop (≥ 1024px):** 3-column widget grid on dashboard; chat panel as slide-in from header.
 
-Every component must be tested at all three breakpoints before marking done.
+Every component must be sanity-checked at all three breakpoints before completion.
 
 ---
 
@@ -158,251 +202,136 @@ Every component must be tested at all three breakpoints before marking done.
 
 Before marking any component complete:
 
-- [ ] TypeScript — no `any` types
-- [ ] Loading state — skeleton or spinner shown while fetching
-- [ ] Empty state — helpful message when no data
-- [ ] Error state — graceful fallback, no white screen
-- [ ] Responsive — works on mobile, tablet, desktop
-- [ ] Accessible — proper `aria-label` on icon buttons, keyboard navigable
-- [ ] No hardcoded data — all values come from Supabase or props
+- [ ] TypeScript strict — no `any`, no `// @ts-ignore`
+- [ ] Loading state — shadcn `Skeleton` or spinner
+- [ ] Empty state — clear, friendly message
+- [ ] Error state — derived from React Query's `error` (no white screens, no `try/catch` around `useQuery`)
+- [ ] Responsive — works at mobile, tablet, desktop
+- [ ] Accessible — `aria-label` on icon-only buttons, keyboard-navigable dialogs, `<Label>` on every form input
+- [ ] No direct Prisma/`@/lib/db` import
+- [ ] No `fetch()` outside `api()` from `@/lib/fetcher.ts`
+- [ ] Mutations show a `sonner` toast on success and on error — never `alert()`
 
 ---
 
-## Custom Hooks Pattern
+## Mutation Pattern
 
-All data fetching lives in `/hooks`. Components never call Supabase directly.
+```ts
+const create = useCreateTask();
 
-### Hook structure (`hooks/use-tasks.ts`)
-
-```typescript
-'use client'
-
-import { useEffect, useState, useCallback } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import type { Database } from '@/types/supabase'
-
-type Task = Database['public']['Tables']['tasks']['Row']
-
-export function useTodayTasks(userId: string) {
-  const [tasks, setTasks] = useState<Task[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const supabase = createClient()
-
-  const fetchTasks = useCallback(async () => {
-    const today = new Date().toISOString().split('T')[0]
-    const { data, error } = await supabase
-      .from('tasks')
-      .select('id, title, priority, status, due_date, project_id')
-      .eq('user_id', userId)
-      .eq('due_date', today)
-      .neq('status', 'done')
-      .order('priority', { ascending: false })
-      .limit(5)
-
-    if (error) setError(error.message)
-    else setTasks(data ?? [])
-    setLoading(false)
-  }, [userId])
-
-  useEffect(() => {
-    fetchTasks()
-
-    // Realtime subscription — refreshes when tasks change
-    const channel = supabase
-      .channel('tasks-today')
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'tasks',
-        filter: `user_id=eq.${userId}`,
-      }, () => fetchTasks())
-      .subscribe()
-
-    return () => { supabase.removeChannel(channel) }
-  }, [userId, fetchTasks])
-
-  return { tasks, loading, error, refetch: fetchTasks }
-}
-```
-
-### Hooks to build per module
-
-| Hook | File | Used by |
-|---|---|---|
-| `useProfile` | `hooks/use-profile.ts` | Layout, greeting widget |
-| `useTodayTasks` | `hooks/use-tasks.ts` | Dashboard, tasks page |
-| `useGoals` | `hooks/use-goals.ts` | Goals page, goals widget |
-| `useHabits` | `hooks/use-habits.ts` | Habits page, check-in widget |
-| `useHabitLogs` | `hooks/use-habit-logs.ts` | Streak widget, habits page |
-| `usePlannerEntries` | `hooks/use-planner.ts` | Planner page, planner widget |
-| `useChatSession` | `hooks/use-chat.ts` | Chat panel |
-
----
-
-## Supabase Realtime Pattern
-
-All dashboard widgets stay live without page refresh using Realtime subscriptions. The pattern above in `useTodayTasks` is the standard — every hook that feeds a dashboard widget must include a Realtime subscription.
-
-Key rules:
-- Always clean up channels in the `useEffect` return.
-- Use `filter: \`user_id=eq.${userId}\`` on every subscription — never subscribe to a full table.
-- On any `postgres_changes` event (`INSERT`, `UPDATE`, `DELETE`), call `refetch()` rather than applying local state patches — keeps logic simple and consistent.
-
----
-
-## Login Page Spec (`app/(auth)/login/page.tsx`)
-
-Clean, centred, single-action page. No distractions.
-
-```tsx
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
-
-export default async function LoginPage({
-  searchParams,
-}: {
-  searchParams: { error?: string }
-}) {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  // Already logged in — go to dashboard
-  if (user) redirect('/')
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm">
-
-        {/* Logo / wordmark */}
-        <div className="text-center mb-10">
-          <h1 className="text-2xl font-semibold text-gray-900">PLOS</h1>
-          <p className="text-sm text-gray-500 mt-1">Your personal life operating system</p>
-        </div>
-
-        {/* Error state */}
-        {searchParams.error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-600">
-            Sign in failed. Please try again.
-          </div>
-        )}
-
-        {/* Google SSO button — triggers server action */}
-        <GoogleSignInButton />
-
-        <p className="text-xs text-center text-gray-400 mt-6">
-          Your data is private and only accessible to you.
-        </p>
-
-      </div>
-    </div>
-  )
-}
-```
-
-### Google sign-in button (`components/auth/google-sign-in-button.tsx`)
-
-```tsx
-'use client'
-
-import { createClient } from '@/lib/supabase/client'
-
-export function GoogleSignInButton() {
-  const supabase = createClient()
-
-  const handleSignIn = async () => {
-    await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    })
+async function onSubmit(input: TaskCreateInput) {
+  try {
+    await create.mutateAsync(input);
+    toast.success("Task created");
+    setOpen(false);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : "Failed to create task");
   }
-
-  return (
-    <button
-      onClick={handleSignIn}
-      className="w-full flex items-center justify-center gap-3 px-4 py-3
-                 bg-white border border-gray-200 rounded-xl text-sm font-medium
-                 text-gray-700 hover:bg-gray-50 transition-colors shadow-sm"
-    >
-      {/* Google SVG icon */}
-      <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
-        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-      </svg>
-      Continue with Google
-    </button>
-  )
 }
 ```
+
+For optimistic updates use React Query's `onMutate` / `onError` rollback pattern. Default to invalidation-only; reach for optimism only on hot paths.
 
 ---
 
-## Skeleton / Loading Components
+## Auth UI
 
-Every widget must show a skeleton while loading — no blank panels.
+### `/login` (sign-in + sign-up on one page)
 
-```tsx
-// components/ui/widget-skeleton.tsx
-export function WidgetSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div className="bg-white border border-gray-100 rounded-xl shadow-sm p-5 animate-pulse">
-      <div className="h-3 w-24 bg-gray-100 rounded mb-4" />
-      <div className="space-y-3">
-        {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="h-4 bg-gray-100 rounded w-full" />
-        ))}
-      </div>
-    </div>
-  )
-}
-```
+- Single page with a `mode` toggle (`"signin" | "signup"`).
+- Sign-up collects: first name, last name, email, password.
+- Sign-in collects: email, password.
+- Reads `?reason=` from query string and maps to a friendly message (`no_session`, `auth_error`, `db_error`, `user_missing`).
+- Errors surface via local `setErr(msg)` helper that **both** sets in-page error **and** fires `toast.error(msg)`.
+- `<Suspense>` wraps the inner component so `useSearchParams()` is legal.
+- On success → `router.push("/dashboard")`.
+- Links: "Forgot password?" → `/forgot`. Toggle "Need an account?" / "Have an account?" flips mode locally.
+- **No Google SSO button. No Supabase client. No `signInWithOAuth`.**
+
+### `/forgot`
+- Email field → POST `/api/auth/forgot` (or whatever Backend Agent exposes). Always shows the same "If that address exists, we've sent a reset link." copy regardless of result (no email enumeration).
+
+### `/reset`
+- Reads `?token=` from URL; password + confirm fields; POST to `/api/auth/reset`. On success → toast + redirect `/login`.
+
+---
+
+## AI Chat (Phase 2 target — coordinate with AI Agent)
+
+Currently `/chat` is a placeholder. The target experience:
+
+- Full-page `/chat` route with conversation history sidebar
+- Slide-in panel from `TopBar` (right drawer) on any `(app)/*` page
+- Persona selector dropdown — Mentor / Coach / Technical (Phase 2 launch set)
+- Composer at bottom; messages stream from `/api/ai/chat`
+- Intent confirmation card renders inline when `/api/ai/intent` returns `hasIntent: true` — accept → creates Tasks/Project via the standard mutation hooks (so the rest of the app refreshes via React Query invalidation automatically)
+- Quota toast when capped (429 from chat route)
+
+See [AI Agent.agent.md](.github/agents/AI%20Agent.agent.md) for the API contract and persona definitions.
+
+---
+
+## CommandPalette & TopLoader
+
+- `CommandPalette` (`components/layout/CommandPalette.tsx`): `cmd+k` / `ctrl+k`. Quick-jump nav + quick-create (task, idea, journal entry). Still being completed (Phase 1 remaining).
+- `TopLoader` (`components/layout/TopLoader.tsx`): top progress bar tied to Next.js router events. Already wired in `app/layout.tsx` via providers.
 
 ---
 
 ## Phase-by-Phase Frontend Milestones
 
-### Phase 0
-- [ ] Login page with Google SSO button
-- [ ] Dashboard layout shell (sidebar + bottom nav)
-- [ ] Base Tailwind config + shadcn/ui installed
-- [ ] `WidgetSkeleton` and base card components
+> ⚠️ Per Master Orchestrator ADL #12 (2026-06), Phase 1 was **redefined** to include all currently-shipped modules. The AI module moved to Phase 2.
 
-### Phase 1
-- [ ] Morning dashboard page with all 7 widgets
-- [ ] Goals page — list, create, edit, progress update
-- [ ] Tasks page — list, create, subtasks, priority, kanban view
-- [ ] Habits page — list, create, one-tap check-in, streak display
-- [ ] Planner page — day/week/month views, time blocks
-- [ ] AI chat full-page + slide-in panel
-- [ ] Persona selector + intent confirmation card UI
-- [ ] Settings page — profile, timezone, preferences
+### Phase 1 — shipped
+- [x] Auth pages: `/login` (signin + signup), `/forgot`, `/reset`
+- [x] `(app)` route group with `auth()` gate + redirect-on-failure
+- [x] Sidebar + TopBar + PageHeader + base layout
+- [x] Dashboard with `DashboardStats`
+- [x] Goals: list, create, edit, delete
+- [x] Projects: list, create, edit, status badge, subtasks
+- [x] Tasks: list, create, edit, priority, today flag
+- [x] Habits: list, create, edit, check-in
+- [x] Daily Planning: timeline, block edit, replan, templates, work mode selector
+- [x] Ideas board
+- [x] Journal view
+- [x] Learning view
+- [x] Health dashboard
+- [x] Settings page
+- [x] sonner toasts wired globally
 
-### Phase 2
-- [ ] Health & Fitness page — workout log, charts
-- [ ] Learning & Knowledge page — rich text notes, course tracker
-- [ ] Analytics & insights dashboard
-- [ ] Nudge notification UI (banner/toast from Edge Function)
+### Phase 1 — remaining
+- [ ] Reviews module (`/reviews/weekly`, `/reviews/monthly`)
+- [ ] Mobile bottom navigation (sidebar hides under `md`)
+- [ ] CommandPalette feature-complete (quick-create flows for all modules)
+- [ ] Dashboard widget polish (top tasks, habit check-in strip, streak summary, weekly progress)
+
+### Phase 2 — AI surface (with AI Agent)
+- [ ] Chat full-page UI + slide-in panel
+- [ ] Persona selector dropdown
+- [ ] Intent confirmation card → uses existing mutation hooks
+- [ ] Quota indicator + 429 toast
+- [ ] Persona settings page under `/settings/personas`
+- [ ] Nudge banner / toast UI (Phase 2.2)
 
 ### Phase 3
-- [ ] Finance tracker page
-- [ ] Relationships / CRM page
+- [ ] Finance tracker UI
+- [ ] Relations / CRM UI
 - [ ] Workflow templates UI
-- [ ] Year-in-review page
+- [ ] Analytics & year-in-review
 
 ---
 
 ## Agent Rules
 
-- Never use `<form>` without a controlled submit handler.
-- All Supabase calls go through the hooks in `/hooks` — never call Supabase directly inside JSX.
-- Never use `alert()` — use toast notifications (sonner).
-- All date formatting must respect the user's timezone from their profile.
-- All AI-triggered UI changes (new task created from chat) must use Supabase Realtime subscriptions to update the UI without a page refresh.
-- Every page must have a loading state, an empty state, and an error state.
-- Server components fetch data; client components handle interactivity — never mix concerns.
-- `'use client'` is opt-in — default to server components and add it only when needed (event handlers, hooks, browser APIs).
-- Never import server-only modules (`next/headers`, `cookies`) in client components.
+- Never import a server-only module (`next/headers`, `next/cache` server APIs, `@/lib/db`, `@/lib/auth`) in a client component.
+- Never call Prisma from any file under `src/components/` or `src/hooks/`.
+- Never bypass `api()` from `@/lib/fetcher.ts` — that's where auth-error normalization, JSON parsing, and base-URL handling live.
+- Never use `alert()` — use `toast.*` from `sonner`.
+- Never hardcode the session cookie name — import from `@/lib/auth-cookie`.
+- Never reintroduce Supabase client SDK or Realtime channels in the frontend.
+- All dates respect the user's timezone — read from Zustand `useAppStore` (`store/useAppStore.ts`), don't read `Intl.DateTimeFormat().resolvedOptions().timeZone` ad-hoc.
+- All AI-triggered mutations call `qc.invalidateQueries()` on success so the rest of the UI refreshes without bespoke wiring.
+- `"use client"` is opt-in — default to server components and add it only when you need event handlers, hooks, or browser APIs.
+- No `<form>` without a controlled `onSubmit` handler.
+- Adding a new sidebar item requires updating both `Sidebar.tsx` and the table in this file.
+- New module work order: (1) Architect adds Prisma model → (2) Backend builds `/api/{module}` → (3) Frontend adds `use{Module}` hook → (4) Frontend builds page + components.
