@@ -1,0 +1,59 @@
+/**
+ * PLOS AI — public types shared by providers, persona engine,
+ * and the chat API route. Keep this file dependency-free so any
+ * provider implementation can import it without circularity.
+ */
+
+export type AiRole = "system" | "user" | "assistant";
+
+export interface AiMessage {
+  role: AiRole;
+  content: string;
+}
+
+export interface AiCompletionRequest {
+  /** System prompt — provider may merge into the first message. */
+  system?: string;
+  /** Conversation messages in chronological order. */
+  messages: AiMessage[];
+  /** Force JSON-only output (provider enforces if supported). */
+  jsonMode?: boolean;
+  /** Override default model for this call. */
+  model?: string;
+  /** Hard cap on output tokens. */
+  maxOutputTokens?: number;
+  /** 0 = deterministic, 1 = creative. */
+  temperature?: number;
+}
+
+export interface AiCompletionResponse {
+  /** The text the provider returned. When jsonMode=true this is raw JSON. */
+  text: string;
+  /** Which provider actually answered (post-fallback). */
+  provider: AiProviderId;
+  /** Which model actually answered. */
+  model: string;
+  /** Token + cost telemetry. Optional — providers fill what they can. */
+  usage?: {
+    inputTokens?: number;
+    outputTokens?: number;
+  };
+}
+
+export type AiProviderId = "gemini" | "openai" | "anthropic" | "ollama" | "groq";
+
+export interface AiProvider {
+  readonly id: AiProviderId;
+  /** Whether this provider is configured (e.g. has an API key). */
+  available(): boolean;
+  /** Make a single completion call. May throw. */
+  complete(req: AiCompletionRequest): Promise<AiCompletionResponse>;
+}
+
+/** Thrown when no configured provider can handle the request. */
+export class AiUnavailableError extends Error {
+  constructor(message = "No AI provider is configured. Set GEMINI_API_KEY in .env.local.") {
+    super(message);
+    this.name = "AiUnavailableError";
+  }
+}

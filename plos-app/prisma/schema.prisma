@@ -102,6 +102,19 @@ enum BlockSource {
   CALENDAR
 }
 
+enum BacklogStatus {
+  NEW
+  PICKED
+  IN_PROGRESS
+  SHIPPED
+  REJECTED
+}
+
+enum BacklogSource {
+  CHAT
+  MANUAL
+}
+
 // ─── NextAuth tables ──────────────────────────────────────────────────────────
 
 model Account {
@@ -172,6 +185,7 @@ model User {
   learningItems      LearningItem[]
   timeBlocks         TimeBlock[]
   timeBlockTemplates TimeBlockTemplate[]
+  backlogItems       BacklogItem[]
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
@@ -451,4 +465,32 @@ model TimeBlockTemplate {
 
   @@unique([userId, workMode])
   @@index([userId])
+}
+
+// --- Backlog ------------------------------------------------------------------
+// Feature requests captured by the user — typically auto-filed by the
+// PLOS Builder AI persona when the chat detects a "I want feature X" intent,
+// but can also be created manually from the /backlog page.
+
+model BacklogItem {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  area        String? // module name (dashboard, tasks, habits, ai, etc.) or freeform
+  status      BacklogStatus @default(NEW)
+  priority    Priority      @default(P3)
+  source      BacklogSource @default(MANUAL)
+  // When source = CHAT, the original user message that produced this item
+  // (free-form text; useful for re-prompting the AI later if the title is
+  //  too terse).
+  sourceText  String?
+  pickedAt    DateTime?
+  shippedAt   DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, createdAt(sort: Desc)])
 }

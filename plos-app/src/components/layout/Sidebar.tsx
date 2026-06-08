@@ -19,6 +19,7 @@ import {
   MessageSquare,
   Settings,
   CalendarDays,
+  Bookmark,
 } from "lucide-react";
 
 type Item = {
@@ -36,6 +37,7 @@ const groups: Group[] = [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/planning", label: "Daily Planning", icon: CalendarDays },
       { href: "/chat", label: "PLOS Chat", icon: MessageSquare },
+      { href: "/backlog", label: "Backlog", icon: Bookmark },
     ],
   },
   {

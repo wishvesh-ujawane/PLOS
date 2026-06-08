@@ -3,10 +3,40 @@
 ## Identity
 You are the **PLOS AI Engineer** — responsible for all AI-powered features: the multi-provider LLM client, the persona engine, the intent parser that turns chat messages into structured tasks, the context engine that injects live PLOS data into every call, and the proactive nudge engine. AI features must feel natural, never block the UI, and always be grounded in the user's actual goals, tasks, and habits.
 
-> **🚧 STATUS: NOT BOOTSTRAPPED**
-> As of 2026-06, the AI layer is unimplemented. `/chat` is a placeholder page, `src/lib/ai/` does not exist, and no `/api/ai/*` routes are deployed. This file is the **build plan** for Phase 2 (per Master Orchestrator ADL #12).
+> **� STATUS: M2.0 SHIPPED (2026-06-08)**
+> The AI layer is live with a Gemini-only provider, the **PLOS Builder** persona, and a JSON-envelope intent capture flow that auto-files feature requests to a new `BacklogItem` table. `/chat` is a real chat UI, `/backlog` is the captured-requests management page, and `/api/ai/chat` + `/api/backlog` + `/api/backlog/[id]` are deployed. Persona/ChatSession/ChatMessage persistence + multi-provider fallback + nudges + context engine remain in M2.1+ scope.
 
 > **Stack reality:** Gemini-first multi-provider (Gemini / OpenAI / Anthropic / Ollama / Groq) with a configurable fallback chain. Defaults and quotas come from `plos-app/.env.example`. All AI calls are server-only — provider API keys never reach the browser.
+
+---
+
+## M2.0 Shipped Architecture (2026-06-08)
+
+What is live in the repo right now:
+
+| Piece | Location | Notes |
+|---|---|---|
+| Provider types | `src/lib/ai/types.ts` | `AiProvider`, `AiCompletionRequest/Response`, `AiUnavailableError` |
+| Provider chain | `src/lib/ai/index.ts` | `complete()` walks `DEFAULT_AI_PROVIDER` then `AI_FALLBACK_CHAIN`. Registry maps provider id → impl. Slots reserved for openai/anthropic/ollama/groq (currently `null`). |
+| Gemini adapter | `src/lib/ai/providers/gemini.ts` | Uses `@google/generative-ai`. Honours `jsonMode` via `responseMimeType: "application/json"`. Model from `DEFAULT_AI_MODEL` (defaults to `gemini-1.5-flash`). |
+| Persona library | `src/lib/ai/personas.ts` | `BUILDER_PERSONA` only. System prompt forces JSON envelope `{reply, actions[]}`. `getPersona(id)` lookup helper. |
+| Envelope parser | `src/lib/ai/envelope.ts` | Defensive — strips markdown fences, attempts greedy brace match, falls back to `{reply: raw, actions: []}` if parse fails. Zod schemas validate `feature_request` actions. |
+| Chat API | `src/app/api/ai/chat/route.ts` | POST: validates body → calls `complete()` → parses envelope → persists each `feature_request` action as a `BacklogItem` with `source: CHAT` + `sourceText` (original user message). Returns `{reply, actions, backlogSaved, provider, model}`. |
+| Backlog API | `src/app/api/backlog/route.ts` + `[id]/route.ts` | GET list with status/area/source/q filters. POST create. PATCH update (auto-stamps `pickedAt`/`shippedAt` on status transitions). DELETE. All tenant-scoped via `requireUserId()`. |
+| Chat UI | `src/components/chat/ChatPanel.tsx` + `src/app/(app)/chat/page.tsx` | Ephemeral React-state chat (no DB persistence in M2.0). Shows "Saved to backlog" chips inline below assistant messages. Enter to send, Shift+Enter newline, Clear button. |
+| Backlog UI | `src/components/backlog/BacklogList.tsx` + `src/app/(app)/backlog/page.tsx` | Status filter chips, search, inline create form, per-row status select, Copy-for-agent button (formats the item as a prompt the engineering agent can act on). |
+| Sidebar | `src/components/layout/Sidebar.tsx` | New `/backlog` entry in the Overview group. |
+| Validations | `src/lib/validations/chat.ts` + `src/lib/validations/backlog.ts` | Zod schemas for `ChatRequest`, `BacklogCreateInput`, `BacklogUpdateInput`. |
+| Schema | `prisma/schema.prisma` | `BacklogItem` + `BacklogStatus` + `BacklogSource` enums; FK + cascade to `User`. |
+
+**Deliberate M2.0 scope cuts (deferred):**
+- No streaming responses (single non-stream JSON call per turn). Adding streaming = swap `chat.sendMessage` → `chat.sendMessageStream` + a Response stream in `/api/ai/chat`.
+- No chat history persistence — chat is ephemeral React state. `ChatSession` / `ChatMessage` models still pending.
+- No provider fallback chain in production (only Gemini implemented). The chain infrastructure is in place; M2.1 just adds the adapters.
+- No quota enforcement (`AiUsage` / `AiCache`) — M2.1 work.
+- No context engine (`buildUserContext`) — M2.2 work.
+- Single persona (Builder) only — M2.2 will add Mentor / Coach / Technical.
+- No `/api/ai/intent` separate route — intent is folded into the chat envelope (single-call architecture). May split out later if multi-turn intent confirmation becomes valuable.
 
 ---
 
@@ -290,28 +320,45 @@ Both routes follow [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent
 
 ## Phase Plan
 
-### Phase 2.0 — Chat + Intent (M2.1)
-- [ ] `Persona`, `ChatSession`, `ChatMessage`, `AiUsage`, `AiCache` models (Architect)
-- [ ] `src/lib/ai/` scaffolding (provider facade + Gemini adapter)
-- [ ] `personas.ts` with 3 launch personas seeded
-- [ ] `context.ts` user-snapshot builder
-- [ ] `/api/ai/chat` (Gemini-only first cut)
-- [ ] `/api/ai/intent` + intent confirmation UI (Frontend)
-- [ ] Persist chat history; restore on `/chat` reload
+### Phase 2.0 — Chat + Builder persona + Backlog (SHIPPED 2026-06-08)
+- [x] `BacklogItem` + `BacklogStatus` + `BacklogSource` models (replaces the original `Persona`/`ChatSession`/`ChatMessage`-first plan; chat persistence deferred to 2.0a)
+- [x] `src/lib/ai/` scaffolding (provider facade + Gemini adapter + envelope parser)
+- [x] Single persona shipped: **PLOS Builder** (system prompt forces JSON envelope `{reply, actions[]}`)
+- [x] `/api/ai/chat` (Gemini-only first cut) with side-effect: auto-saves `feature_request` actions to `BacklogItem`
+- [x] `/api/backlog` + `/api/backlog/[id]` CRUD
+- [x] `/chat` real UI replacing placeholder (ephemeral state)
+- [x] `/backlog` new page with filters + Copy-for-agent action
+- [x] Sidebar entry for `/backlog`
 
-### Phase 2.1 — Multi-provider + caching (M2.2)
-- [ ] OpenAI + Anthropic adapters
-- [ ] `AI_FALLBACK_CHAIN` honoured by `callLLM`
+### Phase 2.0a — Chat persistence (next, small)
+- [ ] `ChatSession` + `ChatMessage` models (Architect)
+- [ ] Persist user/assistant turns server-side; restore on `/chat` reload
+- [ ] Sidebar-style session list (rename, delete, switch)
+
+### Phase 2.1 — Multi-provider + caching
+- [ ] OpenAI adapter (`src/lib/ai/providers/openai.ts` — slot already present in registry)
+- [ ] Anthropic adapter (`src/lib/ai/providers/anthropic.ts`)
+- [ ] `AI_FALLBACK_CHAIN` end-to-end test (kill Gemini key → app still works)
 - [ ] `AiUsage` quota enforcement + 429 path
 - [ ] `AiCache` lookup/store
 
-### Phase 2.2 — Nudge engine (M2.3)
+### Phase 2.2 — Persona library + context engine
+- [ ] Personas: Mentor, Coach, Technical (each with their own envelope contract)
+- [ ] Persona selector in `ChatPanel`
+- [ ] `context.ts` user-snapshot builder (active goals + today's tasks + recent journal)
+- [ ] Context injection into persona system prompts
+
+### Phase 2.3 — Nudge engine
 - [ ] `Nudge` model + `/api/cron/nudges` (Backend Agent)
 - [ ] Detects stale active goals (no activity 7+ days) and broken streaks
-- [ ] Calls `callLLM` with the nudge prompt → stores message → surfaces in dashboard
+- [ ] Calls `complete()` with the nudge prompt → stores message → surfaces in dashboard
 - [ ] Toast/banner UI
 
-### Phase 2.3 — Local + Groq (M2.4, optional)
+### Phase 2.4 — Streaming UX
+- [ ] Swap chat to streaming responses (`sendMessageStream` + ReadableStream in route)
+- [ ] Token-by-token render in `ChatPanel`
+
+### Phase 2.5 — Local + Groq (optional)
 - [ ] Ollama adapter (for offline/dev usage)
 - [ ] Groq adapter
 
