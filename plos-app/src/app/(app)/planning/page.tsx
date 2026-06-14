@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Sparkles, Settings2, Bot } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Sparkles, Settings2, Bot, CalendarRange } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,10 +13,12 @@ import { ReplanDialog } from "@/components/planning/ReplanDialog";
 import { WorkModeSelector } from "@/components/planning/WorkModeSelector";
 import { TemplateEditor } from "@/components/planning/TemplateEditor";
 import { AIPlanReviewPanel } from "@/components/planning/AIPlanReviewPanel";
+import { WeekPlanReviewPanel } from "@/components/planning/WeekPlanReviewPanel";
 import {
   useTimeBlocks,
   useGenerateDay,
   useProposeAiPlan,
+  useProposeAiPlanRange,
   useAcceptAiPlan,
   type TimeBlockItem,
   type WorkMode,
@@ -46,8 +48,10 @@ export default function PlanningPage() {
   const { data: blocks, isLoading } = useTimeBlocks(date);
   const generate = useGenerateDay();
   const proposeAi = useProposeAiPlan();
+  const proposeAiRange = useProposeAiPlanRange();
   const acceptAi = useAcceptAiPlan();
   const [aiProposal, setAiProposal] = useState<PlanProposal | null>(null);
+  const [weekProposals, setWeekProposals] = useState<PlanProposal[] | null>(null);
 
   function shift(days: number) {
     const d = new Date(dateObj);
@@ -55,6 +59,7 @@ export default function PlanningPage() {
     setDate(toISODate(d));
     setMode(autoWorkMode(d, "WFH"));
     setAiProposal(null); // navigating away invalidates an in-flight proposal
+    setWeekProposals(null);
   }
 
   async function handleApplyTemplate(replace = false) {
@@ -75,6 +80,7 @@ export default function PlanningPage() {
 
   async function handleAiPlan() {
     setAiProposal(null);
+    setWeekProposals(null);
     try {
       const res = await proposeAi.mutateAsync({ date, workMode: mode });
       setAiProposal(res.proposal);
@@ -107,6 +113,49 @@ export default function PlanningPage() {
     }
   }
 
+  async function handlePlanWeek() {
+    setWeekProposals(null);
+    setAiProposal(null);
+    // Plan the next 7 days starting from the current page date (inclusive).
+    const startDate = date;
+    const endObj = new Date(dateObj);
+    endObj.setDate(endObj.getDate() + 6);
+    const endDate = toISODate(endObj);
+    try {
+      const res = await proposeAiRange.mutateAsync({ startDate, endDate });
+      setWeekProposals(res.proposals);
+      const nonEmpty = res.proposals.filter((p) => p.blocks.length > 0).length;
+      if (nonEmpty === 0) {
+        toast.warning("AI couldn't fit blocks into any day this week.");
+      } else {
+        toast.success(`AI proposed plans for ${nonEmpty} of ${res.proposals.length} days — review below.`);
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  async function handleAcceptDay(
+    dayDate: string,
+    workMode: WorkMode,
+    picked: PlanProposalBlock[],
+  ) {
+    try {
+      const res = await acceptAi.mutateAsync({
+        date: dayDate,
+        workMode,
+        blocks: picked,
+        clearOverlappingAi: true,
+      });
+      toast.success(
+        `${dayDate}: saved ${res.created} block${res.created === 1 ? "" : "s"}` +
+          (res.deleted > 0 ? ` (replaced ${res.deleted})` : ""),
+      );
+    } catch (e) {
+      toast.error(`${dayDate}: ${(e as Error).message}`);
+    }
+  }
+
   const dateLabel = dateObj.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -123,10 +172,18 @@ export default function PlanningPage() {
             <Button
               variant="outline"
               onClick={handleAiPlan}
-              disabled={proposeAi.isPending || !!aiProposal}
+              disabled={proposeAi.isPending || !!aiProposal || proposeAiRange.isPending || !!weekProposals}
             >
               <Bot className="mr-1.5 h-4 w-4" />
               {proposeAi.isPending ? "Thinking…" : "AI plan my day"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={handlePlanWeek}
+              disabled={proposeAiRange.isPending || !!weekProposals || proposeAi.isPending || !!aiProposal}
+            >
+              <CalendarRange className="mr-1.5 h-4 w-4" />
+              {proposeAiRange.isPending ? "Planning the week…" : "AI plan this week"}
             </Button>
             <Button onClick={() => setReplanOpen(true)} disabled={!blocks?.length}>
               <Sparkles className="mr-1.5 h-4 w-4" /> Re-plan day
@@ -182,6 +239,15 @@ export default function PlanningPage() {
           pending={acceptAi.isPending}
           onAccept={handleAcceptProposal}
           onDiscard={() => setAiProposal(null)}
+        />
+      )}
+
+      {weekProposals && (
+        <WeekPlanReviewPanel
+          proposals={weekProposals}
+          pending={acceptAi.isPending}
+          onAcceptDay={handleAcceptDay}
+          onDiscard={() => setWeekProposals(null)}
         />
       )}
 

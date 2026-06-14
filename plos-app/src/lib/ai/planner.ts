@@ -115,11 +115,118 @@ export async function proposeDayPlan(opts: ProposeOptions): Promise<PlanProposal
   const dateObj = parseIsoDate(opts.date);
   const workMode = await resolveWorkMode(opts.userId, dateObj, opts.workMode);
 
-  // Context: user snapshot + template + existing blocks for the day.
-  const [context, template, existingBlocks] = await Promise.all([
-    buildUserContext(opts.userId),
+  // Build context once, then delegate to the shared inner function.
+  const context = await buildUserContext(opts.userId);
+
+  return proposeDayWithContext({
+    userId: opts.userId,
+    date: opts.date,
+    workMode,
+    contextText: context.text,
+    hint: opts.hint,
+    dayLabel: undefined,
+  });
+}
+
+interface RangeProposeOptions {
+  userId: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // inclusive
+  workModeByDate?: Record<string, WorkMode>;
+  hint?: string;
+}
+
+const MAX_RANGE_DAYS = 7;
+
+/**
+ * Plan up to MAX_RANGE_DAYS days. Context is built ONCE and reused across
+ * days (the user's goals/tasks/habits don't change minute-to-minute). Each
+ * day is its own LLM call so we still get per-day reasoning, and the prompt
+ * is told "day N of M" so the model doesn't double-book a task across days.
+ *
+ * Failure on day K does NOT abort the range — that day's slot returns an
+ * empty proposal with a note explaining what went wrong, and the rest of
+ * the week continues. The caller can re-run any failed day from the UI.
+ */
+export async function proposeDayPlanRange(
+  opts: RangeProposeOptions,
+): Promise<PlanProposal[]> {
+  const dates = enumerateDates(opts.startDate, opts.endDate);
+  if (dates.length === 0) {
+    throw new AiPlannerError("Date range is empty.");
+  }
+  if (dates.length > MAX_RANGE_DAYS) {
+    throw new AiPlannerError(
+      `Range too large — max ${MAX_RANGE_DAYS} days at a time, got ${dates.length}.`,
+    );
+  }
+
+  const context = await buildUserContext(opts.userId);
+
+  const out: PlanProposal[] = [];
+  for (let i = 0; i < dates.length; i++) {
+    const date = dates[i];
+    const dateObj = parseIsoDate(date);
+    const workMode =
+      opts.workModeByDate?.[date] ??
+      (await resolveWorkMode(opts.userId, dateObj, undefined));
+
+    try {
+      const proposal = await proposeDayWithContext({
+        userId: opts.userId,
+        date,
+        workMode,
+        contextText: context.text,
+        hint: opts.hint,
+        dayLabel: { idx: i + 1, total: dates.length },
+        priorDays: out,
+      });
+      out.push(proposal);
+    } catch (err) {
+      const msg = err instanceof AiPlannerError ? err.message : String(err);
+      out.push({
+        date,
+        workMode,
+        summary: "",
+        blocks: [],
+        notes: [`AI planning failed for this day: ${msg}`],
+      });
+    }
+  }
+  return out;
+}
+
+function enumerateDates(start: string, end: string): string[] {
+  const s = parseIsoDate(start);
+  const e = parseIsoDate(end);
+  if (e < s) return [];
+  const out: string[] = [];
+  for (let d = new Date(s); d <= e; d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+interface ProposeWithContextOptions {
+  userId: string;
+  date: string;
+  workMode: WorkMode;
+  contextText: string;
+  hint?: string;
+  /** When set, the prompt includes "Day N of M" framing. */
+  dayLabel?: { idx: number; total: number };
+  /** Prior days in the same range — used to discourage cross-day duplication. */
+  priorDays?: PlanProposal[];
+}
+
+async function proposeDayWithContext(
+  opts: ProposeWithContextOptions,
+): Promise<PlanProposal> {
+  const dateObj = parseIsoDate(opts.date);
+
+  const [template, existingBlocks] = await Promise.all([
     prisma.timeBlockTemplate.findUnique({
-      where: { userId_workMode: { userId: opts.userId, workMode } },
+      where: { userId_workMode: { userId: opts.userId, workMode: opts.workMode } },
     }),
     prisma.timeBlock.findMany({
       where: { userId: opts.userId, date: dateObj },
@@ -137,20 +244,21 @@ export async function proposeDayPlan(opts: ProposeOptions): Promise<PlanProposal
   ]);
 
   const templateSlots: TemplateSlot[] =
-    (template?.slots as unknown as TemplateSlot[] | null) ?? DEFAULT_TEMPLATES[workMode];
+    (template?.slots as unknown as TemplateSlot[] | null) ?? DEFAULT_TEMPLATES[opts.workMode];
 
-  // Blocks the LLM must NOT overlap = locked + non-AI/non-template (i.e. MANUAL/CALENDAR).
   const immovable = existingBlocks.filter(
     (b) => b.locked || b.source === "MANUAL" || b.source === "CALENDAR",
   );
 
   const userPrompt = buildUserPrompt({
     date: opts.date,
-    workMode,
-    context: context.text,
+    workMode: opts.workMode,
+    context: opts.contextText,
     templateSlots,
     immovable,
     hint: opts.hint,
+    dayLabel: opts.dayLabel,
+    priorDays: opts.priorDays,
   });
 
   // Pass 1 — try the strict prompt.
@@ -173,15 +281,13 @@ export async function proposeDayPlan(opts: ProposeOptions): Promise<PlanProposal
     );
   }
 
-  // Collision fix server-side: drop blocks that overlap immovable or another
-  // accepted block. We process in time order so earlier blocks win ties.
   const summary = extractSummary(raw);
   const { resolved, droppedNotes } = resolveCollisions(blocks, immovable);
   notes.push(...droppedNotes);
 
   return {
     date: opts.date,
-    workMode,
+    workMode: opts.workMode,
     summary,
     blocks: resolved,
     notes,
@@ -224,8 +330,16 @@ function buildUserPrompt(input: {
   templateSlots: TemplateSlot[];
   immovable: ExistingBlockShape[];
   hint?: string;
+  dayLabel?: { idx: number; total: number };
+  priorDays?: PlanProposal[];
 }): string {
   const lines: string[] = [];
+  if (input.dayLabel) {
+    lines.push(
+      `You are planning DAY ${input.dayLabel.idx} OF ${input.dayLabel.total} in a multi-day plan. Be coherent across days — don't repeat the exact same deep-work block on every day, vary the work, and respect the rhythm of the week.`,
+    );
+    lines.push("");
+  }
   lines.push(`Target date: ${input.date}`);
   lines.push(`Work mode: ${input.workMode}`);
   if (input.hint) {
@@ -247,6 +361,16 @@ function buildUserPrompt(input: {
     lines.push("- (none)");
   } else {
     for (const b of input.immovable) lines.push(`- ${fmtExisting(b)}`);
+  }
+  if (input.priorDays && input.priorDays.length > 0) {
+    lines.push("");
+    lines.push(
+      "Already-planned earlier days in this range (for continuity — do NOT copy the same blocks; build on / vary them):",
+    );
+    for (const d of input.priorDays) {
+      const titles = d.blocks.map((b) => b.title).filter(Boolean).slice(0, 8).join(" · ");
+      lines.push(`- ${d.date}: ${titles || "(empty)"}`);
+    }
   }
   lines.push("");
   lines.push("Return the JSON now.");

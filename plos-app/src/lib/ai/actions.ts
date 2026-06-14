@@ -7,7 +7,7 @@
  */
 import { prisma } from "@/lib/db";
 import type { AiAction } from "./envelope";
-import type { Priority, BacklogStatus, BacklogSource } from "@prisma/client";
+import type { Priority, BacklogStatus, BacklogSource, ProjectType, WorkMode } from "@prisma/client";
 
 const VALID_BACKLOG_AREAS = new Set([
   "dashboard", "tasks", "projects", "habits", "goals", "planning",
@@ -22,6 +22,11 @@ export type SavedAs =
   | { kind: "idea"; id: string; title: string }
   | { kind: "journal"; id: string; date: string }
   | { kind: "memory"; id: string; content: string }
+  | { kind: "project"; id: string; title: string }
+  | { kind: "habit"; id: string; title: string }
+  | { kind: "habit_log"; id: string; title: string; date: string; completed: boolean }
+  | { kind: "task_today"; id: string; title: string }
+  | { kind: "task_done"; id: string; title: string }
   | { kind: "error"; error: string };
 
 function parseLooseDate(input: string | undefined): Date | undefined {
@@ -174,9 +179,169 @@ export async function applyAction(opts: {
         });
         return { kind: "memory", id: row.id, content: row.content };
       }
+
+      // ─── M2.5 — project / habit / task management ──────────────────────
+
+      case "create_project": {
+        const row = await prisma.project.create({
+          data: {
+            userId,
+            title: action.title,
+            description: action.description || null,
+            type: action.projectType as ProjectType,
+            color: action.color || null,
+            emoji: action.emoji || null,
+          },
+          select: { id: true, title: true },
+        });
+        return { kind: "project", id: row.id, title: row.title };
+      }
+
+      case "create_habit": {
+        const row = await prisma.habit.create({
+          data: {
+            userId,
+            title: action.title,
+            description: action.description || null,
+            workModes: action.workModes as WorkMode[],
+            isRitual: action.isRitual,
+            ritualType: action.ritualType || null,
+          },
+          select: { id: true, title: true },
+        });
+        return { kind: "habit", id: row.id, title: row.title };
+      }
+
+      case "log_habit": {
+        // Resolve habit by case-insensitive title within this user.
+        const habit = await prisma.habit.findFirst({
+          where: {
+            userId,
+            archivedAt: null,
+            title: { equals: action.habitTitle, mode: "insensitive" },
+          },
+          select: { id: true, title: true },
+        });
+        if (!habit) {
+          // Try a contains-match as a last resort.
+          const fuzzy = await prisma.habit.findFirst({
+            where: {
+              userId,
+              archivedAt: null,
+              title: { contains: action.habitTitle, mode: "insensitive" },
+            },
+            select: { id: true, title: true },
+            orderBy: { updatedAt: "desc" },
+          });
+          if (!fuzzy) {
+            return { kind: "error", error: `No habit found matching "${action.habitTitle}".` };
+          }
+          return logHabitInternal(userId, fuzzy, action.date, action.completed, action.note);
+        }
+        return logHabitInternal(userId, habit, action.date, action.completed, action.note);
+      }
+
+      case "add_task_to_today": {
+        const task = await findUserTask(userId, action.taskTitle, { onlyOpen: true });
+        if (!task) {
+          return { kind: "error", error: `No open task found matching "${action.taskTitle}".` };
+        }
+        if (task.todayFlag) {
+          // Already on today — return success without rewriting.
+          return { kind: "task_today", id: task.id, title: task.title };
+        }
+        const updated = await prisma.task.update({
+          where: { id: task.id },
+          data: { todayFlag: true },
+          select: { id: true, title: true },
+        });
+        return { kind: "task_today", id: updated.id, title: updated.title };
+      }
+
+      case "complete_task": {
+        const task = await findUserTask(userId, action.taskTitle, { onlyOpen: true });
+        if (!task) {
+          return { kind: "error", error: `No open task found matching "${action.taskTitle}".` };
+        }
+        const updated = await prisma.task.update({
+          where: { id: task.id },
+          data: { completed: true, completedAt: new Date() },
+          select: { id: true, title: true },
+        });
+        return { kind: "task_done", id: updated.id, title: updated.title };
+      }
     }
   } catch (err) {
     console.warn(`[ai] applyAction(${action.type}) failed:`, err);
     return { kind: "error", error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+// ─── Helpers ───────────────────────────────────────────────────────────────
+
+async function logHabitInternal(
+  userId: string,
+  habit: { id: string; title: string },
+  dateInput: string | undefined,
+  completed: boolean,
+  note: string | undefined,
+): Promise<SavedAs> {
+  const baseDate = parseLooseDate(dateInput) ?? new Date();
+  const dateOnly = new Date(
+    Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate()),
+  );
+  const row = await prisma.habitLog.upsert({
+    where: { habitId_date: { habitId: habit.id, date: dateOnly } },
+    create: {
+      userId,
+      habitId: habit.id,
+      date: dateOnly,
+      completed,
+      note: note || null,
+    },
+    update: {
+      completed,
+      ...(note ? { note } : {}),
+    },
+    select: { id: true, date: true, completed: true },
+  });
+  return {
+    kind: "habit_log",
+    id: row.id,
+    title: habit.title,
+    date: row.date.toISOString().slice(0, 10),
+    completed: row.completed,
+  };
+}
+
+/**
+ * Resolve a user-scoped Task by fuzzy title. Tries exact-equality first
+ * (case-insensitive), then a `contains` fallback. Most recently updated
+ * wins ties so the AI biases toward the user's current work.
+ */
+async function findUserTask(
+  userId: string,
+  title: string,
+  opts: { onlyOpen: boolean },
+): Promise<{ id: string; title: string; todayFlag: boolean; completed: boolean } | null> {
+  const completedFilter = opts.onlyOpen ? { completed: false } : {};
+  const exact = await prisma.task.findFirst({
+    where: {
+      userId,
+      ...completedFilter,
+      title: { equals: title, mode: "insensitive" },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, title: true, todayFlag: true, completed: true },
+  });
+  if (exact) return exact;
+  return prisma.task.findFirst({
+    where: {
+      userId,
+      ...completedFilter,
+      title: { contains: title, mode: "insensitive" },
+    },
+    orderBy: { updatedAt: "desc" },
+    select: { id: true, title: true, todayFlag: true, completed: true },
+  });
 }

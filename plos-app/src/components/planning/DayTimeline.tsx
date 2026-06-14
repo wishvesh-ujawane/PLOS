@@ -86,10 +86,25 @@ export function DayTimeline({
           const top = Math.max(0, (b.startMin - startMin) * pxPerMin);
           const heightPx = Math.max(18, (b.endMin - b.startMin) * pxPerMin - 2);
           if (b.endMin < startMin || b.startMin > endMin) return null;
+
+          // M2.5: surface the AI's reasoning for AI-source blocks. We stored
+          // the LLM's `reason` in notes as "AI: …" at accept time. Extract it
+          // here so the timeline can show it as a caption + hover tooltip.
+          const aiReason =
+            b.source === "AI" && b.notes?.startsWith("AI: ")
+              ? b.notes.slice(4).trim()
+              : null;
+          const tooltip = aiReason
+            ? `${b.title}\nWhy: ${aiReason}`
+            : b.notes
+              ? `${b.title}\n${b.notes}`
+              : b.title;
+
           return (
             <button
               key={b.id}
               type="button"
+              title={tooltip}
               onClick={(e) => {
                 e.stopPropagation();
                 onBlockClick?.(b);
@@ -112,6 +127,11 @@ export function DayTimeline({
               {heightPx > 30 && (
                 <div className="text-[10px] text-muted-foreground">
                   {minToHHMM(b.startMin)} – {minToHHMM(b.endMin)}
+                </div>
+              )}
+              {aiReason && heightPx > 56 && (
+                <div className="line-clamp-2 text-[10px] italic leading-snug text-foreground/60">
+                  {aiReason}
                 </div>
               )}
             </button>

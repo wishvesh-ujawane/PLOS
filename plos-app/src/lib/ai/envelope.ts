@@ -3,13 +3,18 @@
  * Defensive — providers occasionally wrap output in code fences or include
  * extra prose. We attempt graceful recovery before giving up.
  *
- * Action types supported (M2.2):
+ * Action types supported (M2.5):
  *   - feature_request          → BacklogItem (source: CHAT)
  *   - create_task              → Task
  *   - create_goal              → Goal
  *   - create_idea              → Idea
  *   - create_journal_entry     → Journal
  *   - remember                 → AiMemory
+ *   - create_project           → Project
+ *   - create_habit             → Habit
+ *   - log_habit                → HabitLog (upsert)
+ *   - add_task_to_today        → Task.todayFlag = true
+ *   - complete_task            → Task.completed = true
  */
 import { z } from "zod";
 
@@ -75,12 +80,59 @@ export const rememberActionSchema = z.object({
   salience: z.number().int().min(1).max(5).optional().default(3),
 });
 
+// ─── M2.5: project / habit / task management ──────────────────────────────
+
+export const projectTypeEnum = z.enum(["OFFICIAL", "PERSONAL"]);
+
+export const createProjectActionSchema = z.object({
+  type: z.literal("create_project"),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).optional().default(""),
+  projectType: projectTypeEnum.optional().default("PERSONAL"),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  emoji: z.string().trim().max(8).optional(),
+});
+
+export const workModeEnum = z.enum(["WFH", "WFO", "SATURDAY", "SUNDAY"]);
+
+export const createHabitActionSchema = z.object({
+  type: z.literal("create_habit"),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(2000).optional().default(""),
+  workModes: z.array(workModeEnum).max(4).optional().default([]),
+  isRitual: z.boolean().optional().default(false),
+  ritualType: z.enum(["morning", "evening"]).optional(),
+});
+
+export const logHabitActionSchema = z.object({
+  type: z.literal("log_habit"),
+  habitTitle: z.string().trim().min(1).max(200),
+  date: z.string().trim().optional(), // defaults to today
+  completed: z.boolean().optional().default(true),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const addTaskToTodayActionSchema = z.object({
+  type: z.literal("add_task_to_today"),
+  taskTitle: z.string().trim().min(1).max(200),
+});
+
+export const completeTaskActionSchema = z.object({
+  type: z.literal("complete_task"),
+  taskTitle: z.string().trim().min(1).max(200),
+});
+
 export type FeatureRequestAction = z.infer<typeof featureRequestActionSchema>;
 export type CreateTaskAction = z.infer<typeof createTaskActionSchema>;
 export type CreateGoalAction = z.infer<typeof createGoalActionSchema>;
 export type CreateIdeaAction = z.infer<typeof createIdeaActionSchema>;
 export type CreateJournalAction = z.infer<typeof createJournalActionSchema>;
 export type RememberAction = z.infer<typeof rememberActionSchema>;
+export type CreateProjectAction = z.infer<typeof createProjectActionSchema>;
+export type CreateHabitAction = z.infer<typeof createHabitActionSchema>;
+export type LogHabitAction = z.infer<typeof logHabitActionSchema>;
+export type AddTaskToTodayAction = z.infer<typeof addTaskToTodayActionSchema>;
+export type CompleteTaskAction = z.infer<typeof completeTaskActionSchema>;
 
 // Discriminated union of all action types the AI may emit.
 export const aiActionSchema = z.discriminatedUnion("type", [
@@ -90,6 +142,11 @@ export const aiActionSchema = z.discriminatedUnion("type", [
   createIdeaActionSchema,
   createJournalActionSchema,
   rememberActionSchema,
+  createProjectActionSchema,
+  createHabitActionSchema,
+  logHabitActionSchema,
+  addTaskToTodayActionSchema,
+  completeTaskActionSchema,
 ]);
 
 export type AiAction = z.infer<typeof aiActionSchema>;

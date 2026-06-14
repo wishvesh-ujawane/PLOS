@@ -26,6 +26,11 @@ import {
   Loader2,
   Menu,
   X,
+  FolderKanban,
+  Repeat,
+  CalendarCheck,
+  Sun,
+  CheckCircle2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -421,6 +426,11 @@ const SAVED_META: Record<
   idea: { label: "idea", icon: Lightbulb, href: () => "/ideas", variant: "outline" },
   journal: { label: "journal", icon: BookOpen, href: () => "/journal", variant: "outline" },
   memory: { label: "memory", icon: Brain, href: () => "/settings", variant: "secondary" },
+  project: { label: "project", icon: FolderKanban, href: () => "/projects", variant: "outline" },
+  habit: { label: "habit", icon: Repeat, href: () => "/habits", variant: "outline" },
+  habit_log: { label: "logged", icon: CalendarCheck, href: () => "/habits", variant: "outline" },
+  task_today: { label: "today", icon: Sun, href: () => "/tasks", variant: "outline" },
+  task_done: { label: "done", icon: CheckCircle2, href: () => "/tasks", variant: "outline" },
   error: { label: "error", icon: AlertCircle, variant: "secondary" },
 };
 
@@ -434,7 +444,13 @@ function SavedChip({ saved }: { saved: SavedAs }) {
         ? `Journal · ${saved.date}`
         : saved.kind === "memory"
           ? `Remembered: ${saved.content.slice(0, 60)}`
-          : `${meta.label}: ${saved.title}`;
+          : saved.kind === "habit_log"
+            ? `${saved.completed ? "Logged" : "Skipped"}: ${saved.title} · ${saved.date}`
+            : saved.kind === "task_today"
+              ? `Today: ${saved.title}`
+              : saved.kind === "task_done"
+                ? `Done: ${saved.title}`
+                : `${meta.label}: ${saved.title}`;
   const body = (
     <Badge
       variant={meta.variant}

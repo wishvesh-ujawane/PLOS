@@ -135,6 +135,46 @@ Recorded in `Master Orchestrator` mode header. Summary:
 
 ---
 
+### ADL #26 — AI action vocabulary expansion + multi-day planning (2026-06-15)
+
+**Context.** Three feedback loops surfaced together after M2.4:
+1. The chat intent extractor knew six actions (`feature_request`, `create_task`, `create_goal`, `create_idea`, `create_journal_entry`, `remember`) but couldn't *manage* a daily life — it couldn't create a project, create or log a habit, mark a task as "today", or complete a task from chat.
+2. The AI Day Planner's per-block `reason` field was returned by the LLM and stored as a `notes` prefix (`"AI: …"`) but the timeline never surfaced it — the user couldn't see *why* the AI chose a given block once accepted.
+3. The planner thought one day at a time. Users want the AI to "plan my week" — think across multiple days in one pass and let them review per-day before accepting any of it.
+
+**Decision.**
+
+*Action vocabulary (five new types):*
+- `create_project` → `Project` (defaults: `type: PERSONAL`, `status: ACTIVE`).
+- `create_habit` → `Habit` (defaults: `workModes: []`, `isRitual: false`). Optional `ritualType: "morning"|"evening"`.
+- `log_habit` → `HabitLog`. Resolves `habitTitle` case-insensitively against the user's habits. Date defaults to today. Upsert on `(habitId, date)` so re-logging same day updates rather than throws.
+- `add_task_to_today` → flips `Task.todayFlag = true`. Resolves by case-insensitive title match (most recently updated incomplete task wins ties).
+- `complete_task` → sets `Task.completed = true, completedAt = now()`. Same resolution rule.
+
+Both task-targeting actions are **idempotent** — re-running them is a no-op. Both fail gracefully (returning `kind: "error"`) when no matching habit/task is found rather than guessing wrong.
+
+*"Why this block?" UX:*
+The accepted `TimeBlock.notes` already carry `"AI: <reason>"`. No schema change. The timeline now shows the reason as a small caption under AI-source blocks (≤ 2 lines, expandable to full text in the edit dialog which already shows `notes`).
+
+*Multi-day planner:*
+- New endpoint `POST /api/daily-plan/ai-propose-range` returns `{ proposals: PlanProposal[] }`. Accepts `startDate`, `endDate` (max **7 days**), optional `workModeByDate` map. Sequential per-day calls share the same gathered user context (built once) and the LLM is told *"day N of M in this week's plan"* so it doesn't double-book the same task across days.
+- `proposeDayPlan` is refactored: extracts `proposeDayPlanWithContext({ userId, date, workMode, context, immovable, hint })` taking pre-built context so the range endpoint doesn't re-query goals/tasks 7 times. The single-day endpoint still works unchanged.
+- Accept is reused as-is — the client posts each accepted day's blocks to the existing `POST /api/daily-plan/ai-accept`. Each day is its own transaction so a failure on Tuesday doesn't roll back Monday.
+- Review UI: `WeekPlanReviewPanel` wraps the existing `AIPlanReviewPanel` in a horizontal day-tab strip. Each tab carries its own selection state; "Accept all selected days" issues one accept call per non-empty day.
+- New button "Plan this week" sits next to "AI plan my day". It always plans the next 7 days starting from the page's current date.
+
+**Snooze / "remind me tomorrow"** is explicitly **out of scope**. The button is opt-in — not clicking it *is* the snooze.
+
+**Consequences.**
+- No schema change. All five actions and the range planner use existing tables.
+- Action extractor prompt grows (~+50 lines in `ACTION_INSTRUCTIONS`) — well within the 1024-token budget.
+- Range planner cost = N × single-day cost. Local Ollama makes this affordable; with a cloud fallback this could get expensive — surfaced in the UI as "Planning 7 days, this may take a minute".
+- Task title resolution by substring is **fuzzy by design**. If the user has two tasks "Email Dad" and "Email Dad about flights", the AI says "complete Email Dad" → we complete the most recently updated one. Better than refusing.
+
+**Status.** Implemented in M2.5.
+
+---
+
 ## Active sub-agents
 | File | Status |
 |---|---|

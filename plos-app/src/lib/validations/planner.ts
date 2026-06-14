@@ -76,3 +76,20 @@ export const planAcceptRequestSchema = z.object({
 });
 
 export type PlanAcceptRequest = z.infer<typeof planAcceptRequestSchema>;
+
+// ─── M2.5: multi-day planning ─────────────────────────────────────────────
+
+export const planRangeRequestSchema = z
+  .object({
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Optional per-date work-mode override. Server defaults the rest. */
+    workModeByDate: z.record(z.string(), WorkModeEnum).optional(),
+    hint: z.string().trim().max(500).optional(),
+  })
+  .refine((v) => v.endDate >= v.startDate, {
+    message: "endDate must be on or after startDate",
+    path: ["endDate"],
+  });
+
+export type PlanRangeRequest = z.infer<typeof planRangeRequestSchema>;

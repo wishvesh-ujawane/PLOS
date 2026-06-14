@@ -285,10 +285,50 @@ Each action is one of:
   // Use sparingly — only for genuinely useful long-term context (name, role,
   // strong preferences, durable life context). Skip trivia.
 
+{ "type": "create_project",
+  "title": "<short name>",
+  "description": "<optional>",
+  "projectType": "OFFICIAL|PERSONAL",
+  "color": "<optional #RRGGBB>",
+  "emoji": "<optional single emoji>" }
+  // For multi-task initiatives ("start a side project for X", "set up the Q3
+  // launch project"). Use OFFICIAL only when the user clearly means work.
+
+{ "type": "create_habit",
+  "title": "<short imperative habit name>",
+  "description": "<optional>",
+  "workModes": ["WFH","WFO","SATURDAY","SUNDAY"],
+  "isRitual": false,
+  "ritualType": "morning|evening" }
+  // For repeating self-care / discipline ("start meditating daily", "track
+  // water intake"). Leave workModes empty for everyday habits. Set isRitual
+  // and ritualType only for morning/evening rituals.
+
+{ "type": "log_habit",
+  "habitTitle": "<exact or near-exact title of an existing habit>",
+  "date": "<YYYY-MM-DD optional, defaults to today>",
+  "completed": true,
+  "note": "<optional short note>" }
+  // For "I did my workout today", "log meditation done", etc. Match against
+  // an existing habit — do NOT use this to create one. The server fuzzy
+  // matches the title; you don't have to be exact.
+
+{ "type": "add_task_to_today",
+  "taskTitle": "<exact or near-exact title of an existing OPEN task>" }
+  // For "pull X into today", "do that email today". Use only when the user
+  // is moving an existing task into today's focus list, not creating one.
+
+{ "type": "complete_task",
+  "taskTitle": "<exact or near-exact title of an existing OPEN task>" }
+  // For "mark X as done", "I finished Y". Match against an existing OPEN
+  // task — the server fuzzy matches.
+
 HARD RULES:
 - Return { "actions": [] } if nothing is being requested.
 - NEVER invent actions the user didn't ask for.
 - Err on the side of NOT filing. A noisy backlog is worse than a missed one.
 - Do not duplicate: one user request = at most one action of that type.
+- Prefer the most specific action: use create_task for new to-dos, not feature_request; use log_habit for "I did it", not create_journal_entry.
+- For log_habit / add_task_to_today / complete_task: only emit when the user is clearly referring to an EXISTING habit or task by name. If unsure, skip.
 - Output ONLY JSON. No markdown, no fences, no commentary.
 `.trim();

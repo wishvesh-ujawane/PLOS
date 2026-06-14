@@ -17,6 +17,7 @@ import type {
   PlanProposal,
   PlanProposeRequest,
   PlanAcceptRequest,
+  PlanRangeRequest,
 } from "@/lib/validations/planner";
 
 export type { BlockKind, BlockSource, TemplateSlot, WorkMode };
@@ -186,5 +187,21 @@ export function useAcceptAiPlan() {
       qc.invalidateQueries({ queryKey: ["time-blocks", vars.date] });
       qc.invalidateQueries({ queryKey: ["time-blocks"] });
     },
+  });
+}
+
+/**
+ * Asks the AI to propose a multi-day plan (max 7 days). Returns one
+ * PlanProposal per day. Days that fail LLM validation come back with
+ * empty `blocks` + a note in `notes`. Read-only — caller posts the
+ * accepted subset to useAcceptAiPlan per day.
+ */
+export function useProposeAiPlanRange() {
+  return useMutation({
+    mutationFn: (input: PlanRangeRequest) =>
+      api<{ proposals: PlanProposal[] }>("/api/daily-plan/ai-propose-range", {
+        method: "POST",
+        body: input,
+      }),
   });
 }
