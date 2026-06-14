@@ -22,6 +22,7 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #18 | `prisma.config.ts` replaces `.env` loading |
 | #19 | `@@index([userId])` on `Account` / `Session` |
 | #20 | All DB connections moved to localhost (dev 5432, prod 5433 Docker) |
+| #28 | Implicit AI fallback chain includes Ollama; `.env.example` defaults realigned to ADL #21 |
 
 ---
 
@@ -175,7 +176,71 @@ The accepted `TimeBlock.notes` already carry `"AI: <reason>"`. No schema change.
 
 ---
 
-## Active sub-agents
+### ADL #27 — PLOS is an installable PWA (2026-06-15)
+
+**Context.** The orchestrator session of 2026-06-15 surfaced a hard blocker for everyday use: the sidebar was `hidden md:flex` and there was no replacement on phones, so the user literally could not switch modules on mobile. Phase A (`feat(layout): mobile shell`) fixed the chrome. With the shell now mobile-fit, the next question was *how does the user actually launch PLOS from their phone* — a browser tab is awkward; a real home-screen app is not.
+
+**Decision.** Ship PLOS as an installable PWA. Strictly **shell-only** (no service worker, no offline cache, no push notifications) — those are deferred to Phase 3.
+
+*Manifest (`public/manifest.json`):*
+- `display: "standalone"` — no browser chrome when launched from home screen.
+- `start_url: "/dashboard"` — `(auth)` middleware redirects to `/login` if there is no session.
+- `scope: "/"` — entire app stays in the installed shell.
+- `orientation: "any"` — planning grid benefits from landscape; chat/journal from portrait.
+- `theme_color` and `background_color` both `#0a0a0a` (matches `--background` HSL `240 10% 4%`).
+- `categories: ["productivity", "lifestyle"]`.
+
+*Icons (SVG-first, no PNG pipeline):*
+- `icon.svg`, `icon-192.svg`, `icon-512.svg` for Android / Chrome / standard PWA install.
+- `icon-maskable.svg` (separate file, no rounded corners, glyph shrunk into safe zone) for Android adaptive-icon masks — without this, Android crops the rounded corners off and the icon looks clipped on Pixel/OneUI launchers.
+- `apple-icon.svg` (180×180) for iOS Add-to-Home-Screen.
+- All icons are inline SVG (white "P" on `#1e6fff` rounded square — same family as the in-app `bg-primary` sidebar logo). Chosen because: (a) SVG is crisp at any density without a PNG export step the office PC can't run; (b) easy to swap when we have a real logo; (c) Next 14 + iOS 16.4+ + all evergreen Android browsers support SVG manifest icons.
+
+*Root layout (`app/layout.tsx`):*
+- Adds `metadata.manifest`, `metadata.icons.{icon,apple,shortcut}`, `metadata.appleWebApp` (`capable: true`, `statusBarStyle: "black-translucent"`).
+- `metadata.formatDetection.{telephone,address,email}: false` — stops iOS Safari from auto-linking numeric/email substrings inside task titles and AI replies.
+- The Phase A `viewport.themeColor: "#0a0a0a"` already matches the manifest theme color, so the iOS status bar tints correctly the moment the app is installed.
+
+*Indexing (`public/robots.txt`):*
+- `User-agent: * / Disallow: /`. PLOS is a personal app; if it ever ships to Vercel under a public URL, search engines should never index `/dashboard`, `/journal`, etc.
+
+**Out of scope (explicit non-decisions, deferred to Phase 3):**
+- Service worker / `next-pwa` / Workbox. We are not promising offline behaviour.
+- IndexedDB write queue. All mutations remain online-only.
+- Web Push API. Nudges remain in-app banners.
+- App-store wrapping (TWA / Bubblewrap). Home-screen install is enough.
+
+**Consequences.**
+- **Zero deps added** — pure Next 14 file-based metadata.
+- **Zero schema change.**
+- The user can `Add to Home Screen` on iOS Safari and Android Chrome and PLOS opens full-screen with the PLOS icon and the dark-theme status bar.
+- Because there is no service worker, *any* offline state (lost WiFi mid-chat) will fail with a network error — that is acceptable for v1; the app already assumes connectivity to the local Postgres / Ollama on the home PC.
+- Robots.txt blocks all crawlers globally — if PLOS ever becomes multi-tenant SaaS (Phase 3), this file is the first thing to revisit.
+
+**Status.** Implemented in Phase B (mobile delivery plan).
+
+---
+
+### ADL #28 — Implicit fallback chain includes Ollama (2026-06-15)
+
+**Context.** A user-facing AI call died with `All AI providers failed → gemini: 429 quota exceeded | openai: 429 quota exceeded` even though `ollama serve` was running on the home PC with a healthy `llama3.1:8b`. The provider chain should have failed over to the local model and returned a successful answer; instead it surfaced an error.
+
+**Root cause.** `resolveChain()` in `src/lib/ai/index.ts` built its **implicit fallback** list from `["gemini", "openai", "anthropic", "groq"]` — Ollama was deliberately excluded with a comment claiming it would otherwise appear twice when `DEFAULT_AI_PROVIDER=ollama`. The comment was wrong: the `seen` Set immediately below already dedupes against `primary` and `explicit`. The exclusion silently dropped the only always-available provider from every chain whose primary was a cloud provider.
+
+A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_PROVIDER="gemini"` despite ADL #21 making Ollama the default in code. Any user who copied the example got cloud-first with **no local safety net** — the exact configuration that just bit us.
+
+**Decision.**
+
+1. **Append `"ollama"` to `implicitOrder`** in `resolveChain()`. The `seen` Set already prevents double-listing, so the special case was never needed.
+2. **Align `.env.example` with ADL #21**: `DEFAULT_AI_PROVIDER="ollama"`, document `OLLAMA_MODEL` / `OLLAMA_BASE_URL`, and add a comment block explaining that implicit fallback auto-picks up any provider whose `available()` returns true (Ollama always; cloud only when their API key is set).
+3. **No code outside those two files changes.** No schema, no migration, no new deps.
+
+**Consequences.**
+- After this change, the chain that just failed (`gemini → openai`) becomes `gemini → openai → ollama`. Today's cloud quota exhaustion would have silently fallen through to the local model and returned a usable answer.
+- Users who set up a fresh `.env.local` from the template now get the documented ADL #21 behaviour (Ollama-first) instead of the legacy Gemini-first config.
+- The Frankenstein guard in `completeStream()` is unaffected — fallback still only happens before any token reaches the client.
+
+**Status.** Shipped.
 | File | Status |
 |---|---|
 | `AGENT-ARCHITECT.md` | this file |

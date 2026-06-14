@@ -1,0 +1,4 @@
+# Disallow indexing of the personal app routes when deployed publicly.
+# This is a personal Life OS, not a marketing site.
+User-agent: *
+Disallow: /
