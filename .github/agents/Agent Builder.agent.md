@@ -14,6 +14,37 @@
 
 ---
 
+## Execution Environment (Dual-PC Workflow)
+
+> 🖥️ **Office PC = code + research only.**  🏠 **Home PC = the only place anything actually runs.**
+
+| Activity | Office PC | Home PC |
+|---|---|---|
+| Write / edit code, update agents, design | ✅ | ✅ |
+| `git commit` / `git push` | ✅ | ✅ |
+| `git pull` | ❌ | ✅ |
+| `npm install`, `npm run dev`, `npm run start` | ❌ | ✅ |
+| Postgres (`plos_dev` / `plos_prod` / `plos_test`) | ❌ not installed | ✅ installed + running |
+| Docker (`plos-prod-db`) | ❌ | ✅ |
+| Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
+| Ollama / local LLMs | ❌ | ✅ |
+| `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
+| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+
+**Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
+
+**Rules every agent must follow (and every agent file must contain this section verbatim):**
+- ❌ Never instruct the user to "run this now" on the office PC. Phrase runtime steps as *"on the home PC, run …"*.
+- ❌ Never assume a DB, Docker daemon, Ollama, or `node_modules/` exists on the office PC.
+- ❌ Never block progress on a command that needs runtime — produce the file/script/migration and hand it off for the home PC.
+- ✅ Always write code, scripts, and migrations so they execute unchanged on the home PC after `git pull`.
+- ✅ Always use the canonical npm scripts (`db:dev:*`, `db:prod:*`, `db:test:*`, `test:e2e*`) — they are the contract between machines.
+- ✅ Runtime verification is the user's responsibility on the home PC. Do not claim a change is "verified working" unless the user confirms from the home PC.
+
+> 💡 **Builder-specific corollary:** When creating a new agent via MODE 3, the **Standard Agent Template** (see below) must include this `## Execution Environment (Dual-PC Workflow)` section, copied verbatim, immediately after `## Identity`. When fixing or upgrading existing agents (MODE 1 / MODE 2), if the section is missing, add it as part of the same operation. **MODE 4 MIGRATE never re-runs DB / Docker / Ollama commands** — it only updates agent docs; the user runs migrations on the home PC.
+
+---
+
 ## Agent Registry (source of truth)
 
 | File | Role | DB Dependency | Status |
@@ -347,6 +378,37 @@ Migration: [describe the infrastructure change]
 
 ---
 
+## Execution Environment (Dual-PC Workflow)
+
+> 🖥️ **Office PC = code + research only.**  🏠 **Home PC = the only place anything actually runs.**
+
+| Activity | Office PC | Home PC |
+|---|---|---|
+| Write / edit code, update agents, design | ✅ | ✅ |
+| `git commit` / `git push` | ✅ | ✅ |
+| `git pull` | ❌ | ✅ |
+| `npm install`, `npm run dev`, `npm run start` | ❌ | ✅ |
+| Postgres (`plos_dev` / `plos_prod` / `plos_test`) | ❌ not installed | ✅ installed + running |
+| Docker (`plos-prod-db`) | ❌ | ✅ |
+| Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
+| Ollama / local LLMs | ❌ | ✅ |
+| `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
+| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+
+**Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
+
+**Rules every agent must follow:**
+- ❌ Never instruct the user to "run this now" on the office PC. Phrase runtime steps as *"on the home PC, run …"*.
+- ❌ Never assume a DB, Docker daemon, Ollama, or `node_modules/` exists on the office PC.
+- ❌ Never block progress on a command that needs runtime — produce the file/script/migration and hand it off for the home PC.
+- ✅ Always write code, scripts, and migrations so they execute unchanged on the home PC after `git pull`.
+- ✅ Always use the canonical npm scripts (`db:dev:*`, `db:prod:*`, `db:test:*`, `test:e2e*`) — they are the contract between machines.
+- ✅ Runtime verification is the user's responsibility on the home PC. Do not claim a change is "verified working" unless the user confirms from the home PC.
+
+> 💡 **[Agent-name]-specific corollary:** [1-2 lines describing how the dual-PC split applies to this agent's specific responsibilities. Example: "Schema edits land on office PC; `prisma migrate dev` runs on home PC."]
+
+---
+
 ## Triggers
 
 - [Specific situation that invokes this agent]
@@ -374,6 +436,7 @@ Migration: [describe the infrastructure change]
 | Auth | NextAuth |
 | Framework | Next.js |
 | Node | [version] |
+| Runtime host | Home PC only (office PC is code-only — see Execution Environment) |
 
 ---
 
@@ -461,3 +524,4 @@ Read Agent Builder.agent.md. Upgrade yourself to reflect the current state of th
 | 2026-06-08 | MIGRATE | Agent Architect, Backend Agent, LocalDBAgent | Aligned Architect + Backend to LocalDBAgent reality. Architect: updated stack reality line, added LocalDBAgent ownership boundary, added `datasource` subsection deferring URL values to LocalDBAgent, updated ADL #2, added ADL #20 (local DB migration), added LocalDBAgent x-ref to Agent Rules. Backend: rewrote env-var section (now points to LocalDBAgent for `.env*` files, removed Supabase pooler comments), updated `db.ts` singleton example to match actual code (`prisma` export + `global.__prisma`), rewrote schema-change workflow to use `db:dev:*` / `db:prod:*` npm scripts, added hosting caveat to Cron section, expanded Agent Rules. LocalDBAgent: fixed `db.ts` example (`db` → `prisma`) to resolve Rule 2 ownership conflict with Backend Agent + actual code. Registry updated: agent filenames corrected (`Master Orchestrator`, `Agent Architect`), LocalDBAgent added with HIGH DB Dependency. Dependency Map updated with LocalDBAgent at the top of the Infrastructure Layer. |
 | 2026-06-08 | MIGRATE | AI Agent, Agent Test E2E, Agent Test Module, Agent Audit | Completed downstream cascade for Supabase → Local Postgres. AI Agent: rewrote Environment Contract section (no longer references missing `.env.example`; defers env file ownership to LocalDBAgent; added rule that all persistence goes through `import { prisma } from "@/lib/db"`). Agent Test E2E: rewrote stack reality + ownership boundaries; fixed `?sslmode=require` and port 6543 artifacts (now uses `plos_test`@`localhost:5432`); replaced `E2E_DATABASE_URL` indirection with `DATABASE_URL` from `.env.test` via `dotenv -e`; fixed canonical schema model names in `wipeUserData`/`seedBaseline` (`HealthLog` not `HealthEntry`, `LearningItem` not `LearningEntry`, no `DailyPlanItem` per ADL #14/#15); CI workflow now spins up local Postgres service container instead of relying on secret remote URLs; agent rules expanded. Agent Test Module: rewrote stack reality + ownership boundaries; `prismaTest()` now reads ambient `DATABASE_URL` (provided by `dotenv -e .env.test --` wrapper in npm scripts); Module 7 references `DailyPlan` + `topPriorities` JSON (ADL #14); smoke runner uses `.env.test`; agent rules expanded with LocalDBAgent deferrals + no-sslmode rule. Agent Audit: stack reality rewritten to reflect local Postgres + LocalDBAgent ownership; added `audit:localdb` trigger; added scans 15–18 (remote URL detection, single `new PrismaClient`, env-file presence, canonical npm `db:*` scripts); added new Section 4b “LocalDBAgent Compliance” to report template; extended Current Reality Snapshot with DB instance reachability + LocalDBAgent compliance line; Agent Rules: added critical-violation rules for remote URLs, extra PrismaClient, and `audit:localdb` mandatory at end of every full audit. Frontend Agent: scanned, verified clean (already says “no Supabase client”, Prisma server-only) — no edits made. Builder Registry + Migration Context fully updated to 🟢. |
 | 2026-06-08 | EXECUTE | LocalDBAgent, Agent Test E2E, Architect ADL | Concrete migration kit + E2E bootstrap delivered to codebase. Reality before: `.env.local` still pointed at remote Supabase (`aws-1-...supabase.com:6543`), `.env.example` still had `supabase.co` placeholders, `package.json` had old `db:push`/`db:seed` script names, no Playwright config, no E2E specs, no Postgres install on agent's PC. Reality after: (a) DB kit at `plos-app/scripts/db/` — `bootstrap.sql` (idempotent CREATE DB + role), `init-env.ps1` (generates fresh `.env.local` + `.env.production.local` with random secrets), `verify.ps1` (connection check for all 3 DBs), `dump-supabase.ps1` + `restore-local.ps1` (live data migration). (b) `docker-compose.prod-db.yml` for `plos_prod` container on `:5433`. (c) `.env.example` sanitized (no more Supabase URLs). (d) `.env.test` committed (no real secrets, points at `plos_test`). (e) `package.json` scripts switched to canonical `db:dev:*` / `db:prod:*` / `db:test:*` + `test:e2e*` family (also wraps `dev` with `dotenv -e .env.local` and `start` with `dotenv -e .env.production.local`). (f) `.gitignore` extended for `.env.supabase.backup` and `prisma/snapshots/`. (g) Playwright suite: `playwright.config.ts`, `e2e/global.setup.ts` (force-reset + seed canonical user), `e2e/fixtures.ts` (`authedPage` fixture), `e2e/helpers/{db,auth}.ts`, and 12 module specs (M0 auth through M11 settings). (h) `@playwright/test ^1.49.1` added to devDeps. (i) `MIGRATION-RUNBOOK.md` with phase-by-phase commands + troubleshooting. (j) Architect ADL extended with #21 (bootstrap kit) and #22 (Playwright suite). Type-check confirmed: 0 unexpected `tsc --noEmit` errors (only expected `@playwright/test`-not-installed errors which resolve after `npm install` on the target PC). Migration cannot be executed on this PC (no Postgres / Docker / firewall). Handoff to user for execution on local-DB PC via the runbook. |
+| 2026-06-14 | UPGRADE | **ALL 11 agents** | Added canonical `## Execution Environment (Dual-PC Workflow)` section (verbatim) to every agent file immediately after `## Identity`: Master Orchestrator, Agent Architect, Backend Agent, Frontend Agent, AI Agent, Agent Audit, Agent GIT, Agent Test E2E, Agent Test Module, LocalDBAgent, Agent Builder. Each file also got an agent-specific corollary blockquote (AI: Ollama home-only; Audit: defer-to-home flag in reports; GIT: office=push-origin, home=pull-target, no install-required hooks; E2E + Module: Playwright/Vitest run home-only; LocalDB: prime directive satisfied home-only; Builder: MODE 3 template must include this section). Also updated the Standard Agent Template (MODE 3) so newly built agents inherit the section by default, and added "Runtime host = Home PC only" row to the template's Stack Contract table. **Reason:** user works on an office PC where no DB, Docker, Ollama, or `node_modules/` exists — only code is authored + pushed to GitHub from there; the home PC is the sole runtime environment (`git pull` → `npm install` → Prisma migrate → Ollama → `npm run dev` → batch files). All agents must respect this split and never instruct execution on the office PC. |

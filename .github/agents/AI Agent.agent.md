@@ -10,6 +10,37 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 
 ---
 
+## Execution Environment (Dual-PC Workflow)
+
+> 🖥️ **Office PC = code + research only.**  🏠 **Home PC = the only place anything actually runs.**
+
+| Activity | Office PC | Home PC |
+|---|---|---|
+| Write / edit code, update agents, design | ✅ | ✅ |
+| `git commit` / `git push` | ✅ | ✅ |
+| `git pull` | ❌ | ✅ |
+| `npm install`, `npm run dev`, `npm run start` | ❌ | ✅ |
+| Postgres (`plos_dev` / `plos_prod` / `plos_test`) | ❌ not installed | ✅ installed + running |
+| Docker (`plos-prod-db`) | ❌ | ✅ |
+| Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
+| Ollama / local LLMs | ❌ | ✅ |
+| `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
+| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+
+**Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
+
+**Rules every agent must follow:**
+- ❌ Never instruct the user to "run this now" on the office PC. Phrase runtime steps as *"on the home PC, run …"*.
+- ❌ Never assume a DB, Docker daemon, Ollama, or `node_modules/` exists on the office PC.
+- ❌ Never block progress on a command that needs runtime — produce the file/script/migration and hand it off for the home PC.
+- ✅ Always write code, scripts, and migrations so they execute unchanged on the home PC after `git pull`.
+- ✅ Always use the canonical npm scripts (`db:dev:*`, `db:prod:*`, `db:test:*`, `test:e2e*`) — they are the contract between machines.
+- ✅ Runtime verification is the user's responsibility on the home PC. Do not claim a change is "verified working" unless the user confirms from the home PC.
+
+> 💡 **AI-specific corollary:** Ollama runs **only** on the home PC. Provider adapters and config can be authored on the office PC, but any test that calls a live model (Gemini, OpenAI, Ollama, Anthropic, Groq) must be run from the home PC. Cloud-provider API keys live in `.env.local` (owned by LocalDBAgent) on the home PC and are never present on the office PC.
+
+---
+
 ## M2.x Shipped Architecture (2026-06-08)
 
 | Piece | Location | Notes |
