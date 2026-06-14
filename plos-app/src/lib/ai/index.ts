@@ -1,19 +1,17 @@
 /**
  * AI provider chain. Tries providers in order, falling back on failure.
  *
- * ADL #21 (2026-06-14): default provider is now Ollama (local). Cloud
- * providers (Gemini, OpenAI) are kept in the registry as an optional
- * safety net — they activate automatically if the corresponding API key
- * is present in env. Set DEFAULT_AI_PROVIDER to override the primary.
+ * ADL #21 (2026-06-14): Ollama is the default provider.
+ * ADL #29 (2026-06-15): Gemini + OpenAI removed entirely. Ollama is the
+ * only shipped provider today; `anthropic` and `groq` remain reserved
+ * registry slots for future local-friendly adapters but are not wired.
  *
  *   DEFAULT_AI_PROVIDER  primary  (default: "ollama")
- *   AI_FALLBACK_CHAIN    comma-separated, e.g. "gemini,openai"
+ *   AI_FALLBACK_CHAIN    comma-separated (e.g. "anthropic,groq" once wired)
  *
  * Errors from individual providers are collected and re-thrown as a
  * single `AiUnavailableError` if every provider fails.
  */
-import { geminiProvider } from "./providers/gemini";
-import { openaiProvider } from "./providers/openai";
 import { ollamaProvider } from "./providers/ollama";
 import {
   AiUnavailableError,
@@ -27,8 +25,6 @@ import {
 // Registry of every implemented provider. Add new entries here.
 const registry: Record<AiProviderId, AiProvider | null> = {
   ollama: ollamaProvider,
-  gemini: geminiProvider,
-  openai: openaiProvider,
   anthropic: null, // Phase 2.x
   groq: null, // Phase 2.x
 };
@@ -40,15 +36,13 @@ function resolveChain(): AiProvider[] {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean) as AiProviderId[];
 
-  // Implicit fallback: any provider that is `available()` but wasn't named in
-  // DEFAULT_AI_PROVIDER or AI_FALLBACK_CHAIN gets appended to the end of the
-  // chain automatically. This means a user who sets GEMINI_API_KEY (or runs
-  // `ollama serve`) without touching AI_FALLBACK_CHAIN still gets failover.
-  // Order of implicit appendage: cloud providers first (typically faster +
-  // higher quality when their quotas allow), then ollama as the always-on
-  // local safety net. Duplicates against `primary` / `explicit` are removed
-  // by the `seen` Set below.
-  const implicitOrder: AiProviderId[] = ["gemini", "openai", "anthropic", "groq", "ollama"];
+  // Implicit fallback: any provider that is `available()` but wasn't named
+  // in DEFAULT_AI_PROVIDER or AI_FALLBACK_CHAIN gets appended to the chain
+  // automatically. Today only `ollama` is wired, so this list is effectively
+  // just Ollama — but the mechanism is preserved for when future local
+  // adapters (anthropic, groq, …) come online. Duplicates against `primary`
+  // / `explicit` are removed by the `seen` Set below.
+  const implicitOrder: AiProviderId[] = ["anthropic", "groq", "ollama"];
   const implicit = implicitOrder.filter((id) => {
     const p = registry[id];
     return p !== null && p.available();
@@ -110,7 +104,7 @@ export async function* completeStream(
   const chain = resolveChain().filter((p) => typeof p.completeStream === "function");
   if (chain.length === 0) {
     throw new AiUnavailableError(
-      "No AI provider with streaming support is configured. Start Ollama (`ollama serve`) or set GEMINI_API_KEY / OPENAI_API_KEY in .env.local.",
+      "No AI provider with streaming support is configured. Start Ollama on the home PC (`ollama serve`) and confirm OLLAMA_BASE_URL in .env.local.",
     );
   }
 

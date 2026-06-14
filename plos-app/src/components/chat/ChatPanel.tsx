@@ -671,8 +671,9 @@ export function ChatPanel() {
   }
 
   // Derive the real provider/model from the most recent assistant message in
-  // the session. Pre-ADL #21 the header was hardcoded to "gemini" — now it
-  // mirrors whichever provider in the fallback chain actually answered.
+  // the session. ADL #29 (2026-06-15) leaves only Ollama wired, but historical
+  // messages may still carry "gemini"/"openai" provider labels from before the
+  // removal — we render whatever the row says without remapping.
   const lastAssistant = [...(session?.messages ?? [])]
     .reverse()
     .find((m) => m.role === "ASSISTANT" && (m.provider || m.model));

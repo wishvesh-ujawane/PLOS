@@ -183,8 +183,8 @@ async function main() {
     await prisma.subTask.createMany({
       data: [
         { taskId: aiTask.id, title: "Provider interface",        order: 0 },
-        { taskId: aiTask.id, title: "Gemini adapter",            order: 1 },
-        { taskId: aiTask.id, title: "OpenAI fallback",           order: 2, completed: true },
+        { taskId: aiTask.id, title: "Ollama adapter",            order: 1 },
+        { taskId: aiTask.id, title: "Streaming completions",     order: 2, completed: true },
         { taskId: aiTask.id, title: "Retry + cost telemetry",    order: 3 },
       ],
     });

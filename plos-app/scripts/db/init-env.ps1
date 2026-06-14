@@ -64,18 +64,15 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 NODE_ENV="development"
 SESSION_COOKIE_NAME="plos.session-token"
 
-# --- AI providers ---
-DEFAULT_AI_PROVIDER="gemini"
-DEFAULT_AI_MODEL="gemini-flash-latest"
+# --- AI providers (ADL #29 — Ollama only) ---
+DEFAULT_AI_PROVIDER="ollama"
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="llama3.1:8b"
 AI_FALLBACK_CHAIN=""
-GEMINI_API_KEY=""
-OPENAI_API_KEY=""
 ANTHROPIC_API_KEY=""
-OLLAMA_BASE_URL=""
 GROQ_API_KEY=""
 
 # --- Quotas ---
-DAILY_GEMINI_CALL_BUDGET="800"
 RPM_BUDGET="12"
 
 # --- Email (Resend) ---
@@ -111,18 +108,15 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 NODE_ENV="production"
 SESSION_COOKIE_NAME="plos.session-token"
 
-# --- AI providers ---
-DEFAULT_AI_PROVIDER="gemini"
-DEFAULT_AI_MODEL="gemini-flash-latest"
+# --- AI providers (ADL #29 — Ollama only) ---
+DEFAULT_AI_PROVIDER="ollama"
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="llama3.1:8b"
 AI_FALLBACK_CHAIN=""
-GEMINI_API_KEY=""
-OPENAI_API_KEY=""
 ANTHROPIC_API_KEY=""
-OLLAMA_BASE_URL=""
 GROQ_API_KEY=""
 
 # --- Quotas ---
-DAILY_GEMINI_CALL_BUDGET="800"
 RPM_BUDGET="12"
 
 # --- Email (Resend) ---
