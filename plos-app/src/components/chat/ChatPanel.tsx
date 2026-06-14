@@ -39,7 +39,11 @@ import {
   type ChatSession,
   type ChatMessageRow,
   type SavedAs,
+  type PersonaIdClient,
 } from "@/hooks/useChat";
+import { PersonaSwitcher } from "@/components/chat/PersonaSwitcher";
+import { getPersona, type PersonaId } from "@/lib/ai/personas";
+import { useAppStore } from "@/store/useAppStore";
 import { cn } from "@/lib/utils";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -484,18 +488,22 @@ const INTRO_SUGGESTIONS = [
   "Remember that I'm a Next.js developer",
 ];
 
-function IntroCard({ onPick }: { onPick: (s: string) => void }) {
+function IntroCard({
+  personaId,
+  onPick,
+}: {
+  personaId: PersonaId;
+  onPick: (s: string) => void;
+}) {
+  const persona = getPersona(personaId);
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 py-8 text-center">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary">
         <Bot className="h-7 w-7" />
       </div>
       <div>
-        <h2 className="text-lg font-semibold">PLOS Builder</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Your product partner and life-OS co-pilot. I can chat, file tasks,
-          capture ideas, log feature requests, and remember things about you.
-        </p>
+        <h2 className="text-lg font-semibold">{persona.label}</h2>
+        <p className="mt-1 text-sm text-muted-foreground">{persona.description}</p>
       </div>
       <div className="grid w-full gap-2 sm:grid-cols-2">
         {INTRO_SUGGESTIONS.map((s) => (
@@ -522,6 +530,16 @@ export function ChatPanel() {
   const sessionIdFromUrl = params.get("s");
   const [activeId, setActiveId] = useState<string | null>(sessionIdFromUrl);
 
+  // Persona state (ADL #23). For a new chat the active persona is what the
+  // user picked in the switcher (persisted in Zustand). Once a chat exists
+  // with messages, the persona is locked to whatever the session was created
+  // with — switching means starting a new chat.
+  const storedPersonaId = useAppStore((s) => s.activePersonaId) as PersonaId | null;
+  const setStoredPersonaId = useAppStore((s) => s.setActivePersonaId);
+  const [pendingPersonaId, setPendingPersonaId] = useState<PersonaId>(
+    storedPersonaId ?? "builder",
+  );
+
   // Local streaming state. We merge this with persisted DB messages.
   const [draftMessages, setDraftMessages] = useState<
     Array<
@@ -545,6 +563,14 @@ export function ChatPanel() {
   }, [sessionIdFromUrl]);
 
   const { data: session, isLoading: loadingSession } = useChatSession(activeId);
+
+  // When a saved session loads, its persona is the source of truth — sync the
+  // switcher to it so the locked badge shows the correct label. (ADL #23)
+  useEffect(() => {
+    if (session?.persona) {
+      setPendingPersonaId(session.persona as PersonaId);
+    }
+  }, [session?.persona]);
 
   // Combined list: persisted + draft (last assistant draft if streaming)
   const persisted = session?.messages ?? [];
@@ -578,6 +604,27 @@ export function ChatPanel() {
     composerRef.current?.focus();
   }
 
+  // Persona is locked once the session has at least one persisted message
+  // (ADL #23). For a brand-new chat the switcher is fully interactive.
+  const persistedMessageCount = session?.messages?.length ?? 0;
+  const personaLocked = Boolean(activeId) && persistedMessageCount > 0;
+  const activePersona = getPersona(pendingPersonaId);
+
+  function handlePersonaChange(id: PersonaId) {
+    setPendingPersonaId(id);
+    setStoredPersonaId(id);
+  }
+
+  // Derive the real provider/model from the most recent assistant message in
+  // the session. Pre-ADL #21 the header was hardcoded to "gemini" — now it
+  // mirrors whichever provider in the fallback chain actually answered.
+  const lastAssistant = [...(session?.messages ?? [])]
+    .reverse()
+    .find((m) => m.role === "ASSISTANT" && (m.provider || m.model));
+  const providerLabel = lastAssistant
+    ? `${lastAssistant.provider ?? "?"}${lastAssistant.model ? ` · ${lastAssistant.model}` : ""}`
+    : "—";
+
   async function send(message: string) {
     const text = message.trim();
     if (!text || sending) return;
@@ -610,6 +657,7 @@ export function ChatPanel() {
       await sendChatStream({
         sessionId: activeId ?? undefined,
         content: text,
+        persona: pendingPersonaId as PersonaIdClient,
         signal: aborter.signal,
         events: {
           onSession: (id) => {
@@ -727,15 +775,20 @@ export function ChatPanel() {
       />
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card/40 px-4">
-          <div className="min-w-0">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/40 px-4">
+          <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">
               {session?.title ?? (activeId ? "Loading…" : "New chat")}
             </div>
-            <div className="text-[10px] text-muted-foreground">
-              PLOS Builder · gemini
+            <div className="truncate text-[10px] text-muted-foreground">
+              {activePersona.label} · {providerLabel}
             </div>
           </div>
+          <PersonaSwitcher
+            activeId={pendingPersonaId}
+            onChange={handlePersonaChange}
+            locked={personaLocked}
+          />
         </div>
 
         {/* Messages */}
@@ -745,7 +798,7 @@ export function ChatPanel() {
               <Loader2 className="h-3 w-3 animate-spin" /> Loading conversation…
             </div>
           )}
-          {showIntro && <IntroCard onPick={(s) => send(s)} />}
+          {showIntro && <IntroCard personaId={pendingPersonaId} onPick={(s) => send(s)} />}
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
             {messages.map((m) => {
               const isDraft = "streaming" in m;

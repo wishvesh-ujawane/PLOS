@@ -71,6 +71,45 @@ Recorded in `Master Orchestrator` mode header. Summary:
 
 ---
 
+### ADL #23 — Persona library expansion + per-session persona lock (2026-06-15)
+
+**Context.** Phase 2 originally planned three persona stubs (Mentor, Coach, Technical). Only `builder` shipped. The chat UI has no persona switcher, and Zustand `activePersonaId` is unused. Multi-persona behaviour was always part of the AI module's brief and is the Phase 2 capstone.
+
+**Decision.**
+- Persona library expands from 1 → **4 personas**: `builder`, `coach`, `mentor`, `tactician`. Each has a distinct `systemPrompt` shaping voice, focus, and filing-intensity.
+  - `builder` — product partner; high filing intensity (tasks/backlog/ideas).
+  - `coach` — habits + accountability; nudges toward routines; medium filing.
+  - `mentor` — reflective, long-horizon; low filing (favours `remember` + journal).
+  - `tactician` — execution focus; high filing of tasks + journal-of-record.
+- `PersonaId` union, `chatSendSchema.persona`, `sessionCreateSchema.persona` are widened to the 4 IDs.
+- **Persona is immutable per `ChatSession`.** Once a session has ≥1 user message, persona is locked. Switching personas means starting a new chat. Rationale: persona shapes the system prompt for every turn — mid-session swaps produce incoherent context.
+- Persona switcher lives in the chat header. On a new (empty) chat it's interactive; on any chat with history it renders the locked persona as a static badge.
+- Default persona for a new chat reads from Zustand `activePersonaId`, falling back to `builder`. Selecting a persona in the switcher updates Zustand so the next new chat starts there.
+- Chat header also shows the **real** provider/model from the last assistant message (e.g. `ollama · llama3.1:8b`), replacing the hardcoded `"gemini"` string left over from pre-ADL #21.
+
+**Consequences.**
+- No schema change. `ChatSession.persona` was already `String @default("builder")` — existing rows are valid.
+- `getPersona()` falls back to `builder` for unknown IDs, so a future persona removal can't break old sessions.
+- Zero new dependencies. Office-PC safe (no `npm install`, no migration).
+- Intent-extraction prompt (`ACTION_INSTRUCTIONS`) is persona-agnostic and unchanged — actions are extracted the same way regardless of which persona generated the reply.
+
+**Status.** Implemented in M2.3.
+
+---
+
+### ADL #24 — AI Memory management UI v2 (2026-06-15)
+
+**Context.** `MemorySection` shipped in Phase 2 as a minimal create-list-pin-delete table. With 12 memories injected into every chat turn (per `lib/ai/context.ts`), users need to curate the list confidently — find a row, fix its wording, dial salience up or down.
+
+**Decision.**
+- `MemorySection` gains: debounced search box, kind filter chips (FACT / PREFERENCE / CONTEXT / GOAL / all), inline edit of `content` and `salience`, and a richer empty state.
+- Server-side filtering already exists on `GET /api/ai/memory` (`?kind=`, `?q=`) — UI now wires both query params instead of filtering client-side.
+- No schema change, no API change.
+
+**Status.** Implemented in M2.3.
+
+---
+
 ## Active sub-agents
 | File | Status |
 |---|---|

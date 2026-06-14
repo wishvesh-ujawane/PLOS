@@ -110,10 +110,13 @@ export interface ChatStreamEvents {
   onError?: (info: { status: number; message: string }) => void;
 }
 
+// Keep this union in sync with PersonaId in src/lib/ai/personas.ts (ADL #23).
+export type PersonaIdClient = "builder" | "coach" | "mentor" | "tactician";
+
 export interface SendOptions {
   sessionId?: string;
   content: string;
-  persona?: "builder";
+  persona?: PersonaIdClient;
   signal?: AbortSignal;
   events?: ChatStreamEvents;
 }
@@ -130,7 +133,7 @@ export async function sendChatStream(opts: SendOptions): Promise<void> {
       sessionId: opts.sessionId,
       content: opts.content,
       persona: opts.persona ?? "builder",
-    }),
+    } satisfies { sessionId?: string; content: string; persona: PersonaIdClient }),
     signal: opts.signal,
   });
 
