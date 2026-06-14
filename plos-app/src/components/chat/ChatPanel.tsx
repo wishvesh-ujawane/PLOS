@@ -486,6 +486,7 @@ function MessageBubble({
 }) {
   const isUser = role === "USER";
   const Icon = isUser ? UserIcon : Bot;
+  const isThinking = !isUser && streaming && content.length === 0 && !error;
   return (
     <div className={cn("flex w-full gap-3", isUser && "justify-end")}>
       {!isUser && (
@@ -503,9 +504,23 @@ function MessageBubble({
             error && "border-destructive/60",
           )}
         >
-          {content}
-          {streaming && (
-            <span className="ml-1 inline-block h-3.5 w-1.5 -mb-0.5 animate-pulse bg-current align-middle opacity-70" />
+          {isThinking ? (
+            <span className="inline-flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span className="italic">Thinking</span>
+              <span className="inline-flex gap-0.5" aria-hidden>
+                <span className="inline-block h-1 w-1 animate-bounce rounded-full bg-current [animation-delay:-0.3s]" />
+                <span className="inline-block h-1 w-1 animate-bounce rounded-full bg-current [animation-delay:-0.15s]" />
+                <span className="inline-block h-1 w-1 animate-bounce rounded-full bg-current" />
+              </span>
+            </span>
+          ) : (
+            <>
+              {content}
+              {streaming && content.length > 0 && (
+                <span className="ml-1 inline-block h-3.5 w-1.5 -mb-0.5 animate-pulse bg-current align-middle opacity-70" />
+              )}
+            </>
           )}
           {error && (
             <div className="mt-1 text-xs text-destructive">{error}</div>
@@ -609,10 +624,20 @@ export function ChatPanel() {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Sync URL → activeId
+  // Sync URL → activeId. IMPORTANT: do NOT wipe `draftMessages` if a stream
+  // is currently in flight. When the server emits its first SSE `session`
+  // event we call `router.replace(?s=<id>)` to put the new session id in the
+  // URL, which would re-fire this effect and erase the in-progress assistant
+  // bubble — dropping every subsequent token on the floor. The `finally`
+  // block of `send()` handles the legitimate post-stream cleanup.
   useEffect(() => {
     setActiveId(sessionIdFromUrl);
-    setDraftMessages([]);
+    setDraftMessages((prev) => {
+      const stillStreaming = prev.some(
+        (m) => "streaming" in m && (m as { streaming?: boolean }).streaming,
+      );
+      return stillStreaming ? prev : [];
+    });
   }, [sessionIdFromUrl]);
 
   const { data: session, isLoading: loadingSession } = useChatSession(activeId);
