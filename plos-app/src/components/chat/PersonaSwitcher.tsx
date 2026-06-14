@@ -92,7 +92,7 @@ export function PersonaSwitcher({ activeId, onChange, locked }: PersonaSwitcherP
       {open && (
         <div
           role="menu"
-          className="absolute left-0 top-full z-50 mt-1.5 w-72 overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
+          className="absolute right-0 top-full z-50 mt-1.5 w-[min(18rem,calc(100vw-1.5rem))] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg"
         >
           {PERSONA_LIST.map((p) => {
             const active = p.id === activeId;

@@ -123,7 +123,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
           if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
         }}
       />
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Select
           value={kind}
           onChange={(e) => setKind(e.target.value as AiMemoryKind)}
@@ -146,12 +146,11 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
             </option>
           ))}
         </Select>
-        <div className="ml-auto" />
         <Button
           onClick={submit}
           disabled={!content.trim() || createMut.isPending}
           size="sm"
-          className="gap-1"
+          className="ml-auto gap-1"
         >
           <Plus className="h-3.5 w-3.5" />
           Add

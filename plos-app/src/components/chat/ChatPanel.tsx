@@ -24,6 +24,8 @@ import {
   Brain,
   AlertCircle,
   Loader2,
+  Menu,
+  X,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -80,10 +82,14 @@ function ChatSidebar({
   activeId,
   onSelect,
   onNew,
+  mobileOpen,
+  onCloseMobile,
 }: {
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
 }) {
   const { data: sessions = [], isLoading } = useChatSessions();
   const grouped = useMemo(() => groupSessions(sessions), [sessions]);
@@ -106,89 +112,116 @@ function ChatSidebar({
   const bucketOrder = ["Today", "Yesterday", "This week", "Older"];
 
   return (
-    <aside className="flex h-full w-72 shrink-0 flex-col border-r border-border bg-card/40">
-      <div className="border-b border-border p-3">
-        <Button onClick={onNew} className="w-full justify-start gap-2" size="sm">
-          <Plus className="h-4 w-4" />
-          New chat
-        </Button>
-      </div>
-      <div className="flex-1 overflow-y-auto px-2 py-2">
-        {isLoading ? (
-          <div className="flex items-center gap-2 px-2 py-4 text-xs text-muted-foreground">
-            <Loader2 className="h-3 w-3 animate-spin" /> Loading…
-          </div>
-        ) : sessions.length === 0 ? (
-          <div className="px-2 py-4 text-xs text-muted-foreground">
-            No conversations yet.
-          </div>
-        ) : (
-          <>
-            {grouped.pinned.length > 0 && (
-              <SidebarGroup label="Pinned">
-                {grouped.pinned.map((s) => (
-                  <SessionRow
-                    key={s.id}
-                    session={s}
-                    active={s.id === activeId}
-                    editing={editingId === s.id}
-                    editTitle={editTitle}
-                    onEditTitle={setEditTitle}
-                    onSelect={() => onSelect(s.id)}
-                    onStartEdit={() => startEdit(s)}
-                    onCommitEdit={commitEdit}
-                    onTogglePin={() =>
-                      updateMut.mutate({ id: s.id, pinned: !s.pinned })
-                    }
-                    onDelete={() => {
-                      if (confirm(`Delete chat "${s.title}"?`)) {
-                        deleteMut.mutate(s.id, {
-                          onSuccess: () => {
-                            if (s.id === activeId) onNew();
-                          },
-                        });
-                      }
-                    }}
-                  />
-                ))}
-              </SidebarGroup>
-            )}
-            {bucketOrder.map(
-              (b) =>
-                grouped.buckets[b]?.length > 0 && (
-                  <SidebarGroup key={b} label={b}>
-                    {grouped.buckets[b].map((s) => (
-                      <SessionRow
-                        key={s.id}
-                        session={s}
-                        active={s.id === activeId}
-                        editing={editingId === s.id}
-                        editTitle={editTitle}
-                        onEditTitle={setEditTitle}
-                        onSelect={() => onSelect(s.id)}
-                        onStartEdit={() => startEdit(s)}
-                        onCommitEdit={commitEdit}
-                        onTogglePin={() =>
-                          updateMut.mutate({ id: s.id, pinned: !s.pinned })
-                        }
-                        onDelete={() => {
-                          if (confirm(`Delete chat "${s.title}"?`)) {
-                            deleteMut.mutate(s.id, {
-                              onSuccess: () => {
-                                if (s.id === activeId) onNew();
-                              },
-                            });
-                          }
-                        }}
-                      />
-                    ))}
-                  </SidebarGroup>
-                ),
-            )}
-          </>
+    <>
+      {/* Mobile backdrop — only visible when the drawer is open on small screens. */}
+      {mobileOpen && (
+        <button
+          type="button"
+          aria-label="Close conversation list"
+          onClick={onCloseMobile}
+          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+        />
+      )}
+      <aside
+        className={cn(
+          // Mobile: fixed overlay drawer, slides in from the left.
+          // Desktop (md+): inline flex column, no transform.
+          "fixed left-0 top-0 z-40 flex h-full w-72 max-w-[85vw] shrink-0 flex-col border-r border-border bg-card transition-transform duration-200 ease-out",
+          "md:static md:z-auto md:w-72 md:max-w-none md:translate-x-0 md:bg-card/40 md:transition-none",
+          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
         )}
-      </div>
-    </aside>
+      >
+        <div className="flex items-center gap-2 border-b border-border p-3">
+          <Button onClick={onNew} className="flex-1 justify-start gap-2" size="sm">
+            <Plus className="h-4 w-4" />
+            New chat
+          </Button>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            aria-label="Close conversations"
+            className="rounded p-1.5 hover:bg-accent md:hidden"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-2 py-2">
+          {isLoading ? (
+            <div className="flex items-center gap-2 px-2 py-4 text-xs text-muted-foreground">
+              <Loader2 className="h-3 w-3 animate-spin" /> Loading…
+            </div>
+          ) : sessions.length === 0 ? (
+            <div className="px-2 py-4 text-xs text-muted-foreground">
+              No conversations yet.
+            </div>
+          ) : (
+            <>
+              {grouped.pinned.length > 0 && (
+                <SidebarGroup label="Pinned">
+                  {grouped.pinned.map((s) => (
+                    <SessionRow
+                      key={s.id}
+                      session={s}
+                      active={s.id === activeId}
+                      editing={editingId === s.id}
+                      editTitle={editTitle}
+                      onEditTitle={setEditTitle}
+                      onSelect={() => onSelect(s.id)}
+                      onStartEdit={() => startEdit(s)}
+                      onCommitEdit={commitEdit}
+                      onTogglePin={() =>
+                        updateMut.mutate({ id: s.id, pinned: !s.pinned })
+                      }
+                      onDelete={() => {
+                        if (confirm(`Delete chat "${s.title}"?`)) {
+                          deleteMut.mutate(s.id, {
+                            onSuccess: () => {
+                              if (s.id === activeId) onNew();
+                            },
+                          });
+                        }
+                      }}
+                    />
+                  ))}
+                </SidebarGroup>
+              )}
+              {bucketOrder.map(
+                (b) =>
+                  grouped.buckets[b]?.length > 0 && (
+                    <SidebarGroup key={b} label={b}>
+                      {grouped.buckets[b].map((s) => (
+                        <SessionRow
+                          key={s.id}
+                          session={s}
+                          active={s.id === activeId}
+                          editing={editingId === s.id}
+                          editTitle={editTitle}
+                          onEditTitle={setEditTitle}
+                          onSelect={() => onSelect(s.id)}
+                          onStartEdit={() => startEdit(s)}
+                          onCommitEdit={commitEdit}
+                          onTogglePin={() =>
+                            updateMut.mutate({ id: s.id, pinned: !s.pinned })
+                          }
+                          onDelete={() => {
+                            if (confirm(`Delete chat "${s.title}"?`)) {
+                              deleteMut.mutate(s.id, {
+                                onSuccess: () => {
+                                  if (s.id === activeId) onNew();
+                                },
+                              });
+                            }
+                          }}
+                        />
+                      ))}
+                    </SidebarGroup>
+                  ),
+              )}
+            </>
+          )}
+        </div>
+      </aside>
+    </>
   );
 }
 
@@ -444,7 +477,7 @@ function MessageBubble({
           <Icon className="h-4 w-4" />
         </div>
       )}
-      <div className={cn("flex max-w-[min(80%,720px)] flex-col gap-1.5", isUser && "items-end")}>
+      <div className={cn("flex max-w-[min(92%,720px)] flex-col gap-1.5 md:max-w-[min(80%,720px)]", isUser && "items-end")}>
         <div
           className={cn(
             "whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
@@ -530,6 +563,10 @@ export function ChatPanel() {
   const sessionIdFromUrl = params.get("s");
   const [activeId, setActiveId] = useState<string | null>(sessionIdFromUrl);
 
+  // Mobile-only: controls the sidebar drawer. On md+ the sidebar is always
+  // inline and this state is effectively ignored by the CSS.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   // Persona state (ADL #23). For a new chat the active persona is what the
   // user picked in the switcher (persisted in Zustand). Once a chat exists
   // with messages, the persona is locked to whatever the session was created
@@ -592,6 +629,7 @@ export function ChatPanel() {
     abortRef.current?.abort();
     setActiveId(id);
     setDraftMessages([]);
+    setSidebarOpen(false);
     router.push(`/chat?s=${id}`);
   }
 
@@ -600,6 +638,7 @@ export function ChatPanel() {
     setActiveId(null);
     setDraftMessages([]);
     setInput("");
+    setSidebarOpen(false);
     router.push("/chat");
     composerRef.current?.focus();
   }
@@ -767,15 +806,25 @@ export function ChatPanel() {
   const showIntro = !activeId && messages.length === 0 && !sending;
 
   return (
-    <div className="flex h-[calc(100vh-7rem)] -m-6 overflow-hidden border-t border-border">
+    <div className="relative flex h-[calc(100vh-7rem)] -m-6 overflow-hidden border-t border-border">
       <ChatSidebar
         activeId={activeId}
         onSelect={selectSession}
         onNew={newChat}
+        mobileOpen={sidebarOpen}
+        onCloseMobile={() => setSidebarOpen(false)}
       />
       <div className="flex flex-1 flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/40 px-4">
+        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-card/40 px-3 md:px-4">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open conversations"
+            className="-ml-1 rounded p-1.5 hover:bg-accent md:hidden"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
           <div className="min-w-0 flex-1">
             <div className="truncate text-sm font-medium">
               {session?.title ?? (activeId ? "Loading…" : "New chat")}
@@ -792,7 +841,7 @@ export function ChatPanel() {
         </div>
 
         {/* Messages */}
-        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-3 py-4 md:px-4">
           {loadingSession && activeId && (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" /> Loading conversation…
@@ -822,7 +871,7 @@ export function ChatPanel() {
         </div>
 
         {/* Composer */}
-        <div className="shrink-0 border-t border-border bg-card/40 p-3">
+        <div className="shrink-0 border-t border-border bg-card/40 p-2 md:p-3">
           <div className="mx-auto flex max-w-3xl items-end gap-2">
             <Textarea
               ref={composerRef}
