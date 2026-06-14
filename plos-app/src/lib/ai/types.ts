@@ -69,7 +69,9 @@ export interface AiProvider {
 
 /** Thrown when no configured provider can handle the request. */
 export class AiUnavailableError extends Error {
-  constructor(message = "No AI provider is configured. Set GEMINI_API_KEY in .env.local.") {
+  constructor(
+    message = "No AI provider is available. Start Ollama locally (`ollama serve`) or set GEMINI_API_KEY / OPENAI_API_KEY in .env.local.",
+  ) {
     super(message);
     this.name = "AiUnavailableError";
   }

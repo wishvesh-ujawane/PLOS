@@ -1,16 +1,20 @@
 /**
  * AI provider chain. Tries providers in order, falling back on failure.
- * Phase 2.0 ships with Gemini only — additional providers slot in by
- * extending the `providers` array. Order is defined by env:
  *
- *   DEFAULT_AI_PROVIDER  primary  (default: "gemini")
- *   AI_FALLBACK_CHAIN    comma-separated, e.g. "openai,anthropic"
+ * ADL #21 (2026-06-14): default provider is now Ollama (local). Cloud
+ * providers (Gemini, OpenAI) are kept in the registry as an optional
+ * safety net — they activate automatically if the corresponding API key
+ * is present in env. Set DEFAULT_AI_PROVIDER to override the primary.
+ *
+ *   DEFAULT_AI_PROVIDER  primary  (default: "ollama")
+ *   AI_FALLBACK_CHAIN    comma-separated, e.g. "gemini,openai"
  *
  * Errors from individual providers are collected and re-thrown as a
  * single `AiUnavailableError` if every provider fails.
  */
 import { geminiProvider } from "./providers/gemini";
 import { openaiProvider } from "./providers/openai";
+import { ollamaProvider } from "./providers/ollama";
 import {
   AiUnavailableError,
   type AiCompletionRequest,
@@ -22,15 +26,15 @@ import {
 
 // Registry of every implemented provider. Add new entries here.
 const registry: Record<AiProviderId, AiProvider | null> = {
+  ollama: ollamaProvider,
   gemini: geminiProvider,
   openai: openaiProvider,
   anthropic: null, // Phase 2.x
-  ollama: null, // Phase 2.x
   groq: null, // Phase 2.x
 };
 
 function resolveChain(): AiProvider[] {
-  const primary = (process.env.DEFAULT_AI_PROVIDER || "gemini") as AiProviderId;
+  const primary = (process.env.DEFAULT_AI_PROVIDER || "ollama") as AiProviderId;
   const explicit = (process.env.AI_FALLBACK_CHAIN || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
@@ -38,9 +42,11 @@ function resolveChain(): AiProvider[] {
 
   // Implicit fallback: any provider that has a working key but wasn't named
   // gets appended to the end of the chain automatically. This means a user who
-  // sets OPENAI_API_KEY without touching AI_FALLBACK_CHAIN still gets failover
-  // when Gemini 503's. Order of implicit appendage: openai, anthropic, groq, ollama.
-  const implicitOrder: AiProviderId[] = ["openai", "anthropic", "groq", "ollama"];
+  // sets GEMINI_API_KEY without touching AI_FALLBACK_CHAIN still gets failover
+  // when Ollama is down. Order of implicit appendage: gemini, openai, anthropic, groq.
+  // (Ollama is excluded — it's the default primary; including it here would
+  // mean it appears twice in the chain when DEFAULT_AI_PROVIDER=ollama.)
+  const implicitOrder: AiProviderId[] = ["gemini", "openai", "anthropic", "groq"];
   const implicit = implicitOrder.filter((id) => {
     const p = registry[id];
     return p !== null && p.available();
@@ -102,7 +108,7 @@ export async function* completeStream(
   const chain = resolveChain().filter((p) => typeof p.completeStream === "function");
   if (chain.length === 0) {
     throw new AiUnavailableError(
-      "No AI provider with streaming support is configured. Set GEMINI_API_KEY or OPENAI_API_KEY in .env.local.",
+      "No AI provider with streaming support is configured. Start Ollama (`ollama serve`) or set GEMINI_API_KEY / OPENAI_API_KEY in .env.local.",
     );
   }
 

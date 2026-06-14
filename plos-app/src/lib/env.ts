@@ -13,8 +13,8 @@ const serverSchema = z.object({
   RESEND_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z.string().optional().default("PLOS <onboarding@resend.dev>"),
 
-  DEFAULT_AI_PROVIDER: z.string().default("gemini"),
-  DEFAULT_AI_MODEL: z.string().default("gemini-flash-latest"),
+  DEFAULT_AI_PROVIDER: z.string().default("ollama"),
+  DEFAULT_AI_MODEL: z.string().default("llama3.1:8b"),
   AI_FALLBACK_CHAIN: z.string().optional().default(""),
 
   GEMINI_API_KEY: z.string().optional().default(""),
@@ -22,7 +22,8 @@ const serverSchema = z.object({
   OPENAI_API_KEY: z.string().optional().default(""),
   OPENAI_MODEL: z.string().optional().default(""),
   ANTHROPIC_API_KEY: z.string().optional().default(""),
-  OLLAMA_BASE_URL: z.string().optional().default(""),
+  OLLAMA_BASE_URL: z.string().optional().default("http://localhost:11434"),
+  OLLAMA_MODEL: z.string().optional().default("llama3.1:8b"),
   GROQ_API_KEY: z.string().optional().default(""),
 
   DAILY_GEMINI_CALL_BUDGET: z.coerce.number().int().positive().default(800),

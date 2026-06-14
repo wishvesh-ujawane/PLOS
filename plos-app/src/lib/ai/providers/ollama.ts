@@ -1,0 +1,182 @@
+/**
+ * Ollama provider — talks to a local Ollama daemon (default
+ * http://localhost:11434). Lightweight: uses native fetch, no SDK.
+ *
+ * Streaming uses Ollama's NDJSON response format.
+ * JSON mode uses Ollama's `format: "json"` request flag.
+ *
+ * Env:
+ *   OLLAMA_BASE_URL  default "http://localhost:11434"
+ *   OLLAMA_MODEL     default "llama3.1:8b"
+ */
+import type {
+  AiCompletionRequest,
+  AiCompletionResponse,
+  AiProvider,
+  AiStreamChunk,
+} from "../types";
+
+const DEFAULT_MODEL = process.env.OLLAMA_MODEL || "llama3.1:8b";
+
+function getBaseUrl(): string {
+  const raw = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+  return raw.replace(/\/+$/, "");
+}
+
+function toOllamaMessages(req: AiCompletionRequest) {
+  const out: Array<{ role: string; content: string }> = [];
+  if (req.system) out.push({ role: "system", content: req.system });
+  for (const m of req.messages) out.push({ role: m.role, content: m.content });
+  return out;
+}
+
+interface OllamaChatResponse {
+  message?: { role: string; content: string };
+  done?: boolean;
+  prompt_eval_count?: number;
+  eval_count?: number;
+  done_reason?: string;
+}
+
+async function postChat(
+  body: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const url = `${getBaseUrl()}/api/chat`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Ollama unreachable at ${url}. Is the daemon running? Try \`ollama serve\`. (${msg})`,
+    );
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`Ollama HTTP ${res.status}: ${text || res.statusText}`);
+  }
+  return res;
+}
+
+export const ollamaProvider: AiProvider = {
+  id: "ollama",
+
+  available() {
+    // Ollama defaults to localhost and needs no API key — we always treat it
+    // as available and surface unreachability at call time with a clear error.
+    return true;
+  },
+
+  defaultModel() {
+    return process.env.OLLAMA_MODEL || DEFAULT_MODEL;
+  },
+
+  async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
+    const modelName = req.model || this.defaultModel();
+    const messages = toOllamaMessages(req);
+
+    if (messages.filter((m) => m.role !== "system").length === 0) {
+      throw new Error("Ollama: at least one user/assistant message is required.");
+    }
+
+    const body: Record<string, unknown> = {
+      model: modelName,
+      messages,
+      stream: false,
+      options: {
+        temperature: req.temperature ?? 0.7,
+        num_predict: req.maxOutputTokens ?? 2048,
+      },
+    };
+    if (req.jsonMode) body.format = "json";
+
+    const res = await postChat(body);
+    const json = (await res.json()) as OllamaChatResponse;
+    const text = json.message?.content ?? "";
+
+    return {
+      text,
+      provider: "ollama",
+      model: modelName,
+      usage: {
+        inputTokens: json.prompt_eval_count,
+        outputTokens: json.eval_count,
+      },
+    };
+  },
+
+  async *completeStream(
+    req: AiCompletionRequest & { signal?: AbortSignal },
+  ): AsyncIterable<AiStreamChunk> {
+    const modelName = req.model || this.defaultModel();
+    const messages = toOllamaMessages(req);
+
+    if (messages.filter((m) => m.role !== "system").length === 0) {
+      throw new Error("Ollama: at least one user/assistant message is required.");
+    }
+
+    const body: Record<string, unknown> = {
+      model: modelName,
+      messages,
+      stream: true,
+      options: {
+        temperature: req.temperature ?? 0.7,
+        num_predict: req.maxOutputTokens ?? 2048,
+      },
+    };
+    // jsonMode is intentionally NOT enabled for streaming — same rationale as
+    // OpenAI/Gemini: partial JSON chunks are unparseable. Callers needing JSON
+    // should use complete() instead.
+
+    const res = await postChat(body, req.signal);
+    if (!res.body) {
+      throw new Error("Ollama streaming response had no body.");
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+
+    try {
+      while (true) {
+        if (req.signal?.aborted) return;
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        // Ollama emits one JSON object per line.
+        let nl: number;
+        while ((nl = buffer.indexOf("\n")) !== -1) {
+          const line = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (!line) continue;
+          let parsed: OllamaChatResponse;
+          try {
+            parsed = JSON.parse(line) as OllamaChatResponse;
+          } catch {
+            continue;
+          }
+          const delta = parsed.message?.content;
+          if (delta) {
+            const finish = parsed.done ? parsed.done_reason || "stop" : undefined;
+            yield finish ? { delta, finishReason: finish } : { delta };
+          } else if (parsed.done) {
+            yield { delta: "", finishReason: parsed.done_reason || "stop" };
+          }
+        }
+      }
+    } finally {
+      try {
+        await reader.cancel();
+      } catch {
+        /* noop */
+      }
+    }
+  },
+};
