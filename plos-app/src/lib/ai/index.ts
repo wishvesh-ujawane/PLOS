@@ -40,13 +40,15 @@ function resolveChain(): AiProvider[] {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean) as AiProviderId[];
 
-  // Implicit fallback: any provider that has a working key but wasn't named
-  // gets appended to the end of the chain automatically. This means a user who
-  // sets GEMINI_API_KEY without touching AI_FALLBACK_CHAIN still gets failover
-  // when Ollama is down. Order of implicit appendage: gemini, openai, anthropic, groq.
-  // (Ollama is excluded — it's the default primary; including it here would
-  // mean it appears twice in the chain when DEFAULT_AI_PROVIDER=ollama.)
-  const implicitOrder: AiProviderId[] = ["gemini", "openai", "anthropic", "groq"];
+  // Implicit fallback: any provider that is `available()` but wasn't named in
+  // DEFAULT_AI_PROVIDER or AI_FALLBACK_CHAIN gets appended to the end of the
+  // chain automatically. This means a user who sets GEMINI_API_KEY (or runs
+  // `ollama serve`) without touching AI_FALLBACK_CHAIN still gets failover.
+  // Order of implicit appendage: cloud providers first (typically faster +
+  // higher quality when their quotas allow), then ollama as the always-on
+  // local safety net. Duplicates against `primary` / `explicit` are removed
+  // by the `seen` Set below.
+  const implicitOrder: AiProviderId[] = ["gemini", "openai", "anthropic", "groq", "ollama"];
   const implicit = implicitOrder.filter((id) => {
     const p = registry[id];
     return p !== null && p.available();
