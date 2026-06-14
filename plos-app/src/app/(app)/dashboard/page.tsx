@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
+import { NudgePanel } from "@/components/dashboard/NudgePanel";
 import { DailyPlanPanel } from "@/components/daily/DailyPlanPanel";
 
 export default async function DashboardPage() {
@@ -22,6 +23,7 @@ export default async function DashboardPage() {
         </p>
       </header>
 
+      <NudgePanel />
       <DashboardStats />
       <DailyPlanPanel />
     </div>

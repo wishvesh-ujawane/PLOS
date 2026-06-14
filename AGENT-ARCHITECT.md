@@ -48,6 +48,29 @@ Recorded in `Master Orchestrator` mode header. Summary:
 
 ---
 
+### ADL #22 — Proactive Nudge Engine (2026-06-14)
+
+**Context.** Chat is reactive — the user must initiate. The second-brain promise needs PLOS to surface insights on its own: stale goals, broken streaks, overdue work, empty plans, and a morning brief.
+
+**Decision.**
+- New `Nudge` model owns one row per surfaced insight (kind + entity ref + body + lifecycle timestamps).
+- Detectors live in `src/lib/ai/nudges.ts` as pure functions returning `NudgeDraft[]` (no DB writes). One detector per kind: `STALE_GOAL`, `BROKEN_STREAK`, `OVERDUE_TASKS`, `EMPTY_PLAN`, `MORNING_BRIEF`.
+- Orchestrator `generateNudges(userId)` runs all detectors, dedupes against existing non-dismissed rows on `(userId, kind, entityId)`, and persists new ones.
+- **AI rephrase is optional and silent**: if any provider in the chain (Ollama first per ADL #21) is reachable, the deterministic template body is rewritten in a warmer voice. Failures swallow back to the template — engine works with zero providers configured.
+- Endpoints: per-user `GET /api/ai/nudges`, `POST /api/ai/nudges/generate`, `POST /api/ai/nudges/[id]/dismiss`, `POST /api/ai/nudges/[id]/act`. Multi-user batch runner: `POST /api/cron/nudges` gated by `x-cron-secret` header (uses `CRON_SECRET` env).
+- Trigger source is environment-agnostic: Vercel cron in prod, Windows Task Scheduler locally via `scripts/cron/run-nudges.{bat,ps1}`. The dashboard also calls `generate` once-per-day on mount as a self-healing fallback when scheduled runs are missed (laptop off, etc.).
+- UI: `NudgePanel` mounted above `DashboardStats` on `/dashboard`. Dismiss `×` per nudge; optional CTA deep-link to the relevant module.
+
+**Consequences.**
+- Adds 1 model + 3 enums to the schema. No breaking changes to existing models.
+- The cron endpoint is the only PLOS route that authenticates by header secret instead of `requireUserId()` — clearly isolated under `/api/cron/`.
+- Nudge dedupe relies on `(kind, entityId)` so re-running the generator is idempotent within the same day for the same entity.
+- No notifications (email/push) and no snooze-with-duration in this milestone — just dismiss + expiry.
+
+**Status.** Implemented in M2.2.
+
+---
+
 ## Active sub-agents
 | File | Status |
 |---|---|
