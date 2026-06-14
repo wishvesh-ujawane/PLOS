@@ -110,6 +110,31 @@ Recorded in `Master Orchestrator` mode header. Summary:
 
 ---
 
+### ADL #25 — AI Day Planner: propose-then-review (2026-06-15)
+
+**Context.** Today the planning page generates a day from a deterministic per-WorkMode template (`/api/time-blocks/generate`) and re-shifts flex blocks around a busy window (`/api/time-blocks/replan`). Neither call uses an LLM. The user wants an AI that **thinks about their day** — pulls together today's tasks, undone habits, active goals, and the work-mode template — and **proposes a block plan they review before committing**.
+
+**Decision.**
+- New flow split into two endpoints:
+  - `POST /api/daily-plan/ai-propose` — read-only. Gathers context, calls the LLM, validates the JSON shape with Zod, fixes any collisions vs existing locked/manual blocks server-side, and returns a `PlanProposal`. **No DB writes.**
+  - `POST /api/daily-plan/ai-accept` — persists accepted proposal blocks in one transaction. All written rows carry `source: "AI"`. Existing manual + locked blocks are preserved untouched. Pre-existing `AI` and `TEMPLATE` blocks overlapping the accepted windows are deleted first so a re-plan replaces them cleanly.
+- The proposal lives **only in the client** between propose and accept (no draft table). The user can deselect individual proposed blocks before accepting. Discard is a no-op (nothing to clean up).
+- **Manual + locked blocks are sacred.** If the LLM emits a block that overlaps a locked or manual block, the server trims or drops it before returning the proposal. The LLM never directly writes the schedule.
+- **JSON safety net.** Small local models (Ollama llama3.1:8b) occasionally fail the strict JSON output rule. The planner runs the LLM call once; on Zod failure it retries **once** with a tighter "OUTPUT ONLY JSON — your previous reply failed validation" prompt and returns an explicit error if that also fails. This is the lightweight mitigation for the broader "small models skip JSON" concern; full prompt tuning is deferred.
+- **Reasoning fields.** Each proposed block carries a short `reason` string from the LLM, surfaced in the review UI so the user can see why the AI placed it where it did. The `reason` is **not persisted** on accept (TimeBlock has no such column and adding one is out of scope this milestone — it would only show during review).
+- **AI button.** Planning page gets a new "AI plan my day" button next to "Apply template" (existing `Sparkles` icon already used for re-plan; new button uses a different glyph). Reviewing locks the timeline interaction until accept/discard so the user can't double-write.
+
+**Consequences.**
+- No schema change. `BlockSource.AI` already exists.
+- The propose endpoint can fail without side effects, which is the safe default for an experimental feature dependent on local LLM quality.
+- Daily plans become a hybrid: deterministic skeleton from the template + AI-proposed work blocks layered on top + user's manual additions, with `source` distinguishing each.
+- Cost is local Ollama compute only — zero cloud cost.
+- Trigger is manual (user clicks the button). No background generation, no daily cron — keeps user agency intact and avoids surprise overwrites.
+
+**Status.** Implemented in M2.4.
+
+---
+
 ## Active sub-agents
 | File | Status |
 |---|---|

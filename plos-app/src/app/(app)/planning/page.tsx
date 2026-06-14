@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Sparkles, Settings2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Sparkles, Settings2, Bot } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,11 +12,16 @@ import { BlockEditDialog } from "@/components/planning/BlockEditDialog";
 import { ReplanDialog } from "@/components/planning/ReplanDialog";
 import { WorkModeSelector } from "@/components/planning/WorkModeSelector";
 import { TemplateEditor } from "@/components/planning/TemplateEditor";
+import { AIPlanReviewPanel } from "@/components/planning/AIPlanReviewPanel";
 import {
   useTimeBlocks,
   useGenerateDay,
+  useProposeAiPlan,
+  useAcceptAiPlan,
   type TimeBlockItem,
   type WorkMode,
+  type PlanProposal,
+  type PlanProposalBlock,
 } from "@/hooks/useTimeBlocks";
 import { autoWorkMode } from "@/lib/planning/timeBlocks";
 
@@ -40,12 +45,16 @@ export default function PlanningPage() {
 
   const { data: blocks, isLoading } = useTimeBlocks(date);
   const generate = useGenerateDay();
+  const proposeAi = useProposeAiPlan();
+  const acceptAi = useAcceptAiPlan();
+  const [aiProposal, setAiProposal] = useState<PlanProposal | null>(null);
 
   function shift(days: number) {
     const d = new Date(dateObj);
     d.setDate(d.getDate() + days);
     setDate(toISODate(d));
     setMode(autoWorkMode(d, "WFH"));
+    setAiProposal(null); // navigating away invalidates an in-flight proposal
   }
 
   async function handleApplyTemplate(replace = false) {
@@ -64,6 +73,40 @@ export default function PlanningPage() {
     }
   }
 
+  async function handleAiPlan() {
+    setAiProposal(null);
+    try {
+      const res = await proposeAi.mutateAsync({ date, workMode: mode });
+      setAiProposal(res.proposal);
+      if (res.proposal.blocks.length === 0) {
+        toast.warning("AI couldn't fit any new blocks around your existing schedule.");
+      } else {
+        toast.success(`AI proposed ${res.proposal.blocks.length} blocks — review below.`);
+      }
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  async function handleAcceptProposal(picked: PlanProposalBlock[]) {
+    if (!aiProposal) return;
+    try {
+      const res = await acceptAi.mutateAsync({
+        date: aiProposal.date,
+        workMode: aiProposal.workMode,
+        blocks: picked,
+        clearOverlappingAi: true,
+      });
+      toast.success(
+        `Saved ${res.created} AI block${res.created === 1 ? "" : "s"}` +
+          (res.deleted > 0 ? ` (replaced ${res.deleted})` : ""),
+      );
+      setAiProposal(null);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
   const dateLabel = dateObj.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -76,9 +119,19 @@ export default function PlanningPage() {
         title="Daily Planning"
         subtitle="Time-blocked, mode-aware, re-planable."
         action={
-          <Button onClick={() => setReplanOpen(true)} disabled={!blocks?.length}>
-            <Sparkles className="mr-1.5 h-4 w-4" /> Re-plan day
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={handleAiPlan}
+              disabled={proposeAi.isPending || !!aiProposal}
+            >
+              <Bot className="mr-1.5 h-4 w-4" />
+              {proposeAi.isPending ? "Thinking…" : "AI plan my day"}
+            </Button>
+            <Button onClick={() => setReplanOpen(true)} disabled={!blocks?.length}>
+              <Sparkles className="mr-1.5 h-4 w-4" /> Re-plan day
+            </Button>
+          </div>
         }
       />
 
@@ -122,6 +175,15 @@ export default function PlanningPage() {
       </Card>
 
       {showTemplate && <TemplateEditor workMode={mode} />}
+
+      {aiProposal && (
+        <AIPlanReviewPanel
+          proposal={aiProposal}
+          pending={acceptAi.isPending}
+          onAccept={handleAcceptProposal}
+          onDiscard={() => setAiProposal(null)}
+        />
+      )}
 
       <Card className="p-4">
         {isLoading ? (

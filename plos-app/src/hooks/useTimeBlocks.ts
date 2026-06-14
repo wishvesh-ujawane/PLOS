@@ -13,8 +13,14 @@ import type {
   ReplanInput,
 } from "@/lib/validations/timeBlock";
 import type { WorkMode } from "@/lib/validations/habit";
+import type {
+  PlanProposal,
+  PlanProposeRequest,
+  PlanAcceptRequest,
+} from "@/lib/validations/planner";
 
 export type { BlockKind, BlockSource, TemplateSlot, WorkMode };
+export type { PlanProposal, PlanProposalBlock } from "@/lib/validations/planner";
 
 export interface TimeBlockItem {
   id: string;
@@ -142,5 +148,43 @@ export function useReplanDay() {
         { method: "POST", body: input },
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+  });
+}
+
+/* -------------------------------------------------------------------------- */
+/* AI Day Planner (ADL #25)                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Asks the AI to propose a day plan. Returns the proposal — caller is
+ * responsible for showing the review UI and posting the user-approved
+ * subset via useAcceptAiPlan. NEVER writes to the DB.
+ */
+export function useProposeAiPlan() {
+  return useMutation({
+    mutationFn: (input: PlanProposeRequest) =>
+      api<{ proposal: PlanProposal }>("/api/daily-plan/ai-propose", {
+        method: "POST",
+        body: input,
+      }),
+  });
+}
+
+/**
+ * Commits the user-approved subset of an AI plan. Invalidates the day's
+ * time-blocks on success so the timeline re-renders with the new blocks.
+ */
+export function useAcceptAiPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PlanAcceptRequest) =>
+      api<{ created: number; deleted: number }>("/api/daily-plan/ai-accept", {
+        method: "POST",
+        body: input,
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ["time-blocks", vars.date] });
+      qc.invalidateQueries({ queryKey: ["time-blocks"] });
+    },
   });
 }
