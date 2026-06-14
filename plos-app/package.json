@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "dotenv -e .env.local -- next dev",
+    "dev:lan": "dotenv -e .env.local -- next dev -H 0.0.0.0 -p 3000",
     "build": "prisma generate && next build",
     "start": "dotenv -e .env.production.local -- next start",
     "start:dev-build": "dotenv -e .env.local -- next start",
