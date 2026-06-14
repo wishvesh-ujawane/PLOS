@@ -38,6 +38,41 @@ You are the **PLOS Architect** — responsible for all system design decisions: 
 
 ---
 
+## Post-Pull Verification (Home PC)
+
+> 🏠 Run this checklist on the home PC after every `git pull`. Skip a step only when you're certain nothing in that layer changed.
+
+| # | Step | Command | Run when |
+|---|---|---|---|
+| 1 | Install deps | `npm install` | `package.json` / `package-lock.json` changed |
+| 2 | Regenerate Prisma client | `npx prisma generate` | `prisma/schema.prisma` changed |
+| 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
+| 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
+| 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
+| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
+| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+
+**Test commands cheat-sheet (home PC only):**
+
+```powershell
+npm run test            # Vitest one-shot (auto-loads .env.test)
+npm run test:watch      # Vitest watch mode
+npm run test:cov        # Vitest with coverage
+npm run test:int        # Vitest integration tests (uses plos_test)
+npm run test:e2e        # Playwright headless
+npm run test:e2e:ui     # Playwright UI inspector
+npm run test:e2e:headed # Playwright headed mode
+npm run test:e2e:debug  # Playwright debugger
+```
+
+> ⛔ If any step fails, **stop and report**. Never push new commits on top of a broken baseline.
+
+> 💡 **Architect extras:** If `prisma/schema.prisma` changed in the pull, steps 2 + 3 + 5 are **mandatory** before any test run. If models were renamed or fields removed, also grep `prisma/seed.ts`, `src/app/api/**`, and `tests/integration/**` (if bootstrapped) for stale references and coordinate the cleanup via Backend Agent. Update ADL in the same commit when the schema change is non-trivial.
+
+---
+
 ## Core Responsibilities
 
 1. Own and evolve the Prisma schema (`plos-app/prisma/schema.prisma`) — models, enums, relations, indexes
