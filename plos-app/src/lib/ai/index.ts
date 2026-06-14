@@ -45,19 +45,31 @@ function resolveChain(): AiProvider[] {
   const implicitOrder: AiProviderId[] = ["anthropic", "groq", "ollama"];
   const implicit = implicitOrder.filter((id) => {
     const p = registry[id];
-    return p !== null && p.available();
+    return p != null && p.available();
   });
 
   const order = [primary, ...explicit, ...implicit];
-  const seen = new Set<AiProviderId>();
+  const seen = new Set<string>();
   return order
     .filter((id) => {
       if (seen.has(id)) return false;
       seen.add(id);
       return true;
     })
-    .map((id) => registry[id])
-    .filter((p): p is AiProvider => p !== null && p.available());
+    .map((id) => {
+      const p = registry[id];
+      // Unknown provider id (e.g. stale "gemini"/"openai" left in .env.local
+      // after ADL #29). Warn once per resolve so the user sees why their
+      // configured provider was silently dropped, then skip it.
+      if (p === undefined) {
+        console.warn(
+          `[ai] unknown provider id "${id}" — ignored. Valid ids: ollama, anthropic, groq. (ADL #29 removed gemini/openai)`,
+        );
+        return null;
+      }
+      return p;
+    })
+    .filter((p): p is AiProvider => p != null && p.available());
 }
 
 /**
