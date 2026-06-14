@@ -35,10 +35,31 @@ function parseLooseDate(input: string | undefined): Date | undefined {
   if (!s) return undefined;
   // YYYY-MM-DD
   const ymd = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-  if (ymd) return new Date(`${s}T00:00:00.000Z`);
-  // Try ISO / Date constructor
-  const d = new Date(s);
-  return isNaN(d.getTime()) ? undefined : d;
+  let parsed: Date | undefined;
+  if (ymd) {
+    parsed = new Date(`${s}T00:00:00.000Z`);
+  } else {
+    const d = new Date(s);
+    parsed = isNaN(d.getTime()) ? undefined : d;
+  }
+  if (!parsed) return undefined;
+
+  // Local LLMs (Llama 3.1, qwen2.5, etc.) frequently emit dates from their
+  // training-data window (typically 2023–2024) even when the system prompt
+  // states today's date. Guard the persistence layer: if a date is more
+  // than 30 days in the past, drop the year and rebase to the same month/day
+  // in the current or next calendar year (whichever is closer in the
+  // future). This keeps "Friday" / "next Monday" intent intact while
+  // refusing to silently file a 2024 due-date on a task created in 2026.
+  const now = new Date();
+  const cutoff = now.getTime() - 30 * 86_400_000;
+  if (parsed.getTime() >= cutoff) return parsed;
+
+  const m = parsed.getUTCMonth();
+  const d = parsed.getUTCDate();
+  const candidateThisYear = new Date(Date.UTC(now.getUTCFullYear(), m, d));
+  if (candidateThisYear.getTime() >= cutoff) return candidateThisYear;
+  return new Date(Date.UTC(now.getUTCFullYear() + 1, m, d));
 }
 
 function tiptapDocFromText(text: string) {

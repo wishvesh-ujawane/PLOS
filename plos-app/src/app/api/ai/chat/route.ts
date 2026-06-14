@@ -106,7 +106,37 @@ export async function POST(req: NextRequest) {
     const history = historyDesc.reverse();
 
     const persona = getPersona(personaId);
-    const systemPrompt = `${persona.systemPrompt}\n\n${context.text}`;
+
+    // Authoritative "today" injected at the top of the system prompt. Local
+    // models (Llama 3.1, etc.) fall back to their training-data year when
+    // asked for relative dates ("this Friday", "next week") unless we make
+    // the current date impossible to ignore. The 7-day map disambiguates
+    // common phrases without leaving the model to do calendar arithmetic.
+    const now = new Date();
+    const todayIso = now.toISOString().slice(0, 10);
+    const weekdayLong = now.toLocaleDateString("en-US", {
+      weekday: "long",
+      timeZone: "UTC",
+    });
+    const upcoming: string[] = [];
+    for (let i = 1; i <= 7; i++) {
+      const d = new Date(now.getTime() + i * 86_400_000);
+      const iso = d.toISOString().slice(0, 10);
+      const dow = d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+      const label = i === 1 ? "tomorrow" : `next ${dow}`;
+      upcoming.push(`- ${dow} (${iso}) = ${label}`);
+    }
+    const dateBlock =
+      `=== CURRENT DATE (authoritative — override any other date you think it is) ===\n` +
+      `Today is ${weekdayLong}, ${todayIso} (UTC).\n` +
+      `Upcoming 7 days:\n${upcoming.join("\n")}\n` +
+      `When the user says "today", "tomorrow", "this <weekday>", "next <weekday>",\n` +
+      `or "in N days", resolve against ${todayIso}. Never use a year older than\n` +
+      `${now.getUTCFullYear()} for new tasks or appointments. If you are unsure of\n` +
+      `a date, ask the user instead of guessing.\n` +
+      `=== END CURRENT DATE ===\n`;
+
+    const systemPrompt = `${dateBlock}\n${persona.systemPrompt}\n\n${context.text}`;
 
     const messages: AiMessage[] = history.map((m) => ({
       role: m.role === "USER" ? "user" : m.role === "ASSISTANT" ? "assistant" : "system",
@@ -117,19 +147,40 @@ export async function POST(req: NextRequest) {
     void markMemoriesUsed(context.usedMemoryIds);
 
     // 4. Stream
+    //
+    // The Ollama generation is deliberately decoupled from the client
+    // connection. If the user navigates away (or closes the tab) we want the
+    // full reply to keep generating and be persisted, so it's there when they
+    // come back to the session. Therefore we do NOT propagate `req.signal`
+    // into the provider chain or abort on `cancel()`. The client's explicit
+    // Stop button works by aborting the fetch on its side; the server is
+    // already wired to swallow controller-closed errors below.
     const sessionIdSafe = sessionId;
     const encoder = new TextEncoder();
-    const aborter = new AbortController();
-    req.signal.addEventListener("abort", () => aborter.abort());
+    const aborter = new AbortController(); // unused, kept for shape compat
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let assistantText = "";
         let provider = "";
         let model = "";
+        let clientGone = false;
+
+        // Safely write to the SSE controller. Once the client disconnects the
+        // controller throws on enqueue — we flip a flag and stop trying so
+        // generation + persistence can continue uninterrupted in the
+        // background.
+        const safeEnqueue = (bytes: Uint8Array) => {
+          if (clientGone) return;
+          try {
+            controller.enqueue(bytes);
+          } catch {
+            clientGone = true;
+          }
+        };
 
         // First event: session metadata so client can update URL immediately.
-        controller.enqueue(
+        safeEnqueue(
           encoder.encode(
             sseEvent({ type: "session", sessionId: sessionIdSafe }),
           ),
@@ -141,19 +192,19 @@ export async function POST(req: NextRequest) {
             messages,
             temperature: 0.7,
             maxOutputTokens: 1024,
-            signal: aborter.signal,
+            // No signal: keep generating even if the client disconnects.
           })) {
             assistantText += chunk.delta;
             provider = chunk.provider;
             model = chunk.model;
-            controller.enqueue(
+            safeEnqueue(
               encoder.encode(sseEvent({ type: "token", delta: chunk.delta })),
             );
-            if (aborter.signal.aborted) break;
           }
         } catch (err) {
-          // Client aborted (navigation, Stop button, HMR, browser tab closed).
-          // Don't persist a fake error row or push a 500 — the client is gone.
+          // Defensive: provider-level aborts shouldn't happen now that we
+          // don't pass a signal, but keep the guard so a future change can't
+          // silently start persisting fake error rows.
           const isAbort =
             (err instanceof Error && err.name === "AbortError") ||
             aborter.signal.aborted;
@@ -180,13 +231,17 @@ export async function POST(req: NextRequest) {
               model: model || null,
             },
           });
-          controller.enqueue(
+          safeEnqueue(
             encoder.encode(
               sseEvent({ type: "error", status, message }),
             ),
           );
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          controller.close();
+          safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
           return;
         }
 
@@ -231,7 +286,7 @@ export async function POST(req: NextRequest) {
           data: { updatedAt: new Date() },
         });
 
-        controller.enqueue(
+        safeEnqueue(
           encoder.encode(
             sseEvent({
               type: "done",
@@ -244,11 +299,17 @@ export async function POST(req: NextRequest) {
             }),
           ),
         );
-        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-        controller.close();
+        safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+        try {
+          controller.close();
+        } catch {
+          /* already closed */
+        }
       },
       cancel() {
-        aborter.abort();
+        // Client navigated away or closed the tab. Do NOT abort the provider
+        // — we let the generation finish so the reply still gets persisted
+        // and shows up next time the user opens the session.
       },
     });
 
