@@ -9,6 +9,10 @@ interface AppState {
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
 
+  // Mobile nav drawer (open/closed). Desktop sidebar is always visible at md+.
+  mobileNavOpen: boolean;
+  setMobileNavOpen: (v: boolean) => void;
+
   // AI
   activePersonaId: string | null;
   setActivePersonaId: (id: string | null) => void;
@@ -24,12 +28,22 @@ export const useAppStore = create<AppState>()(
       paletteOpen: false,
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
 
+      mobileNavOpen: false,
+      setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
+
       activePersonaId: null,
       setActivePersonaId: (activePersonaId) => set({ activePersonaId }),
 
       workMode: "WFH",
       setWorkMode: (workMode) => set({ workMode }),
     }),
-    { name: "plos-ui" },
+    {
+      name: "plos-ui",
+      // Don't persist transient UI flags across reloads.
+      partialize: (s) => ({
+        activePersonaId: s.activePersonaId,
+        workMode: s.workMode,
+      }),
+    },
   ),
 );

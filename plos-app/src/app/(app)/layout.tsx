@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { Session } from "next-auth";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { Sidebar, MobileSidebar } from "@/components/layout/Sidebar";
 import { TopBar } from "@/components/layout/TopBar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { TopLoader } from "@/components/layout/TopLoader";
@@ -31,12 +31,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login?reason=user_missing");
 
   return (
-    <div className="flex h-screen overflow-hidden">
+    <div className="flex h-[100dvh] overflow-hidden">
       <TopLoader />
       <Sidebar />
+      <MobileSidebar />
       <div className="flex flex-1 flex-col overflow-hidden">
         <TopBar initialWorkMode={user.workMode ?? "WFH"} />
-        <main className="flex-1 overflow-y-auto p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto p-3 sm:p-4 md:p-6 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {children}
+        </main>
       </div>
       <CommandPalette />
     </div>
