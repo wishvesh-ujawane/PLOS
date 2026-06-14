@@ -17,13 +17,16 @@
 \set ON_ERROR_STOP on
 
 -- ─── Role for DEV + TEST DBs ──────────────────────────────────────────────────
+-- CREATEDB is required so Prisma Migrate can spin up its shadow database
+-- when running `prisma migrate dev`. Without it, migrations fail with P3014.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'plos_dev_user') THEN
-    CREATE ROLE plos_dev_user WITH LOGIN PASSWORD 'plos_dev_password';
+    CREATE ROLE plos_dev_user WITH LOGIN CREATEDB PASSWORD 'plos_dev_password';
     RAISE NOTICE 'Created role plos_dev_user';
   ELSE
-    RAISE NOTICE 'Role plos_dev_user already exists, skipping';
+    ALTER ROLE plos_dev_user WITH CREATEDB;
+    RAISE NOTICE 'Role plos_dev_user already exists — ensured CREATEDB';
   END IF;
 END
 $$;
