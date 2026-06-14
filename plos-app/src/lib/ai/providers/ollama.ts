@@ -52,6 +52,11 @@ async function postChat(
       signal,
     });
   } catch (err) {
+    // Re-throw abort errors verbatim so callers can detect and skip the
+    // "providers failed" persistence path — an aborted stream is normal
+    // (client navigated, pressed Stop, HMR reloaded) and not a provider issue.
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    if (err instanceof Error && err.name === "AbortError") throw err;
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(
       `Ollama unreachable at ${url}. Is the daemon running? Try \`ollama serve\`. (${msg})`,

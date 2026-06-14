@@ -152,6 +152,20 @@ export async function POST(req: NextRequest) {
             if (aborter.signal.aborted) break;
           }
         } catch (err) {
+          // Client aborted (navigation, Stop button, HMR, browser tab closed).
+          // Don't persist a fake error row or push a 500 — the client is gone.
+          const isAbort =
+            (err instanceof Error && err.name === "AbortError") ||
+            aborter.signal.aborted;
+          if (isAbort) {
+            try {
+              controller.close();
+            } catch {
+              /* already closed */
+            }
+            return;
+          }
+
           const status = err instanceof AiUnavailableError ? 503 : 500;
           const message = err instanceof Error ? err.message : String(err);
           // Persist the failure on the assistant row so history reflects it.

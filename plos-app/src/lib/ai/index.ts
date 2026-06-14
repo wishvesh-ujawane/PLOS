@@ -133,6 +133,13 @@ export async function* completeStream(
       }
       return;
     } catch (err) {
+      // Client aborted (navigation, Stop, HMR). Re-throw verbatim so the
+      // route can detect and skip the "providers failed" persistence path.
+      const isAbort =
+        (err instanceof Error && err.name === "AbortError") ||
+        req.signal?.aborted === true;
+      if (isAbort) throw err;
+
       console.warn(
         `[ai] streaming provider ${provider.id} failed (yieldedAny=${yieldedAny}):`,
         err,
