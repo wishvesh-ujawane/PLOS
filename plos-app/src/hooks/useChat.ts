@@ -5,6 +5,8 @@ import { api } from "@/lib/fetcher";
 
 export type ChatRole = "USER" | "ASSISTANT" | "SYSTEM";
 
+// Kept in lockstep with the server-side `SavedAs` union in src/lib/ai/actions.ts.
+// (That module imports Prisma so we can't re-export from it into a "use client" hook.)
 export type SavedAs =
   | { kind: "backlog"; id: string; title: string }
   | { kind: "task"; id: string; title: string }
@@ -12,6 +14,11 @@ export type SavedAs =
   | { kind: "idea"; id: string; title: string }
   | { kind: "journal"; id: string; date: string }
   | { kind: "memory"; id: string; content: string }
+  | { kind: "project"; id: string; title: string }
+  | { kind: "habit"; id: string; title: string }
+  | { kind: "habit_log"; id: string; title: string; date: string; completed: boolean }
+  | { kind: "task_today"; id: string; title: string }
+  | { kind: "task_done"; id: string; title: string }
   | { kind: "error"; error: string };
 
 export interface ChatMessageRow {
