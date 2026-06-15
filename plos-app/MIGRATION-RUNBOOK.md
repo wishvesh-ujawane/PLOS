@@ -133,7 +133,7 @@ DIRECT_URL="postgresql://postgres.<project>:<password>@<host>.supabase.com:5432/
 
 ### E.2  Dump from Supabase
 ```powershell
-pwsh -File scripts/db/dump-supabase.ps1 -FromBackup
+pwsh -File scripts/db/legacy/dump-supabase.ps1 -FromBackup
 # Writes prisma/snapshots/supabase-YYYYMMDD-HHmmss.sql
 ```
 

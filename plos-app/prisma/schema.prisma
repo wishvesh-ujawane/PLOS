@@ -122,16 +122,16 @@ enum ChatRole {
 }
 
 enum AiMemoryKind {
-  FACT          // "user's name is X"
-  PREFERENCE    // "prefers terse responses, no emojis"
-  CONTEXT       // "currently launching the PLOS app"
-  GOAL          // "wants to learn Rust by Q4"
+  FACT // "user's name is X"
+  PREFERENCE // "prefers terse responses, no emojis"
+  CONTEXT // "currently launching the PLOS app"
+  GOAL // "wants to learn Rust by Q4"
 }
 
 enum AiMemorySource {
-  CHAT          // extracted by AI via a `remember` action
-  SYSTEM        // injected by the app (profile, settings, etc.)
-  MANUAL        // user added it from /settings
+  CHAT // extracted by AI via a `remember` action
+  SYSTEM // injected by the app (profile, settings, etc.)
+  MANUAL // user added it from /settings
 }
 
 enum NudgeKind {
@@ -149,8 +149,8 @@ enum NudgeSeverity {
 }
 
 enum NudgeSource {
-  SYSTEM        // deterministic rule
-  AI            // AI-rephrased SYSTEM body
+  SYSTEM // deterministic rule
+  AI // AI-rephrased SYSTEM body
 }
 
 // ─── NextAuth tables ──────────────────────────────────────────────────────────
@@ -561,13 +561,13 @@ model ChatSession {
 }
 
 model ChatMessage {
-  id        String   @id @default(cuid())
-  sessionId String
-  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role      ChatRole
-  content   String
+  id               String      @id @default(cuid())
+  sessionId        String
+  session          ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role             ChatRole
+  content          String
   // Provider metadata (assistant rows only)
   provider         String?
   model            String?
@@ -576,8 +576,8 @@ model ChatMessage {
   errorCode        String?
   // Structured side-effects that were filed when this message was generated:
   //   [{ type, title, savedAs: { module, id, title? }, ... }]
-  actionsJson Json?
-  createdAt   DateTime @default(now())
+  actionsJson      Json?
+  createdAt        DateTime    @default(now())
 
   @@index([sessionId, createdAt])
   @@index([userId, createdAt(sort: Desc)])

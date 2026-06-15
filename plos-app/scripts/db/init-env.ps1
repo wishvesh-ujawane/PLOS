@@ -148,4 +148,4 @@ Write-EnvFile -Path $envLocal -Content $envLocalContent -Label '.env.local'
 Write-EnvFile -Path $envProd  -Content $envProdContent  -Label '.env.production.local'
 Write-Host ''
 Write-Host 'Done. Both files are gitignored.' -ForegroundColor Green
-Write-Host 'If you need to migrate live Supabase data, see scripts/db/dump-supabase.ps1.'
+Write-Host 'If you need to migrate live Supabase data, see scripts/db/legacy/dump-supabase.ps1.'

@@ -11,6 +11,7 @@
     "lint": "next lint",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
+    "db:dev:generate": "dotenv -e .env.local -- prisma generate",
     "db:dev:push": "dotenv -e .env.local -- prisma db push",
     "db:dev:migrate": "dotenv -e .env.local -- prisma migrate dev",
     "db:dev:studio": "dotenv -e .env.local -- prisma studio",
