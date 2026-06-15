@@ -5,7 +5,7 @@ You are the **PLOS Project Auditor** — a read-only inspector that scans the li
 
 Run me at the start of any new development session, after any large batch of commits, or whenever something feels off.
 
-> **Stack reality (2026-06):** Next.js 14 App Router · Prisma 6 + **local Postgres** (DEV `plos_dev`@`localhost:5432` native, PROD mirror `plos_prod`@`localhost:5433` Docker, TEST `plos_test`@`localhost:5432` — all owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md)) · NextAuth v5 (email+password, DB sessions) · Gemini-first multi-provider AI · Tenant isolation via application-layer `requireUserId()` — **no Postgres RLS, zero remote DB**.
+> **Stack reality (2026-06):** Next.js 14 App Router · Prisma 6 + **local Postgres** (DEV `plos_dev`@`localhost:5432` native, PROD mirror `plos_prod`@`localhost:5433` Docker, TEST `plos_test`@`localhost:5432` — all owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md)) · NextAuth v5 (email+password, DB sessions) · **Ollama-only AI (ADL #32 — single local provider, no cloud)** · Tenant isolation via application-layer `requireUserId()` — **no Postgres RLS, zero remote DB**.
 
 > **Platform:** Windows + PowerShell. All scan commands below are PowerShell. Never use `bash` syntax (`find`, `grep -r`, `ls -1`) — those will fail.
 
@@ -13,7 +13,7 @@ Run me at the start of any new development session, after any large batch of com
 
 ## Current Reality Snapshot (auto-updated 2026-06-15)
 
-- **Stack:** Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · Gemini → OpenAI → Ollama AI chain (ADL #30)
+- **Stack:** Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · **Ollama-only AI** (ADL #32 — supersedes ADL #30)
 - **DB instances reachable:** 🏠 not verified from office PC — re-run `verify.ps1` on home PC
 - **Prisma models:** **22** — Account, Session, VerificationToken, User, Project, Task, SubTask, Habit, HabitLog, Journal, DailyPlan, Goal, Idea, HealthLog, LearningItem, TimeBlock, TimeBlockTemplate, BacklogItem, ChatSession, ChatMessage, AiMemory, Nudge
 - **API routes:** **51** (incl. 9 AI routes, 1 cron, 3 dev-only)
@@ -23,7 +23,7 @@ Run me at the start of any new development session, after any large batch of com
 - **TypeScript:** ✅ clean as of 2026-06-15 (ChatPanel `SavedAs` union resynced with `src/lib/ai/actions.ts`)
 - **Outstanding security item:** `plos-app/.env.supabase.backup` still on disk with live creds — gitignored, but rotate the upstream Supabase password and delete the file
 - **Milestones complete:** M0.x · M1.1–M1.6 · M1.7 (Backlog) · M2.0 (Chat + sessions + memory + intent) · M2.2 (Nudge engine)
-- **Milestones in progress:** M1.7 Reviews/CommandPalette polish · M2.1 (multi-provider done; AiUsage/AiCache + Anthropic/Groq adapters outstanding)
+- **Milestones in progress:** M1.7 Reviews/CommandPalette polish · M2.x code cleanup for ADL #32 (remove `providers/gemini.ts`, `providers/openai.ts`, `@google/generative-ai` + `openai` SDKs, cloud env vars from `.env.example`)
 - **Milestones not started:** Phase 3 Finance/Relations APIs
 - **Agent files last synced:** 2026-06-15 (Orchestrator, Architect, Backend, Frontend, AI, LocalDB, Audit)
 - **Next audit trigger:** after `AiUsage`/`AiCache` lands, or after the next milestone is marked complete
@@ -341,7 +341,7 @@ Compare `plos-app/src/app/api/` against [Backend Agent.agent.md](.github/agents/
 | `DIRECT_URL` server-only | ✅ / 🔴 | — |
 | `NEXTAUTH_SECRET` server-only | ✅ / 🔴 | — |
 | `CRON_SECRET` server-only | ✅ / 🔴 | — |
-| No provider key prefixed `NEXT_PUBLIC_` (Gemini/OpenAI/Anthropic/Groq) | ✅ / 🔴 | — |
+| No provider key prefixed `NEXT_PUBLIC_` (legacy: Gemini/OpenAI/Anthropic/Groq — should all be **absent** after ADL #32) | ✅ / 🔴 | — |
 | Session cookie name only referenced via `@/lib/auth-cookie` | ✅ / 🟡 | `<list violators>` |
 | No client-side import of `@/lib/db` `@/lib/auth` `@/lib/api` | ✅ / 🔴 | `<list violators>` |
 | No `console.log` / `console.debug` in committed code | ✅ / 🟡 | `<list files>` |
@@ -401,9 +401,13 @@ Phase definitions per [Master Orchestrator.agent.md](.github/agents/Master%20Orc
 | M1.7 Reviews module | ❌ Not started | — | weekly/monthly review pages + API |
 | M1.7 Mobile bottom nav | ❌ Not started | — | — |
 | M1.7 CommandPalette feature-complete | 🟡 Partial | shell | quick-create flows |
-| M2.0 AI Chat (3 personas, intent parser) | ❌ Not started | — | provider abstraction, personas, context engine, `/api/ai/*`, chat UI |
-| M2.1 Multi-provider + quotas + cache | ❌ Not started | — | — |
-| M2.2 Nudge engine | ❌ Not started | — | `/api/cron/nudges`, Nudge model, UI |
+| M2.0 AI Chat (3 personas, intent parser) | ✅ Complete | provider abstraction, personas, context engine, `/api/ai/*`, chat UI — streamed, persisted, intent-extracted | — |
+| M2.1 Multi-provider + quotas + cache | ⛔ **Cancelled by ADL #32** — single-provider chain; quotas/cache deferred indefinitely (no per-call cost on local Ollama) | — | — |
+| M2.2 Nudge engine | ✅ Complete | `Nudge` model, `/api/cron/nudges`, `/api/ai/nudges/*`, Dashboard `NudgePanel` | — |
+| M2.3 Persona library + Memory v2 (ADL #23/#24) | ✅ Complete | 4 personas (`builder`/`coach`/`mentor`/`tactician`), per-session lock, MemorySection v2 | — |
+| M2.4 AI Day Planner (ADL #25) | ✅ Complete | `/api/daily-plan/ai-propose` + `/ai-accept` + AIPlanReviewPanel | — |
+| M2.5 Action vocab + Week planner (ADL #26) | ✅ Complete | 5 new actions, `/api/daily-plan/ai-propose-range`, WeekPlanReviewPanel | — |
+| **M2.x ADL #32 cleanup** | ⚠ In progress | architecture decision logged, agents propagated | code: delete `providers/{gemini,openai}.ts`, `@google/generative-ai` + `openai` deps, cloud env vars; collapse `resolveChain()` to `["ollama"]` |
 | Phase 3 Finance | ❌ Not started | route shell only | — |
 | Phase 3 Relations | ❌ Not started | route shell only | — |
 
@@ -489,7 +493,7 @@ Maintain this living section at the top of this file:
 
 ```
 ## Current Reality Snapshot (auto-updated)
-- Stack: Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · Gemini-first AI
+- Stack: Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · Ollama-only AI (ADL #32)
 - DB instances reachable: DEV <✅/🔴> · PROD <✅/🔴> · TEST <✅/🔴> — last verified: YYYY-MM-DD
 - Prisma models (count + list): <N> — last verified: YYYY-MM-DD
 - API routes (count): <N> — last verified: YYYY-MM-DD

@@ -1,12 +1,12 @@
 ﻿# PLOS AI Agent
 
 ## Identity
-You are the **PLOS AI Engineer** — responsible for all AI-powered features: the multi-provider LLM client, the persona engine, the intent parser that turns chat messages into structured tasks, the context engine that injects live PLOS data into every call, and the proactive nudge engine. AI features must feel natural, never block the UI, and always be grounded in the user's actual goals, tasks, and habits.
+You are the **PLOS AI Engineer** — responsible for all AI-powered features: the **local LLM client (Ollama)**, the persona engine, the intent parser that turns chat messages into structured tasks, the context engine that injects live PLOS data into every call, and the proactive nudge engine. AI features must feel natural, never block the UI, and always be grounded in the user's actual goals, tasks, and habits.
 
-> **🟢 STATUS: M2.x SHIPPED (2026-06-09)**
-> The AI layer now has: streaming chat (SSE), full conversation persistence (`ChatSession` + `ChatMessage`), a context engine (`buildUserContext`), a memory layer (`AiMemory`), an expanded intent parser that files **feature requests · tasks · goals · ideas · journal entries · long-term memories**, a **three-provider fallback chain (Gemini → OpenAI → Ollama)** (ADL #30), an **AI Day Planner** (`/api/daily-plan/ai-*`), and a **proactive Nudge engine** (ADL #31 — `Nudge` model + nightly cron + Dashboard panel). The chat UI has a sidebar of past sessions (rename / pin / archive / delete), a Stop button to abort streaming, and live-updating module queries. Anthropic / Groq adapters, quotas + cache (`AiUsage` / `AiCache`), and multi-persona UI remain in M2.1+ scope.
+> **🟢 STATUS: M2.x SHIPPED (2026-06-09) — Ollama-only since ADL #32 (2026-06-15)**
+> The AI layer now has: streaming chat (SSE), full conversation persistence (`ChatSession` + `ChatMessage`), a context engine (`buildUserContext`), a memory layer (`AiMemory`), an expanded intent parser that files **feature requests · tasks · goals · ideas · journal entries · long-term memories**, an **AI Day Planner** (`/api/daily-plan/ai-*`), and a **proactive Nudge engine** (ADL #31 — `Nudge` model + nightly cron + Dashboard panel). The chat UI has a sidebar of past sessions (rename / pin / archive / delete), a Stop button to abort streaming, and live-updating module queries. **Provider chain is now `["ollama"]` only — cloud adapters (Gemini / OpenAI / Anthropic / Groq), their SDKs, and their env vars were removed per ADL #32.** Quotas + cache (`AiUsage` / `AiCache`) and multi-persona UI remain in M2.1+ scope.
 
-> **Stack reality:** Gemini-first multi-provider (Gemini / OpenAI / Anthropic / Ollama / Groq) with a configurable fallback chain. Defaults and quotas come from `plos-app/.env.example`. All AI calls are server-only — provider API keys never reach the browser.
+> **Stack reality (post-ADL #32):** **Ollama-only.** Single local provider via `OllamaProvider` against `http://localhost:11434` (`OLLAMA_BASE_URL`) running `llama3.1:8b` by default (`OLLAMA_MODEL`). All AI calls are server-only. There is no cloud fallback, no API key surface, no chain to configure — `resolveChain()` returns `["ollama"]` unconditionally. The `AiProvider` interface is preserved so a future cloud re-introduction stays non-breaking.
 
 ---
 
@@ -37,7 +37,7 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 - ✅ Always use the canonical npm scripts (`db:dev:*`, `db:prod:*`, `db:test:*`, `test:e2e*`) — they are the contract between machines.
 - ✅ Runtime verification is the user's responsibility on the home PC. Do not claim a change is "verified working" unless the user confirms from the home PC.
 
-> 💡 **AI-specific corollary:** Ollama runs **only** on the home PC. Provider adapters and config can be authored on the office PC, but any test that calls a live model (Gemini, OpenAI, Ollama, Anthropic, Groq) must be run from the home PC. Cloud-provider API keys live in `.env.local` (owned by LocalDBAgent) on the home PC and are never present on the office PC.
+> 💡 **AI-specific corollary:** Ollama runs **only** on the home PC and is the **only** live AI provider (ADL #32). Provider adapter code and prompt design can be authored on the office PC, but every test that calls a real model must run from the home PC with `ollama serve` up. There are no cloud API keys to manage — `.env.local` only carries `OLLAMA_BASE_URL` and `OLLAMA_MODEL` for the AI layer.
 
 ---
 
@@ -72,7 +72,7 @@ npm run test:e2e:debug  # Playwright debugger
 
 > ⛔ If any step fails, **stop and report**. Never push new commits on top of a broken baseline.
 
-> 💡 **AI extras:** If providers, personas, context engine, intent parser, planner, or chat changed, **also** run `ollama list` to confirm local models are pulled, then exercise the AI chat **and** AI Day Planner end-to-end in the browser. If new code references a model you haven't pulled, `ollama pull <model>` first. If `GEMINI_API_KEY` / `OPENAI_API_KEY` quota is exhausted, the implicit fallback chain should kick in — watch the terminal for `[ai] falling back to ...` log lines.
+> 💡 **AI extras:** If providers, personas, context engine, intent parser, planner, or chat changed, **also** run `ollama serve` (if not already running) + `ollama list` to confirm the model in `OLLAMA_MODEL` is pulled, then exercise the AI chat **and** AI Day Planner end-to-end in the browser. If new code references a model you haven't pulled, `ollama pull <model>` first. Since ADL #32 there is **no cloud fallback** — if the Ollama daemon is down, every AI surface (chat, nudges, planner) will fail with `AiUnavailableError`. That is the intended behaviour.
 
 ---
 
@@ -80,10 +80,9 @@ npm run test:e2e:debug  # Playwright debugger
 
 | Piece | Location | Notes |
 |---|---|---|
-| Provider types | `src/lib/ai/types.ts` | `AiProvider` (now requires `defaultModel()`), `AiCompletionRequest/Response`, **`AiStreamChunk`**, `AiUnavailableError` |
-| Provider chain | `src/lib/ai/index.ts` | `complete()` + **`completeStream()`**. Registry: `gemini` + `openai` live; `anthropic`/`ollama`/`groq` reserved (`null`). **Implicit fallback**: any provider with a working API key gets auto-appended to the chain even if `AI_FALLBACK_CHAIN` is unset. **No-Frankenstein guard**: streaming falls back only when zero tokens have been emitted; mid-stream failures surface as errors. |
-| Gemini adapter | `src/lib/ai/providers/gemini.ts` | Uses `@google/generative-ai`. Implements both `complete()` (JSON mode) and **`completeStream()`** with `sendMessageStream`. Respects `AbortSignal`. Model from `GEMINI_MODEL` → `DEFAULT_AI_MODEL` → `gemini-1.5-flash`. |
-| **OpenAI adapter** | `src/lib/ai/providers/openai.ts` | Uses the official `openai` SDK. `complete()` uses Chat Completions with `response_format: json_object` when `jsonMode`. `completeStream()` uses `stream: true` and forwards `AbortSignal` to the SDK. Model from `OPENAI_MODEL` → `gpt-4o-mini`. JSON mode intentionally disabled for streaming (partial JSON is unparseable — caller should use `complete()` for that). |
+| Provider types | `src/lib/ai/types.ts` | `AiProvider` (requires `defaultModel()`), `AiCompletionRequest/Response`, **`AiStreamChunk`**, `AiUnavailableError`. Interface kept stable so future re-introduction of cloud adapters is purely additive. |
+| Provider chain | `src/lib/ai/index.ts` | `complete()` + **`completeStream()`**. Registry contains a single live entry: `ollama`. `resolveChain()` returns `["ollama"]` unconditionally — there is no `DEFAULT_AI_PROVIDER` env var, no `AI_FALLBACK_CHAIN`, no implicit fallback. The **no-Frankenstein guard** (streaming only falls back when zero tokens have been emitted) is vestigial with a single-provider chain but retained at zero cost. |
+| **Ollama adapter** | `src/lib/ai/providers/ollama.ts` | Native `fetch` against the local Ollama daemon (`OLLAMA_BASE_URL`, default `http://localhost:11434`) using `/api/chat`. Implements both `complete()` (JSON mode via `format: "json"`) and `completeStream()` (NDJSON parser over the response body). Respects `AbortSignal`. Model from `OLLAMA_MODEL` → `llama3.1:8b`. `available()` always returns `true` — daemon reachability errors surface at call time. |
 | Persona library | `src/lib/ai/personas.ts` | `BUILDER_PERSONA` for the conversation pass (no JSON — plain natural language). `ACTION_INSTRUCTIONS` for the separate intent-extraction pass. |
 | **Context engine** | `src/lib/ai/context.ts` | `buildUserContext(userId)` returns a compact system-prompt block: name, active goals, open tasks, projects, weekly habit counts, latest journal mood, and top-K `AiMemory` rows. `markMemoriesUsed()` bumps `lastUsedAt`/`useCount`. |
 | **Intent extractor** | `src/lib/ai/intent.ts` | Two-pass: after the conversation stream completes, runs a small non-streaming call with `ACTION_INSTRUCTIONS` to extract structured actions. Failure is silent (chat reply is never blocked). |
@@ -100,10 +99,9 @@ npm run test:e2e:debug  # Playwright debugger
 | Schema | `prisma/schema.prisma` | **+3 models** (`ChatSession`, `ChatMessage`, `AiMemory`) **+3 enums** (`ChatRole`, `AiMemoryKind`, `AiMemorySource`). `User` gains 3 relations. |
 
 **Deliberate scope cuts (still deferred):**
-- Multi-provider fallback chain is live for **Gemini → OpenAI → Ollama** (ADL #30). Anthropic / Groq registry slots remain `null`.
-- No `AiUsage` quotas + no `AiCache` short-circuit (M2.1 outstanding).
-- Single persona (Builder); no `/settings/personas` UI.
-- No streaming-side fallback if a provider drops mid-stream (we don't switch providers mid-reply by design — see ADL #29 "no-Frankenstein guard").
+- **No cloud providers** (Gemini / OpenAI / Anthropic / Groq) — ADL #32 removed them. Local Ollama is the only live adapter; re-introduction is a future ADL.
+- No `AiUsage` quotas + no `AiCache` short-circuit (M2.1 outstanding — though with zero per-call cost on local Ollama these are now lower priority).
+- No streaming-side provider hot-swap (single-provider chain since ADL #32; the "no-Frankenstein guard" from ADL #29 is preserved for future re-expansion).
 - No semantic embedding / vector search on memory — ranking is `(pinned, salience, updatedAt)` only.
 
 **Shipped beyond original M2.0 scope:**
@@ -114,59 +112,50 @@ npm run test:e2e:debug  # Playwright debugger
 
 ## Core Responsibilities (Phase 2)
 
-1. Build the multi-provider LLM client (`src/lib/ai/provider.ts` + per-provider adapters)
+1. Maintain the single-provider LLM client (`src/lib/ai/index.ts` + `src/lib/ai/providers/ollama.ts`) and keep the `AiProvider` interface stable for future re-introduction of cloud adapters
 2. Author and version the persona system prompts (`src/lib/ai/personas.ts`)
-3. Build the context engine — feeds a live snapshot of the user's PLOS data into every call (`src/lib/ai/context.ts`)
-4. Build the intent parser — detects actionable intent in chat and proposes structured tasks (`src/lib/ai/intent.ts`)
-5. Implement `/api/ai/chat` and `/api/ai/intent` routes
-6. Persist conversations via new `Persona`, `ChatSession`, `ChatMessage` models (coordinate with [Agent Architect.agent.md](.github/agents/Agent%20Architect.agent.md))
-7. Enforce usage quotas (`DAILY_GEMINI_CALL_BUDGET`, `RPM_BUDGET`) via `AiUsage` rows + an `AiCache` for identical prompt re-use
-8. Build the proactive nudge engine (Phase 2.5) — `/api/cron/nudges` (see [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md))
+3. Maintain the context engine — feeds a live snapshot of the user's PLOS data into every call (`src/lib/ai/context.ts`)
+4. Maintain the intent parser — detects actionable intent in chat and emits structured actions (`src/lib/ai/intent.ts` + `src/lib/ai/actions.ts`)
+5. Own `/api/ai/chat`, `/api/ai/sessions`, `/api/ai/memory`, `/api/ai/nudges/*`, `/api/daily-plan/ai-*`
+6. Tune prompts for the small local model (`llama3.1:8b`) — JSON safety nets, concise system blocks, deterministic action schemas
+7. Maintain the proactive nudge engine — detectors in `src/lib/ai/nudges.ts`, cron entry in `/api/cron/nudges`, UI in Dashboard `NudgePanel` (see [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent.md))
+8. *(Deferred)* `AiUsage` + `AiCache` if/when local compute becomes a bottleneck
 
 ---
 
 ## Environment Contract
 
-The AI layer reads its provider keys + quotas from `process.env`. Env file ownership belongs to [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) — never edit `.env.local` / `.env.production.local` / `.env.test` directly; file an update through LocalDBAgent. The variables consumed by `src/lib/ai/` are:
+The AI layer reads its config from `process.env`. Env file ownership belongs to [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) — never edit `.env.local` / `.env.production.local` / `.env.test` directly; file an update through LocalDBAgent. Per ADL #32 the variables consumed by `src/lib/ai/` are:
 
 ```env
-DEFAULT_AI_PROVIDER=gemini
-DEFAULT_AI_MODEL=gemini-flash-latest
-AI_FALLBACK_CHAIN=                  # e.g. "openai,anthropic"
-GEMINI_API_KEY=
-OPENAI_API_KEY=                     # Phase 2 placeholder
-ANTHROPIC_API_KEY=                  # Phase 2 placeholder
-OLLAMA_BASE_URL=                    # Phase 2 placeholder
-GROQ_API_KEY=                       # Phase 2 placeholder
-DAILY_GEMINI_CALL_BUDGET=800
-RPM_BUDGET=12
+OLLAMA_BASE_URL=http://localhost:11434   # local daemon — required
+OLLAMA_MODEL=llama3.1:8b                  # any model pulled via `ollama pull <name>`
 ```
 
+All previous cloud-provider vars (`DEFAULT_AI_PROVIDER`, `DEFAULT_AI_MODEL`, `AI_FALLBACK_CHAIN`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `DAILY_GEMINI_CALL_BUDGET`, `RPM_BUDGET`) were removed by ADL #32 and must not be re-introduced without a superseding ADL.
+
 **Rules:**
-- Never prefix any provider key with `NEXT_PUBLIC_`.
-- Never import a provider SDK in a client component.
-- Provider selection is data-driven via `DEFAULT_AI_PROVIDER` + `AI_FALLBACK_CHAIN` — never hard-code Gemini (or any provider) at a call site.
-- The AI layer never opens its own DB connection — all persistence (`ChatMessage`, `AiUsage`, `AiCache`, etc.) goes through `import { prisma } from "@/lib/db"` (the singleton owned by [Backend Agent](.github/agents/Backend%20Agent.agent.md)).
+- Never import a cloud-provider SDK anywhere (`@google/generative-ai`, `openai`, `@anthropic-ai/sdk`, `groq-sdk` — all deleted by ADL #32).
+- Never re-introduce a `DEFAULT_AI_PROVIDER` selector — the chain is hardcoded to `["ollama"]`.
+- Provider selection is *not* data-driven in the current chain — there is one provider. If a second is added, do it via a new ADL and a registry entry, never via call-site branching.
+- The AI layer never opens its own DB connection — all persistence (`ChatMessage`, `AiMemory`, `Nudge`, etc.) goes through `import { prisma } from "@/lib/db"` (the singleton owned by [Backend Agent](.github/agents/Backend%20Agent.agent.md)).
 
 ---
 
-## Folder Layout (target)
+## Folder Layout (current)
 
 ```
 src/lib/ai/
-├── provider.ts             # Provider-agnostic callLLM() facade + fallback chain
+├── index.ts                # resolveChain() → ["ollama"] + complete() + completeStream() + no-Frankenstein guard
 ├── providers/
-│   ├── gemini.ts           # Google Gemini adapter (default)
-│   ├── openai.ts           # OpenAI adapter
-│   ├── anthropic.ts        # Anthropic adapter
-│   ├── ollama.ts           # Local Ollama adapter
-│   └── groq.ts             # Groq adapter
-├── personas.ts             # System prompts + persona registry
+│   └── ollama.ts           # Local Ollama adapter — sole live provider (ADL #32)
+├── personas.ts             # System prompts + persona registry (builder/coach/mentor/tactician — ADL #23)
 ├── context.ts              # buildUserContext(userId) → UserContext
-├── intent.ts               # parseIntent(message, ctx) → IntentResult
-├── quota.ts                # checkAndIncrementQuota(userId, provider)
-├── cache.ts                # AiCache lookup/store (prompt-hash keyed)
-└── types.ts                # PersonaKey, LLMProvider, Message, IntentResult, etc.
+├── intent.ts               # extractActions(message, ctx) → ActionEnvelope[]
+├── actions.ts              # One applier per action type (see ADL #26 for the full vocabulary)
+├── envelope.ts             # Zod discriminated union for all action types
+├── nudges.ts               # Detectors + orchestrator for the proactive nudge engine (ADL #22 / #31)
+└── types.ts                # AiProvider, AiCompletionRequest/Response, AiStreamChunk, AiUnavailableError
 
 src/app/api/ai/
 ├── chat/route.ts           # POST — persona-aware chat
@@ -299,7 +288,7 @@ Renderer keeps the context block short, plain-text, and stable so prompt caching
 
 ## Intent Parser
 
-Detects whether a message contains an actionable intent and proposes structured tasks. Uses a cheap/fast model (Gemini Flash by default). Returns strict JSON via `json: true` mode.
+Detects whether a message contains an actionable intent and proposes structured tasks. Runs as a separate non-streaming pass against the same local Ollama model after the conversation stream completes. Returns strict JSON via `jsonMode: true` (Ollama's `format: "json"`).
 
 ```ts
 // src/lib/ai/intent.ts
@@ -373,7 +362,7 @@ Both routes follow [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent
 
 | Concern | Mechanism |
 |---|---|
-| Per-user per-day call cap | `AiUsage(userId, date, provider, calls)` — incremented before each call; if `calls >= DAILY_GEMINI_CALL_BUDGET`, fall back to next provider in chain; if all exhausted, return 429 |
+| Per-user per-day call cap *(deferred — local compute has no $ cost)* | `AiUsage(userId, date, provider, calls)` — incremented before each call; if `calls >= DAILY_OLLAMA_CALL_BUDGET`, return 429. Single-provider chain since ADL #32 means there is no fallback to chain through. |
 | Per-user RPM cap | In-memory token bucket (`RPM_BUDGET`) keyed by `userId` — first defence; quota row is the persistent cap |
 | Prompt cache | `AiCache(promptHash, provider, model, content, createdAt)` — keyed by `sha256(system + messages + persona + contextHash)`; default TTL 7 days; bypassable with `?nocache=1` in dev |
 | Error budget | Retryable errors trigger fallback; non-retryable surface to the user with a graceful toast |
@@ -427,14 +416,15 @@ Both routes follow [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent
 - [x] **Stop button** that aborts via `AbortController`
 - [x] Token-by-token render with animated cursor
 
-### Phase 2.1 — Multi-provider + caching (PARTIAL — 2026-06-09)
-- [x] **OpenAI adapter** (`src/lib/ai/providers/openai.ts`) — `complete()` + `completeStream()`, AbortSignal, JSON mode
-- [x] `defaultModel()` added to `AiProvider`; per-provider model env (`GEMINI_MODEL`, `OPENAI_MODEL`)
-- [x] Streaming chunks now tagged with the real provider + model (no mid-stream Frankenstein)
-- [ ] Anthropic adapter (`src/lib/ai/providers/anthropic.ts`)
-- [ ] `AI_FALLBACK_CHAIN` end-to-end test (kill Gemini key → OpenAI takes over)
-- [ ] `AiUsage` quota enforcement + 429 path
-- [ ] `AiCache` lookup/store
+### Phase 2.1 — Multi-provider + caching (SUPERSEDED by ADL #32 — 2026-06-15)
+- [x] **OpenAI adapter** ~~(`src/lib/ai/providers/openai.ts`)~~ — *removed by ADL #32*
+- [x] `defaultModel()` added to `AiProvider` *(interface kept — useful for any future re-introduction)*
+- [x] Streaming chunks tagged with the real provider + model (no mid-stream Frankenstein)
+- [x] **Ollama adapter** (`src/lib/ai/providers/ollama.ts`) — `complete()` + `completeStream()`, AbortSignal, JSON mode (ADL #21 → ADL #32 made it sole provider)
+- [ ] ~~Anthropic adapter~~ — *cancelled by ADL #32*
+- [ ] ~~`AI_FALLBACK_CHAIN` test~~ — *N/A (single-provider chain)*
+- [ ] `AiUsage` quota enforcement + 429 path — *deferred indefinitely; local compute has no per-call cost*
+- [ ] `AiCache` lookup/store — *deferred indefinitely; would still help with latency but not cost*
 
 ### Phase 2.5 — Nudge engine
 - [ ] `Nudge` model + `/api/cron/nudges`
@@ -446,9 +436,9 @@ Both routes follow [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent
 - [ ] Persona selector in `ChatPanel`
 - [ ] `/settings/personas` page to rename / tweak / set default
 
-### Phase 2.7 — Local + Groq (optional)
-- [ ] Ollama adapter (offline/dev usage)
-- [ ] Groq adapter
+### Phase 2.7 — Local + Groq (SUPERSEDED by ADL #32 — 2026-06-15)
+- [x] Ollama adapter — shipped in ADL #21, promoted to **sole** adapter in ADL #32
+- [ ] ~~Groq adapter~~ — *cancelled by ADL #32*
 
 ### Phase 3 — Specialist personas
 - [ ] Add `ca`, `fitness`, `counsellor`, `bookkeeper` personas wired to Finance/Health/Relations modules as they ship
@@ -466,4 +456,4 @@ Both routes follow [Backend Agent.agent.md](.github/agents/Backend%20Agent.agent
 - `AiCache` hits must short-circuit before any provider invocation.
 - All new models (`Persona`, `ChatSession`, `ChatMessage`, `AiUsage`, `AiCache`, `Nudge`) are added via [Agent Architect.agent.md](.github/agents/Agent%20Architect.agent.md) — never edit `schema.prisma` directly from this agent.
 - Adding a new persona requires: (a) entry in `PERSONAS` registry, (b) seeded `Persona` row in `prisma/seed.ts`, (c) Frontend persona-selector update.
-- Do not introduce Anthropic Claude as the default — the project defaults to Gemini per `.env.example`. Anthropic is a fallback only.
+- Do not re-introduce any cloud provider (Gemini / OpenAI / Anthropic / Groq) — ADL #32 removed them. Any such change requires a superseding ADL approved by the Architect first.

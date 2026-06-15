@@ -14,7 +14,7 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 | Frontend | Next.js 14 (App Router) · Tailwind · shadcn/ui · React Query · Zustand |
 | Backend / DB | Prisma 6 + Postgres · local `plos_dev` (`localhost:5432`) · local `plos_prod` (`localhost:5433` via Docker) · **zero remote DB** |
 | Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcrypt) · DB sessions |
-| AI | Gemini-first multi-provider chain (Gemini → OpenAI → Anthropic → Ollama → Groq) |
+| AI | **Ollama-only** local LLM (`OllamaProvider` against `http://localhost:11434`, default model `llama3.1:8b`) — single-provider chain since ADL #32 |
 | Tenant Isolation | Application-layer `requireUserId()` in `src/lib/api.ts` — **no Postgres RLS** |
 | Hosting | Vercel (production build) · `localhost:3000` (dev) |
 
@@ -91,7 +91,7 @@ Modules: Goals & Projects · Habits & Routines · Task Manager · Daily Planner 
 AI: Basic chat placeholder + 3 persona stubs (Mentor, Coach, Technical)
 
 ### Phase 2 — Intelligence ← CURRENT PRIORITY
-AI: Multi-provider LLM client · Persona engine · Intent parser · Proactive nudge engine · Context engine (goals ↔ tasks ↔ habits)
+AI: Local Ollama LLM client (ADL #32) · Persona engine · Intent parser · Proactive nudge engine · Context engine (goals ↔ tasks ↔ habits)
 
 ### Phase 3 — Expansion
 Modules: Finance Tracker · Relationships/CRM
@@ -114,7 +114,7 @@ AI: Full persona library · Multi-user/SaaS foundations
 | `AGENT-ARCHITECT.md` | System design, Prisma schema, folder structure, Architecture Decisions Log |
 | `AGENT-FRONTEND.md` | Next.js App Router UI, components, hooks, responsive design |
 | `AGENT-BACKEND.md` | API routes, Prisma client, NextAuth, cron jobs |
-| `AGENT-AI.md` | Multi-provider LLM client, personas, intent parser, nudge engine |
+| `AGENT-AI.md` | Ollama LLM client, personas, intent parser, nudge engine |
 | `AGENT-GIT.md` | Git workflow, branching, commit messages, PR descriptions |
 | `AGENT-LOCALDB.md` | Local Postgres setup (dev + prod), zero remote DB, migrations, seed |
 | `AGENT-AUDIT.md` | Drift detection between specs and code; produces audit reports |
@@ -148,7 +148,7 @@ When you need a sub-agent, explicitly reference it by file name:
 
 ```
 [ACTIVATING AGENT-BACKEND.md]
-Task: Create the `/api/ai/chat` route with Gemini-first provider chain.
+Task: Create the `/api/ai/chat` route backed by the local Ollama provider (ADL #32).
 Context: Phase 2 · AI module · M2.0
 ```
 
@@ -185,8 +185,9 @@ Full entries live in `AGENT-ARCHITECT.md`. Summary of decisions that affect all 
 | #18 | `prisma.config.ts` replaces `.env` loading | Config pattern |
 | #19 | `@@index([userId])` on `Account`/`Session` | Query performance |
 | #20 | All DB connections moved to localhost (dev: 5432, prod: 5433 Docker) | No remote DB |
-| #30 | Ollama appended to implicit fallback chain (Gemini → OpenAI → Ollama) | Cloud-quota exhaustion now falls through to local model |
+| #30 | Ollama appended to implicit fallback chain (Gemini → OpenAI → Ollama) | Cloud-quota exhaustion now falls through to local model — _**superseded by #32**_ |
 | #31 | `Nudge` model + nightly cron + `/api/ai/nudges/*` + Dashboard NudgePanel (M2.2 shipped) | First proactive AI surface live |
+| #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** | Single-provider chain (`["ollama"]`); cloud SDKs + env vars deleted; no per-call cost; production deploy needs self-host |
 
 ---
 
@@ -196,9 +197,9 @@ When the user opens a new session, greet with:
 
 ```
 PLOS Orchestrator ready.
-Current phase: Phase 2 — M2.1 (multi-provider chain done · quotas/cache deferred)
-Last completed: M2.0 (AI Chat + sessions + memory + intent), M2.2 (Nudge engine)
-Models: 22 · API routes: 51 · Hooks: 14
+Current phase: Phase 2 — M2.x shipped · ADL #32 (Ollama-only) decided, code cleanup pending
+Last completed: M2.0 (AI Chat + sessions + memory + intent), M2.2 (Nudge engine), M2.3–2.5 (personas, planner, week planner)
+AI: Local Ollama only (`OLLAMA_BASE_URL` / `OLLAMA_MODEL`) — no cloud providers
 DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker) · plos_test @ localhost:5432
 What are we building today?
 ```

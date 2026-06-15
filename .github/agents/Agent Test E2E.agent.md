@@ -204,9 +204,9 @@ NODE_ENV="test"
 SESSION_COOKIE_NAME="plos.session-token"
 E2E_TEST_EMAIL="plos-e2e@test.local"
 E2E_TEST_PASSWORD="e2e-test-password-123"
-# Only when running AI journeys (Phase 2):
-# GEMINI_API_KEY=
-# DEFAULT_AI_PROVIDER=gemini
+# Only when running AI journeys (Phase 2 — Ollama-only per ADL #32):
+# OLLAMA_BASE_URL=http://localhost:11434
+# OLLAMA_MODEL=llama3.1:8b
 ```
 
 > ⛔ Never set `NEXT_PUBLIC_*` for `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SECRET`, or any provider key. Never reuse `.env.local`'s `DATABASE_URL` (that targets `plos_dev`).
@@ -540,8 +540,8 @@ import { test, expect } from "@playwright/test";
 
 test.describe.skip("AI chat journey (Phase 2 — write after M2.0 ships)", () => {
   test("user opens chat, picks persona, sends message, gets a response", async () => {
-    // Personas at launch: mentor | coach | technical
-    // Provider: Gemini-first via /api/ai/chat (see AI Agent.agent.md)
+    // Personas at launch: builder | coach | mentor | tactician (ADL #23)
+    // Provider: Ollama-only via /api/ai/chat (ADL #32 — see AI Agent.agent.md)
     // Assert persona-selector default, message round-trip with 15s timeout
   });
 
@@ -737,7 +737,9 @@ jobs:
       E2E_TEST_EMAIL: ${{ secrets.E2E_TEST_EMAIL }}
       E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
       CRON_SECRET: test-cron-secret
-      # Set GEMINI_API_KEY only when ai-chat journeys are un-skipped
+      # AI journeys (Phase 2, ADL #32 — Ollama-only) require a reachable Ollama daemon —
+      # CI cannot reach the home-PC daemon, so AI specs stay `test.describe.skip` until
+      # self-hosted Ollama is wired into the CI environment (see ADL #22 follow-up).
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

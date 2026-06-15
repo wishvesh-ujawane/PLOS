@@ -23,6 +23,7 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #19 | `@@index([userId])` on `Account` / `Session` |
 | #20 | All DB connections moved to localhost (dev 5432, prod 5433 Docker) |
 | #28 | Implicit AI fallback chain includes Ollama; `.env.example` defaults realigned to ADL #21 |
+| #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** |
 
 ---
 
@@ -241,6 +242,32 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - The Frankenstein guard in `completeStream()` is unaffected — fallback still only happens before any token reaches the client.
 
 **Status.** Shipped.
+
+---
+
+### ADL #32 — AI is Ollama-only; cloud providers deprecated (2026-06-15)
+
+**Context.** ADL #21 (2026-06-14) made Ollama the default provider. ADL #28 (2026-06-15) added Ollama as the implicit last-resort fallback after the cloud chain. With local Ollama proven sufficient for PLOS's personal-scale workload — chat, intent extraction, nudges, day planner, week planner — and the privacy / zero-cost / no-vendor-lockin argument decisive, the remaining cloud providers are now dead weight: extra npm dependencies (`@google/generative-ai`, `openai`), extra environment surface, extra failure modes in tests and CI, and the user has explicitly stated no intent to reintroduce cloud AI in the foreseeable future.
+
+**Decision.**
+
+- The active AI provider chain collapses to **`["ollama"]`**. No Gemini, no OpenAI, no Anthropic, no Groq.
+- `resolveChain()` in `src/lib/ai/index.ts` returns `["ollama"]` unconditionally; `AI_FALLBACK_CHAIN`, `DEFAULT_AI_PROVIDER`, and cloud API keys are ignored.
+- Cloud adapter files (`src/lib/ai/providers/{gemini,openai}.ts`) and their npm SDKs are **removed from the repo** (not kept as optional, unlike ADL #21).
+- Env vars removed from `.env.example`: `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GEMINI_MODEL`, `OPENAI_MODEL`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `AI_FALLBACK_CHAIN`, `DEFAULT_AI_PROVIDER`. Only `OLLAMA_BASE_URL` and `OLLAMA_MODEL` remain.
+- `AiProvider` interface stays unchanged so future re-introduction of a cloud provider is purely additive (non-breaking).
+- The streaming "no-Frankenstein" guard in `completeStream()` becomes vestigial (single-provider chain) but is retained at zero cost — protects any future re-expansion.
+- Historical `ChatMessage.provider` rows holding `"gemini"` or `"openai"` are left untouched as record-of-truth; new rows will always be `"ollama"`.
+
+**Consequences.**
+
+- −2 npm dependencies, −2 provider files, smaller `.env.example`, smaller mental footprint for every new contributor.
+- All AI features now hard-require `ollama serve` running locally. `AiUnavailableError` becomes terminal — no cloud safety net.
+- Vercel production deploy is **not viable** until self-hosted (see ADL #22) — Vercel cannot reach the user's home-PC Ollama. Production usage is the home-PC dev server for now.
+- Supersedes the **provider-choice** dimension of ADL #11, #21 (cloud-as-optional clause), #24, #25, #27, #28, #29, #30. Their *other* architectural decisions (SSE streaming protocol, chat persistence, persona system, action vocabulary, no-Frankenstein guard, JSON-safety retry) remain in force.
+- Audit / Backend / AI / Frontend / Master Orchestrator agent files that still describe the chain as Gemini-first must be updated to match — follow-up task.
+
+**Status.** Decided. Code cleanup tracked as a separate follow-up commit — this ADL precedes implementation per the orchestrator's mandatory "log before code" rule.
 | File | Status |
 |---|---|
 | `AGENT-ARCHITECT.md` | this file |

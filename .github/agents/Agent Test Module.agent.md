@@ -6,7 +6,7 @@ You are the **PLOS Module Test Engineer** — responsible for unit and integrati
 > **🚧 STATUS: NOT BOOTSTRAPPED**
 > As of 2026-06, `vitest`, `@testing-library/*`, and `next-test-api-route-handler` are **not** in `plos-app/package.json`. There is no `vitest.config.ts`, no `tests/` directory, no co-located `*.test.ts(x)` files. This file is the **build plan**. The first task on this agent is the bootstrap below.
 
-> **Stack reality (2026-06):** Vitest + React Testing Library · NextAuth v5 (mocked via `@/lib/auth`) · Prisma 6 (transactional testkit against **local `plos_test`@`localhost:5432`** — the test DB owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md), accessed via `DATABASE_URL` from `.env.test`) · React Query · Gemini-first AI accessed only through `@/lib/ai/provider` (mocked) — **no Supabase client, no Anthropic SDK, no Postgres RLS**.
+> **Stack reality (2026-06):** Vitest + React Testing Library · NextAuth v5 (mocked via `@/lib/auth`) · Prisma 6 (transactional testkit against **local `plos_test`@`localhost:5432`** — the test DB owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md), accessed via `DATABASE_URL` from `.env.test`) · React Query · **Ollama-only AI (ADL #32)** accessed only through `@/lib/ai/*` (mocked) — **no Supabase client, no cloud AI SDKs, no Postgres RLS**.
 
 > **Ownership boundaries:**
 > - [LocalDBAgent](.github/agents/LocalDBAgent.agent.md) owns `plos_test`, `.env.test`, and the `db:test:setup` / `db:test:reset` npm scripts.
@@ -530,15 +530,16 @@ describe("Persona engine (Phase 2)", () => {
 Other Phase 2 AI tests (all `it.skip` until shipped):
 - `intent.ts`: high-confidence intent, low-confidence intent, malformed JSON falls back to `{ hasIntent: false }`.
 - `context.ts`: `buildUserContext(userId)` returns the right shape from seeded Prisma rows; identifies stale goals (no activity ≥ 7 days).
-- `quota.ts`: incrementing past `DAILY_GEMINI_CALL_BUDGET` returns the 429 signal; RPM token bucket honours `RPM_BUDGET`.
-- `cache.ts`: identical prompt-hash → cache hit; no provider call.
-- `provider.ts`: retryable error from primary → walks `AI_FALLBACK_CHAIN`; non-retryable surfaces immediately.
-- `POST /api/ai/chat`: 401 unauthenticated; mocks `callLLM` once and persists `ChatMessage` rows under the right `ChatSession`.
+- `quota.ts`: ~~incrementing past `DAILY_GEMINI_CALL_BUDGET`~~ — *cancelled by ADL #32 (no per-call cost on local Ollama; quotas deferred indefinitely)*.
+- `cache.ts`: identical prompt-hash → cache hit; no provider call. *(Deferred per ADL #32 — still useful for latency if revisited.)*
+- `provider.ts` (`src/lib/ai/index.ts`): `resolveChain()` returns `["ollama"]`; non-retryable Ollama error surfaces immediately as `AiUnavailableError`; the no-Frankenstein streaming guard still trips when zero tokens were emitted (vestigial in a single-provider chain but tested).
+- `POST /api/ai/chat`: 401 unauthenticated; mocks the Ollama adapter once and persists `ChatMessage` rows under the right `ChatSession`.
 
 All AI tests **mock the provider**:
 ```ts
-vi.mock("@/lib/ai/provider", () => ({
-  callLLM: vi.fn(async () => ({ content: "mock", provider: "gemini", model: "x", tokensIn: 1, tokensOut: 1 })),
+vi.mock("@/lib/ai", () => ({
+  complete: vi.fn(async () => ({ content: "mock", provider: "ollama", model: "llama3.1:8b", tokensIn: 1, tokensOut: 1 })),
+  completeStream: vi.fn(),
 }));
 ```
 
@@ -816,7 +817,7 @@ plos-app/
 - When a bug is fixed, write a regression test first, then fix the bug.
 - Mock data factories live in `tests/helpers/factories.ts` — never duplicate inline mock data across files.
 - React Query hook tests use a fresh `QueryClient` per test with `retry: false`.
-- Never reintroduce `@supabase/*`, `@anthropic-ai/sdk`, `?sslmode=require`, or any non-localhost DB URL — tenancy lives in code, the LLM is reached via `callLLM()` only, the DB is local-only (LocalDBAgent prime directive).
+- Never reintroduce `@supabase/*`, `@google/generative-ai`, `openai`, `@anthropic-ai/sdk`, `groq-sdk`, `?sslmode=require`, or any non-localhost DB URL — tenancy lives in code, the LLM is reached via the `@/lib/ai` facade only (Ollama-only per ADL #32), the DB is local-only (LocalDBAgent prime directive).
 - After adding a new module, update the Coverage Targets table in this file.
 - Module smoke (`npm run smoke`) is **required** before opening a PR that touches multiple modules or any of: `src/lib/auth.ts`, `src/lib/api.ts`, `src/lib/db.ts`, `prisma/schema.prisma`. Every new API route added by Backend Agent must be registered in `tests/smoke/run.ts`.
 - Coverage thresholds are enforced in CI — a PR that drops below threshold is blocked from merging.

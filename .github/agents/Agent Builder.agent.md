@@ -88,7 +88,7 @@ npm run test:e2e:debug  # Playwright debugger
 | `Agent Architect.agent.md` | Schema models, folder structure, API contracts, ADL | **HIGH** — owns schema models (datasource URL = LocalDBAgent) | Active (synced 2026-06-08) |
 | `Backend Agent.agent.md` | API routes, Prisma client singleton, NextAuth | **HIGH** — owns `src/lib/db.ts`, consumes schema + env from peers | Active (synced 2026-06-08) |
 | `Frontend Agent.agent.md` | Next.js pages, components, hooks | Low — reads API only | Active (verified clean 2026-06-08 — no Supabase/DB refs) |
-| `AI Agent.agent.md` | LLM integration, personas, Gemini-first | Medium — reads DB via Backend `prisma` singleton | Active (synced 2026-06-08) |
+| `AI Agent.agent.md` | LLM integration, personas, **Ollama-only** (ADL #32) | Medium — reads DB via Backend `prisma` singleton | Active (synced 2026-06-15 — ADL #32 propagated) |
 | `Agent GIT.agent.md` | Git workflow, commits, PRs | None | Active |
 | `LocalDBAgent.agent.md` | Local Postgres infra (DEV 5432 / PROD 5433 Docker / TEST 5432), env files, datasource URLs, npm DB scripts | **HIGH** — sole owner of *where* DB runs | Active (synced 2026-06-08 — db.ts example fixed) |
 | `Agent Audit.agent.md` | Drift detection, self-update, compliance | Medium — reads all agents | Active (synced 2026-06-08 — LocalDBAgent compliance scans added) |

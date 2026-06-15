@@ -116,25 +116,15 @@ SESSION_COOKIE_NAME=plos.session-token
 RESEND_API_KEY
 RESEND_FROM_EMAIL
 
-# AI providers (Gemini-first, multi-provider)
-DEFAULT_AI_PROVIDER=gemini
-DEFAULT_AI_MODEL=gemini-flash-latest
-AI_FALLBACK_CHAIN                           # comma-separated, e.g. "openai,anthropic"
-GEMINI_API_KEY
-OPENAI_API_KEY                              # Phase 2 placeholder
-ANTHROPIC_API_KEY                           # Phase 2 placeholder
-OLLAMA_BASE_URL                             # Phase 2 placeholder
-GROQ_API_KEY                                # Phase 2 placeholder
-
-# Quotas / dev guards
-DAILY_GEMINI_CALL_BUDGET=800
-RPM_BUDGET=12
+# AI provider (Ollama-only — ADL #32)
+OLLAMA_BASE_URL=http://localhost:11434      # required — local Ollama daemon
+OLLAMA_MODEL=llama3.1:8b                    # any model pulled via `ollama pull <name>`
 
 # Cron
 CRON_SECRET                                 # required header for /api/cron/* routes
 ```
 
-> ⛔ Never prefix any of `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `RESEND_API_KEY`, or `CRON_SECRET` with `NEXT_PUBLIC_`. None of these belong in the browser bundle.
+> ⛔ Never prefix any of `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_SECRET`, `RESEND_API_KEY`, or `CRON_SECRET` with `NEXT_PUBLIC_`. None of these belong in the browser bundle.
 >
 > ⛔ Never write a `DATABASE_URL` that points to a non-`localhost` host. Any `*.supabase.co` / `neon.tech` / `railway.app` value is a 🔴 critical violation (LocalDBAgent prime directive).
 >
@@ -387,8 +377,8 @@ Schedule (Vercel example — only valid if/when a hosted DB returns):
 - [x] `/api/daily-plan/ai-{propose,propose-range,accept}` (AI Day Planner)
 - [x] Context engine — `src/lib/ai/context.ts` (`buildUserContext`, `markMemoriesUsed`)
 - [x] Nudge engine — `/api/cron/nudges` + Windows cron scripts under `scripts/cron/`
-- [ ] `AiUsage` quotas + `AiCache` short-circuit (M2.1 outstanding)
-- [ ] Anthropic / Groq adapters (placeholders in `src/lib/ai/`)
+- [ ] `AiUsage` quotas + `AiCache` short-circuit (deferred indefinitely — local Ollama has no per-call cost)
+- [ ] ~~Anthropic / Groq adapters~~ — *cancelled by ADL #32 (Ollama-only)*
 - [ ] Weekly digest — `/api/cron/weekly-digest`
 - [ ] Resend integration for digest emails
 

@@ -254,9 +254,9 @@ AUTH_TRUST_HOST=true
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 NODE_ENV="development"
 
-# --- AI (server-side only — never NEXT_PUBLIC_) ---
-ANTHROPIC_API_KEY=""
-OPENAI_API_KEY=""
+# --- AI (server-side only — Ollama-only per ADL #32) ---
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="llama3.1:8b"
 
 # --- Email (Resend) ---
 RESEND_API_KEY=""
@@ -287,9 +287,9 @@ AUTH_TRUST_HOST=true
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 NODE_ENV="production"
 
-# --- AI ---
-ANTHROPIC_API_KEY=""
-OPENAI_API_KEY=""
+# --- AI (Ollama-only per ADL #32) ---
+OLLAMA_BASE_URL="http://localhost:11434"
+OLLAMA_MODEL="llama3.1:8b"
 
 # --- Email ---
 RESEND_API_KEY=""
