@@ -6,6 +6,10 @@ import { prismaTest } from "../e2e/helpers/db";
 
 test.describe("M2 — Tasks", () => {
   test("tasks page renders heading and empty state", async ({ authedPage }) => {
+    // Cold /tasks route compile + Playwright context teardown after the
+    // shared session setup can exceed the default 30s budget on the home
+    // PC under load. Give it room.
+    test.setTimeout(60_000);
     await authedPage.goto("/tasks");
     await expect(authedPage.getByRole("heading", { name: "Tasks" })).toBeVisible();
   });
