@@ -6,8 +6,8 @@
 
 # Test info
 
-- Name: m12-chat.spec.ts >> M12.F — Action persistence by kind (smoke per type) >> create_habit → Habit row
-- Location: e2e\m12-chat.spec.ts:782:7
+- Name: m12-chat.spec.ts >> M12.E — Phantom-action invariant (catches the bug report) >> create_task prompt — claim ⇒ Task row exists
+- Location: e2e\m12-chat.spec.ts:574:7
 
 # Error details
 
