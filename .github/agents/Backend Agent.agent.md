@@ -72,7 +72,7 @@ npm run test:e2e:debug  # Playwright debugger
 
 > ⛔ If any step fails, **stop and report**. Never push new commits on top of a broken baseline.
 
-> 💡 **Backend extras:** If `src/lib/db.ts`, `src/app/api/**`, `src/lib/auth*.ts`, or `src/lib/validations/**` changed, prioritise `npm run test:int` (route handlers against `plos_test`) and `npm run test:e2e -- e2e/m00-auth.spec.ts` whenever auth is touched. New cron route → also `Invoke-RestMethod -Headers @{Authorization="Bearer $env:CRON_SECRET"} http://localhost:3000/api/cron/<name>` to confirm 200. New API route → verify `requireUserId()` is called before any Prisma query.
+> 💡 **Backend extras:** If `src/lib/db.ts`, `src/app/api/**`, `src/lib/auth*.ts`, or `src/lib/validations/**` changed, prioritise `npm run test:int` (route handlers against `plos_test`) and `npm run test:e2e -- e2e/m00-auth.spec.ts` whenever auth is touched. New cron route → also `Invoke-RestMethod -Headers @{"x-cron-secret"=$env:CRON_SECRET} -Method POST http://localhost:3000/api/cron/<name>` to confirm 200. New API route → verify `requireUserId()` is called before any Prisma query.
 
 ---
 
@@ -279,8 +279,8 @@ export async function POST(req: NextRequest) {
 | `/api/auth/sign-in` | POST | bcrypt verify → create `Session` row → set cookie |
 | `/api/auth/register` | POST | bcrypt hash → create `User` + `Session` |
 | `/api/auth/sign-out` | POST | Delete `Session` row + clear cookie |
-| `/api/auth/forgot-password` | POST | Issue `VerificationToken` (in-app reset, no email in Phase 1) |
-| `/api/auth/reset-password` | POST | Consume token → update `passwordHash` |
+| `/api/auth/forgot-password` | POST | Direct in-app reset (no token, no email) — verifies user exists then returns ok (ADL #13) |
+| `/api/auth/reset-password` | POST | Direct password update by `email` + `newPassword` (Phase 1, single-trusted-user) |
 | `/api/tasks` | GET, POST | Filters: `?view=`, `?q=`, `?projectId=`, `?priority=` |
 | `/api/tasks/[id]` | PATCH, DELETE | |
 | `/api/subtasks/[id]` | PATCH, DELETE | |
@@ -312,10 +312,24 @@ export async function POST(req: NextRequest) {
 | `/api/dev/login` | POST | **Dev only** — creates session for any given email |
 | `/api/dev/whoami` | GET | **Dev only** — current session/user/env summary |
 | `/api/ping` | GET | Health probe |
-| **TODO (Phase 2)** | | |
-| `/api/ai/chat` | POST | Gemini-first multi-provider chat (see AI Agent) |
-| `/api/ai/intent` | POST | Intent parser (chat → suggested tasks) |
-| `/api/cron/*` | POST | Vercel Cron entry points — must validate `Authorization: Bearer ${CRON_SECRET}` |
+| `/api/backlog` | GET, POST | Capture inbox — list / create `BacklogItem` |
+| `/api/backlog/[id]` | PATCH, DELETE | Edit · delete backlog item |
+| **Phase 2 — Shipped** | | |
+| `/api/ai/chat` | POST | **SSE streaming** chat. Body `{sessionId?, content, persona?}`. Persists user turn, loads history + context, streams tokens, runs intent extraction → applies actions, persists assistant turn with `actionsJson` receipts. Frame protocol: `data: {type:"session\|token\|done\|error",...}` then `data: [DONE]` |
+| `/api/ai/sessions` | GET, POST | List user's chat sessions (`?archived=true` to include archived) · create new |
+| `/api/ai/sessions/[id]` | GET, PATCH, DELETE | Read full session (with messages) · rename / pin / archive · delete |
+| `/api/ai/memory` | GET, POST | List / create long-term `AiMemory` rows (kind + source + salience) |
+| `/api/ai/memory/[id]` | PATCH, DELETE | Edit · delete memory |
+| `/api/ai/nudges` | GET | List active nudges for the current user |
+| `/api/ai/nudges/generate` | POST | Force per-user nudge generation (debug / manual trigger) |
+| `/api/ai/nudges/[id]/act` | POST | Mark nudge `ACTED` |
+| `/api/ai/nudges/[id]/dismiss` | POST | Mark nudge `DISMISSED` |
+| `/api/daily-plan/ai-propose` | POST | AI-generate a draft plan for a date (returns proposal, does not persist) |
+| `/api/daily-plan/ai-propose-range` | POST | AI-generate plans for a date range |
+| `/api/daily-plan/ai-accept` | POST | Persist an AI-proposed plan as the canonical `DailyPlan` |
+| `/api/cron/nudges` | POST | Nightly proactive nudge generator — `x-cron-secret` header (not Bearer) |
+| **TODO (Phase 2.1+)** | | |
+| `/api/cron/weekly-digest` | POST | Weekly summary email (planned) |
 
 ---
 
@@ -330,8 +344,8 @@ There are no Supabase Edge Functions. Cron jobs are Next.js route handlers trigg
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
-  const auth = req.headers.get("authorization");
-  if (auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  const secret = req.headers.get("x-cron-secret");
+  if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   // ...job logic...
@@ -365,13 +379,18 @@ Schedule (Vercel example — only valid if/when a hosted DB returns):
 - [x] `User.workMode` API
 - [x] `dev/*` routes (NODE_ENV gated)
 
-### Phase 2 — Intelligence (next)
-- [ ] `Persona`, `ChatSession`, `ChatMessage`, `AiUsage`, `AiCache` models
-- [ ] `/api/ai/chat`, `/api/ai/intent` routes (Gemini-first, multi-provider)
-- [ ] Context engine: builds user snapshot (active goals, today's tasks, streaks) for AI calls
-- [ ] Nudge engine — `/api/cron/nudges` + `Nudge` model
+### Phase 2 — Intelligence (in progress)
+- [x] `ChatSession`, `ChatMessage`, `AiMemory`, `Nudge`, `BacklogItem` models (ADL #23/#25/#26/#31)
+- [x] `/api/ai/chat` (SSE streaming) — intent extraction runs as a second pass after the stream completes
+- [x] `/api/ai/sessions/*`, `/api/ai/memory/*`, `/api/ai/nudges/*` user-facing routes
+- [x] `/api/backlog/*` (capture inbox)
+- [x] `/api/daily-plan/ai-{propose,propose-range,accept}` (AI Day Planner)
+- [x] Context engine — `src/lib/ai/context.ts` (`buildUserContext`, `markMemoriesUsed`)
+- [x] Nudge engine — `/api/cron/nudges` + Windows cron scripts under `scripts/cron/`
+- [ ] `AiUsage` quotas + `AiCache` short-circuit (M2.1 outstanding)
+- [ ] Anthropic / Groq adapters (placeholders in `src/lib/ai/`)
 - [ ] Weekly digest — `/api/cron/weekly-digest`
-- [ ] Resend integration for password-reset and digest emails
+- [ ] Resend integration for digest emails
 
 ### Phase 3 — Expansion
 - [ ] Finance: `FinanceAccount`, `Transaction`, `BudgetCategory` + APIs

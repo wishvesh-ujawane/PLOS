@@ -222,13 +222,16 @@ export function useCreateTask() {
 | `useGoals` (+ CRUD) | `hooks/useGoals.ts` | `/api/goals`, `/api/goals/[id]` |
 | `useHabits` (+ CRUD + check-in) | `hooks/useHabits.ts` | `/api/habits`, `/api/habits/[id]`, `/api/habits/[id]/log` |
 | `useProjects` (+ CRUD) | `hooks/useProjects.ts` | `/api/projects`, `/api/projects/[id]`, `/api/subtasks/*` |
-| `useDailyPlan` | `hooks/useDailyPlan.ts` | `/api/daily-plan` |
-| `useTimeBlocks` (+ CRUD) | `hooks/useTimeBlocks.ts` | `/api/time-blocks`, `/api/time-blocks/[id]` |
+| `useDailyPlan` | `hooks/useDailyPlan.ts` | `/api/daily-plan`, `/api/daily-plan/ai-{propose,propose-range,accept}` |
+| `useTimeBlocks` (+ CRUD) | `hooks/useTimeBlocks.ts` | `/api/time-blocks`, `/api/time-blocks/[id]`, `/api/time-blocks/{generate,replan,templates}` |
 | `useJournal` (+ CRUD) | `hooks/useJournal.ts` | `/api/journal`, `/api/journal/[id]` |
 | `useIdeas` (+ CRUD) | `hooks/useIdeas.ts` | `/api/ideas`, `/api/ideas/[id]` |
 | `useHealth` (+ logs) | `hooks/useHealth.ts` | `/api/health/*` |
 | `useLearning` (+ CRUD) | `hooks/useLearning.ts` | `/api/learning/*` |
-| `useChat` 🚧 (Phase 2) | `hooks/useChat.ts` | `/api/ai/chat`, `/api/ai/intent` |
+| `useBacklog` (+ CRUD) | `hooks/useBacklog.ts` | `/api/backlog`, `/api/backlog/[id]` |
+| `useChat` ✅ (sessions + SSE streaming + persona switch) | `hooks/useChat.ts` | `/api/ai/chat`, `/api/ai/sessions`, `/api/ai/sessions/[id]` |
+| `useMemory` (+ CRUD) | `hooks/useMemory.ts` | `/api/ai/memory`, `/api/ai/memory/[id]` |
+| `useNudges` (list + act + dismiss) | `hooks/useNudges.ts` | `/api/ai/nudges`, `/api/ai/nudges/[id]/{act,dismiss}` |
 
 Naming: hooks are **camelCase** (`useTasks`, not `use-tasks`). Files match: `useTasks.ts`.
 

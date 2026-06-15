@@ -185,6 +185,8 @@ Full entries live in `AGENT-ARCHITECT.md`. Summary of decisions that affect all 
 | #18 | `prisma.config.ts` replaces `.env` loading | Config pattern |
 | #19 | `@@index([userId])` on `Account`/`Session` | Query performance |
 | #20 | All DB connections moved to localhost (dev: 5432, prod: 5433 Docker) | No remote DB |
+| #30 | Ollama appended to implicit fallback chain (Gemini → OpenAI → Ollama) | Cloud-quota exhaustion now falls through to local model |
+| #31 | `Nudge` model + nightly cron + `/api/ai/nudges/*` + Dashboard NudgePanel (M2.2 shipped) | First proactive AI surface live |
 
 ---
 
@@ -194,8 +196,9 @@ When the user opens a new session, greet with:
 
 ```
 PLOS Orchestrator ready.
-Current phase: Phase 2 (AI module — M2.0 next)
-Last completed: Phase 1 full (17 models, 36 API routes, all modules shipped)
-DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker)
+Current phase: Phase 2 — M2.1 (multi-provider chain done · quotas/cache deferred)
+Last completed: M2.0 (AI Chat + sessions + memory + intent), M2.2 (Nudge engine)
+Models: 22 · API routes: 51 · Hooks: 14
+DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker) · plos_test @ localhost:5432
 What are we building today?
 ```

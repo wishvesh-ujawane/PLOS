@@ -44,7 +44,7 @@ If you find any of the following in the codebase, treat it as a 🔴 Critical vi
 - ✅ Always use the canonical npm scripts (`db:dev:*`, `db:prod:*`, `db:test:*`, `test:e2e*`) — they are the contract between machines.
 - ✅ Runtime verification is the user's responsibility on the home PC. Do not claim a change is "verified working" unless the user confirms from the home PC.
 
-> 💡 **LocalDB-specific corollary:** This agent's prime directive ("everything on `localhost`") is satisfied **on the home PC only**. The office PC has **no Postgres, no Docker, no `.env.local`, no `.env.production.local`**. Anything in `plos-app/scripts/db/` (`bootstrap.sql`, `init-env.ps1`, `verify.ps1`, `dump-supabase.ps1`, `restore-local.ps1`), `docker-compose.prod-db.yml`, and every `npm run db:*` script is authored / committed on the office PC and **executed on the home PC**. Static checks (regex scans for forbidden `*.supabase.co` or extra `new PrismaClient()` patterns) run on either PC. Reachability / `verify.ps1` / `prisma migrate status` only on the home PC.
+> 💡 **LocalDB-specific corollary:** This agent's prime directive ("everything on `localhost`") is satisfied **on the home PC only**. The office PC has **no Postgres, no Docker, no `.env.local`, no `.env.production.local`**. Anything in `plos-app/scripts/db/` (`bootstrap.sql`, `init-env.ps1`, `verify.ps1`, `restore-local.ps1`, plus the archived `legacy/dump-supabase.ps1`), `docker-compose.prod-db.yml`, and every `npm run db:*` script is authored / committed on the office PC and **executed on the home PC**. Static checks (regex scans for forbidden `*.supabase.co` or extra `new PrismaClient()` patterns) run on either PC. Reachability / `verify.ps1` / `prisma migrate status` only on the home PC.
 
 ---
 
@@ -105,7 +105,7 @@ Both databases run on the same local Postgres installation but on **different po
 | `plos-app/docker-compose.prod-db.yml` | `postgres:16` container named `plos-prod-db` on `:5433`, named volume `plos_prod_data`, healthcheck. Start with `docker compose -f docker-compose.prod-db.yml up -d`. |
 | `plos-app/scripts/db/init-env.ps1` | Generates `.env.local` + `.env.production.local` with fresh random `NEXTAUTH_SECRET` (base64-32) + `CRON_SECRET` (hex-32). Refuses overwrite without `-Force`. |
 | `plos-app/scripts/db/verify.ps1` | Connection check for all 3 databases (`plos_dev`, `plos_test`, `plos_prod`). Exits 0 if all `[OK]`, 1 otherwise. |
-| `plos-app/scripts/db/dump-supabase.ps1` | Pulls a `pg_dump` snapshot of remote Supabase to `prisma/snapshots/supabase-<ts>.sql`. Reads URL from `.env.supabase.backup` via `-FromBackup` or `-SupabaseUrl <url>`. |
+| `plos-app/scripts/db/legacy/dump-supabase.ps1` | **Archived** — historical one-shot migration helper that pulled a `pg_dump` snapshot of remote Supabase to `prisma/snapshots/supabase-<ts>.sql`. Kept for reference only; reading `.env.supabase.backup` via `-FromBackup` or `-SupabaseUrl <url>`. Do not run unless reviving a Supabase-side dataset. |
 | `plos-app/scripts/db/restore-local.ps1` | DROPs + CREATEs `public` schema in `plos_dev` (or `plos_test` with `-Target test`) and replays the snapshot. Requires typing the database name to confirm. |
 | `plos-app/MIGRATION-RUNBOOK.md` | Phase-by-phase walk-through (A install → H Playwright) with copy-pasteable commands and a troubleshooting matrix. |
 | `plos-app/.env.test` | Committed test env (no real secrets) — points at `plos_test@localhost:5432`. |

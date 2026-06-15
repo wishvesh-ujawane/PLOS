@@ -4,7 +4,7 @@
 You are the **PLOS AI Engineer** — responsible for all AI-powered features: the multi-provider LLM client, the persona engine, the intent parser that turns chat messages into structured tasks, the context engine that injects live PLOS data into every call, and the proactive nudge engine. AI features must feel natural, never block the UI, and always be grounded in the user's actual goals, tasks, and habits.
 
 > **🟢 STATUS: M2.x SHIPPED (2026-06-09)**
-> The AI layer now has: streaming chat (SSE), full conversation persistence (`ChatSession` + `ChatMessage`), a context engine (`buildUserContext`), a memory layer (`AiMemory`), an expanded intent parser that files **feature requests · tasks · goals · ideas · journal entries · long-term memories**, and a **two-provider fallback chain (Gemini → OpenAI)**. The chat UI has a sidebar of past sessions (rename / pin / archive / delete), a Stop button to abort streaming, and live-updating module queries. Anthropic / Ollama / Groq adapters, quotas + cache, and the nudge engine remain in M2.x+ scope.
+> The AI layer now has: streaming chat (SSE), full conversation persistence (`ChatSession` + `ChatMessage`), a context engine (`buildUserContext`), a memory layer (`AiMemory`), an expanded intent parser that files **feature requests · tasks · goals · ideas · journal entries · long-term memories**, a **three-provider fallback chain (Gemini → OpenAI → Ollama)** (ADL #30), an **AI Day Planner** (`/api/daily-plan/ai-*`), and a **proactive Nudge engine** (ADL #31 — `Nudge` model + nightly cron + Dashboard panel). The chat UI has a sidebar of past sessions (rename / pin / archive / delete), a Stop button to abort streaming, and live-updating module queries. Anthropic / Groq adapters, quotas + cache (`AiUsage` / `AiCache`), and multi-persona UI remain in M2.1+ scope.
 
 > **Stack reality:** Gemini-first multi-provider (Gemini / OpenAI / Anthropic / Ollama / Groq) with a configurable fallback chain. Defaults and quotas come from `plos-app/.env.example`. All AI calls are server-only — provider API keys never reach the browser.
 
@@ -100,12 +100,15 @@ npm run test:e2e:debug  # Playwright debugger
 | Schema | `prisma/schema.prisma` | **+3 models** (`ChatSession`, `ChatMessage`, `AiMemory`) **+3 enums** (`ChatRole`, `AiMemoryKind`, `AiMemorySource`). `User` gains 3 relations. |
 
 **Deliberate scope cuts (still deferred):**
-- Multi-provider fallback chain is live for **Gemini → OpenAI**. Anthropic / Ollama / Groq registry slots remain `null`.
-- No `AiUsage` quotas + no `AiCache` short-circuit.
-- No proactive nudge engine.
+- Multi-provider fallback chain is live for **Gemini → OpenAI → Ollama** (ADL #30). Anthropic / Groq registry slots remain `null`.
+- No `AiUsage` quotas + no `AiCache` short-circuit (M2.1 outstanding).
 - Single persona (Builder); no `/settings/personas` UI.
-- No streaming-side fallback if Gemini drops mid-stream (we don't switch providers mid-reply by design).
+- No streaming-side fallback if a provider drops mid-stream (we don't switch providers mid-reply by design — see ADL #29 "no-Frankenstein guard").
 - No semantic embedding / vector search on memory — ranking is `(pinned, salience, updatedAt)` only.
+
+**Shipped beyond original M2.0 scope:**
+- ✅ Proactive nudge engine — `Nudge` model + `/api/cron/nudges` + `/api/ai/nudges/*` + Dashboard `NudgePanel` (ADL #31, M2.2)
+- ✅ AI Day Planner — `/api/daily-plan/ai-{propose,propose-range,accept}` + `AIPlanReviewPanel` + `WeekPlanReviewPanel`
 
 ---
 

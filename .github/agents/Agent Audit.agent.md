@@ -11,6 +11,25 @@ Run me at the start of any new development session, after any large batch of com
 
 ---
 
+## Current Reality Snapshot (auto-updated 2026-06-15)
+
+- **Stack:** Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · Gemini → OpenAI → Ollama AI chain (ADL #30)
+- **DB instances reachable:** 🏠 not verified from office PC — re-run `verify.ps1` on home PC
+- **Prisma models:** **22** — Account, Session, VerificationToken, User, Project, Task, SubTask, Habit, HabitLog, Journal, DailyPlan, Goal, Idea, HealthLog, LearningItem, TimeBlock, TimeBlockTemplate, BacklogItem, ChatSession, ChatMessage, AiMemory, Nudge
+- **API routes:** **51** (incl. 9 AI routes, 1 cron, 3 dev-only)
+- **Hooks:** **14** — useBacklog, useChat, useDailyPlan, useGoals, useHabits, useHealth, useIdeas, useJournal, useLearning, useMemory, useNudges, useProjects, useTasks, useTimeBlocks
+- **requireUserId coverage:** **47/47** of guarded routes; 4 legitimate exceptions (cron `x-cron-secret` + 3 dev-only `NODE_ENV`-gated)
+- **LocalDBAgent compliance:** ✅ (after 2026-06-15 fixes: `db:dev:generate` added, `dump-supabase.ps1` archived to `legacy/`, schema reformatted)
+- **TypeScript:** ✅ clean as of 2026-06-15 (ChatPanel `SavedAs` union resynced with `src/lib/ai/actions.ts`)
+- **Outstanding security item:** `plos-app/.env.supabase.backup` still on disk with live creds — gitignored, but rotate the upstream Supabase password and delete the file
+- **Milestones complete:** M0.x · M1.1–M1.6 · M1.7 (Backlog) · M2.0 (Chat + sessions + memory + intent) · M2.2 (Nudge engine)
+- **Milestones in progress:** M1.7 Reviews/CommandPalette polish · M2.1 (multi-provider done; AiUsage/AiCache + Anthropic/Groq adapters outstanding)
+- **Milestones not started:** Phase 3 Finance/Relations APIs
+- **Agent files last synced:** 2026-06-15 (Orchestrator, Architect, Backend, Frontend, AI, LocalDB, Audit)
+- **Next audit trigger:** after `AiUsage`/`AiCache` lands, or after the next milestone is marked complete
+
+---
+
 ## Execution Environment (Dual-PC Workflow)
 
 > 🖥️ **Office PC = code + research only.**  🏠 **Home PC = the only place anything actually runs.**

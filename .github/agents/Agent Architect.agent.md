@@ -232,14 +232,20 @@ Do not change the provider, env-var names, or add cloud-specific fields (`shadow
 | Notes | `Journal`, `Idea` |
 | Health | `HealthLog` |
 | Learning | `LearningItem` |
+| Inbox | `BacklogItem` |
+| AI Chat | `ChatSession`, `ChatMessage` |
+| AI Memory | `AiMemory` |
+| AI Nudges | `Nudge` |
 
 ### Enums
 
-`WorkMode` · `ProjectType` · `ProjectStatus` · `Priority` (P1–P4) · `GoalHorizon` · `GoalCategory` · `HealthType` · `LearningType` · `LearningStatus` · `BlockKind` · `BlockSource`
+`WorkMode` · `ProjectType` · `ProjectStatus` · `Priority` (P1–P4) · `GoalHorizon` · `GoalCategory` · `HealthType` · `LearningType` · `LearningStatus` · `BlockKind` · `BlockSource` · `BacklogStatus` · `BacklogSource` · `ChatRole` · `AiMemoryKind` · `AiMemorySource` · `NudgeKind` · `NudgeStatus`
 
 ### Planned for later phases (not yet in schema)
 
-`Persona`, `ChatSession`, `ChatMessage`, `AiUsage`, `AiCache` (AI layer), `Finance*`, `Contact`/`Interaction` (Relations), `Review` (Weekly/Monthly reviews).
+`AiUsage`, `AiCache` (M2.1 quotas + short-circuit cache), `Finance*`, `Contact`/`Interaction` (Relations), `Review` (Weekly/Monthly reviews).
+
+> Note: `Persona` was originally planned as a DB model but ADL #24 replaced it with constants in `src/lib/ai/personas.ts` — no DB row required.
 
 ### Model invariants — must hold for every model
 
@@ -323,6 +329,8 @@ export async function GET() {
 | 27 | SSE streaming protocol for `/api/ai/chat` with framed event types `session\|token\|done\|error` + final `[DONE]` sentinel | Standard text/event-stream is debuggable in DevTools and trivially abortable via `AbortController` from the client. Framed JSON events let the server send a `session` id on the first frame (so the URL can update without a round-trip), then tokens, then a final `done` frame carrying the persisted `messageId` + `actions` receipts + provider metadata. No mid-stream provider fallback by design — if Gemini drops we surface the error frame and let the user retry | 2026-06 |
 | 28 | OpenAI adapter shipped as second production provider; `AiProvider` interface gains `defaultModel()`; streaming chunks tagged with the *real* provider+model | Per-provider model defaults (`OPENAI_MODEL` → `gpt-4o-mini`, `GEMINI_MODEL` → `gemini-1.5-flash`) prevent the shared `DEFAULT_AI_MODEL` (a Gemini name) from leaking into OpenAI calls. The streaming wrapper in `src/lib/ai/index.ts` now reads `provider.defaultModel()` per attempt instead of hardcoding the Gemini default, so `_count` UI badges and persisted `ChatMessage.model` correctly reflect which provider actually answered. OpenAI streaming intentionally disables JSON mode (partial JSON is unparseable) — JSON callers must use `complete()` | 2026-06 |
 | 29 | **Implicit fallback chain** + **no-Frankenstein streaming guard** in `resolveChain()` / `completeStream()` | `AI_FALLBACK_CHAIN` is now optional — any provider with a working API key gets auto-appended after `DEFAULT_AI_PROVIDER`, so a user who drops `OPENAI_API_KEY` into `.env.local` immediately gets failover when Gemini 503's. Iteration tracks `yieldedAny`: if zero tokens were emitted, the next provider is tried; if any tokens reached the client, we throw rather than mix two replies. Explicit `AI_FALLBACK_CHAIN` still wins over implicit ordering | 2026-06 |
+| 30 | Ollama appended to the implicit fallback chain (chain order: Gemini → OpenAI → Ollama; primary still wins) | A previous comment in `resolveChain()` claimed Ollama would appear twice if added to the implicit list — wrong, the `seen` Set already dedupes. Symptom before the fix: cloud-quota exhaustion surfaced "All AI providers failed" to the user even with `ollama serve` running. Now local Ollama is the last-resort safety net for every cloud-primary chain | 2026-06 |
+| 31 | `Nudge` model + per-user/proactive engine (`src/lib/ai/nudges.ts`) + `/api/cron/nudges` (`x-cron-secret` header) + `/api/ai/nudges/*` user-facing routes (`generate`, `[id]/act`, `[id]/dismiss`) + `NudgePanel` on Dashboard | First proactive AI surface. Cron runs nightly, walks every user updated in the last 14 days, generates 0..N suggestions, dedupes against active rows. Status state machine: `ACTIVE → ACTED/DISMISSED/EXPIRED`. Indexed on `(userId, status, createdAt DESC)`. Windows cron scripts under `scripts/cron/run-nudges.{bat,ps1}` mirror the Vercel cron entry point | 2026-06 |
 
 ---
 
