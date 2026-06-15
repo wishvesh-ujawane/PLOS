@@ -31,6 +31,7 @@ import {
   CalendarCheck,
   Sun,
   CheckCircle2,
+  RotateCw,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -477,12 +478,18 @@ function MessageBubble({
   actions,
   streaming,
   error,
+  onRetry,
+  canRetry,
 }: {
   role: "USER" | "ASSISTANT" | "SYSTEM";
   content: string;
   actions?: SavedAs[];
   streaming?: boolean;
   error?: string | null;
+  /** When provided, a Retry icon button is rendered next to the assistant bubble. */
+  onRetry?: () => void;
+  /** Disables the Retry button (e.g. another stream is in flight). */
+  canRetry?: boolean;
 }) {
   const isUser = role === "USER";
   const Icon = isUser ? UserIcon : Bot;
@@ -532,6 +539,27 @@ function MessageBubble({
               <SavedChip key={i} saved={a} />
             ))}
           </div>
+        )}
+        {onRetry && !streaming && (
+          <button
+            type="button"
+            onClick={onRetry}
+            disabled={!canRetry}
+            className={cn(
+              "inline-flex w-fit items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors",
+              canRetry
+                ? "hover:bg-accent hover:text-foreground"
+                : "cursor-not-allowed opacity-40",
+            )}
+            title={
+              canRetry
+                ? "Regenerate this reply"
+                : "Wait for the current reply to finish"
+            }
+          >
+            <RotateCw className="h-3 w-3" />
+            <span>Retry</span>
+          </button>
         )}
       </div>
       {isUser && (
@@ -879,6 +907,36 @@ export function ChatPanel() {
 
   const showIntro = !activeId && messages.length === 0 && !sending;
 
+  // Pending-generation detection (audit follow-up 2026-06-15):
+  // If the persisted session ends on a USER message and we're not currently
+  // streaming a draft, the server is still mid-stream / mid-extraction from
+  // a previous visit (the user clicked away and came back). Show a
+  // placeholder "still generating\u2026" bubble and lock the composer so
+  // they can't accidentally trigger a parallel duplicate reply. The
+  // useChatSession hook is already polling every 2s in this state.
+  const lastPersisted = persisted.length > 0 ? persisted[persisted.length - 1] : null;
+  const hasStreamingDraft = draftMessages.some(
+    (m) => "streaming" in m && (m as { streaming?: boolean }).streaming,
+  );
+  const serverPending =
+    !!lastPersisted && lastPersisted.role === "USER" && !hasStreamingDraft && !sending;
+
+  // Retry: re-send the USER message whose ASSISTANT reply you're looking at.
+  // For a draft message, fall back to the most recent userTurn we sent in
+  // this session. canRetry is gated on "no other stream in flight".
+  function retryAtIndex(idx: number) {
+    if (sending || serverPending) return;
+    // Walk back from `idx` to find the nearest preceding USER message.
+    for (let i = idx - 1; i >= 0; i--) {
+      const prev = messages[i];
+      if (prev.role === "USER") {
+        send(prev.content);
+        return;
+      }
+    }
+    toast.error("Couldn't find the original prompt to retry.");
+  }
+
   return (
     <div className="relative flex h-[calc(100vh-7rem)] -m-6 overflow-hidden border-t border-border">
       <ChatSidebar
@@ -923,13 +981,16 @@ export function ChatPanel() {
           )}
           {showIntro && <IntroCard personaId={pendingPersonaId} onPick={(s) => send(s)} />}
           <div className="mx-auto flex max-w-3xl flex-col gap-4">
-            {messages.map((m) => {
+            {messages.map((m, idx) => {
               const isDraft = "streaming" in m;
               const actions = isDraft
                 ? m.actions
                 : ((m as ChatMessageRow).actionsJson as SavedAs[] | null) ?? undefined;
               const streaming = isDraft ? m.streaming : false;
               const error = isDraft ? m.error : null;
+              // Retry is offered on every ASSISTANT bubble (and the user can
+              // also click it on an errored draft to re-run the prompt).
+              const canShowRetry = m.role === "ASSISTANT" && !streaming;
               return (
                 <MessageBubble
                   key={m.id}
@@ -938,9 +999,23 @@ export function ChatPanel() {
                   actions={actions ?? undefined}
                   streaming={streaming}
                   error={error}
+                  onRetry={canShowRetry ? () => retryAtIndex(idx) : undefined}
+                  canRetry={!sending && !serverPending}
                 />
               );
             })}
+            {serverPending && (
+              <MessageBubble
+                role="ASSISTANT"
+                content=""
+                streaming
+              />
+            )}
+            {serverPending && (
+              <div className="mx-auto text-[11px] text-muted-foreground">
+                Reply still generating from your previous visit… this view auto-refreshes.
+              </div>
+            )}
           </div>
         </div>
 
@@ -952,8 +1027,13 @@ export function ChatPanel() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Talk to ${activePersona.label}… (Shift+Enter for new line)`}
+              placeholder={
+                serverPending
+                  ? "Reply still generating\u2026 wait for it to finish"
+                  : `Talk to ${activePersona.label}\u2026 (Shift+Enter for new line)`
+              }
               rows={1}
+              disabled={serverPending}
               className="max-h-40 min-h-[40px] resize-none"
             />
             {sending ? (
@@ -968,9 +1048,13 @@ export function ChatPanel() {
             ) : (
               <Button
                 onClick={() => send(input)}
-                disabled={!input.trim()}
+                disabled={!input.trim() || serverPending}
                 size="icon"
-                title="Send (Enter)"
+                title={
+                  serverPending
+                    ? "A reply is still generating— wait for it before sending"
+                    : "Send (Enter)"
+                }
               >
                 <Send className="h-4 w-4" />
               </Button>

@@ -67,6 +67,30 @@ export function useChatSession(id: string | null) {
       api<{ session: ChatSessionDetail }>(`/api/ai/sessions/${id}`).then(
         (r) => r.session,
       ),
+    // Poll every 2s while the conversation is in a pending state — the last
+    // persisted message is a USER row with no following ASSISTANT, meaning
+    // the server is still mid-stream / mid-extraction (possibly from a
+    // previous visit if the user navigated away mid-turn). The poll stops
+    // as soon as an ASSISTANT row lands. Capped via staleTime to avoid
+    // hammering when we're not pending.
+    refetchInterval: (query) => {
+      const data = query.state.data as ChatSessionDetail | undefined;
+      const msgs = data?.messages;
+      if (!msgs?.length) return false;
+      const last = msgs[msgs.length - 1];
+      if (last.role === "USER") return 2000;
+      // Assistant row landed but actionsJson may still be null (extraction
+      // running in background). Poll a few more times to catch chips.
+      if (
+        last.role === "ASSISTANT" &&
+        last.actionsJson == null &&
+        Date.now() - new Date(last.createdAt).getTime() < 20_000
+      ) {
+        return 2500;
+      }
+      return false;
+    },
+    refetchIntervalInBackground: false,
   });
 }
 
