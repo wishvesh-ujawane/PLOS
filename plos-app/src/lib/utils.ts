@@ -45,22 +45,39 @@ export function addDaysIso(iso: string, days: number): string {
 }
 
 /**
- * Default display format for PLOS dates: DD-MM-YYYY in IST.
- * Pass `opts` to override (e.g. include weekday); when opts are passed the
- * formatter falls through to `en-GB` so callers can request `weekday: "long"`
- * etc. without losing the DD-MM-YYYY convention.
+ * Returns the English ordinal suffix for a day-of-month number.
+ * 1 -> st, 2 -> nd, 3 -> rd, 4..20 -> th, 21 -> st, 22 -> nd, 23 -> rd, etc.
+ */
+function ordinalSuffix(day: number): string {
+  const d = day % 100;
+  if (d >= 11 && d <= 13) return "th";
+  switch (d % 10) {
+    case 1: return "st";
+    case 2: return "nd";
+    case 3: return "rd";
+    default: return "th";
+  }
+}
+
+/**
+ * Default display format for PLOS dates: "15th June, 2026" — ordinal day,
+ * full month name, and year, computed in IST. Pass `opts` to override
+ * (e.g. add weekday); when opts are passed the formatter falls through to
+ * `en-GB` so callers can request `weekday: "long"` etc.
  */
 export function formatDate(d: Date | string, opts?: Intl.DateTimeFormatOptions) {
   const date = typeof d === "string" ? new Date(d) : d;
   if (!opts) {
-    return new Intl.DateTimeFormat("en-GB", {
+    const parts = new Intl.DateTimeFormat("en-GB", {
       timeZone: PLOS_TIMEZONE,
-      day: "2-digit",
-      month: "2-digit",
+      day: "numeric",
+      month: "long",
       year: "numeric",
-    })
-      .format(date)
-      .replace(/\//g, "-");
+    }).formatToParts(date);
+    const day = parts.find((p) => p.type === "day")?.value ?? "";
+    const month = parts.find((p) => p.type === "month")?.value ?? "";
+    const year = parts.find((p) => p.type === "year")?.value ?? "";
+    return `${day}${ordinalSuffix(Number(day))} ${month}, ${year}`;
   }
   return new Intl.DateTimeFormat("en-GB", {
     timeZone: PLOS_TIMEZONE,
@@ -69,7 +86,7 @@ export function formatDate(d: Date | string, opts?: Intl.DateTimeFormatOptions) 
 }
 
 /**
- * Full display: "Monday, 15-06-2026" — weekday in IST + DD-MM-YYYY.
+ * Full display: "Monday, 15th June 2026" — weekday in IST + ordinal date.
  * Use for page headers and prominent "today" labels.
  */
 export function formatDateWithWeekday(d: Date | string): string {
@@ -78,5 +95,14 @@ export function formatDateWithWeekday(d: Date | string): string {
     timeZone: PLOS_TIMEZONE,
     weekday: "long",
   }).format(date);
-  return `${weekday}, ${formatDate(date)}`;
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PLOS_TIMEZONE,
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).formatToParts(date);
+  const day = parts.find((p) => p.type === "day")?.value ?? "";
+  const month = parts.find((p) => p.type === "month")?.value ?? "";
+  const year = parts.find((p) => p.type === "year")?.value ?? "";
+  return `${weekday}, ${day}${ordinalSuffix(Number(day))} ${month} ${year}`;
 }

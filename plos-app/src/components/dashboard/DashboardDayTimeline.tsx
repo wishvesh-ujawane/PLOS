@@ -111,34 +111,39 @@ export function DashboardDayTimeline() {
     );
   }
 
-  // "Monday, 15-06-2026" — weekday + DD-MM-YYYY in IST.
+  // "Monday, 15th June 2026" — weekday + ordinal date in IST.
   const dateLabel = formatDateWithWeekday(new Date());
 
   return (
-    <Card className="space-y-3 p-4">
-      <header className="flex items-center justify-between gap-3">
-        <div>
+    <Card className="space-y-3 p-3">
+      <header className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
             <Clock className="h-4 w-4 text-primary" /> Your day
           </h2>
-          <p className="text-xs text-muted-foreground">
-            {dateLabel} · {data?.workMode}
+          <p className="truncate text-[11px] text-muted-foreground">
+            {dateLabel}
           </p>
+          {data?.workMode && (
+            <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
+              {data.workMode}
+            </span>
+          )}
         </div>
         <Link
           href="/planning"
-          className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+          className="shrink-0 inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
         >
-          Open planner <ChevronRight className="h-3 w-3" />
+          Planner <ChevronRight className="h-3 w-3" />
         </Link>
       </header>
 
       {topPriorities.length > 0 && (
-        <div className="rounded-md border border-border/60 bg-card/40 p-2.5">
+        <div className="rounded-md border border-border/60 bg-card/40 p-2">
           <div className="mb-1 flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
             <Target className="h-3 w-3" /> Top priorities
           </div>
-          <ol className="ml-4 list-decimal space-y-0.5 text-sm">
+          <ol className="ml-4 list-decimal space-y-0.5 text-xs">
             {topPriorities.map((p, i) => (
               <li key={i}>{p}</li>
             ))}
@@ -146,9 +151,12 @@ export function DashboardDayTimeline() {
         </div>
       )}
 
+      {/* Scrollable list — confined to viewport on lg+ so it scrolls
+          independently inside the sticky side rail without hijacking the
+          page scroll. */}
       <div
         ref={scrollerRef}
-        className="max-h-[480px] space-y-1.5 overflow-y-auto pr-1"
+        className="max-h-[60vh] lg:max-h-[calc(100vh-12rem)] space-y-1.5 overflow-y-auto pr-1"
       >
         {blocks.map((b) => {
           const meta = BLOCK_KIND_META[b.kind];
@@ -160,7 +168,7 @@ export function DashboardDayTimeline() {
               key={b.id}
               href={`/planning?date=${date}`}
               className={cn(
-                "flex items-stretch gap-3 rounded-md border border-border/60 bg-card/30 p-2 transition hover:border-foreground/30",
+                "flex items-stretch gap-2 rounded-md border border-border/60 bg-card/30 p-1.5 transition hover:border-foreground/30",
                 meta.bg,
                 status.state === "past" && "opacity-50",
                 status.state === "now" && "ring-2 ring-primary/70 shadow-[0_0_0_4px] shadow-primary/10",
@@ -169,20 +177,17 @@ export function DashboardDayTimeline() {
             >
               <div className={cn("w-1 shrink-0 rounded-full", meta.bar)} />
               <div className="flex-1 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn("text-xs font-medium", meta.text)}>
-                    {minToHHMM(b.startMin)} – {minToHHMM(b.endMin)}
-                  </span>
-                  <span className="text-xs uppercase tracking-wide text-muted-foreground">
-                    {meta.label}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className={cn("text-[11px] font-medium", meta.text)}>
+                    {minToHHMM(b.startMin)}–{minToHHMM(b.endMin)}
                   </span>
                   {status.state === "now" && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-primary">
                       <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> Now
                     </span>
                   )}
                   {status.state === "next" && !hasActiveNow && (
-                    <span className="rounded-full bg-foreground/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-foreground/70">
+                    <span className="rounded-full bg-foreground/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-foreground/70">
                       Next
                     </span>
                   )}
@@ -194,12 +199,7 @@ export function DashboardDayTimeline() {
                     <CheckCircle2 className="h-3 w-3 text-foreground/40" />
                   )}
                 </div>
-                <p className="text-sm font-medium">{b.title}</p>
-                {b.notes && (
-                  <p className="line-clamp-2 text-[11px] text-muted-foreground">
-                    {b.notes.startsWith("AI: ") ? b.notes.slice(4) : b.notes}
-                  </p>
-                )}
+                <p className="truncate text-xs font-medium">{b.title}</p>
               </div>
             </Link>
           );

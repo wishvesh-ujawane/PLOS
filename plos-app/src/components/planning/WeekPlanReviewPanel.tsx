@@ -241,17 +241,16 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
 function formatDayTab(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
-  // Compact tab label: "Mon, 15-06" — weekday + DD-MM (no year), in IST.
+  // Compact tab label: "Mon, 15 Jun" — weekday + day + short month, in IST.
+  // Avoids ordinals here because tabs are width-constrained.
   const weekday = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
     weekday: "short",
   }).format(date);
   const dayMonth = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kolkata",
-    day: "2-digit",
-    month: "2-digit",
-  })
-    .format(date)
-    .replace(/\//g, "-");
+    day: "numeric",
+    month: "short",
+  }).format(date);
   return `${weekday}, ${dayMonth}`;
 }

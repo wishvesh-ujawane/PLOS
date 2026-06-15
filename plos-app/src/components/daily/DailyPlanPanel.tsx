@@ -82,7 +82,7 @@ export function DailyPlanPanel() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <Skeleton className="h-72" />
         <Skeleton className="h-72" />
       </div>
@@ -90,7 +90,7 @@ export function DailyPlanPanel() {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid gap-4 xl:grid-cols-2">
       <section className="rounded-lg border border-input bg-card/40 p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
