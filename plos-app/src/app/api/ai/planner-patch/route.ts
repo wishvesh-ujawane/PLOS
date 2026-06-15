@@ -25,7 +25,11 @@ export async function POST(req: NextRequest) {
     const userId = await requireUserId();
     const body = await req.json();
     const { date, message } = plannerPatchRequestSchema.parse(body);
-    const dateObj = new Date(date + "T00:00:00");
+    // Parse as UTC midnight to match POST /api/time-blocks and
+    // GET /api/planning/day — the @db.Date column stores a UTC calendar
+    // date, so any local-midnight parse skews by one day in positive
+    // timezones.
+    const dateObj = new Date(date);
 
     // Resolve WorkMode from the user's default mapped through the weekday.
     const user = await prisma.user.findUnique({

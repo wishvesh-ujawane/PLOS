@@ -8,15 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useJournalDay, useJournalList, useUpsertJournal } from "@/hooks/useJournal";
+import { formatDateWithWeekday, todayIsoIst } from "@/lib/utils";
 
 const MOODS = ["😊", "🙂", "😐", "😕", "😣", "🔥", "🧘"];
 
 function todayISO(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  // Anchor "today" to the user's IST calendar day rather than the browser's
+  // local timezone, so the journal is consistent across devices.
+  return todayIsoIst();
 }
 
 function shiftDay(iso: string, delta: number): string {
@@ -27,8 +26,9 @@ function shiftDay(iso: string, delta: number): string {
 }
 
 function fmtPretty(iso: string): string {
+  // "Monday, 15-06-2026" — weekday + DD-MM-YYYY in IST.
   const d = new Date(iso + "T00:00:00Z");
-  return d.toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
+  return formatDateWithWeekday(d);
 }
 
 export function JournalView() {

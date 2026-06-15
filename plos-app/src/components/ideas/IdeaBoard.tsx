@@ -15,7 +15,7 @@ import {
   type IdeaItem,
 } from "@/hooks/useIdeas";
 import { Lightbulb, Plus, Search, Trash2, Archive, Tag, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export function IdeaBoard() {
@@ -232,7 +232,7 @@ function IdeaCard({ idea, onTagClick }: { idea: IdeaItem; onTagClick: (t: string
         </div>
       </div>
       <div className="text-[11px] text-muted-foreground">
-        {new Date(idea.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+        {formatDate(idea.createdAt)}
       </div>
     </Card>
   );

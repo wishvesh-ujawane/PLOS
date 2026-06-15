@@ -174,7 +174,7 @@ export const TACTICIAN_PERSONA: Persona = {
 
 CONTEXT — THE APP:
 You see PERSONAL CONTEXT below: active goals, open tasks (with priority,
-due date, project), habits this week, today's UTC date. Use it. Reference
+due date, project), habits this week, today's IST date. Use it. Reference
 specific tasks and projects by name when relevant.
 
 YOUR JOB:

@@ -6,6 +6,7 @@
  * where, so the chat UI can render confirmation chips.
  */
 import { prisma } from "@/lib/db";
+import { todayIsoIst } from "@/lib/utils";
 import type { AiAction } from "./envelope";
 import type { Priority, BacklogStatus, BacklogSource, ProjectType, WorkMode } from "@prisma/client";
 
@@ -47,19 +48,26 @@ function parseLooseDate(input: string | undefined): Date | undefined {
   // Local LLMs (Llama 3.1, qwen2.5, etc.) frequently emit dates from their
   // training-data window (typically 2023–2024) even when the system prompt
   // states today's date. Guard the persistence layer: if a date is more
-  // than 30 days in the past, drop the year and rebase to the same month/day
-  // in the current or next calendar year (whichever is closer in the
-  // future). This keeps "Friday" / "next Monday" intent intact while
-  // refusing to silently file a 2024 due-date on a task created in 2026.
-  const now = new Date();
-  const cutoff = now.getTime() - 30 * 86_400_000;
+  // than 30 days in the past relative to the user's IST "today", drop the
+  // year and rebase to the same month/day in the current or next calendar
+  // year (whichever is closer in the future). This keeps "Friday" /
+  // "next Monday" intent intact while refusing to silently file a 2024
+  // due-date on a task created in 2026.
+  //
+  // Baseline is IST (Asia/Kolkata, +5:30) so a midnight-IST task created
+  // in the 5h30m window before UTC midnight isn't accidentally judged
+  // against yesterday's calendar.
+  const istTodayIso = todayIsoIst();
+  const istToday = new Date(`${istTodayIso}T00:00:00.000Z`);
+  const istYear = Number(istTodayIso.slice(0, 4));
+  const cutoff = istToday.getTime() - 30 * 86_400_000;
   if (parsed.getTime() >= cutoff) return parsed;
 
   const m = parsed.getUTCMonth();
   const d = parsed.getUTCDate();
-  const candidateThisYear = new Date(Date.UTC(now.getUTCFullYear(), m, d));
+  const candidateThisYear = new Date(Date.UTC(istYear, m, d));
   if (candidateThisYear.getTime() >= cutoff) return candidateThisYear;
-  return new Date(Date.UTC(now.getUTCFullYear() + 1, m, d));
+  return new Date(Date.UTC(istYear + 1, m, d));
 }
 
 function tiptapDocFromText(text: string) {

@@ -16,7 +16,7 @@ import {
   type GoalItem,
 } from "@/hooks/useGoals";
 import { Plus, Target, Check, Pencil, Trash2, Calendar } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, formatDate } from "@/lib/utils";
 import { toast } from "sonner";
 
 export function GoalList() {
@@ -245,7 +245,7 @@ function GoalCard({ goal, onEdit }: { goal: GoalItem; onEdit: () => void }) {
         {goal.targetDate ? (
           <span className="inline-flex items-center gap-1">
             <Calendar className="h-3 w-3" />
-            {new Date(goal.targetDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+            {formatDate(goal.targetDate)}
             {daysLeft !== null ? (
               <span className={cn(daysLeft < 0 && "text-destructive")}>
                 · {daysLeft < 0 ? `${Math.abs(daysLeft)}d overdue` : `${daysLeft}d left`}

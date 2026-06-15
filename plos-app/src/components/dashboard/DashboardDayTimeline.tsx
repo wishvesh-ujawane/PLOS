@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { cn, formatDateWithWeekday } from "@/lib/utils";
 import { BLOCK_KIND_META } from "@/components/planning/kindMeta";
 import { minToHHMM } from "@/lib/planning/timeBlocks";
 import { usePlanningDay, type PlanningBlock } from "@/hooks/usePlanningDay";
@@ -111,11 +111,8 @@ export function DashboardDayTimeline() {
     );
   }
 
-  const dateLabel = new Date().toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "short",
-    day: "numeric",
-  });
+  // "Monday, 15-06-2026" — weekday + DD-MM-YYYY in IST.
+  const dateLabel = formatDateWithWeekday(new Date());
 
   return (
     <Card className="space-y-3 p-4">

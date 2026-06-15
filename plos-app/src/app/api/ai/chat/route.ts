@@ -38,6 +38,7 @@ import { extractActions } from "@/lib/ai/intent";
 import { applyAction, type SavedAs } from "@/lib/ai/actions";
 import type { AiMessage } from "@/lib/ai/types";
 import type { Prisma } from "@prisma/client";
+import { PLOS_TIMEZONE, todayIsoIst } from "@/lib/utils";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -124,27 +125,33 @@ export async function POST(req: NextRequest) {
     // asked for relative dates ("this Friday", "next week") unless we make
     // the current date impossible to ignore. The 7-day map disambiguates
     // common phrases without leaving the model to do calendar arithmetic.
+    //
+    // All dates are computed in IST (Asia/Kolkata, +5:30) — the user's home
+    // timezone — so "tomorrow" doesn't drift to the wrong calendar day in
+    // the 5h30m window after IST midnight when UTC is still on the prior day.
     const now = new Date();
-    const todayIso = now.toISOString().slice(0, 10);
-    const weekdayLong = now.toLocaleDateString("en-US", {
+    const todayIso = todayIsoIst(now);
+    const istFmt = new Intl.DateTimeFormat("en-GB", {
+      timeZone: PLOS_TIMEZONE,
       weekday: "long",
-      timeZone: "UTC",
     });
+    const weekdayLong = istFmt.format(now);
     const upcoming: string[] = [];
     for (let i = 1; i <= 7; i++) {
       const d = new Date(now.getTime() + i * 86_400_000);
-      const iso = d.toISOString().slice(0, 10);
-      const dow = d.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+      const iso = todayIsoIst(d);
+      const dow = istFmt.format(d);
       const label = i === 1 ? "tomorrow" : `next ${dow}`;
       upcoming.push(`- ${dow} (${iso}) = ${label}`);
     }
+    const currentYear = todayIso.slice(0, 4);
     const dateBlock =
-      `=== CURRENT DATE (authoritative â€” override any other date you think it is) ===\n` +
-      `Today is ${weekdayLong}, ${todayIso} (UTC).\n` +
+      `=== CURRENT DATE (authoritative — override any other date you think it is) ===\n` +
+      `Today is ${weekdayLong}, ${todayIso} (IST, Asia/Kolkata).\n` +
       `Upcoming 7 days:\n${upcoming.join("\n")}\n` +
       `When the user says "today", "tomorrow", "this <weekday>", "next <weekday>",\n` +
       `or "in N days", resolve against ${todayIso}. Never use a year older than\n` +
-      `${now.getUTCFullYear()} for new tasks or appointments. If you are unsure of\n` +
+      `${currentYear} for new tasks or appointments. If you are unsure of\n` +
       `a date, ask the user instead of guessing.\n` +
       `=== END CURRENT DATE ===\n`;
 

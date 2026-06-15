@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/store/useAppStore";
 import { Button } from "@/components/ui/button";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDateWithWeekday } from "@/lib/utils";
 import { Command, Menu } from "lucide-react";
 import type { WorkMode } from "@prisma/client";
 
@@ -17,7 +17,8 @@ export function TopBar({ initialWorkMode }: { initialWorkMode: WorkMode }) {
   const [today, setToday] = useState<string>("");
 
   useEffect(() => {
-    setToday(formatDate(new Date(), { weekday: "long" }));
+    // "Monday, 15-06-2026" — weekday + DD-MM-YYYY in IST.
+    setToday(formatDateWithWeekday(new Date()));
     // hydrate workMode from server on first mount
     setWorkMode(initialWorkMode);
   }, [initialWorkMode, setWorkMode]);

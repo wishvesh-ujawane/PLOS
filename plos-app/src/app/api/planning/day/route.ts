@@ -27,7 +27,11 @@ export async function GET(req: NextRequest) {
       workMode: searchParams.get("workMode") ?? undefined,
     });
 
-    const dateObj = new Date(parsed.date + "T00:00:00");
+    // Parse as UTC midnight to match POST /api/time-blocks (which uses
+    // `new Date(data.date)`) — Prisma's `@db.Date` column round-trips the
+    // UTC calendar date, so any other parsing risks a one-day skew in
+    // positive timezones (e.g. IST).
+    const dateObj = new Date(parsed.date);
 
     // Resolve workMode: explicit query param > user's default mapped via weekday.
     let workMode = parsed.workMode;

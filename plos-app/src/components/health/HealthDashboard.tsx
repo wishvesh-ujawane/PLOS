@@ -22,7 +22,7 @@ import {
   Dumbbell,
   Plus,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, todayIsoIst } from "@/lib/utils";
 import { toast } from "sonner";
 
 type StatDef = {
@@ -247,7 +247,7 @@ function LogDialog({
   onOpenChange: (v: boolean) => void;
 }) {
   const [type, setType] = React.useState<HealthType>(defaultType);
-  const [date, setDate] = React.useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = React.useState(todayIsoIst());
   const [value, setValue] = React.useState("");
   const [note, setNote] = React.useState("");
   const create = useCreateHealthLog();
@@ -257,7 +257,7 @@ function LogDialog({
       setType(defaultType);
       setValue("");
       setNote("");
-      setDate(new Date().toISOString().slice(0, 10));
+      setDate(todayIsoIst());
     }
   }, [open, defaultType]);
 

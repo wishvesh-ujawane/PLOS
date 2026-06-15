@@ -11,6 +11,7 @@
  * rich enough to feel personal.
  */
 import { prisma } from "@/lib/db";
+import { todayIsoIst } from "@/lib/utils";
 
 const MAX_GOALS = 5;
 const MAX_TASKS = 8;
@@ -22,13 +23,18 @@ function fmtDate(d: Date | null | undefined): string {
   return d.toISOString().slice(0, 10);
 }
 
-function todayUtc(): Date {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+/**
+ * UTC midnight of the user's IST calendar "today". Used as the lower bound
+ * for date-range queries against `@db.Date` columns (which store UTC midnight
+ * of the intended calendar day).
+ */
+function todayIst(): Date {
+  const iso = todayIsoIst(); // YYYY-MM-DD in IST
+  return new Date(`${iso}T00:00:00.000Z`);
 }
 
-function daysAgoUtc(n: number): Date {
-  const t = todayUtc();
+function daysAgoIst(n: number): Date {
+  const t = todayIst();
   return new Date(t.getTime() - n * 86400_000);
 }
 
@@ -95,7 +101,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
         select: { id: true, title: true, isRitual: true },
       }),
       prisma.habitLog.findMany({
-        where: { userId, date: { gte: daysAgoUtc(7) }, completed: true },
+        where: { userId, date: { gte: daysAgoIst(7) }, completed: true },
         select: { habitId: true },
       }),
       prisma.journal.findFirst({
@@ -124,7 +130,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   // User
   const displayName = user?.firstName?.trim() || user?.name?.trim() || user?.email?.split("@")[0] || "the user";
   lines.push(`User: ${displayName}${user?.workMode ? ` (mode: ${user.workMode})` : ""}`);
-  lines.push(`Today (UTC): ${fmtDate(todayUtc())}`);
+  lines.push(`Today (IST): ${fmtDate(todayIst())}`);
 
   // Memories
   if (memories.length) {

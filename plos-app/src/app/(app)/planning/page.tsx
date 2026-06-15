@@ -27,6 +27,7 @@ import {
   type WorkMode,
 } from "@/hooks/useTimeBlocks";
 import { autoWorkMode } from "@/lib/planning/timeBlocks";
+import { formatDateWithWeekday } from "@/lib/utils";
 
 function toISODate(d: Date) {
   const y = d.getFullYear();
@@ -153,11 +154,8 @@ export default function PlanningPage() {
     }
   }
 
-  const dateLabel = dateObj.toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  });
+  // "Monday, 15-06-2026" — weekday + DD-MM-YYYY in IST.
+  const dateLabel = formatDateWithWeekday(dateObj);
 
   const blocks = data?.blocks ?? [];
   const topPriorities = data?.topPriorities ?? [];
