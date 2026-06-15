@@ -1,8 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, ChevronLeft, ChevronRight, RefreshCw, Sparkles, Settings2, Bot, CalendarRange } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Settings2,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,18 +19,12 @@ import { BlockEditDialog } from "@/components/planning/BlockEditDialog";
 import { ReplanDialog } from "@/components/planning/ReplanDialog";
 import { WorkModeSelector } from "@/components/planning/WorkModeSelector";
 import { TemplateEditor } from "@/components/planning/TemplateEditor";
-import { AIPlanReviewPanel } from "@/components/planning/AIPlanReviewPanel";
-import { WeekPlanReviewPanel } from "@/components/planning/WeekPlanReviewPanel";
+import { PlannerAiPatch } from "@/components/planning/PlannerAiPatch";
+import { usePlanningDay, type PlanningBlock } from "@/hooks/usePlanningDay";
 import {
-  useTimeBlocks,
-  useGenerateDay,
-  useProposeAiPlan,
-  useProposeAiPlanRange,
-  useAcceptAiPlan,
+  useCreateTimeBlock,
   type TimeBlockItem,
   type WorkMode,
-  type PlanProposal,
-  type PlanProposalBlock,
 } from "@/hooks/useTimeBlocks";
 import { autoWorkMode } from "@/lib/planning/timeBlocks";
 
@@ -34,125 +35,121 @@ function toISODate(d: Date) {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * Convert a merged block (template-derived OR persistent row) into the
+ * shape `BlockEditDialog` expects when the user wants to edit it. For
+ * template-derived blocks we pass `block=null` + a `defaultStartMin`
+ * which makes the dialog open in CREATE mode pre-filled with the slot's
+ * times — saving then writes a per-date override that eclipses the
+ * template slot via the merge layer.
+ */
+function asEditableTimeBlock(b: PlanningBlock, date: string): TimeBlockItem {
+  return {
+    id: b.id,
+    date,
+    startMin: b.startMin,
+    endMin: b.endMin,
+    title: b.title,
+    kind: b.kind,
+    color: b.color,
+    notes: b.notes,
+    flex: b.flex,
+    locked: b.locked,
+    completed: b.completed,
+    source: b.source,
+    projectId: b.projectId,
+    taskId: b.taskId,
+    habitId: b.habitId,
+    templateSlotId: b.templateSlotId,
+    project: null,
+    task: null,
+    habit: null,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export default function PlanningPage() {
   const [date, setDate] = useState(() => toISODate(new Date()));
   const dateObj = useMemo(() => new Date(date + "T00:00:00"), [date]);
   const auto: WorkMode = useMemo(() => autoWorkMode(dateObj, "WFH"), [dateObj]);
   const [mode, setMode] = useState<WorkMode>(auto);
+
   const [editing, setEditing] = useState<TimeBlockItem | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [defaultStart, setDefaultStart] = useState<number | undefined>();
   const [replanOpen, setReplanOpen] = useState(false);
   const [showTemplate, setShowTemplate] = useState(false);
 
-  const { data: blocks, isLoading } = useTimeBlocks(date);
-  const generate = useGenerateDay();
-  const proposeAi = useProposeAiPlan();
-  const proposeAiRange = useProposeAiPlanRange();
-  const acceptAi = useAcceptAiPlan();
-  const [aiProposal, setAiProposal] = useState<PlanProposal | null>(null);
-  const [weekProposals, setWeekProposals] = useState<PlanProposal[] | null>(null);
+  const { data, isLoading } = usePlanningDay(date);
+  const createBlock = useCreateTimeBlock();
+
+  // Keep the visible WorkMode in sync with whatever the API resolved (it
+  // honours the user's stored default + weekday). Once data lands, prefer
+  // the server value over our optimistic auto-derivation.
+  useEffect(() => {
+    if (data?.workMode) setMode(data.workMode);
+  }, [data?.workMode]);
 
   function shift(days: number) {
     const d = new Date(dateObj);
     d.setDate(d.getDate() + days);
     setDate(toISODate(d));
     setMode(autoWorkMode(d, "WFH"));
-    setAiProposal(null); // navigating away invalidates an in-flight proposal
-    setWeekProposals(null);
   }
 
-  async function handleApplyTemplate(replace = false) {
-    try {
-      const res = await generate.mutateAsync({ date, workMode: mode, replace });
-      toast.success(`Added ${res.created} blocks`);
-    } catch (e) {
-      const msg = (e as Error).message;
-      if (msg.includes("already planned")) {
-        if (confirm("Day already has blocks. Regenerate from template? (Manual blocks are kept.)")) {
-          await handleApplyTemplate(true);
-        }
-      } else {
-        toast.error(msg);
-      }
+  function handleBlockClick(b: PlanningBlock) {
+    // Template-derived blocks → open as CREATE seeded from the slot, so
+    // editing the time/title writes a per-date override.
+    if (!b.persistent) {
+      setEditing(null);
+      setDefaultStart(b.startMin);
+      setEditOpen(true);
+      return;
     }
+    setEditing(asEditableTimeBlock(b, date));
+    setDefaultStart(undefined);
+    setEditOpen(true);
   }
 
-  async function handleAiPlan() {
-    setAiProposal(null);
-    setWeekProposals(null);
+  function handleQuickAdd(startMin: number) {
+    setEditing(null);
+    setDefaultStart(startMin);
+    setEditOpen(true);
+  }
+
+  // Convenience action: materialise every template slot for this day into
+  // real rows, so the user can then tweak them individually without losing
+  // them across reloads. Disabled once every block is already persistent
+  // (avoids silent duplication).
+  async function handleMaterialise() {
+    if (!data) return;
+    const slotsToCreate = data.blocks.filter((b) => !b.persistent);
+    if (slotsToCreate.length === 0) {
+      toast.info("Nothing to materialise — every block is already saved.");
+      return;
+    }
     try {
-      const res = await proposeAi.mutateAsync({ date, workMode: mode });
-      setAiProposal(res.proposal);
-      if (res.proposal.blocks.length === 0) {
-        toast.warning("AI couldn't fit any new blocks around your existing schedule.");
-      } else {
-        toast.success(`AI proposed ${res.proposal.blocks.length} blocks — review below.`);
+      for (const b of slotsToCreate) {
+        await createBlock.mutateAsync({
+          date,
+          startMin: b.startMin,
+          endMin: b.endMin,
+          title: b.title,
+          kind: b.kind,
+          notes: b.notes ?? null,
+          flex: b.flex,
+          locked: false,
+          completed: false,
+          source: "TEMPLATE",
+          templateSlotId: b.templateSlotId ?? null,
+          projectId: b.projectId ?? null,
+          habitId: b.habitId ?? null,
+        });
       }
+      toast.success(`Saved ${slotsToCreate.length} blocks for today`);
     } catch (e) {
       toast.error((e as Error).message);
-    }
-  }
-
-  async function handleAcceptProposal(picked: PlanProposalBlock[]) {
-    if (!aiProposal) return;
-    try {
-      const res = await acceptAi.mutateAsync({
-        date: aiProposal.date,
-        workMode: aiProposal.workMode,
-        blocks: picked,
-        clearOverlappingAi: true,
-      });
-      toast.success(
-        `Saved ${res.created} AI block${res.created === 1 ? "" : "s"}` +
-          (res.deleted > 0 ? ` (replaced ${res.deleted})` : ""),
-      );
-      setAiProposal(null);
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }
-
-  async function handlePlanWeek() {
-    setWeekProposals(null);
-    setAiProposal(null);
-    // Plan the next 7 days starting from the current page date (inclusive).
-    const startDate = date;
-    const endObj = new Date(dateObj);
-    endObj.setDate(endObj.getDate() + 6);
-    const endDate = toISODate(endObj);
-    try {
-      const res = await proposeAiRange.mutateAsync({ startDate, endDate });
-      setWeekProposals(res.proposals);
-      const nonEmpty = res.proposals.filter((p) => p.blocks.length > 0).length;
-      if (nonEmpty === 0) {
-        toast.warning("AI couldn't fit blocks into any day this week.");
-      } else {
-        toast.success(`AI proposed plans for ${nonEmpty} of ${res.proposals.length} days — review below.`);
-      }
-    } catch (e) {
-      toast.error((e as Error).message);
-    }
-  }
-
-  async function handleAcceptDay(
-    dayDate: string,
-    workMode: WorkMode,
-    picked: PlanProposalBlock[],
-  ) {
-    try {
-      const res = await acceptAi.mutateAsync({
-        date: dayDate,
-        workMode,
-        blocks: picked,
-        clearOverlappingAi: true,
-      });
-      toast.success(
-        `${dayDate}: saved ${res.created} block${res.created === 1 ? "" : "s"}` +
-          (res.deleted > 0 ? ` (replaced ${res.deleted})` : ""),
-      );
-    } catch (e) {
-      toast.error(`${dayDate}: ${(e as Error).message}`);
     }
   }
 
@@ -162,31 +159,28 @@ export default function PlanningPage() {
     day: "numeric",
   });
 
+  const blocks = data?.blocks ?? [];
+  const topPriorities = data?.topPriorities ?? [];
+  const everyBlockPersistent = blocks.length > 0 && blocks.every((b) => b.persistent);
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Daily Planning"
-        subtitle="Time-blocked, mode-aware, re-planable."
+        subtitle="One template, every day. Tweak with a sentence — saved instantly."
         action={
           <div className="flex flex-wrap gap-2">
             <Button
               variant="outline"
-              onClick={handleAiPlan}
-              disabled={proposeAi.isPending || !!aiProposal || proposeAiRange.isPending || !!weekProposals}
+              size="sm"
+              onClick={handleMaterialise}
+              disabled={createBlock.isPending || everyBlockPersistent}
+              title="Save every template slot as an editable block for this date"
             >
-              <Bot className="mr-1.5 h-4 w-4" />
-              {proposeAi.isPending ? "Thinking…" : "AI plan my day"}
+              Pin all to today
             </Button>
-            <Button
-              variant="outline"
-              onClick={handlePlanWeek}
-              disabled={proposeAiRange.isPending || !!weekProposals || proposeAi.isPending || !!aiProposal}
-            >
-              <CalendarRange className="mr-1.5 h-4 w-4" />
-              {proposeAiRange.isPending ? "Planning the week…" : "AI plan this week"}
-            </Button>
-            <Button onClick={() => setReplanOpen(true)} disabled={!blocks?.length}>
-              <Sparkles className="mr-1.5 h-4 w-4" /> Re-plan day
+            <Button onClick={() => setReplanOpen(true)} disabled={!blocks.length}>
+              <Sparkles className="mr-1.5 h-4 w-4" /> Re-plan around a meeting
             </Button>
           </div>
         }
@@ -215,40 +209,36 @@ export default function PlanningPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <WorkModeSelector value={mode} auto={auto} onChange={setMode} />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleApplyTemplate(false)}
-            disabled={generate.isPending}
-          >
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-            {generate.isPending ? "Applying…" : "Apply template"}
-          </Button>
           <Button variant="ghost" size="sm" onClick={() => setShowTemplate((v) => !v)}>
             <Settings2 className="mr-1.5 h-3.5 w-3.5" />
-            {showTemplate ? "Hide" : "Edit"} template
+            {showTemplate ? "Hide" : "Edit"} {mode} template
           </Button>
         </div>
       </Card>
 
-      {showTemplate && <TemplateEditor workMode={mode} />}
-
-      {aiProposal && (
-        <AIPlanReviewPanel
-          proposal={aiProposal}
-          pending={acceptAi.isPending}
-          onAccept={handleAcceptProposal}
-          onDiscard={() => setAiProposal(null)}
-        />
+      {showTemplate && (
+        <>
+          <Card className="border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
+            Edits here apply to <strong>every</strong> {mode} day going forward — your existing per-date
+            tweaks (the blocks you&apos;ve saved or that Ollama added) stay untouched.
+          </Card>
+          <TemplateEditor workMode={mode} />
+        </>
       )}
 
-      {weekProposals && (
-        <WeekPlanReviewPanel
-          proposals={weekProposals}
-          pending={acceptAi.isPending}
-          onAcceptDay={handleAcceptDay}
-          onDiscard={() => setWeekProposals(null)}
-        />
+      <PlannerAiPatch date={date} />
+
+      {topPriorities.length > 0 && (
+        <Card className="space-y-1.5 p-3">
+          <div className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-muted-foreground">
+            <Target className="h-3 w-3" /> Top priorities for {dateLabel}
+          </div>
+          <ol className="ml-4 list-decimal space-y-0.5 text-sm">
+            {topPriorities.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ol>
+        </Card>
       )}
 
       <Card className="p-4">
@@ -257,45 +247,29 @@ export default function PlanningPage() {
             <Skeleton className="h-6 w-32" />
             <Skeleton className="h-[520px] w-full" />
           </div>
-        ) : !blocks || blocks.length === 0 ? (
+        ) : blocks.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
             <CalendarDays className="h-10 w-10 text-muted-foreground" />
             <div>
-              <p className="font-medium">No blocks for this day yet</p>
+              <p className="font-medium">No template for {mode} yet</p>
               <p className="text-xs text-muted-foreground">
-                Apply the {mode} template, or click anywhere on the timeline to add one.
+                Edit the template above to design your typical {mode} day — it&apos;ll show up here automatically.
               </p>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" onClick={() => handleApplyTemplate(false)} disabled={generate.isPending}>
-                Apply {mode} template
+              <Button size="sm" variant="outline" onClick={() => setShowTemplate(true)}>
+                Edit {mode} template
               </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEditing(null);
-                  setDefaultStart(9 * 60);
-                  setEditOpen(true);
-                }}
-              >
-                Add a block
+              <Button size="sm" onClick={() => handleQuickAdd(9 * 60)}>
+                Add a one-off block
               </Button>
             </div>
           </div>
         ) : (
           <DayTimeline
             blocks={blocks}
-            onBlockClick={(b) => {
-              setEditing(b);
-              setDefaultStart(undefined);
-              setEditOpen(true);
-            }}
-            onEmptyClick={(start) => {
-              setEditing(null);
-              setDefaultStart(start);
-              setEditOpen(true);
-            }}
+            onBlockClick={handleBlockClick}
+            onEmptyClick={(start) => handleQuickAdd(start)}
           />
         )}
       </Card>

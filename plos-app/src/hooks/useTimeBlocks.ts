@@ -72,7 +72,10 @@ export function useCreateTimeBlock() {
   return useMutation({
     mutationFn: (input: TimeBlockCreateInput) =>
       api<TimeBlockItem>("/api/time-blocks", { method: "POST", body: input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["time-blocks"] });
+      qc.invalidateQueries({ queryKey: ["planning-day"] });
+    },
   });
 }
 
@@ -81,7 +84,10 @@ export function useUpdateTimeBlock(id: string) {
   return useMutation({
     mutationFn: (input: TimeBlockUpdateInput) =>
       api<TimeBlockItem>(`/api/time-blocks/${id}`, { method: "PATCH", body: input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["time-blocks"] });
+      qc.invalidateQueries({ queryKey: ["planning-day"] });
+    },
   });
 }
 
@@ -89,7 +95,10 @@ export function useDeleteTimeBlock() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<{ ok: true }>(`/api/time-blocks/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["time-blocks"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["time-blocks"] });
+      qc.invalidateQueries({ queryKey: ["planning-day"] });
+    },
   });
 }
 

@@ -268,6 +268,38 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - Audit / Backend / AI / Frontend / Master Orchestrator agent files that still describe the chain as Gemini-first must be updated to match — follow-up task.
 
 **Status.** Decided. Code cleanup tracked as a separate follow-up commit — this ADL precedes implementation per the orchestrator's mandatory "log before code" rule.
+
+---
+
+### ADL #33 — Planner is template-as-source + per-date overrides; AI is patch-only (2026-06-15)
+
+**Context.** The original daily-planner UX required the user to press **"Apply template"** on every blank date and exposed two heavyweight Ollama buttons — *"AI plan my day"* and *"AI plan this week"* — that asked the local 8B model to author an entire schedule from scratch. Three problems surfaced in real use on the home PC:
+
+1. The user's actual mental model is *"one canonical day for WFH, one for WFO, one for SAT, one for SUN; tweak as needed"* — they do not want to materialise a fresh plan every morning.
+2. The 8B local model is not strong enough to reliably produce a full validated `PlanProposal` JSON envelope for 12+ blocks under timeout pressure; failures cascade into the "AI couldn't fit any blocks" empty-state.
+3. The Apply-template button hit `POST /api/time-blocks/generate` and surfaced a generic `Failed to fetch` in the browser when the dev server reloaded mid-request — a UX dead-end that the redesign makes obsolete by removing the button.
+
+**Decision.**
+
+- **Template = source of truth.** A user has at most four templates (one per `WorkMode`: WFH / WFO / SATURDAY / SUNDAY). Editing a template applies to *every future* day of that mode automatically — there is no per-day materialisation step.
+- **Per-date overrides via `TimeBlock` rows.** Each persisted row for a date *replaces* any template slot it overlaps in the merged view; non-overlapping rows are appended. Manual edits and AI patches both write rows; the merge layer is pure and lives in `src/lib/planning/merge.ts`.
+- **New read endpoint `GET /api/planning/day?date=YYYY-MM-DD`** returns `{ date, workMode, blocks: MergedBlock[], topPriorities }`. The merged `blocks` array carries a `persistent: boolean` flag so the UI can distinguish "this is a template slot you're seeing for free" from "this is a row in the DB you can directly edit / delete".
+- **New AI endpoint `POST /api/ai/planner-patch`** asks Ollama for AT MOST THREE small edits — `add_block`, `move_block`, or `set_priorities` — in response to a one-line natural-language request. The merged day is shown to the model as context so it only has to reason about one delta. Output is validated against a strict zod envelope (`reply` + `actions[]`), with ONE retry on failure. Overlap detection happens server-side; rejected actions are reported back to the UI in a `rejections[]` array.
+- **Deprecated routes left in place this commit.** `POST /api/time-blocks/generate`, `POST /api/daily-plan/ai-propose`, `POST /api/daily-plan/ai-propose-range` and their related UI panels (`AIPlanReviewPanel`, `WeekPlanReviewPanel`) are no longer reachable from the rewritten `/planning` page but remain in the codebase. **Follow-up commit** will delete them once we're confident the new flow covers all use cases.
+- **Dashboard surfaces the live day.** A new `DashboardDayTimeline` widget reads from the same `/api/planning/day` endpoint, renders today's full schedule in a scrollable list (max-height 480px), auto-scrolls the **currently-active** block into view on mount, and ticks the highlight every 60s as time advances. Past blocks dim to 50%; "Now" gets a primary-color ring + pulse pill; "Next" gets a lighter ring when no block is active.
+- **Priorities source unchanged.** `DailyPlan.topPriorities` continues to be the read/write target for both the existing `DailyPlanPanel` (manual entry) and the new `set_priorities` AI action. Read-only on the planner page and the dashboard timeline header.
+- **No schema migration required.** Existing `TimeBlock`, `TimeBlockTemplate`, and `DailyPlan` tables cover every requirement.
+
+**Consequences.**
+
+- The user never sees an empty planner again — even a brand-new account renders the bundled `DEFAULT_TEMPLATES[mode]` slots.
+- Local Ollama load drops from "design 12 blocks" to "pick at most 3 from a strict tool vocabulary" — feasible on an 8B model.
+- The dashboard becomes the user's "this is your day, right now" view rather than just a morning-entry form.
+- Removing a template slot for a specific date is **not yet supported** (the merge layer can only replace via overlap, not subtract). Planned for M2.7: add `DailyPlan.skipTemplateSlots Json @default("[]")` and a `remove_block` AI action.
+- The legacy `AIPlanReviewPanel`/`WeekPlanReviewPanel` components are dead code as of this commit — guard against re-use until they're deleted.
+- Audit-friendly: the new endpoint is read-only, the new AI endpoint constrains the model to three vetted action types, and overlap rules are enforced server-side so a misbehaving model cannot corrupt a day.
+
+**Status.** Shipped (M2.6).
 | File | Status |
 |---|---|
 | `AGENT-ARCHITECT.md` | this file |

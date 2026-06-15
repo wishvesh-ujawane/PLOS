@@ -4,26 +4,43 @@ import { useMemo } from "react";
 import { Lock, Sparkles, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BLOCK_KIND_META } from "./kindMeta";
-import type { TimeBlockItem } from "@/hooks/useTimeBlocks";
+import type { BlockKind, BlockSource } from "@/lib/validations/timeBlock";
 import { minToHHMM } from "@/lib/planning/timeBlocks";
 
-interface Props {
-  blocks: TimeBlockItem[];
+/**
+ * Structural subset accepted by DayTimeline. Both `TimeBlockItem` (DB row)
+ * and `MergedBlock` (template ∪ rows from /api/planning/day) satisfy this.
+ */
+export interface TimelineBlock {
+  id: string;
+  startMin: number;
+  endMin: number;
+  title: string;
+  kind: BlockKind;
+  notes: string | null;
+  flex: boolean;
+  locked: boolean;
+  completed: boolean;
+  source: BlockSource;
+}
+
+interface Props<T extends TimelineBlock = TimelineBlock> {
+  blocks: T[];
   startHour?: number;
   endHour?: number;
   pxPerMin?: number;
-  onBlockClick?: (b: TimeBlockItem) => void;
+  onBlockClick?: (b: T) => void;
   onEmptyClick?: (startMin: number) => void;
 }
 
-export function DayTimeline({
+export function DayTimeline<T extends TimelineBlock>({
   blocks,
   startHour = 6,
   endHour = 23,
   pxPerMin = 1.2,
   onBlockClick,
   onEmptyClick,
-}: Props) {
+}: Props<T>) {
   const startMin = startHour * 60;
   const endMin = endHour * 60;
   const totalMin = endMin - startMin;
