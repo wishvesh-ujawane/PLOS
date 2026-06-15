@@ -20,7 +20,12 @@ test.describe("M0 — Auth", () => {
     await page.getByPlaceholder("you@example.com").fill("nobody@example.com");
     await page.getByPlaceholder("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Sign in" }).last().click();
-    await expect(page.getByRole("alert")).toContainText(/invalid/i, { timeout: 5_000 });
+    // Scope to the form's alert — Next.js renders a hidden #__next-route-announcer__
+    // role="alert" element and the toast also exposes role="alert", so a bare
+    // getByRole("alert") triggers strict-mode violations.
+    await expect(
+      page.getByRole("alert").filter({ hasText: /invalid/i }).first(),
+    ).toBeVisible({ timeout: 5_000 });
   });
 
   test("valid E2E user can sign in and reach dashboard", async ({ page }) => {

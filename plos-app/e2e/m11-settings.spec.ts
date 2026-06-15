@@ -10,14 +10,14 @@ test.describe("M11 — Settings", () => {
     await expect(authedPage.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
-  test("can change work mode via API and value persists", async ({ request, e2eUserId }) => {
-    const res = await request.patch("/api/user/work-mode", { data: { workMode: "WFO" } });
+  test("can change work mode via API and value persists", async ({ authedRequest, e2eUserId }) => {
+    const res = await authedRequest.patch("/api/user/work-mode", { data: { workMode: "WFO" } });
     expect(res.ok()).toBe(true);
 
     const user = await prismaTest().user.findUnique({ where: { id: e2eUserId } });
     expect(user?.workMode).toBe("WFO");
 
     // Reset
-    await request.patch("/api/user/work-mode", { data: { workMode: "WFH" } });
+    await authedRequest.patch("/api/user/work-mode", { data: { workMode: "WFH" } });
   });
 });

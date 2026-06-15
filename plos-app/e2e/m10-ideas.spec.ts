@@ -10,8 +10,8 @@ test.describe("M10 — Ideas", () => {
     await expect(authedPage.getByRole("heading", { name: "Ideas" })).toBeVisible();
   });
 
-  test("can capture an idea via API", async ({ request, e2eUserId }) => {
-    const res = await request.post("/api/ideas", {
+  test("can capture an idea via API", async ({ authedRequest, e2eUserId }) => {
+    const res = await authedRequest.post("/api/ideas", {
       data: { content: "E2E — AI productivity coach" },
     });
     expect(res.ok()).toBe(true);

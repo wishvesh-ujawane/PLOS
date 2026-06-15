@@ -10,8 +10,8 @@ test.describe("M9 — Learning", () => {
     await expect(authedPage.getByRole("heading", { name: "Learning" })).toBeVisible();
   });
 
-  test("can create a learning item via API", async ({ request, e2eUserId }) => {
-    const res = await request.post("/api/learning", {
+  test("can create a learning item via API", async ({ authedRequest, e2eUserId }) => {
+    const res = await authedRequest.post("/api/learning", {
       data: { title: "E2E — Master Postgres", type: "SKILL", status: "ACTIVE" },
     });
     expect(res.ok()).toBe(true);

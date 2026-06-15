@@ -10,9 +10,9 @@ test.describe("M8 — Health", () => {
     await expect(authedPage.getByRole("heading", { name: "Health" })).toBeVisible();
   });
 
-  test("can log a health entry via API", async ({ request, e2eUserId }) => {
+  test("can log a health entry via API", async ({ authedRequest, e2eUserId }) => {
     const today = new Date().toISOString().slice(0, 10);
-    const res = await request.post("/api/health", {
+    const res = await authedRequest.post("/api/health", {
       data: { type: "STEPS", value: 8500, date: today },
     });
     expect(res.ok()).toBe(true);

@@ -10,9 +10,9 @@ test.describe("M7 — Journal", () => {
     await expect(authedPage.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("can save a journal entry via API", async ({ request, e2eUserId }) => {
+  test("can save a journal entry via API", async ({ authedRequest, e2eUserId }) => {
     const today = new Date().toISOString().slice(0, 10);
-    const res = await request.put("/api/journal", {
+    const res = await authedRequest.put("/api/journal", {
       data: { date: today, contentText: "E2E journal entry for today." },
     });
     expect(res.ok()).toBe(true);

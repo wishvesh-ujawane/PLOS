@@ -10,9 +10,12 @@ test.describe("M2 — Tasks", () => {
     await expect(authedPage.getByRole("heading", { name: "Tasks" })).toBeVisible();
   });
 
-  test("can create a task via API and see it on the page", async ({ authedPage, request, e2eUserId }) => {
-    const res = await request.post("/api/tasks", {
-      data: { title: "E2E created task", priority: "P2" },
+  test("can create a task via API and see it on the page", async ({ authedPage, authedRequest, e2eUserId }) => {
+    // The Tasks page defaults to the TODAY view, which only matches tasks that
+    // either have todayFlag=true OR a dueDate of today. We set todayFlag so the
+    // newly created task is visible without flipping tabs.
+    const res = await authedRequest.post("/api/tasks", {
+      data: { title: "E2E created task", priority: "P2", todayFlag: true },
     });
     expect(res.ok()).toBe(true);
 
@@ -26,14 +29,14 @@ test.describe("M2 — Tasks", () => {
     expect(row).not.toBeNull();
   });
 
-  test("can complete a task", async ({ authedPage, request, e2eUserId }) => {
+  test("can complete a task", async ({ authedRequest, e2eUserId }) => {
     // Seed via API
-    const created = await request.post("/api/tasks", {
+    const created = await authedRequest.post("/api/tasks", {
       data: { title: "Task to complete", priority: "P3" },
     });
     const { id } = await created.json();
 
-    const done = await request.patch(`/api/tasks/${id}`, {
+    const done = await authedRequest.patch(`/api/tasks/${id}`, {
       data: { completed: true },
     });
     expect(done.ok()).toBe(true);
@@ -41,5 +44,6 @@ test.describe("M2 — Tasks", () => {
     const row = await prismaTest().task.findUnique({ where: { id } });
     expect(row?.completed).toBe(true);
     expect(row?.completedAt).not.toBeNull();
+    expect(row?.userId).toBe(e2eUserId);
   });
 });
