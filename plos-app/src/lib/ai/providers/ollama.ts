@@ -5,9 +5,22 @@
  * Streaming uses Ollama's NDJSON response format.
  * JSON mode uses Ollama's `format: "json"` request flag.
  *
+ * Tuning (chat-audit 2026-06-15):
+ *   - `keep_alive` (top-level): how long Ollama keeps the model resident in
+ *     RAM/VRAM after the call. Default Ollama behaviour is 5 minutes; PLOS
+ *     bumps to 30 minutes so the second chat turn after a coffee break
+ *     doesn't pay a 10-30s cold reload tax. Override via OLLAMA_KEEP_ALIVE
+ *     (any Ollama-accepted value: "30m", "2h", "-1" = forever, "0" = unload).
+ *   - `options.num_ctx`: Ollama's default context window is 2048 tokens,
+ *     which silently truncates the personal-context block + 16 history
+ *     turns. We force 4096 so the full prompt fits. Override via
+ *     OLLAMA_NUM_CTX.
+ *
  * Env:
- *   OLLAMA_BASE_URL  default "http://localhost:11434"
- *   OLLAMA_MODEL     default "llama3.1:8b"
+ *   OLLAMA_BASE_URL    default "http://localhost:11434"
+ *   OLLAMA_MODEL       default "llama3.1:8b"
+ *   OLLAMA_KEEP_ALIVE  default "30m"
+ *   OLLAMA_NUM_CTX     default 4096
  */
 import type {
   AiCompletionRequest,
@@ -17,6 +30,8 @@ import type {
 } from "../types";
 
 const DEFAULT_MODEL = process.env.OLLAMA_MODEL || "llama3.1:8b";
+const DEFAULT_KEEP_ALIVE = process.env.OLLAMA_KEEP_ALIVE || "30m";
+const DEFAULT_NUM_CTX = Number(process.env.OLLAMA_NUM_CTX) || 4096;
 
 function getBaseUrl(): string {
   const raw = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
@@ -94,14 +109,16 @@ export const ollamaProvider: AiProvider = {
       model: modelName,
       messages,
       stream: false,
+      keep_alive: DEFAULT_KEEP_ALIVE,
       options: {
         temperature: req.temperature ?? 0.7,
         num_predict: req.maxOutputTokens ?? 2048,
+        num_ctx: DEFAULT_NUM_CTX,
       },
     };
     if (req.jsonMode) body.format = "json";
 
-    const res = await postChat(body);
+    const res = await postChat(body, req.signal);
     const json = (await res.json()) as OllamaChatResponse;
     const text = json.message?.content ?? "";
 
@@ -130,9 +147,11 @@ export const ollamaProvider: AiProvider = {
       model: modelName,
       messages,
       stream: true,
+      keep_alive: DEFAULT_KEEP_ALIVE,
       options: {
         temperature: req.temperature ?? 0.7,
         num_predict: req.maxOutputTokens ?? 2048,
+        num_ctx: DEFAULT_NUM_CTX,
       },
     };
     // jsonMode is intentionally NOT enabled for streaming — same rationale as

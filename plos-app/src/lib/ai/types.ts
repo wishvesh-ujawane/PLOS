@@ -24,6 +24,11 @@ export interface AiCompletionRequest {
   maxOutputTokens?: number;
   /** 0 = deterministic, 1 = creative. */
   temperature?: number;
+  /**
+   * Optional abort signal. Forwarded to the provider's HTTP client.
+   * `complete()` and `completeStream()` both honour this when present.
+   */
+  signal?: AbortSignal;
 }
 
 export interface AiCompletionResponse {
