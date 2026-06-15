@@ -23,9 +23,11 @@ test.describe("M0 — Auth", () => {
     // Scope to the form's alert — Next.js renders a hidden #__next-route-announcer__
     // role="alert" element and the toast also exposes role="alert", so a bare
     // getByRole("alert") triggers strict-mode violations.
+    // 15s window: first cookie-auth POST after a cold dev server includes
+    // route compilation + bcrypt compare and can take 6-12s on Windows.
     await expect(
       page.getByRole("alert").filter({ hasText: /invalid/i }).first(),
-    ).toBeVisible({ timeout: 5_000 });
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   test("valid E2E user can sign in and reach dashboard", async ({ page }) => {

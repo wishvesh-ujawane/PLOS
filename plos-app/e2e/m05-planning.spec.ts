@@ -137,14 +137,16 @@ test.describe("M5 — Daily Planning", () => {
     expect(body.workMode).toBe("WFO");
   });
 
-  test("GET /api/planning/day with bad ?date returns 400", async ({ authedRequest }) => {
+  // Zod validation failures funnel through toErrorResponse() which returns
+  // 422 (not 400). 4xx is what the contract is — exact code is 422.
+  test("GET /api/planning/day with bad ?date returns 422", async ({ authedRequest }) => {
     const res = await authedRequest.get(`/api/planning/day?date=not-a-date`);
-    expect(res.status()).toBe(400);
+    expect(res.status()).toBe(422);
   });
 
-  test("GET /api/planning/day with no ?date returns 400", async ({ authedRequest }) => {
+  test("GET /api/planning/day with no ?date returns 422", async ({ authedRequest }) => {
     const res = await authedRequest.get(`/api/planning/day`);
-    expect(res.status()).toBe(400);
+    expect(res.status()).toBe(422);
   });
 
   /* ── Auth ─────────────────────────────────────────────────────────── */
