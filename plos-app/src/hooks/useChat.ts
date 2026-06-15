@@ -107,6 +107,12 @@ export function useDeleteChatSession() {
 export interface ChatStreamEvents {
   onSession?: (sessionId: string) => void;
   onToken?: (delta: string) => void;
+  /**
+   * Fires when the model stops yielding tokens AND the assistant ChatMessage
+   * row has been persisted. `actions` is always `[]` here — intent extraction
+   * runs after this event and emits `onDoneActions` separately. Treat this
+   * as the signal to flip the bubble out of `streaming: true`.
+   */
   onDone?: (info: {
     sessionId: string;
     messageId: string;
@@ -114,6 +120,12 @@ export interface ChatStreamEvents {
     provider: string;
     model: string;
   }) => void;
+  /**
+   * Fires after intent extraction completes (15s hard timeout server-side).
+   * `actions` contains the chips to render. Patch the assistant bubble whose
+   * `messageId` matches.
+   */
+  onDoneActions?: (info: { messageId: string; actions: SavedAs[] }) => void;
   onError?: (info: { status: number; message: string }) => void;
 }
 
@@ -197,6 +209,12 @@ export async function sendChatStream(opts: SendOptions): Promise<void> {
               actions: evt.actions ?? [],
               provider: evt.provider ?? "",
               model: evt.model ?? "",
+            });
+            break;
+          case "done-actions":
+            opts.events?.onDoneActions?.({
+              messageId: evt.messageId,
+              actions: evt.actions ?? [],
             });
             break;
           case "error":

@@ -623,6 +623,11 @@ export function ChatPanel() {
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  // Audit B2 fix (2026-06-15): captured by send().finally so the post-stream
+  // invalidation can refetch the brand-new session's history even when
+  // `activeId` was null at the time the send started. Without this the chips
+  // from the just-completed turn flashed off when draftMessages cleared.
+  const liveSessionIdRef = useRef<string | null>(null);
 
   // Sync URL → activeId. IMPORTANT: do NOT wipe `draftMessages` if a stream
   // is currently in flight. When the server emits its first SSE `session`
@@ -644,11 +649,13 @@ export function ChatPanel() {
 
   // When a saved session loads, its persona is the source of truth — sync the
   // switcher to it so the locked badge shows the correct label. (ADL #23)
+  // Audit B1 fix (2026-06-15): gate on `activeId` so a `New chat` click can't
+  // be re-overridden by a still-cached session query from the previous view.
   useEffect(() => {
-    if (session?.persona) {
+    if (activeId && session?.persona) {
       setPendingPersonaId(session.persona as PersonaId);
     }
-  }, [session?.persona]);
+  }, [activeId, session?.persona]);
 
   // Combined list: persisted + draft (last assistant draft if streaming)
   const persisted = session?.messages ?? [];
@@ -742,6 +749,7 @@ export function ChatPanel() {
         signal: aborter.signal,
         events: {
           onSession: (id) => {
+            liveSessionIdRef.current = id;
             if (!activeId) {
               setActiveId(id);
               router.replace(`/chat?s=${id}`);
@@ -756,8 +764,12 @@ export function ChatPanel() {
               return next;
             });
           },
-          onDone: ({ actions }) => {
-            liveActions = actions;
+          // `done` now fires the instant the model stops yielding tokens AND
+          // the assistant row is persisted (chat route audit fix 2026-06-15).
+          // `actions` is always [] here — intent extraction runs after this
+          // and fires `done-actions` separately. Flip the bubble out of
+          // `streaming: true` so the typing cursor disappears immediately.
+          onDone: () => {
             setDraftMessages((prev) => {
               const next = [...prev];
               const last = next[next.length - 1];
@@ -765,7 +777,21 @@ export function ChatPanel() {
                 next[next.length - 1] = {
                   ...last,
                   streaming: false,
-                  actions: actions,
+                };
+              return next;
+            });
+          },
+          // Fires after server-side intent extraction (15s timeout). Patch
+          // the assistant bubble's chips and refresh affected module queries.
+          onDoneActions: ({ actions }) => {
+            liveActions = actions;
+            setDraftMessages((prev) => {
+              const next = [...prev];
+              const last = next[next.length - 1];
+              if (last)
+                next[next.length - 1] = {
+                  ...last,
+                  actions,
                 };
               return next;
             });
@@ -818,12 +844,14 @@ export function ChatPanel() {
       setSending(false);
       abortRef.current = null;
       // Refresh persisted history so the draft messages get replaced by real rows.
-      // Small delay lets the server-side commit complete.
+      // Audit B2 fix (2026-06-15): read the LIVE session id from the ref so a
+      // brand-new chat (where `activeId` was null when send() started but the
+      // server emitted onSession mid-stream) still gets its history refetched.
+      // Without this the chips from the turn we just completed flashed off.
       setTimeout(() => {
+        const finalId = liveSessionIdRef.current ?? activeId;
         qc.invalidateQueries({ queryKey: ["chat-sessions"] });
-        if (activeId) qc.invalidateQueries({ queryKey: ["chat-session", activeId] });
-        // We may have just learned the id from onSession — re-invalidate using
-        // closure variables in that case.
+        if (finalId) qc.invalidateQueries({ queryKey: ["chat-session", finalId] });
         setDraftMessages([]);
       }, 250);
       // Silence unused-variable warnings in dev — these are kept for clarity.
@@ -836,6 +864,10 @@ export function ChatPanel() {
   function stop() {
     abortRef.current?.abort();
     setSending(false);
+    // The server deliberately keeps generating + persisting after a client
+    // disconnect (chat route comment); the user just stopped SEEING tokens.
+    // Make that contract visible so they don't think the reply was discarded.
+    toast("Stopped showing tokens — reply continues generating in the background.");
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -920,7 +952,7 @@ export function ChatPanel() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Talk to PLOS Builder… (Shift+Enter for new line)"
+              placeholder={`Talk to ${activePersona.label}… (Shift+Enter for new line)`}
               rows={1}
               className="max-h-40 min-h-[40px] resize-none"
             />

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * POST /api/ai/chat
  *
  * Streaming chat endpoint (Server-Sent Events).
@@ -6,15 +6,24 @@
  * Body (JSON):
  *   { sessionId?: string, content: string, persona?: "builder" }
  *
- * Behaviour:
+ * Behaviour (post chat-audit 2026-06-15):
  *   1. If sessionId is omitted, creates a new ChatSession.
  *   2. Appends the user message to ChatMessage.
  *   3. Loads the full session history + user context block.
  *   4. Streams the assistant reply via SSE: data: {type:"token",delta:"..."}
- *   5. After stream completes, runs a second LLM call to extract structured
- *      actions, applies them, and emits a final SSE frame:
- *         data: {type:"done", sessionId, messageId, actions:[...], provider, model}
+ *   5. PERSISTS the assistant ChatMessage row immediately when the stream
+ *      ends (actionsJson = null), then emits:
+ *         data: {type:"done", sessionId, messageId, actions:[], provider, model, context}
+ *      This flips the UI out of `streaming: true` the instant the model
+ *      stops yielding tokens. The connection stays open.
+ *   6. Runs intent extraction in the background (15s hard timeout in
+ *      lib/ai/intent.ts), applies actions, UPDATEs the assistant row with
+ *      `actionsJson`, and emits:
+ *         data: {type:"done-actions", messageId, actions}
  *      followed by:  data: [DONE]
+ *      Then closes the controller.
+ *   7. If the client disconnects between (5) and (6) we still finish
+ *      extraction + persistence server-side â€” chips show on next refetch.
  *
  * Tenant isolation: all reads/writes scoped by requireUserId().
  */
@@ -33,11 +42,14 @@ import type { Prisma } from "@prisma/client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const HISTORY_TURNS = 30; // last N messages loaded into LLM context
+// Last N messages loaded into LLM context. Trimmed from 30 â†’ 16 after the
+// chat audit: llama3.1-class models stop reliably attending much past this,
+// and the saved tokens are pure latency win.
+const HISTORY_TURNS = 16;
 
 function deriveTitle(text: string): string {
   const clean = text.trim().replace(/\s+/g, " ");
-  return clean.length > 60 ? `${clean.slice(0, 57)}…` : clean || "New chat";
+  return clean.length > 60 ? `${clean.slice(0, 57)}â€¦` : clean || "New chat";
 }
 
 function sseEvent(payload: unknown): string {
@@ -127,7 +139,7 @@ export async function POST(req: NextRequest) {
       upcoming.push(`- ${dow} (${iso}) = ${label}`);
     }
     const dateBlock =
-      `=== CURRENT DATE (authoritative — override any other date you think it is) ===\n` +
+      `=== CURRENT DATE (authoritative â€” override any other date you think it is) ===\n` +
       `Today is ${weekdayLong}, ${todayIso} (UTC).\n` +
       `Upcoming 7 days:\n${upcoming.join("\n")}\n` +
       `When the user says "today", "tomorrow", "this <weekday>", "next <weekday>",\n` +
@@ -167,7 +179,7 @@ export async function POST(req: NextRequest) {
         let clientGone = false;
 
         // Safely write to the SSE controller. Once the client disconnects the
-        // controller throws on enqueue — we flip a flag and stop trying so
+        // controller throws on enqueue â€” we flip a flag and stop trying so
         // generation + persistence can continue uninterrupted in the
         // background.
         const safeEnqueue = (bytes: Uint8Array) => {
@@ -176,6 +188,14 @@ export async function POST(req: NextRequest) {
             controller.enqueue(bytes);
           } catch {
             clientGone = true;
+          }
+        };
+        const safeClose = () => {
+          if (clientGone) return;
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
           }
         };
 
@@ -209,11 +229,7 @@ export async function POST(req: NextRequest) {
             (err instanceof Error && err.name === "AbortError") ||
             aborter.signal.aborted;
           if (isAbort) {
-            try {
-              controller.close();
-            } catch {
-              /* already closed */
-            }
+            safeClose();
             return;
           }
 
@@ -237,36 +253,15 @@ export async function POST(req: NextRequest) {
             ),
           );
           safeEnqueue(encoder.encode("data: [DONE]\n\n"));
-          try {
-            controller.close();
-          } catch {
-            /* already closed */
-          }
+          safeClose();
           return;
         }
 
-        // 5. Persist assistant message + run intent extraction.
-        let actions: SavedAs[] = [];
-        let actionsJson: Prisma.JsonValue | null = null;
-        try {
-          const extracted = await extractActions({
-            userMessage: content,
-            assistantReply: assistantText,
-          });
-          for (const action of extracted) {
-            const saved = await applyAction({
-              userId,
-              action,
-              sourceText: content,
-              sourceSessionId: sessionIdSafe,
-            });
-            actions.push(saved);
-          }
-          if (actions.length) actionsJson = actions as unknown as Prisma.JsonValue;
-        } catch (err) {
-          console.warn("[ai] action application failed:", err);
-        }
-
+        // â”€â”€â”€ PHASE A â€” persist assistant row + emit `done` IMMEDIATELY â”€â”€â”€
+        // Done BEFORE intent extraction so the UI flips out of streaming
+        // state the instant the model stops yielding tokens. The actions
+        // array starts empty and is updated by phase B's `done-actions`
+        // event (or, if the client disconnects, by the next refetch).
         const savedAssistant = await prisma.chatMessage.create({
           data: {
             sessionId: sessionIdSafe,
@@ -275,7 +270,6 @@ export async function POST(req: NextRequest) {
             content: assistantText,
             provider: provider || null,
             model: model || null,
-            actionsJson: actionsJson ?? undefined,
           },
           select: { id: true },
         });
@@ -292,24 +286,63 @@ export async function POST(req: NextRequest) {
               type: "done",
               sessionId: sessionIdSafe,
               messageId: savedAssistant.id,
-              actions,
+              actions: [] as SavedAs[],
               provider,
               model,
               context: context.meta,
             }),
           ),
         );
-        safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+
+        // â”€â”€â”€ PHASE B â€” background-ish intent extraction + actions â”€â”€â”€â”€â”€â”€â”€â”€
+        // Same SSE connection stays open. Intent extraction has its own
+        // 15s hard timeout (see lib/ai/intent.ts); a failure here NEVER
+        // corrupts the already-persisted assistant row.
+        let actions: SavedAs[] = [];
+        let actionsJson: Prisma.JsonValue | null = null;
         try {
-          controller.close();
-        } catch {
-          /* already closed */
+          const extracted = await extractActions({
+            userMessage: content,
+            assistantReply: assistantText,
+          });
+          for (const action of extracted) {
+            const saved = await applyAction({
+              userId,
+              action,
+              sourceText: content,
+              sourceSessionId: sessionIdSafe,
+            });
+            actions.push(saved);
+          }
+          if (actions.length) {
+            actionsJson = actions as unknown as Prisma.JsonValue;
+            await prisma.chatMessage.update({
+              where: { id: savedAssistant.id },
+              data: { actionsJson: actionsJson ?? undefined },
+            });
+          }
+        } catch (err) {
+          console.warn("[ai] action application failed:", err);
         }
+
+        safeEnqueue(
+          encoder.encode(
+            sseEvent({
+              type: "done-actions",
+              messageId: savedAssistant.id,
+              actions,
+            }),
+          ),
+        );
+        safeEnqueue(encoder.encode("data: [DONE]\n\n"));
+        safeClose();
       },
       cancel() {
         // Client navigated away or closed the tab. Do NOT abort the provider
-        // — we let the generation finish so the reply still gets persisted
-        // and shows up next time the user opens the session.
+        // â€” we let the generation finish so the reply still gets persisted
+        // and shows up next time the user opens the session. Phase B
+        // (intent extraction) also continues server-side and updates the
+        // assistant row's actionsJson; client sees chips on next refetch.
       },
     });
 
@@ -325,3 +358,4 @@ export async function POST(req: NextRequest) {
     return toErrorResponse(err);
   }
 }
+
