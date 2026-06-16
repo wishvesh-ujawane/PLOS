@@ -402,7 +402,7 @@ test.describe("M12.C — SSE streaming contract (live Ollama)", () => {
     authedRequest,
     e2eUserId,
   }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
 
     const result = await sendChat(authedRequest, {
@@ -446,7 +446,7 @@ test.describe("M12.C — SSE streaming contract (live Ollama)", () => {
   test("non-builder persona is persisted on the new session", async ({
     authedRequest,
   }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
 
     const result = await sendChat(authedRequest, {
@@ -575,7 +575,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     authedRequest,
     e2eUserId,
   }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
       authedRequest,
@@ -595,7 +595,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     // the intent extractor is hardened (workModes coercion + prompt
     // tightening) and the underlying flakiness is gone.
     test.skip(true, "create_project intent extraction unreliable on llama3.1:8b");
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
       authedRequest,
@@ -611,7 +611,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     // KNOWN REGRESSION (open): non-deterministic phantom-claim on this
     // prompt. Skip pending the AI-reliability cycle.
     test.skip(true, "remember intent extraction unreliable on llama3.1:8b");
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
       authedRequest,
@@ -627,7 +627,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     // KNOWN REGRESSION (open): same family as create_project — hedge vs
     // phantom-claim is non-deterministic. Skip pending AI-reliability.
     test.skip(true, "create_idea intent extraction unreliable on llama3.1:8b");
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
       authedRequest,
@@ -643,7 +643,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     // KNOWN REGRESSION (open): non-deterministic phantom-claim on this
     // prompt. Skip pending the AI-reliability cycle.
     test.skip(true, "create_goal intent extraction unreliable on llama3.1:8b");
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
       authedRequest,
@@ -705,7 +705,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
   }
 
   test("create_task → Task row", async ({ authedRequest, e2eUserId }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -717,7 +717,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
   });
 
   test("create_project → Project row", async ({ authedRequest, e2eUserId }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -730,7 +730,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
   });
 
   test("create_idea → Idea row", async ({ authedRequest, e2eUserId }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -743,7 +743,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
   });
 
   test("create_goal → Goal row", async ({ authedRequest, e2eUserId }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -759,7 +759,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
     authedRequest,
     e2eUserId,
   }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -773,7 +773,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
   });
 
   test("remember → AiMemory row", async ({ authedRequest, e2eUserId }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -793,7 +793,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
     // also leaks the conflated "DEEP_WORK mode" wording from older copy.
     // Pending an extractor cleanup + prompt revision.
     test.skip(true, "create_habit extractor drops invalid workModes silently");
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
@@ -877,9 +877,11 @@ test.describe("M12.H — UI flow on /chat", () => {
       authedPage.getByText("Reply with the single word 'ack'.", { exact: false }),
     ).toBeVisible({ timeout: 5_000 });
 
-    // Wait for the URL to switch to /chat?s=<id> (the route emits the
-    // session frame within the first ~100ms of generation).
-    await authedPage.waitForURL(/\/chat\?s=/, { timeout: 15_000 });
+    // Wait for the URL to switch to /chat?s=<id>. The route emits the
+    // session frame at the very start of the SSE stream, but on cold
+    // model load llama3.1:8b can take 15-45s before producing the first
+    // frame, so the navigation can lag by that much.
+    await authedPage.waitForURL(/\/chat\?s=/, { timeout: 60_000 });
 
     // Wait for assistant text. The thinking-dots bubble appears first; we
     // assert on the persisted ASSISTANT row instead of fighting the DOM.
@@ -978,7 +980,7 @@ test.describe("M12.J — Retry button", () => {
     authedRequest,
     e2eUserId,
   }) => {
-    test.slow();
+    test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
 
     const session = await prismaTest().chatSession.create({

@@ -39,7 +39,11 @@ test.describe("M0 — Auth", () => {
       .getByPlaceholder("Password")
       .fill(process.env.E2E_TEST_PASSWORD ?? "e2e-test-password-123");
     await page.getByRole("button", { name: "Sign in" }).last().click();
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 10_000 });
+    // 30s window: cold POST /api/auth/sign-in (route compile + bcrypt) plus
+    // first-render compile of /dashboard can run 15-25s on Windows after a
+    // fresh dev server boot. The default 10s budget caused intermittent
+    // failures when this test ran first or after teardown.
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
   });
 
   test("sign-up creates new user and lands on dashboard", async ({ page }) => {
@@ -54,7 +58,8 @@ test.describe("M0 — Auth", () => {
     await page.getByPlaceholder(/password/i).first().fill("strongpassword123");
     await page.getByRole("button", { name: "Create account" }).click();
 
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 10_000 });
+    // 30s for the same cold-compile reasons as the sign-in flow above.
+    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
 
     // Cleanup
     await prismaTest().user.delete({ where: { email } }).catch(() => {});
