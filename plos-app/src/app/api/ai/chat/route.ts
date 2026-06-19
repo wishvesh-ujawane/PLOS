@@ -106,8 +106,8 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    // 3. Load history (most recent N, in chronological order) + context
-    const [historyDesc, context] = await Promise.all([
+    // 3. Load history (most recent N, in chronological order) + context + user preference
+    const [historyDesc, context, userRow] = await Promise.all([
       prisma.chatMessage.findMany({
         where: { sessionId },
         orderBy: { createdAt: "desc" },
@@ -115,8 +115,20 @@ export async function POST(req: NextRequest) {
         select: { role: true, content: true },
       }),
       buildUserContext(userId),
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { aiProvider: true },
+      }),
     ]);
     const history = historyDesc.reverse();
+    // ADL #34: per-user provider override. NULL = use server chain.
+    const userAiProvider = (userRow?.aiProvider ?? null) as
+      | "ollama"
+      | "gemini"
+      | "openai"
+      | "anthropic"
+      | "groq"
+      | null;
 
     const persona = getPersona(personaId);
 
@@ -214,13 +226,16 @@ export async function POST(req: NextRequest) {
         );
 
         try {
-          for await (const chunk of completeStream({
-            system: systemPrompt,
-            messages,
-            temperature: 0.7,
-            maxOutputTokens: 1024,
-            // No signal: keep generating even if the client disconnects.
-          })) {
+          for await (const chunk of completeStream(
+            {
+              system: systemPrompt,
+              messages,
+              temperature: 0.7,
+              maxOutputTokens: 1024,
+              // No signal: keep generating even if the client disconnects.
+            },
+            userAiProvider,
+          )) {
             assistantText += chunk.delta;
             provider = chunk.provider;
             model = chunk.model;

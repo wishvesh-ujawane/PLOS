@@ -45,7 +45,17 @@ export interface AiCompletionResponse {
   };
 }
 
-export type AiProviderId = "ollama" | "anthropic" | "groq";
+/**
+ * ADL #34 (2026-06-19): cloud providers reinstated for hosted environments.
+ * Local dev still defaults to ollama; per-user `User.aiProvider` overrides
+ * the server chain when set.
+ */
+export type AiProviderId =
+  | "ollama"
+  | "gemini"
+  | "openai"
+  | "anthropic"
+  | "groq";
 
 /** A single chunk yielded by a streaming completion. */
 export interface AiStreamChunk {

@@ -13,13 +13,29 @@ const serverSchema = z.object({
   RESEND_API_KEY: z.string().optional().default(""),
   EMAIL_FROM: z.string().optional().default("PLOS <onboarding@resend.dev>"),
 
-  // AI providers (ADL #29 — Ollama only; anthropic/groq reserved for future)
+  // AI providers
+  //   ADL #21 (2026-06-14): Ollama is the default for local dev.
+  //   ADL #32 (2026-06-15): briefly collapsed to Ollama-only.
+  //   ADL #34 (2026-06-19): cloud providers reinstated for hosted environments
+  //     (Vercel can't reach localhost). Local dev defaults remain Ollama;
+  //     hosted prod sets DEFAULT_AI_PROVIDER=gemini and configures cloud keys.
+  //     Per-user override lives on User.aiProvider and overrides this chain.
   DEFAULT_AI_PROVIDER: z.string().default("ollama"),
   AI_FALLBACK_CHAIN: z.string().optional().default(""),
 
   OLLAMA_BASE_URL: z.string().optional().default("http://localhost:11434"),
   OLLAMA_MODEL: z.string().optional().default("llama3.1:8b"),
+
+  GEMINI_API_KEY: z.string().optional().default(""),
+  GEMINI_MODEL: z.string().optional().default("gemini-2.0-flash"),
+
+  OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
+  OPENAI_BASE_URL: z.string().optional().default("https://api.openai.com/v1"),
+
   ANTHROPIC_API_KEY: z.string().optional().default(""),
+  ANTHROPIC_MODEL: z.string().optional().default("claude-3-5-haiku-latest"),
+
   GROQ_API_KEY: z.string().optional().default(""),
 
   RPM_BUDGET: z.coerce.number().int().positive().default(12),

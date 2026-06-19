@@ -20,6 +20,8 @@
  */
 import { prisma } from "@/lib/db";
 import { complete } from "@/lib/ai";
+import { getUserAiProvider } from "./userPref";
+import type { AiProviderId } from "./types";
 import { buildUserContext } from "@/lib/ai/context";
 import {
   DEFAULT_TEMPLATES,
@@ -116,7 +118,10 @@ export async function proposeDayPlan(opts: ProposeOptions): Promise<PlanProposal
   const workMode = await resolveWorkMode(opts.userId, dateObj, opts.workMode);
 
   // Build context once, then delegate to the shared inner function.
-  const context = await buildUserContext(opts.userId);
+  const [context, aiProvider] = await Promise.all([
+    buildUserContext(opts.userId),
+    getUserAiProvider(opts.userId),
+  ]);
 
   return proposeDayWithContext({
     userId: opts.userId,
@@ -125,6 +130,7 @@ export async function proposeDayPlan(opts: ProposeOptions): Promise<PlanProposal
     contextText: context.text,
     hint: opts.hint,
     dayLabel: undefined,
+    aiProvider,
   });
 }
 
@@ -161,7 +167,10 @@ export async function proposeDayPlanRange(
     );
   }
 
-  const context = await buildUserContext(opts.userId);
+  const [context, aiProvider] = await Promise.all([
+    buildUserContext(opts.userId),
+    getUserAiProvider(opts.userId),
+  ]);
 
   const out: PlanProposal[] = [];
   for (let i = 0; i < dates.length; i++) {
@@ -180,6 +189,7 @@ export async function proposeDayPlanRange(
         hint: opts.hint,
         dayLabel: { idx: i + 1, total: dates.length },
         priorDays: out,
+        aiProvider,
       });
       out.push(proposal);
     } catch (err) {
@@ -217,6 +227,8 @@ interface ProposeWithContextOptions {
   dayLabel?: { idx: number; total: number };
   /** Prior days in the same range — used to discourage cross-day duplication. */
   priorDays?: PlanProposal[];
+  /** ADL #34 — per-user provider override; null = server-default chain. */
+  aiProvider?: AiProviderId | null;
 }
 
 async function proposeDayWithContext(
@@ -262,7 +274,10 @@ async function proposeDayWithContext(
   });
 
   // Pass 1 — try the strict prompt.
-  let raw = await runPlanner(userPrompt);
+  // ADL #34: user provider preference is fetched once per outer call and
+  // threaded through runPlanner so the same provider is used for retries.
+  const aiProvider = opts.aiProvider ?? null;
+  let raw = await runPlanner(userPrompt, aiProvider);
   let blocks = tryParseBlocks(raw);
 
   // Pass 2 — one retry with a tighter prompt if validation failed.
@@ -272,7 +287,7 @@ async function proposeDayWithContext(
     const retryPrompt =
       userPrompt +
       "\n\nYOUR PREVIOUS REPLY FAILED VALIDATION. Output ONLY the JSON object described above. No commentary, no code fences. Start with { and end with }.";
-    raw = await runPlanner(retryPrompt);
+    raw = await runPlanner(retryPrompt, aiProvider);
     blocks = tryParseBlocks(raw);
   }
   if (!blocks) {
@@ -377,15 +392,21 @@ function buildUserPrompt(input: {
   return lines.join("\n");
 }
 
-async function runPlanner(userPrompt: string): Promise<string> {
+async function runPlanner(
+  userPrompt: string,
+  aiProvider: AiProviderId | null,
+): Promise<string> {
   try {
-    const res = await complete({
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
-      jsonMode: true,
-      temperature: 0.4,
-      maxOutputTokens: 2048,
-    });
+    const res = await complete(
+      {
+        system: SYSTEM_PROMPT,
+        messages: [{ role: "user", content: userPrompt }],
+        jsonMode: true,
+        temperature: 0.4,
+        maxOutputTokens: 2048,
+      },
+      aiProvider,
+    );
     return res.text;
   } catch (err) {
     throw new AiPlannerError(

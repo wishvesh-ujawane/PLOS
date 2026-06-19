@@ -239,6 +239,10 @@ action-oriented. Never add new facts. Never add emojis. Never use the word
 
 async function rephrase(draft: NudgeDraft): Promise<{ body: string; source: NudgeSource }> {
   try {
+    // ADL #34: nudges currently use the server-default provider chain
+    // (no per-user override). When Vercel-side nudge cron lands we may want
+    // to respect User.aiProvider — fetch it from draft.userId and pass as
+    // the second arg to complete().
     const res = await complete({
       system: REPHRASE_SYSTEM,
       messages: [

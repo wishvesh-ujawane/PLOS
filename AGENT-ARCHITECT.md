@@ -24,6 +24,8 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #20 | All DB connections moved to localhost (dev 5432, prod 5433 Docker) |
 | #28 | Implicit AI fallback chain includes Ollama; `.env.example` defaults realigned to ADL #21 |
 | #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** |
+| #34 | **Cloud AI providers (Gemini / OpenAI / Anthropic) reinstated for hosted environments; per-user selectable via Settings UI; Ollama remains default for local dev** |
+| #35 | **Managed remote Postgres permitted for hosted environments only (Vercel `plos.bytetobrain.com`); localhost remains the rule for dev / prod-mirror on the home PC** |
 
 ---
 
@@ -300,6 +302,84 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - Audit-friendly: the new endpoint is read-only, the new AI endpoint constrains the model to three vetted action types, and overlap rules are enforced server-side so a misbehaving model cannot corrupt a day.
 
 **Status.** Shipped (M2.6).
+
+---
+
+### ADL #34 — Cloud AI providers reinstated for hosted environments; per-user selectable (2026-06-19)
+
+**Context.** ADL #32 (2026-06-15) collapsed the AI chain to Ollama-only, which is correct for local home-PC use but makes the product **un-deployable** to Vercel — Vercel functions cannot reach `http://localhost:11434` on the user's home PC. The user has now decided to publish PLOS at `https://plos.bytetobrain.com` (Vercel) for mobile / out-of-home access while continuing to use Ollama for free local dev. Cloud providers must come back, but only where Ollama can't reach.
+
+**Decision.**
+
+- **Provider registry is restored** to wire `gemini`, `openai`, and `anthropic` adapters alongside `ollama`. `groq` remains a reserved (`null`) slot for now.
+- **`AiProvider` interface stays unchanged** (ADL #32 explicitly preserved it for additive re-introduction — this ADL is the planned use).
+- **Cloud SDKs return as runtime dependencies**: `@google/generative-ai`, `openai`, `@anthropic-ai/sdk`. Each adapter's `available()` returns `true` only when its API key env var is set, so a missing key never breaks the chain.
+- **Env surface re-introduced** in `src/lib/env.ts` and `.env.example` (all optional, default empty):
+  - `GEMINI_API_KEY`, `GEMINI_MODEL` (default `gemini-2.0-flash`)
+  - `OPENAI_API_KEY`, `OPENAI_MODEL` (default `gpt-4o-mini`)
+  - `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` (default `claude-3-5-haiku-latest`)
+  - `DEFAULT_AI_PROVIDER` and `AI_FALLBACK_CHAIN` re-honoured.
+- **Per-user provider override (the headline feature of this ADL).** A new field `User.aiProvider String?` (nullable, default null = use server chain) is added via Prisma migration. The Settings page gains an **AI Provider** section listing each provider whose key is configured server-side, plus a radio for "Use server default". The selected provider is the **first** provider tried for that user's requests; the rest of `resolveChain()` still fills in as fallback.
+- **`resolveChain()` becomes user-aware.** Signature changes to `resolveChain(userPreference?: AiProviderId)`. When called from an authenticated request, the user's `aiProvider` is read once and passed in. Unauthenticated callers (e.g. cron nudges) keep the env-driven chain.
+- **Environment-driven defaults**:
+  - **Local dev** (`NODE_ENV=development`, no cloud keys): `DEFAULT_AI_PROVIDER=ollama`, no fallback chain. Identical behaviour to ADL #32 today.
+  - **Vercel prod** (`VERCEL=1`, cloud keys set, no Ollama): `DEFAULT_AI_PROVIDER=gemini`, `AI_FALLBACK_CHAIN=openai,anthropic`. Ollama is *not* in the chain because Vercel can't reach it.
+  - **Home-PC prod mirror** (`NODE_ENV=production`, localhost): can run either chain; defaults remain Ollama unless the user opts in.
+- **No streaming Frankenstein**. The existing `completeStream()` guard from ADL #21 is reactivated and tested — multi-provider chains can now fail mid-stream again, and the guard ensures we only commit to a provider once it has produced its first token.
+- **`ChatMessage.provider` and `.model` columns** continue to record the *actual* provider that answered (never the configured chain). Settings UI shows a per-message badge so the user can see whether a reply came from Gemini, Ollama, etc.
+- **Cost & privacy disclosure**. The Settings UI must show a short notice: "Cloud providers send your messages to a third party. Choose Ollama for local-only privacy (home PC required)."
+- **Tests.** Each adapter ships with a `MockProvider` and a unit test verifying chain resolution including user override; the existing Vitest matrix is restored. E2E tests stay on Ollama via `DEFAULT_AI_PROVIDER=ollama` in `.env.test`.
+
+**Consequences.**
+
+- **Supersedes ADL #32** in part: the "single-provider chain" rule is dropped; the "no cloud keys in `.env.example`" rule is dropped. ADL #32's privacy-by-default stance is preserved as the *local-dev default*.
+- +3 npm dependencies, larger `.env.example`, +1 Prisma migration (`User.aiProvider`), +1 Settings UI section.
+- Vercel deploy becomes viable in tandem with ADL #35 (remote DB). Self-hosted Docker path (originally hinted in ADL #22) is no longer required for hosting.
+- Per-call cloud cost re-enters the product. Mitigation: respect existing `RPM_BUDGET` rate-limit; surface provider/model + token counts in the chat header so the user sees what each message cost.
+- Cron nudges (`scripts/cron/run-nudges.*`) on the home PC continue to use Ollama (their env file is local). Vercel does **not** run the nudge cron yet — out of scope for this ADL.
+- Audit / Backend / AI / Frontend / Master Orchestrator agent files that still describe the chain as "Ollama-only" must be updated to reflect the dual posture (local = Ollama; hosted = cloud chain; per-user override) — follow-up task.
+
+**Status.** Decided. Implementation pending user sign-off on the orchestrator plan.
+
+---
+
+### ADL #35 — Managed remote Postgres permitted for hosted environments (2026-06-19)
+
+**Context.** ADL #20 (2026-06) mandated zero remote DBs after the Supabase removal — `plos_dev` on `localhost:5432`, `plos_prod` on `localhost:5433` in Docker. The new Vercel deployment at `https://plos.bytetobrain.com` cannot reach either; Vercel functions resolve `localhost` to the function sandbox, not the user's home PC. A hosted database is therefore a hard requirement for the public deploy.
+
+**Decision.**
+
+- **Localhost rule survives for dev / prod-mirror.** All home-PC development continues to point at `localhost:5432` (`plos_dev`) and `localhost:5433` (`plos_prod` Docker). No change to `db:dev:*` / `db:prod:*` / `db:test:*` scripts. The `AGENT-LOCALDB.md` contract stands for local work.
+- **A new third tier — `plos_hosted` — is permitted exclusively for the Vercel deployment.** Provider: **managed Postgres** (Neon, Vercel Postgres, Supabase, or Railway — see open question below). Pooled `DATABASE_URL` for Vercel functions; direct `DIRECT_URL` for Prisma migrations.
+- **Connection string lives in Vercel env vars only**, never committed. `.env.example` gets a commented `# DATABASE_URL=postgres://...neon.tech/... (Vercel only — see ADL #35)` block.
+- **Migration path is push-based**: Vercel's build step runs `prisma generate` (already standard) but **not** `prisma migrate deploy` automatically — migrations are applied manually from the home PC with `DATABASE_URL=<hosted>` `npx prisma migrate deploy`. This keeps the home PC as the authoritative migration runner and avoids surprise schema drift on every deploy.
+- **Seed is opt-in.** `prisma/seed.ts` is not run against `plos_hosted` automatically; first-time seeding is a one-shot manual command. No demo data is shipped to the public host.
+- **Tenant isolation unchanged.** `requireUserId()` in `src/lib/api.ts` continues to be the only isolation layer. **No Postgres RLS is enabled on the hosted DB** — same application-layer rule as local. This is explicitly accepted: the hosted instance is single-tenant for the foreseeable future (just the owner / family on a public URL).
+- **Backups.** The chosen managed provider's automatic daily backups are sufficient for v1; a periodic `pg_dump` from the home PC into the existing `scripts/db/restore-local.ps1` flow gives a local copy for disaster recovery.
+- **NextAuth session table.** No changes — `Account`, `Session`, `User`, `VerificationToken` tables already work on any Postgres. `NEXTAUTH_URL=https://plos.bytetobrain.com` and `AUTH_TRUST_HOST=true` are set on Vercel.
+- **Connection limits.** Vercel's serverless functions can blow past direct-connection limits on free Postgres tiers. The chosen managed provider must offer **PgBouncer / connection pooling** in front of the database (Neon's pooled URL, Vercel Postgres' `POSTGRES_URL`, Supabase pooler, Railway's PgBouncer plugin) — Prisma uses the pooled URL as `DATABASE_URL` and the direct URL as `DIRECT_URL`.
+
+**Open question — managed provider choice.** All four candidates work. Defaults assumed unless user picks otherwise during planning:
+
+| Provider | Free-tier fit | Notes |
+|---|---|---|
+| **Neon** (recommended) | 0.5 GB storage, autoscale, branching | Cleanest Prisma + Vercel story; pooled URL native; cold-start ~300ms |
+| Vercel Postgres | 256 MB free, integrates with project env | Backed by Neon under the hood; simplest setup but smallest free tier |
+| Supabase | 500 MB free, includes Auth/Storage we won't use | More moving parts; ADL #17 removed their JS client — only the Postgres URL would be used |
+| Railway | 500 MB free, no built-in pooler (needs PgBouncer plugin) | Most generic; extra setup for pooling |
+
+**Consequences.**
+
+- **Partially reverses ADL #20.** Localhost remains the rule for dev/prod-mirror; the carve-out is one named DB (`plos_hosted`) for one named environment (Vercel). No other remote DBs are permitted.
+- New columns in `AGENT-LOCALDB.md`: a section documenting the hosted tier, the manual migration command, and the prohibition on running it from the office PC (no Prisma installed there per the dual-PC contract).
+- `npm run db:*` scripts gain no new entries — hosted operations are one-shot manual commands with explicit env overrides, deliberately *not* aliased to avoid accidental destructive use.
+- Audit agent gains a new red flag: any new code that hardcodes `localhost` in a `DATABASE_URL` is fine; any code that hardcodes a `*.neon.tech` / `*.supabase.co` / `*.railway.app` URL outside of documentation is a 🔴 Critical violation.
+- Cron jobs (nudges) stay on the home PC against `plos_prod`; they do not touch `plos_hosted` in this ADL.
+
+**Status.** Decided. Provider choice pending — see open question. Migration runbook to be added to `MIGRATION-RUNBOOK.md` as part of implementation.
+
+---
+
 | File | Status |
 |---|---|
 | `AGENT-ARCHITECT.md` | this file |

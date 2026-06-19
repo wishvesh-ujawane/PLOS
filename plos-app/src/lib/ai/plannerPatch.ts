@@ -15,6 +15,7 @@
  * failed validation" prompt. After that we return reply-only.
  */
 import { complete } from "@/lib/ai";
+import { getUserAiProvider } from "./userPref";
 import {
   plannerPatchEnvelopeSchema,
   type PlannerPatchEnvelope,
@@ -191,18 +192,23 @@ export async function plannerPatch(opts: PatchOptions): Promise<{
   rejections: string[];
 }> {
   const userPrompt = buildUserPrompt(opts);
+  // ADL #34: respect per-user provider preference if set.
+  const aiProvider = await getUserAiProvider(opts.userId);
 
   let envelope: PlannerPatchEnvelope | null = null;
   let lastRaw = "";
 
   try {
-    const first = await complete({
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
-      jsonMode: true,
-      temperature: 0.2,
-      maxOutputTokens: 700,
-    });
+    const first = await complete(
+      {
+        system: SYSTEM_PROMPT,
+        messages: [{ role: "user", content: userPrompt }],
+        jsonMode: true,
+        temperature: 0.2,
+        maxOutputTokens: 700,
+      },
+      aiProvider,
+    );
     lastRaw = first.text;
     envelope = parse(first.text);
   } catch (err) {
@@ -214,21 +220,24 @@ export async function plannerPatch(opts: PatchOptions): Promise<{
 
   if (!envelope) {
     try {
-      const retry = await complete({
-        system: SYSTEM_PROMPT,
-        messages: [
-          { role: "user", content: userPrompt },
-          { role: "assistant", content: lastRaw },
-          {
-            role: "user",
-            content:
-              "Your previous reply failed JSON validation. Return ONLY the JSON envelope, no markdown, no commentary. Match the schema exactly.",
-          },
-        ],
-        jsonMode: true,
-        temperature: 0.1,
-        maxOutputTokens: 700,
-      });
+      const retry = await complete(
+        {
+          system: SYSTEM_PROMPT,
+          messages: [
+            { role: "user", content: userPrompt },
+            { role: "assistant", content: lastRaw },
+            {
+              role: "user",
+              content:
+                "Your previous reply failed JSON validation. Return ONLY the JSON envelope, no markdown, no commentary. Match the schema exactly.",
+            },
+          ],
+          jsonMode: true,
+          temperature: 0.1,
+          maxOutputTokens: 700,
+        },
+        aiProvider,
+      );
       envelope = parse(retry.text);
     } catch (err) {
       throw new PlannerPatchError(
