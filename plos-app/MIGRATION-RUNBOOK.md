@@ -240,3 +240,146 @@ The `dotenv -e .env.test --` wrapper isn't picking up `.env.test`. Verify the fi
 
 ### Playwright `webServer` timeout
 The test runner couldn't start the dev server. Open another terminal, run `npm run dev` manually, then re-run `npm run test:e2e` — the runner will reuse the existing server.
+
+---
+
+## Phase I — Hosted deploy (Neon + Vercel, ADL #34 / #35 / #36)
+
+> 🏠 **Home PC only.** Office PC cannot run Prisma; provisioning + migrations all happen here.
+
+### I.1  Create the Neon project (browser, ~5 min)
+
+1. Go to https://neon.tech → "Sign up" → use GitHub (recommended)
+2. New project:
+   - Name: `plos-hosted`
+   - Postgres version: **17** (latest)
+   - Region: **AWS Singapore (`ap-southeast-1`)** — closest to IN
+   - Database name: `plos_hosted`
+3. Once created, open **Connection Details** in the sidebar
+4. Copy BOTH strings:
+   - **Pooled connection** (port `6543`, has `pgbouncer=true`) → this becomes `DATABASE_URL`
+   - **Direct connection** (port `5432`, no pooler) → this becomes `DIRECT_URL`
+
+### I.2  Wire the home PC to talk to Neon (one-time)
+
+```powershell
+cd c:\PLOS\plos-app
+Copy-Item .env.production.hosted.example .env.production.hosted.local
+notepad .env.production.hosted.local
+```
+
+Fill in:
+- `DATABASE_URL` — pooled string from I.1
+- `DIRECT_URL` — direct string from I.1
+- `NEXTAUTH_SECRET` — `openssl rand -base64 32`
+- `CRON_SECRET` — `openssl rand -hex 32`
+- `RESET_SECRET` — `openssl rand -hex 32`  *(ADL #36 — keep safe, this is the admin reset key)*
+- `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` — from each provider's dashboard
+
+`.env.production.hosted.local` is `.gitignore`'d (`.env.*.local` rule). Verify with `git status` — it must NOT appear.
+
+### I.3  Apply migrations to Neon (one-time + on every schema change)
+
+```powershell
+.\scripts\db\migrate-hosted.ps1 -Status     # confirm Neon is reachable, no migrations applied yet
+.\scripts\db\migrate-hosted.ps1             # applies every migration in prisma/migrations/
+```
+
+Expected output:
+```
+[OK] Hosted migrations applied successfully.
+```
+
+To verify, open Neon's SQL Editor and run:
+```sql
+SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY 1;
+```
+You should see every PLOS table (`User`, `Task`, `Habit`, `Nudge`, etc.).
+
+### I.4  Vercel project setup (browser, ~10 min)
+
+1. https://vercel.com → "Add New… → Project"
+2. Import the `wishvesh-ujawane/PLOS` GitHub repo
+3. **Root Directory**: `plos-app`  (subfolder containing `package.json`)
+4. Framework Preset: **Next.js** (auto-detected)
+5. Build command: leave default (`next build`)
+6. Output: leave default
+7. **Production Branch**: `production-main`  *(important — do NOT use `main` until ready)*
+
+### I.5  Vercel environment variables
+
+In Settings → Environment Variables, paste every key from `.env.production.hosted.example` with the real values you put in `.env.production.hosted.local` (steps I.2). **All scoped to Production.** Critical entries:
+
+| Key | Value source |
+|---|---|
+| `DATABASE_URL` | Neon pooled URL (I.1) |
+| `DIRECT_URL` | Neon direct URL (I.1) |
+| `NEXTAUTH_SECRET` | Fresh — same as in I.2 |
+| `NEXTAUTH_URL` | `https://plos.bytetobrain.com` |
+| `AUTH_TRUST_HOST` | `true` |
+| `DEFAULT_AI_PROVIDER` | `gemini` |
+| `AI_FALLBACK_CHAIN` | `openai,anthropic` |
+| `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | from each provider |
+| `CRON_SECRET` | Fresh (same as I.2) |
+| `RESET_SECRET` | Fresh (same as I.2 — ADL #36) |
+| `NODE_ENV` | `production` *(Vercel sets this automatically — do not override)* |
+
+⛔ **Never** check `NEXT_PUBLIC_*` for any of these — all are server-only.
+
+### I.6  First deploy
+
+Vercel auto-deploys when you push to `production-main`. Either:
+- Push any commit (e.g. the doc-cleanup batch), OR
+- In Vercel UI: Deployments → "Redeploy" the latest commit on `production-main`
+
+The build runs `prisma generate` + `next build`. It does **NOT** run `prisma migrate deploy` — that's intentional (you control schema from the home PC).
+
+### I.7  Custom domain `plos.bytetobrain.com`
+
+1. Vercel → Project → Settings → Domains → "Add"
+2. Enter `plos.bytetobrain.com`
+3. Vercel shows you the required DNS record:
+   ```
+   Type:  CNAME
+   Name:  plos
+   Value: cname.vercel-dns.com
+   ```
+4. Add that record in the **bytetobrain.com** DNS control panel
+5. Back in Vercel, click "Refresh" — within a few minutes the TLS certificate provisions automatically
+6. Visit https://plos.bytetobrain.com → should load the login page
+
+### I.8  Production smoke test (~5 min)
+
+1. https://plos.bytetobrain.com/register — create your real account
+2. /login → log in
+3. /settings → "AI Provider" card shows Gemini, OpenAI, Anthropic all enabled; Ollama disabled (correct — Vercel can't reach Ollama)
+4. /chat → send a message → reply streams from Gemini, header shows `· gemini · gemini-2.0-flash`
+5. /tasks → create a task → reload → still there (Neon is persisting)
+6. /planning → renders today's template
+
+### I.9  Going forward — typical change cycle
+
+| Change | Who | Command |
+|---|---|---|
+| Code-only change | office or home PC | `git push` → Vercel auto-deploys |
+| New Prisma migration | home PC only | `npm run db:dev:migrate` (local) → push → `.\scripts\db\migrate-hosted.ps1` (Neon) → Vercel auto-deploys |
+| Need to reset a forgotten password | home PC only | `.\scripts\auth\admin-reset.ps1 -Email you@bytetobrain.com -NewPassword 'new'` *(lands in Batch 3)* |
+| Update a Vercel env var | browser | Vercel UI → Settings → Env Vars → save → click "Redeploy" on latest |
+
+### I.10  Emergency recovery
+
+| Disaster | Recovery |
+|---|---|
+| Lost `RESET_SECRET` | Neon SQL console: `UPDATE "User" SET "passwordHash"='<bcrypt of new pw>' WHERE email='…'` |
+| Cloud AI burning credit | Vercel UI → blank out `DEFAULT_AI_PROVIDER` → redeploy; chat returns 503 until restored |
+| Schema migration failed mid-way on Neon | `.\scripts\db\migrate-hosted.ps1 -Status` to see partial state; either resolve manually or `-Reset` (DESTROYS data) |
+| Need to roll back a bad deploy | Vercel UI → Deployments → click previous green deploy → "Promote to Production" |
+
+### I.11  Local dev remains unchanged
+
+After all this, `npm run dev` on the home PC still:
+- Connects to `plos_dev` @ `localhost:5432` (not Neon)
+- Uses local Ollama (not Gemini)
+- Reads `.env.local` (not `.env.production.hosted.local`)
+
+The two environments are deliberately isolated. The only file you ever touch on both sides is `prisma/schema.prisma` — migrations flow `local dev → push → hosted` via Step I.9.

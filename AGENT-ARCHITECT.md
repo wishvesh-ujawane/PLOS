@@ -26,6 +26,7 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** |
 | #34 | **Cloud AI providers (Gemini / OpenAI / Anthropic) reinstated for hosted environments; per-user selectable via Settings UI; Ollama remains default for local dev** |
 | #35 | **Managed remote Postgres permitted for hosted environments only (Vercel `plos.bytetobrain.com`); localhost remains the rule for dev / prod-mirror on the home PC** |
+| #36 | **Password-reset endpoint requires `RESET_SECRET` bearer token when `NODE_ENV=production`; UI shows "contact admin"; admin runs `scripts/auth/admin-reset.ps1` from the home PC** |
 
 ---
 
@@ -377,6 +378,35 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - Cron jobs (nudges) stay on the home PC against `plos_prod`; they do not touch `plos_hosted` in this ADL.
 
 **Status.** Decided. Provider choice pending — see open question. Migration runbook to be added to `MIGRATION-RUNBOOK.md` as part of implementation.
+
+---
+
+### ADL #36 — Production password-reset gated by RESET_SECRET (2026-06-19)
+
+**Context.** ADL #13 (2026-06) made `/api/auth/reset-password` a **direct no-token flow** — any unauthenticated `POST { email, password }` rewrites the password. Fine for `localhost`, **catastrophic** on a public URL: with public signups closed (per Batch 3 hardening) but the reset route open, a stranger could still take over an account by guessing the email. Yet a full token + email reset flow is heavy for a single-tenant deploy and was deliberately rejected by ADL #13.
+
+**Decision.**
+
+- **Local dev / prod-mirror behaviour unchanged.** When `NODE_ENV !== "production"`, the endpoint stays open exactly as ADL #13 specified — the test suite, dev seed flow, and home-PC mirror keep working without ceremony.
+- **In production, the endpoint requires `Authorization: Bearer <RESET_SECRET>`.** `RESET_SECRET` is a fresh `openssl rand -hex 32` value, stored only as a Vercel environment variable. Missing or wrong header → `401`. Same JSON body as today: `{ email, password }`.
+- **UI surface in production.** The `/login` page's "Forgot password?" link displays "Contact admin for a reset" instead of routing to the reset form. The reset form itself is removed from the production bundle via a server-side check that returns a 404 page when `NODE_ENV=production` and no admin session is present.
+- **Admin reset workflow on home PC.** A new script `scripts/auth/admin-reset.ps1` wraps the call:
+  ```powershell
+  .\scripts\auth\admin-reset.ps1 -Email "you@bytetobrain.com" -NewPassword "<plaintext>"
+  ```
+  The script reads `RESET_SECRET` and the target host (`PLOS_PROD_URL`, default `https://plos.bytetobrain.com`) from `.env.production.hosted.local` — a file that lives ONLY on the home PC, mirrors the Vercel env values, and is `.gitignore`'d.
+- **Last-resort fallback.** If `RESET_SECRET` is lost, the Neon SQL console can run `UPDATE "User" SET "passwordHash" = '<bcrypt-of-new-pw>' WHERE email = ...`. Documented in the runbook, not automated.
+- **Test coverage.** When E2E tests run with `NODE_ENV=test` they hit the open path (no header required), so M00 auth tests need no change. A new unit test asserts the production gate (`NODE_ENV=production` + no header → 401; with valid header → 200).
+- **No new dependencies, no new tables, no new env vars beyond `RESET_SECRET` and the home-PC-only `PLOS_PROD_URL`.**
+
+**Consequences.**
+
+- Public visitors can no longer hijack accounts even though signups are closed.
+- The owner (you) can still recover lockouts from the home PC in one command without paying the engineering cost of a token-table + email pipeline.
+- The endpoint becomes effectively single-tenant in production — fine while PLOS is a personal product, **revisit** if it ever ships to multiple users (then upgrade to a real token+email flow, reversing parts of ADL #13).
+- `AGENT-AUDIT.md` gains a new red flag: any production deploy where the reset route returns 200 without a bearer header is a 🔴 Critical violation.
+
+**Status.** Decided. Implementation lands in Batch 3 alongside the Vercel deploy.
 
 ---
 
