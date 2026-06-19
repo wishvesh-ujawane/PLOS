@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { HttpError, toErrorResponse } from "@/lib/api";
+import { requireAdminResetSecret } from "@/lib/auth-admin";
 import { resetPasswordSchema } from "@/lib/validations/auth";
 import { createSessionCookie } from "@/lib/auth-cookie";
 
@@ -9,11 +10,18 @@ import { createSessionCookie } from "@/lib/auth-cookie";
  * POST /api/auth/reset-password
  * Step 2 of the direct-reset flow.
  * Body: { email, password } - no token required.
+ *
+ * Open in local dev / test (ADL #13). In production (ADL #36) the request
+ * MUST present `Authorization: Bearer <RESET_SECRET>` — the home-PC script
+ * `scripts/auth/admin-reset.ps1` is the canonical caller.
+ *
  * Hashes the new password, saves it, invalidates all existing sessions,
  * and issues a fresh session cookie so the user is immediately signed in.
  */
 export async function POST(req: NextRequest) {
   try {
+    requireAdminResetSecret(req);
+
     let body: unknown;
     try {
       body = await req.json();

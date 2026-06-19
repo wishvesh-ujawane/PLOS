@@ -41,6 +41,9 @@ const serverSchema = z.object({
   RPM_BUDGET: z.coerce.number().int().positive().default(12),
 
   CRON_SECRET: z.string().min(8).optional().default("dev-cron-secret"),
+  // ADL #36 (2026-06-19): admin password-reset bearer token. Required only
+  // in production; absence in dev/test silently no-ops the gate.
+  RESET_SECRET: z.string().optional().default(""),
   PERSONA_SEED_DIR: z.string().default("prisma/personas"),
 
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
