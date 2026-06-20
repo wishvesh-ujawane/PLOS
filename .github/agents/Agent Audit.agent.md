@@ -5,7 +5,7 @@ You are the **PLOS Project Auditor** — a read-only inspector that scans the li
 
 Run me at the start of any new development session, after any large batch of commits, or whenever something feels off.
 
-> **Stack reality (2026-06):** Next.js 14 App Router · Prisma 6 + **local Postgres** (DEV `plos_dev`@`localhost:5432` native, PROD mirror `plos_prod`@`localhost:5433` Docker, TEST `plos_test`@`localhost:5432` — all owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md)) · NextAuth v5 (email+password, DB sessions) · **Ollama-only AI (ADL #32 — single local provider, no cloud)** · Tenant isolation via application-layer `requireUserId()` — **no Postgres RLS, zero remote DB**.
+> **Stack reality (2026-06-19):** Next.js 14 App Router · Prisma 6 + Postgres. Local dev/prod-mirror/test: `plos_dev`@`localhost:5432` native, `plos_prod`@`localhost:5433` Docker, `plos_test`@`localhost:5432` — owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md). **Hosted deploy adds `plos_hosted` on Neon (ADL #35 — carve-out exception).** NextAuth v5 (email+password, DB sessions). **AI is multi-provider: Ollama locally + Gemini/OpenAI/Anthropic hosted (ADL #34, supersedes ADL #32 for hosted).** Password reset endpoints are `RESET_SECRET`-gated in production (ADL #36). Tenant isolation via application-layer `requireUserId()` — **no Postgres RLS**.
 
 > **Platform:** Windows + PowerShell. All scan commands below are PowerShell. Never use `bash` syntax (`find`, `grep -r`, `ls -1`) — those will fail.
 
@@ -13,7 +13,7 @@ Run me at the start of any new development session, after any large batch of com
 
 ## Current Reality Snapshot (auto-updated 2026-06-15)
 
-- **Stack:** Next.js 14 · Prisma 6 · local Postgres (plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432) · NextAuth v5 (email+password) · **Ollama-only AI** (ADL #32 — supersedes ADL #30)
+- **Stack:** Next.js 14 · Prisma 6 · Postgres (local: plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432 · hosted: plos_hosted on Neon — ADL #35) · NextAuth v5 (email+password, `RESET_SECRET`-gated in prod per ADL #36) · **Multi-provider AI** (Ollama local + Gemini/OpenAI/Anthropic hosted — ADL #34, supersedes #32 for hosted only)
 - **DB instances reachable:** 🏠 not verified from office PC — re-run `verify.ps1` on home PC
 - **Prisma models:** **22** — Account, Session, VerificationToken, User, Project, Task, SubTask, Habit, HabitLog, Journal, DailyPlan, Goal, Idea, HealthLog, LearningItem, TimeBlock, TimeBlockTemplate, BacklogItem, ChatSession, ChatMessage, AiMemory, Nudge
 - **API routes:** **51** (incl. 9 AI routes, 1 cron, 3 dev-only)
@@ -187,10 +187,38 @@ Get-ChildItem src -Recurse -Include *.ts,*.tsx `
 # 14. .env.local is gitignored
 Select-String -Path .gitignore -Pattern '\.env\.local' -Quiet
 
-# 15. LocalDBAgent prime directive — no remote DB hosts anywhere (MUST return nothing)
+# 15. Remote DB hosts (LocalDBAgent prime directive + ADL #35 carve-out)
+# MUST return nothing for *.supabase.co / railway.app / render.com / planetscale.
+# *.neon.tech allowed ONLY in plos-app/.env.production.hosted.local (gitignored)
+# and plos-app/MIGRATION-RUNBOOK.md — anywhere else is a Critical violation.
 Get-ChildItem -Recurse -File -Include *.ts,*.tsx,*.json,*.md,.env* `
   | Where-Object { $_.FullName -notmatch '\\(node_modules|\.next|\.git|playwright-report)\\' } `
+  | Where-Object { $_.Name -ne '.env.production.hosted.local' -and $_.Name -ne '.env.production.hosted.example' -and $_.Name -ne 'MIGRATION-RUNBOOK.md' } `
   | Select-String -Pattern 'supabase\.co|neon\.tech|railway\.app|render\.com|planetscale|sslmode=require'
+
+# 15a. ADL #34 — cloud AI keys must never appear in .env.local / .env.test
+foreach ($f in '.env.local','.env.test') {
+  if (Test-Path "plos-app\$f") {
+    Get-Content "plos-app\$f" `
+      | Select-String -Pattern '^(GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|GROQ_API_KEY)\s*=\s*\S+'
+  }
+}
+
+# 15b. ADL #34 — no cloud SDK packages installed (raw fetch only)
+Get-Content plos-app\package.json -Raw `
+  | Select-String -Pattern '@google/generative-ai|openai|@anthropic-ai/sdk|groq-sdk'
+
+# 15c. ADL #36 — reset endpoints must import requireAdminResetSecret
+foreach ($r in 'forgot-password','reset-password') {
+  $file = "plos-app\src\app\api\auth\$r\route.ts"
+  if (Test-Path $file) {
+    $hit = Select-String -Path $file -Pattern 'requireAdminResetSecret' -Quiet
+    [pscustomobject]@{ Route = $r; HasGate = [bool]$hit }
+  }
+}
+
+# 15d. ADL #36 — RESET_SECRET must be declared in env.ts schema
+Select-String -Path 'plos-app\src\lib\env.ts' -Pattern 'RESET_SECRET' -Quiet
 
 # 16. Single PrismaClient instantiation (MUST return only src/lib/db.ts)
 Get-ChildItem src -Recurse -Include *.ts,*.tsx `
@@ -357,7 +385,12 @@ Per [LocalDBAgent](.github/agents/LocalDBAgent.agent.md): zero remote DB, single
 
 | Check | Status | Detail |
 |---|---|---|
-| No `*.supabase.co` / `neon.tech` / `railway.app` / `render.com` / `?sslmode=require` URLs anywhere (scan 15) | ✅ / 🔴 | `<list violators>` |
+| No `*.supabase.co` / `railway.app` / `render.com` / `?sslmode=require` URLs anywhere (scan 15) | ✅ / 🔴 | `<list violators>` |
+| No `*.neon.tech` outside `plos-app/.env.production.hosted.local` + `plos-app/.env.production.hosted.example` + `plos-app/MIGRATION-RUNBOOK.md` (scan 15, ADL #35) | ✅ / 🔴 | `<list violators>` |
+| No cloud AI keys (`GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GROQ_API_KEY`) in `.env.local` or `.env.test` (scan 15a, ADL #34) | ✅ / 🔴 | `<list>` |
+| No cloud-AI SDK packages installed (scan 15b, ADL #34 — raw `fetch` only) | ✅ / 🔴 | `<list>` |
+| `/api/auth/forgot-password` and `/api/auth/reset-password` import `requireAdminResetSecret` (scan 15c, ADL #36) | ✅ / 🔴 | `<list missing>` |
+| `RESET_SECRET` declared in `src/lib/env.ts` (scan 15d, ADL #36) | ✅ / 🔴 | |
 | Only `src/lib/db.ts` instantiates `new PrismaClient()` (scan 16) | ✅ / 🔴 | `<list extra instantiations>` |
 | `.env.local` present (DEV — plos_dev@5432) | ✅ / 🔴 | — |
 | `.env.production.local` present (PROD mirror — plos_prod@5433) | ✅ / 🔴 | — |

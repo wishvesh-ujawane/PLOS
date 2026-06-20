@@ -9,14 +9,15 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 
 **PLOS** is a personal second-brain and life command center web application.
 
-| Layer | Technology |
-|---|---|
-| Frontend | Next.js 14 (App Router) · Tailwind · shadcn/ui · React Query · Zustand |
-| Backend / DB | Prisma 6 + Postgres · local `plos_dev` (`localhost:5432`) · local `plos_prod` (`localhost:5433` via Docker) · **zero remote DB** |
-| Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcrypt) · DB sessions |
-| AI | **Ollama-only** local LLM (`OllamaProvider` against `http://localhost:11434`, default model `llama3.1:8b`) — single-provider chain since ADL #32 |
-| Tenant Isolation | Application-layer `requireUserId()` in `src/lib/api.ts` — **no Postgres RLS** |
-| Hosting | Vercel (production build) · `localhost:3000` (dev) |
+| Layer | Local (dev / prod-mirror) | Hosted (Vercel @ plos.bytetobrain.com) |
+|---|---|---|
+| Frontend | Next.js 14 App Router · Tailwind · shadcn/ui · React Query · Zustand | same code, deployed to Vercel |
+| DB | `plos_dev` @ `localhost:5432` (native PG) · `plos_prod` @ `localhost:5433` (Docker) | `plos_hosted` on **Neon** (Singapore region) — carved-out exception to ADL #20 via **ADL #35** |
+| AI | **Ollama** (`OllamaProvider` → `http://localhost:11434`, `llama3.1:8b`) | **Cloud providers** — Gemini Flash (default) / OpenAI / Anthropic; per-user override via `User.aiProvider` (**ADL #34**) |
+| Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcryptjs) · DB sessions | same + `NEXTAUTH_URL=https://plos.bytetobrain.com` + `AUTH_TRUST_HOST=true` + **`RESET_SECRET`-gated** `/forgot` & `/api/auth/reset-password` (**ADL #36**) |
+| Tenant Isolation | Application-layer `requireUserId()` in `src/lib/api.ts` — **no Postgres RLS** | identical — same code path |
+| Migrations | `npm run db:dev:migrate` / `db:prod:migrate` — home PC only | `scripts/db/migrate-hosted.ps1 -DryRun` then deploy — **manual from home PC**, never on Vercel build |
+| Where to test | `http://localhost:3000` | `https://plos.bytetobrain.com` (smoke only — all dev/test stays local) |
 
 ---
 
@@ -91,7 +92,8 @@ Modules: Goals & Projects · Habits & Routines · Task Manager · Daily Planner 
 AI: Basic chat placeholder + 3 persona stubs (Mentor, Coach, Technical)
 
 ### Phase 2 — Intelligence ← CURRENT PRIORITY
-AI: Local Ollama LLM client (ADL #32) · Persona engine · Intent parser · Proactive nudge engine · Context engine (goals ↔ tasks ↔ habits)
+AI: Local Ollama (dev) + Cloud providers (hosted, ADL #34) · Per-user provider override · Persona engine · Intent parser · Proactive nudge engine · Context engine (goals ↔ tasks ↔ habits)
+Deploy: Vercel @ plos.bytetobrain.com (ADL #35 — Neon) + hardened auth (ADL #36 — RESET_SECRET)
 
 ### Phase 3 — Expansion
 Modules: Finance Tracker · Relationships/CRM
@@ -103,7 +105,13 @@ AI: Full persona library · Multi-user/SaaS foundations
 
 > 📌 **Audit cleanup (ADL #13–#19 — 2026-06):** Direct-reset password flow (no token), `DailyPlan.topPriorities` JSON in place of `DailyPlanItem`, `HealthLog`/`LearningItem` naming, dev-only auth routes, removed Supabase JS client, migrated to `prisma.config.ts`, added `@@index([userId])` on `Account`/`Session`.
 
-> 📌 **DB migration (ADL #20 — 2026-06):** All remote Supabase connections removed. `plos_dev` on `localhost:5432` (native Postgres), `plos_prod` on `localhost:5433` (Docker). See `AGENT-LOCALDB.md` for full setup.
+> 📌 **DB migration (ADL #20 — 2026-06):** All remote Supabase connections removed. `plos_dev` on `localhost:5432` (native Postgres), `plos_prod` on `localhost:5433` (Docker). See `LocalDBAgent.agent.md` for full setup.
+
+> 📌 **Cloud AI reintroduced (ADL #34 — 2026-06-19):** Cloud providers (Gemini / OpenAI / Anthropic) added back as additive registry entries. Provider chain still defaults to `["ollama"]` locally; hosted deploys set `DEFAULT_AI_PROVIDER=gemini`. `User.aiProvider` enables per-user override (validated against `available()` at call time). **ADL #32 stands** for local dev — it is not the only chain anymore.
+
+> 📌 **Hosted DB exception (ADL #35 — 2026-06-19):** Neon Postgres allowed **only** for the Vercel deploy via `plos_hosted`. The `*.neon.tech` host MUST NOT appear in `.env.local`, `.env.production.local`, `.env.test`, or anywhere outside `.env.production.hosted.local` / `MIGRATION-RUNBOOK.md`. All dev work still hits localhost.
+
+> 📌 **Hardened password reset (ADL #36 — 2026-06-19):** In production, `/api/auth/forgot-password` and `/api/auth/reset-password` require `Authorization: Bearer $RESET_SECRET` (timing-safe compare, min-16-char secret). `/forgot` shows a "contact admin" card. Recovery via `scripts/auth/admin-reset.ps1` from the home PC. **No change to dev/test — ADL #13 direct-reset still in effect locally.**
 
 ---
 
@@ -111,16 +119,16 @@ AI: Full persona library · Multi-user/SaaS foundations
 
 | Agent File | Responsibility |
 |---|---|
-| `AGENT-ARCHITECT.md` | System design, Prisma schema, folder structure, Architecture Decisions Log |
-| `AGENT-FRONTEND.md` | Next.js App Router UI, components, hooks, responsive design |
-| `AGENT-BACKEND.md` | API routes, Prisma client, NextAuth, cron jobs |
-| `AGENT-AI.md` | Ollama LLM client, personas, intent parser, nudge engine |
-| `AGENT-GIT.md` | Git workflow, branching, commit messages, PR descriptions |
-| `AGENT-LOCALDB.md` | Local Postgres setup (dev + prod), zero remote DB, migrations, seed |
-| `AGENT-AUDIT.md` | Drift detection between specs and code; produces audit reports |
-| `AGENT-TEST-E2E.md` | Playwright end-to-end tests |
-| `AGENT-TEST-MODULE.md` | Vitest unit/integration tests |
-| `AGENT-BUILDER.md` | Meta-agent — creates, repairs, and upgrades agent files to match codebase reality |
+| `Agent Architect.agent.md` | System design, Prisma schema, folder structure, Architecture Decisions Log (root `AGENT-ARCHITECT.md`) |
+| `Frontend Agent.agent.md` | Next.js App Router UI, components, hooks, responsive design |
+| `Backend Agent.agent.md` | API routes, Prisma client, NextAuth (incl. `RESET_SECRET` gate — ADL #36), cron jobs |
+| `AI Agent.agent.md` | Multi-provider LLM client (Ollama local + Gemini/OpenAI/Anthropic hosted — ADL #34), per-user override, personas, intent parser, nudge engine |
+| `Agent GIT.agent.md` | Git workflow, branching, commit messages, PR descriptions (active branch: `production-main` ahead of `main`) |
+| `LocalDBAgent.agent.md` | Local Postgres (dev + prod) **+** hosted Neon migrations via `scripts/db/migrate-hosted.ps1` (ADL #35), seed |
+| `Agent Audit.agent.md` | Drift detection — incl. ADL #34/#35/#36 invariants (no Neon URL in local env, no cloud SDK on localhost-only code paths, prod reset endpoints fail closed without bearer) |
+| `Agent Test E2E.agent.md` | Playwright end-to-end tests (run with `NODE_ENV=test` — ADL #36 gate is no-op) |
+| `Agent Test Module.agent.md` | Vitest unit/integration tests |
+| `Agent Builder.agent.md` | Meta-agent — creates, repairs, and upgrades agent files to match codebase reality |
 
 ---
 
@@ -147,9 +155,53 @@ For every development task, follow this exact loop without exception:
 When you need a sub-agent, explicitly reference it by file name:
 
 ```
-[ACTIVATING AGENT-BACKEND.md]
-Task: Create the `/api/ai/chat` route backed by the local Ollama provider (ADL #32).
-Context: Phase 2 · AI module · M2.0
+[ACTIVATING Backend Agent.agent.md]
+Task: Add a new API route under /api/ai/* that respects the per-user provider override (ADL #34).
+Context: Phase 2 · AI module · dual-environment posture
+```
+
+---
+
+## Guardrails (dual-environment)
+
+- **Never** put a `*.neon.tech` URL in `.env.local`, `.env.production.local`, or `.env.test`. Only `.env.production.hosted.local` may carry it (and that file is `.gitignore`'d via `.env.*.local`).
+- **Never** put `OLLAMA_BASE_URL` in Vercel env vars — the hosted deploy cannot reach a home-PC daemon.
+- **Never** put cloud API keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`) anywhere with a `NEXT_PUBLIC_` prefix — server-only.
+- **Never** enable `prisma migrate deploy` as part of the Vercel build — migrations are manual from the home PC via `scripts/db/migrate-hosted.ps1`.
+- **Never** disable the `RESET_SECRET` gate to make a test pass. If a test fails on the gate, run it under `NODE_ENV=test` (where the gate is a no-op by design).
+- **Always** scope Prisma reads/writes via `requireUserId()` (`src/lib/api.ts`).
+- **Always** route AI calls through `complete(req, userPref?)` / `completeStream(req, userPref?)` — do not call provider adapters directly.
+- **Always** reference the phase + module + ADL in commit messages.
+
+---
+
+## Architecture Decisions Log (Summary)
+
+Full entries live in `AGENT-ARCHITECT.md`. Recent decisions that affect every agent:
+
+| ADL # | Decision | Impact |
+|---|---|---|
+| #20 | All DB connections moved to localhost (dev: 5432, prod: 5433 Docker) | No remote DB — **except** the Neon carve-out in #35 |
+| #32 | Ollama-only AI chain for local dev | Single-provider chain locally; cloud SDKs removed at that time |
+| #34 | Cloud providers reintroduced (Gemini / OpenAI / Anthropic); `User.aiProvider` per-user override | Multi-provider registry; chain = `[userPref, ...envChain]`; cloud SDK-free (raw fetch + SSE) |
+| #35 | Hosted Neon Postgres allowed **only** for Vercel deploy | New env file `.env.production.hosted.local`; `migrate-hosted.ps1` runbook; localhost rule survives for dev/prod-mirror |
+| #36 | `RESET_SECRET`-gated password reset in production | `lib/auth-admin.ts` helper; UI shows "contact admin" in prod; recovery via `scripts/auth/admin-reset.ps1` |
+
+---
+
+## Starting a Session
+
+When the user opens a new session, greet with:
+
+```
+PLOS Orchestrator ready.
+Current phase: Phase 2 — dual-environment posture (ADL #34/#35/#36) shipped on `production-main`; awaiting Vercel/Neon provisioning on home PC.
+Last completed: Batch 1 (cloud providers + per-user override), Batch 2 (Neon runbook + migrate-hosted.ps1), Batch 3 (RESET_SECRET gate + admin-reset.ps1).
+Local AI: Ollama (`OLLAMA_BASE_URL` / `OLLAMA_MODEL`)
+Hosted AI: Gemini Flash default (env), per-user override via `User.aiProvider`
+Local DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker) · plos_test @ localhost:5432
+Hosted DB: plos_hosted on Neon (env file `.env.production.hosted.local`, never committed)
+What are we building today?
 ```
 
 Wait for the sub-agent output, review it against this agent's guardrails, then continue the loop.
