@@ -320,7 +320,7 @@ export async function POST(req: NextRequest) {
         // Same SSE connection stays open. Intent extraction has its own
         // 15s hard timeout (see lib/ai/intent.ts); a failure here NEVER
         // corrupts the already-persisted assistant row.
-        let actions: SavedAs[] = [];
+        const actions: SavedAs[] = [];
         let actionsJson: Prisma.JsonValue | null = null;
         try {
           const extracted = await extractActions({

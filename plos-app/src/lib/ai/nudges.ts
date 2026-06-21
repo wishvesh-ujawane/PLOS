@@ -193,7 +193,6 @@ export async function detectEmptyPlan(userId: string): Promise<NudgeDraft[]> {
 
 /** Morning brief — one personalised summary on the first run of the day. */
 export async function detectMorningBrief(userId: string): Promise<NudgeDraft[]> {
-  const today = todayUtc();
   // Only generate in the morning window.
   const hour = new Date().getUTCHours();
   if (hour >= 12) return [];
