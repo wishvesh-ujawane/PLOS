@@ -6,6 +6,8 @@
 
 This runbook is **idempotent**. Re-running any step is safe.
 
+> 💡 **About PowerShell:** All scripts work with Windows PowerShell 5.1 (the built-in `powershell.exe`) which ships with every Windows install. The runbook uses `powershell` throughout. If you happen to have PowerShell 7+ installed, you can substitute `pwsh` — either works. **Do not type the connection-string lines in the "expected output" blocks** — they are example output from the script, not commands.
+
 ---
 
 ## Pre-flight
@@ -72,11 +74,11 @@ docker compose -f docker-compose.prod-db.yml ps
 
 ### Verify all three are reachable
 ```powershell
-pwsh -File scripts/db/verify.ps1
+powershell -File scripts/db/verify.ps1
 ```
 
-Expected:
-```
+**Expected output (do NOT paste these lines as commands — they are what the script prints):**
+```text
   [OK]    DEV          -> plos_dev_user@localhost:5432/plos_dev
   [OK]    TEST         -> plos_dev_user@localhost:5432/plos_test
   [OK]    PROD         -> plos_prod_user@localhost:5433/plos_prod
@@ -90,7 +92,7 @@ If any FAIL, see Troubleshooting at the bottom.
 ## Phase C — Generate env files
 
 ```powershell
-pwsh -File scripts/db/init-env.ps1
+powershell -File scripts/db/init-env.ps1
 ```
 
 This creates `.env.local` + `.env.production.local` with fresh random secrets. Both are gitignored. To re-roll secrets later: add `-Force`.
@@ -133,14 +135,14 @@ DIRECT_URL="postgresql://postgres.<project>:<password>@<host>.supabase.com:5432/
 
 ### E.2  Dump from Supabase
 ```powershell
-pwsh -File scripts/db/legacy/dump-supabase.ps1 -FromBackup
+powershell -File scripts/db/legacy/dump-supabase.ps1 -FromBackup
 # Writes prisma/snapshots/supabase-YYYYMMDD-HHmmss.sql
 ```
 
 ### E.3  Restore into `plos_dev`
 ```powershell
 # This is DESTRUCTIVE — drops + recreates the public schema in plos_dev
-pwsh -File scripts/db/restore-local.ps1 -Snapshot prisma/snapshots/supabase-YYYYMMDD-HHmmss.sql
+powershell -File scripts/db/restore-local.ps1 -Snapshot prisma/snapshots/supabase-YYYYMMDD-HHmmss.sql
 # When prompted, type:   plos_dev
 ```
 
@@ -208,7 +210,7 @@ npx playwright test e2e/m02-tasks.spec.ts  # one spec
 
 ## Done. What now?
 
-- [ ] Confirm `pwsh -File scripts/db/verify.ps1` returns green
+- [ ] Confirm `powershell -File scripts/db/verify.ps1` returns green
 - [ ] Confirm `npm run dev` connects to `plos_dev` (check the terminal — no `supabase.com` in the connection log)
 - [ ] Confirm `npm run test:e2e` shows 12 specs green
 - [ ] **Rotate your old Supabase password** in the Supabase dashboard (the old one was in `.env.local` and may have been committed in older history — best practice to rotate after migration)
@@ -217,6 +219,13 @@ npx playwright test e2e/m02-tasks.spec.ts  # one spec
 ---
 
 ## Troubleshooting
+
+### `pwsh: The term 'pwsh' is not recognized`
+You don't have PowerShell 7 installed. **You don't need it** — every `pwsh` in this runbook can be replaced with `powershell` (which ships with Windows). Example: `powershell -File scripts/db/verify.ps1`.
+Optional: install PowerShell 7 via `winget install --id Microsoft.PowerShell` if you prefer the newer shell.
+
+### `'plos_dev_user@localhost:...' is not recognized as the name of a cmdlet`
+You pasted an *output line* from the runbook into the terminal. Connection-string lines like `plos_dev_user@localhost:5432/plos_dev` are what the verify script **prints** — they are not commands you run. The only thing you run is `powershell -File scripts/db/verify.ps1`.
 
 ### `psql: command not found`
 PATH not refreshed. Close all PowerShell windows. Open a NEW one. Try `psql --version` again.
@@ -233,7 +242,7 @@ Supabase is on Postgres 17. Two options:
 - Use `pg_dump` from Docker: `docker run --rm -it postgres:17 pg_dump <url>`
 
 ### `Prisma error: P1001 — Can't reach database server`
-Check `.env.local` DATABASE_URL is exactly `postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_dev`. Re-run `pwsh -File scripts/db/init-env.ps1 -Force` to regenerate.
+Check `.env.local` DATABASE_URL is exactly `postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_dev`. Re-run `powershell -File scripts/db/init-env.ps1 -Force` to regenerate.
 
 ### E2E setup fails with `DATABASE_URL must end in /plos_test`
 The `dotenv -e .env.test --` wrapper isn't picking up `.env.test`. Verify the file exists at the repo root and contains a `DATABASE_URL=...plos_test` line.
