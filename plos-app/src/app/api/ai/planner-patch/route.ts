@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
 
     // Ask the LLM for the patch.
     const { envelope, rejections } = await plannerPatch({
+      userId,
       date,
       workMode,
       message,

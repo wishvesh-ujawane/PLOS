@@ -69,6 +69,7 @@ RESPONSE SHAPE
 `.trim();
 
 interface PatchOptions {
+  userId: string;
   date: string;
   workMode: WorkMode;
   message: string;
