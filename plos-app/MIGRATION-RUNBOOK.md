@@ -244,6 +244,12 @@ Supabase is on Postgres 17. Two options:
 ### `Prisma error: P1001 — Can't reach database server`
 Check `.env.local` DATABASE_URL is exactly `postgresql://plos_dev_user:plos_dev_password@localhost:5432/plos_dev`. Re-run `powershell -File scripts/db/init-env.ps1 -Force` to regenerate.
 
+### Hosted: `prepared statement "s0" already exists` during migration
+You swapped the two Neon URLs. `DIRECT_URL` must point to the **non-pooler** host (no `-pooler.` in the hostname) and must **NOT** carry `pgbouncer=true`. `DATABASE_URL` is the pooled URL and must carry `pgbouncer=true&connection_limit=1`. Fix `.env.production.hosted.local` and re-run `.\scripts\db\migrate-hosted.ps1 -Status`.
+
+### Hosted: `password authentication failed for user "neondb_owner"`
+Either the password is wrong (copy-paste truncation) or the role was reset in Neon since you copied the URL. Get a fresh URL from Neon → Connection Details, paste it back into **both** `DATABASE_URL` and `DIRECT_URL` (remembering the pooler / non-pooler hostname difference and the `pgbouncer=true` suffix on `DATABASE_URL` only).
+
 ### E2E setup fails with `DATABASE_URL must end in /plos_test`
 The `dotenv -e .env.test --` wrapper isn't picking up `.env.test`. Verify the file exists at the repo root and contains a `DATABASE_URL=...plos_test` line.
 
@@ -264,10 +270,27 @@ The test runner couldn't start the dev server. Open another terminal, run `npm r
    - Postgres version: **17** (latest)
    - Region: **AWS Singapore (`ap-southeast-1`)** — closest to IN
    - Database name: `plos_hosted`
-3. Once created, open **Connection Details** in the sidebar
-4. Copy BOTH strings:
-   - **Pooled connection** (port `6543`, has `pgbouncer=true`) → this becomes `DATABASE_URL`
-   - **Direct connection** (port `5432`, no pooler) → this becomes `DIRECT_URL`
+3. Once created, open **Connection Details** (sidebar or main dashboard)
+
+### I.1a  Grab the connection strings
+
+Neon's UI shows the same URL formatted for multiple frameworks (Next.js / Prisma / Drizzle / psql / …). **Pick the `psql` tab** (or "Connection string") — it gives the raw `postgresql://…` URL with no wrapping code. Every other tab is the same URL embedded in a framework snippet; you don't need those because the wiring already exists in this repo.
+
+You need **two** versions of the URL:
+
+| Neon UI label | Hostname pattern | What it becomes |
+|---|---|---|
+| **Pooled connection** *(usually shown by default)* | host contains `-pooler.` | `DATABASE_URL` |
+| **Direct connection** *(toggle "Pooled connection" OFF, or click "Show direct connection")* | host does NOT contain `-pooler.` | `DIRECT_URL` |
+
+Both look like:
+```
+postgresql://neondb_owner:<PASSWORD>@ep-cool-poetry-aovnl8ui[-pooler].c-2.ap-southeast-1.aws.neon.tech/plos_hosted?sslmode=require&channel_binding=require
+```
+
+`channel_binding=require` is normal — leave it. `sslmode=require` is mandatory.
+
+> ⚠️ **Treat the password as a secret from this moment on.** Never paste a Neon URL into chat, screenshots, GitHub issues, or anywhere outside `.env.production.hosted.local`. If you suspect a leak: Neon → Roles → `neondb_owner` → **Reset password**, then update both URLs in your env file.
 
 ### I.2  Wire the home PC to talk to Neon (one-time)
 
@@ -277,15 +300,46 @@ Copy-Item .env.production.hosted.example .env.production.hosted.local
 notepad .env.production.hosted.local
 ```
 
-Fill in:
-- `DATABASE_URL` — pooled string from I.1
-- `DIRECT_URL` — direct string from I.1
-- `NEXTAUTH_SECRET` — `openssl rand -base64 32`
-- `CRON_SECRET` — `openssl rand -hex 32`
-- `RESET_SECRET` — `openssl rand -hex 32`  *(ADL #36 — keep safe, this is the admin reset key)*
+Fill in **`DATABASE_URL` and `DIRECT_URL` exactly like this**:
+
+```env
+# Pooled — add &pgbouncer=true&connection_limit=1 (Prisma needs this hint).
+DATABASE_URL="postgresql://neondb_owner:<PASSWORD>@ep-...-pooler.c-2.ap-southeast-1.aws.neon.tech/plos_hosted?sslmode=require&channel_binding=require&pgbouncer=true&connection_limit=1"
+
+# Direct — same URL minus the -pooler. NO pgbouncer suffix here.
+DIRECT_URL="postgresql://neondb_owner:<PASSWORD>@ep-....c-2.ap-southeast-1.aws.neon.tech/plos_hosted?sslmode=require&channel_binding=require"
+```
+
+**Why the two are different:**
+- `DATABASE_URL` (pooled) → runtime queries from short-lived Vercel functions. PgBouncer keeps the connection count low. Prisma needs `pgbouncer=true&connection_limit=1` so it doesn't try to use prepared statements (PgBouncer in transaction mode rejects them).
+- `DIRECT_URL` (direct) → only used by `prisma migrate deploy`. Migrations need real prepared statements, so it must bypass PgBouncer.
+
+**Critical formatting rules:**
+- ✅ **Wrap both URLs in double quotes** — they contain `&`, which PowerShell + many dotenv parsers treat as a control character if unquoted.
+- ❌ Do **not** add `pgbouncer=true` to `DIRECT_URL`.
+- ❌ Do **not** put either URL anywhere except `.env.production.hosted.local`. Audit's scan 15 (ADL #35) treats `*.neon.tech` outside that file as a 🔴 Critical violation.
+
+Generate the three secrets (built-in PowerShell — no extra tools):
+
+```powershell
+# NEXTAUTH_SECRET — base64(32 bytes)
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+
+# CRON_SECRET — hex(32 bytes)
+-join ((1..32 | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }))
+
+# RESET_SECRET — hex(32 bytes). ADL #36. Keep safe — this is the admin password-reset key.
+-join ((1..32 | ForEach-Object { '{0:x2}' -f (Get-Random -Maximum 256) }))
+```
+
+Paste each output into the matching line in `.env.production.hosted.local`. Then add:
 - `GEMINI_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` — from each provider's dashboard
 
-`.env.production.hosted.local` is `.gitignore`'d (`.env.*.local` rule). Verify with `git status` — it must NOT appear.
+Verify the file is gitignored (must print **nothing**):
+
+```powershell
+git status --short | Select-String 'hosted\.local'
+```
 
 ### I.3  Apply migrations to Neon (one-time + on every schema change)
 
