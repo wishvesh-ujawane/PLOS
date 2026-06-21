@@ -34,8 +34,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Locate plos-app root regardless of where the script is run from.
-$repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$appRoot  = Join-Path $repoRoot 'plos-app'
+# $PSScriptRoot = <repo>\plos-app\scripts\auth  → going up 2 levels lands in <repo>\plos-app.
+$appRoot  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $envFile  = Join-Path $appRoot '.env.production.hosted.local'
 
 if (-not (Test-Path $envFile)) {
