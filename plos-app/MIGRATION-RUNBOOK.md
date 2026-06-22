@@ -250,6 +250,25 @@ You swapped the two Neon URLs. `DIRECT_URL` must point to the **non-pooler** hos
 ### Hosted: `password authentication failed for user "neondb_owner"`
 Either the password is wrong (copy-paste truncation) or the role was reset in Neon since you copied the URL. Get a fresh URL from Neon → Connection Details, paste it back into **both** `DATABASE_URL` and `DIRECT_URL` (remembering the pooler / non-pooler hostname difference and the `pgbouncer=true` suffix on `DATABASE_URL` only).
 
+### Hosted: `prisma:error Environment variable not found: DATABASE_URL` at runtime (Vercel)
+The env var either isn't set in Vercel, or is scoped to the wrong environment (e.g. only "Production" while you're hitting a "Preview" deploy URL like `plos-<hash>-…vercel.app`).
+
+**Fix:**
+1. Vercel → Project → Settings → Environment Variables
+2. Find `DATABASE_URL` — the right column must show **all three** pills: `Production`, `Preview`, `Development`. If any are missing, click ⋯ → Edit → tick the missing scopes → Save.
+3. Repeat the scope check for every key in I.5 (`DIRECT_URL`, `NEXTAUTH_SECRET`, all AI keys, `RESET_SECRET`, `CRON_SECRET`, etc.).
+4. If `DATABASE_URL` is missing entirely, re-add it. **Paste the raw URL with NO surrounding double quotes.**
+5. Trigger a fresh deploy: Deployments tab → ⋯ on the latest → **Redeploy** → uncheck "Use existing build cache". Env var changes don't apply to existing deploys.
+
+### Hosted: Vercel build fails with ESLint `prefer-const` or `no-unused-vars`
+Next.js production builds run `next lint` and treat lint errors as build failures (warnings are fine). `npm run dev` doesn't trigger this strictness, so the office PC won't catch it. Fix the specific error reported, commit, and push — Vercel rebuilds automatically.
+
+### Hosted: Vercel build fails with `Type error: Property 'X' does not exist on type 'Y'`
+TypeScript strict mode runs against the production build. Read the file/line shown, add the missing field to the type (or pass the missing argument at the call site), commit, push.
+
+### Hosted: `Failed to compile` warnings about `useMemo` dependencies
+These are **warnings, not errors** — they do not fail the build. Ignore them or refactor at leisure. Only `Error:` lines in the build log fail the build.
+
 ### E2E setup fails with `DATABASE_URL must end in /plos_test`
 The `dotenv -e .env.test --` wrapper isn't picking up `.env.test`. Verify the file exists at the repo root and contains a `DATABASE_URL=...plos_test` line.
 
@@ -371,23 +390,43 @@ You should see every PLOS table (`User`, `Task`, `Habit`, `Nudge`, etc.).
 
 ### I.5  Vercel environment variables
 
-In Settings → Environment Variables, paste every key from `.env.production.hosted.example` with the real values you put in `.env.production.hosted.local` (steps I.2). **All scoped to Production.** Critical entries:
+In Settings → Environment Variables, add every key from `.env.production.hosted.example` with the real values you put in `.env.production.hosted.local` (step I.2).
 
-| Key | Value source |
-|---|---|
-| `DATABASE_URL` | Neon pooled URL (I.1) |
-| `DIRECT_URL` | Neon direct URL (I.1) |
-| `NEXTAUTH_SECRET` | Fresh — same as in I.2 |
-| `NEXTAUTH_URL` | `https://plos.bytetobrain.com` |
-| `AUTH_TRUST_HOST` | `true` |
-| `DEFAULT_AI_PROVIDER` | `gemini` |
-| `AI_FALLBACK_CHAIN` | `openai,anthropic` |
-| `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` | from each provider |
-| `CRON_SECRET` | Fresh (same as I.2) |
-| `RESET_SECRET` | Fresh (same as I.2 — ADL #36) |
-| `NODE_ENV` | `production` *(Vercel sets this automatically — do not override)* |
+> ⚠️ **Critical rules** — getting any of these wrong produces the runtime error `Environment variable not found: DATABASE_URL` (or similar):
+>
+> 1. **Scope to all three environments**: tick **Production**, **Preview**, **and Development** for every var. If you only tick Production, Preview deploys (the `plos-<hash>-…vercel.app` URLs Vercel generates on every commit) will 500 with "env var not found".
+> 2. **No surrounding quotes**: Vercel's UI stores the raw value. Pasting `"postgresql://…"` (with quotes) saves the quotes as part of the connection string and breaks Prisma. Strip outer `"…"` before saving.
+> 3. **No `NEXT_PUBLIC_` prefix**: every secret here is server-only. Checking `NEXT_PUBLIC_*` would leak it to the browser bundle.
+> 4. **Do not set `NODE_ENV`**: Vercel sets it automatically (Production/Preview/Development → `production`). Setting it manually causes subtle bugs.
+> 5. **Env var changes don't apply to existing deploys**: after editing any var, you MUST trigger a fresh deploy (Deployments → three-dots → Redeploy → uncheck "Use existing build cache"). The current broken build will stay broken until you do.
 
-⛔ **Never** check `NEXT_PUBLIC_*` for any of these — all are server-only.
+Required entries:
+
+| Key | Value source | Notes |
+|---|---|---|
+| `DATABASE_URL` | Neon **pooled** URL (I.1a) | Hostname has `-pooler.`; URL ends with `?sslmode=require&channel_binding=require&pgbouncer=true&connection_limit=1` |
+| `DIRECT_URL` | Neon **direct** URL (I.1a) | Hostname has NO `-pooler.`; URL ends with `?sslmode=require&channel_binding=require` (NO `pgbouncer`, NO `connection_limit`) |
+| `NEXTAUTH_SECRET` | Same value as I.2 | 32-byte base64 |
+| `NEXTAUTH_URL` | `https://plos.bytetobrain.com` | Final domain (use the `*.vercel.app` URL temporarily if domain isn't attached yet) |
+| `AUTH_TRUST_HOST` | `true` | Required for NextAuth v5 behind Vercel's proxy |
+| `DEFAULT_AI_PROVIDER` | `gemini` | ADL #34 — first provider tried |
+| `AI_FALLBACK_CHAIN` | `openai,anthropic` | Comma-separated, no spaces — order matters |
+| `GEMINI_API_KEY` | https://aistudio.google.com → Get API key | Server-only |
+| `GEMINI_MODEL` | `gemini-1.5-flash` *(or `gemini-2.0-flash`)* | Optional override |
+| `OPENAI_API_KEY` | https://platform.openai.com → API keys | Server-only |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Optional override |
+| `ANTHROPIC_API_KEY` | https://console.anthropic.com → API keys | Server-only |
+| `ANTHROPIC_MODEL` | `claude-3-5-sonnet-latest` | Optional override |
+| `CRON_SECRET` | Same value as I.2 | 32-byte hex; used by `/api/cron/*` |
+| `RESET_SECRET` | Same value as I.2 | ≥16 chars; gates `/api/auth/reset-password` (ADL #36) |
+
+❌ **Never** add `OLLAMA_BASE_URL` or `OLLAMA_MODEL` — Vercel cannot reach a home-PC daemon. Ollama stays local-only.
+❌ **Never** prefix any of these with `NEXT_PUBLIC_`.
+❌ **Never** set `NODE_ENV` manually.
+
+**Verification before triggering a deploy:**
+
+In the Vercel env var list, each row's right column should show three pills: `Production`, `Preview`, `Development`. If any row shows only one or two, click the three dots → Edit → tick the missing scopes → Save.
 
 ### I.6  First deploy
 
