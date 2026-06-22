@@ -1,18 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { SESSION_COOKIE_NAMES } from "@/lib/auth-cookie-names";
 
 /**
  * Edge-safe middleware. Just checks for the session cookie's presence.
  * Real validation happens in the (app) layout via `auth()` (Node runtime,
  * Prisma adapter, database sessions).
+ *
+ * Cookie names come from `@/lib/auth-cookie-names` (Edge-safe, no Node deps)
+ * so the canonical session cookie name lives in exactly one place.
  */
-const SESSION_COOKIES = [
-  "plos.session-token",
-  "__Secure-authjs.session-token",
-  "authjs.session-token",
-];
 
 export default function middleware(req: NextRequest) {
-  const hasSession = SESSION_COOKIES.some((name) => req.cookies.get(name));
+  const hasSession = SESSION_COOKIE_NAMES.some((name) => req.cookies.get(name));
   if (hasSession) return NextResponse.next();
 
   const url = new URL("/login", req.url);

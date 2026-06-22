@@ -1,22 +1,15 @@
 import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import {
+  SESSION_COOKIE_NAME,
+  LEGACY_SESSION_COOKIE_NAMES,
+} from "@/lib/auth-cookie-names";
 
 const SESSION_DAYS = 30;
 
-/**
- * Single, environment-independent cookie name for the session token.
- * Pinned in NextAuth's `cookies.sessionToken.name` so reads and writes
- * always agree, regardless of NEXTAUTH_URL / NODE_ENV.
- */
-export const SESSION_COOKIE_NAME = "plos.session-token";
-
-// Legacy NextAuth default names we may still encounter on returning users.
-// Clear them on sign-out so they can't shadow the new one.
-const LEGACY_COOKIE_NAMES = [
-  "__Secure-authjs.session-token",
-  "authjs.session-token",
-];
+// Re-export so existing consumers (`@/lib/auth-cookie`) keep working.
+export { SESSION_COOKIE_NAME };
 
 function isHttpsRequest(req: NextRequest): boolean {
   const proto = req.headers.get("x-forwarded-proto");
@@ -55,7 +48,7 @@ export async function createSessionCookie(
 
 export function clearSessionCookie(req: NextRequest, res: NextResponse): void {
   const secure = isHttpsRequest(req);
-  for (const name of [SESSION_COOKIE_NAME, ...LEGACY_COOKIE_NAMES]) {
+  for (const name of [SESSION_COOKIE_NAME, ...LEGACY_SESSION_COOKIE_NAMES]) {
     res.cookies.set(name, "", {
       httpOnly: true,
       sameSite: "lax",
@@ -67,11 +60,11 @@ export function clearSessionCookie(req: NextRequest, res: NextResponse): void {
 }
 
 export function readSessionCookie(req: NextRequest): string | undefined {
-  return (
-    req.cookies.get(SESSION_COOKIE_NAME)?.value ??
-    req.cookies.get("__Secure-authjs.session-token")?.value ??
-    req.cookies.get("authjs.session-token")?.value
-  );
+  for (const name of [SESSION_COOKIE_NAME, ...LEGACY_SESSION_COOKIE_NAMES]) {
+    const value = req.cookies.get(name)?.value;
+    if (value) return value;
+  }
+  return undefined;
 }
 
 
