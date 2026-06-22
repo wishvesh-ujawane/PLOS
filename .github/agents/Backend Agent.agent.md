@@ -88,6 +88,35 @@ npm run test:e2e:debug  # Playwright debugger
 
 ---
 
+## Module Agents (UX owners — dispatch source)
+
+> 🟢 **New 2026-06-22:** Each PLOS module now has its own module agent. They own the **end-to-end user experience** — feature spec, fields, validations, UX flow, acceptance checklist, e2e coverage. Backend is the **implementation partner** for the API tier. When a module agent dispatches work to Backend, treat the module agent as the source of truth for *what* the route does; Backend owns *how*.
+
+| Module agent | Owns these API surfaces (Backend implements them) |
+|---|---|
+| [Module M00 Auth](Module%20M00%20Auth.agent.md) | `/api/auth/[...nextauth]`, `/api/auth/forgot-password`, `/api/auth/reset-password`, `/api/auth/register`, `src/lib/auth.ts`, `src/lib/auth-admin.ts`, `src/lib/auth-cookie*.ts`, `src/middleware.ts` |
+| [Module M01 Dashboard](Module%20M01%20Dashboard.agent.md) | Read-only aggregates — no owning routes; consumes M02/M04/M05/M06/M08/M09/M12 |
+| [Module M02 Tasks](Module%20M02%20Tasks.agent.md) | `/api/tasks/**`, `/api/subtasks/**`, `/api/backlog/**` |
+| [Module M03 Projects](Module%20M03%20Projects.agent.md) | `/api/projects/**` |
+| [Module M04 Habits](Module%20M04%20Habits.agent.md) | `/api/habits/**` (incl. log-today) |
+| [Module M05 Planning](Module%20M05%20Planning.agent.md) | `/api/daily-plan/**`, `/api/time-blocks/**`, `/api/planning/**` |
+| [Module M06 Goals](Module%20M06%20Goals.agent.md) | `/api/goals/**` |
+| [Module M07 Journal](Module%20M07%20Journal.agent.md) | `/api/journal/**` |
+| [Module M08 Health](Module%20M08%20Health.agent.md) | `/api/health/**` |
+| [Module M09 Learning](Module%20M09%20Learning.agent.md) | `/api/learning/**` |
+| [Module M10 Ideas](Module%20M10%20Ideas.agent.md) | `/api/ideas/**` |
+| [Module M11 Settings](Module%20M11%20Settings.agent.md) | `/api/user/me`, `/api/user/work-mode`, `/api/user/ai-provider`, `/api/ai/memory/**` |
+| [Module M12 Chat](Module%20M12%20Chat.agent.md) | `/api/ai/sessions/**`, `/api/ai/chat`, `/api/ai/nudges`, `/api/ai/planner-patch`, `/api/cron/nudges` |
+
+**Backend protocol for module-driven work:**
+1. Receive spec from the module agent (route shape, request/response, validation rules, edge cases).
+2. Implement the route under the canonical path above with `requireUserId()` first, Zod validation second, Prisma calls third.
+3. Add the Zod schema to `src/lib/validations/<module>.ts`.
+4. Hand back the route signature + sample request/response to the module agent for the acceptance checklist.
+5. **Never invent a new module surface** — if a request lands without a module agent, ask the orchestrator which module owns it; do not silently file it under a generic route.
+
+---
+
 ## Environment Variables
 
 > ⚠️ Env file contents and DB connection strings are owned by [LocalDBAgent](.github/agents/LocalDBAgent.agent.md). The list below documents which env vars the Backend reads at runtime — never edit `.env.local` / `.env.production.local` / `.env.test` directly; route changes through LocalDBAgent.

@@ -92,6 +92,37 @@ Both databases run on the same local Postgres installation but on **different po
 
 ---
 
+## Module Agents (request source for schema migrations)
+
+> 🟢 **New 2026-06-22:** Each PLOS module has its own module agent that owns the **end-to-end user experience** of that module. Schema changes for a module always originate from a module agent → [Agent Architect](Agent%20Architect.agent.md) (who authors the schema delta) → **LocalDBAgent (you) executes the migration** on the home PC and confirms idempotency on all 3 local DBs (`plos_dev`, `plos_prod`, `plos_test`) plus a dry-run against hosted Neon (ADL #35) before deploy.
+
+| Module agent | Schema models it cares about (Architect authors; LocalDBAgent migrates) |
+|---|---|
+| [Module M00 Auth](Module%20M00%20Auth.agent.md) | `User`, `Account`, `Session`, `VerificationToken`, `UserSettings` |
+| [Module M02 Tasks](Module%20M02%20Tasks.agent.md) | `Task`, `SubTask`, `BacklogItem`, enums `Priority`, `BacklogStatus`, `BacklogSource` |
+| [Module M03 Projects](Module%20M03%20Projects.agent.md) | `Project`, enums `ProjectType`, `ProjectStatus` |
+| [Module M04 Habits](Module%20M04%20Habits.agent.md) | `Habit`, `HabitLog` |
+| [Module M05 Planning](Module%20M05%20Planning.agent.md) | `DailyPlan`, `TimeBlock`, `TimeBlockTemplate`, enums `BlockKind`, `BlockSource`, `WorkMode` |
+| [Module M06 Goals](Module%20M06%20Goals.agent.md) | `Goal`, enums `GoalHorizon`, `GoalCategory` |
+| [Module M07 Journal](Module%20M07%20Journal.agent.md) | `Journal` |
+| [Module M08 Health](Module%20M08%20Health.agent.md) | `HealthLog`, enum `HealthType` |
+| [Module M09 Learning](Module%20M09%20Learning.agent.md) | `LearningItem`, enums `LearningType`, `LearningStatus` |
+| [Module M10 Ideas](Module%20M10%20Ideas.agent.md) | `Idea` |
+| [Module M11 Settings](Module%20M11%20Settings.agent.md) | `User.aiProvider`, `UserSettings`, `AiMemory`, enums `AiMemoryKind`, `AiMemorySource` |
+| [Module M12 Chat](Module%20M12%20Chat.agent.md) | `ChatSession`, `ChatMessage`, `Nudge`, enums `ChatRole`, `NudgeKind`, `NudgeSeverity`, `NudgeSource` |
+| [Module M01 Dashboard](Module%20M01%20Dashboard.agent.md) | None — read-only consumer |
+
+**LocalDBAgent protocol when a module migration arrives:**
+1. Confirm the Architect-authored schema delta is in `prisma/schema.prisma`.
+2. On the home PC: `npm run db:dev:migrate` (creates the named migration under `prisma/migrations/`).
+3. Replay on the prod mirror: `npm run db:prod:migrate:deploy`.
+4. Sync test: `npm run db:test:setup`.
+5. Hosted dry-run: `powershell -File scripts/db/migrate-hosted.ps1 -DryRun` (ADL #35); only after a green dry-run, deploy to Neon.
+6. Run `powershell -File scripts/db/verify.ps1` and report all 3 DBs reachable + migration applied.
+7. Hand back the migration folder name to the module agent for its acceptance checklist + Audit Log.
+
+---
+
 ## Bootstrap Kit (Quick Start — preferred path)
 
 > ✅ As of 2026-06-08 the migration kit ships in `plos-app/scripts/db/` and `plos-app/docker-compose.prod-db.yml`. Steps 0–7 below are the manual reference. **For day-to-day setup use the kit — it codifies every step into idempotent scripts and is the single source of truth for any new machine.**

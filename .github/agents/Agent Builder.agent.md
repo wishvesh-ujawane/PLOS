@@ -92,6 +92,24 @@ npm run test:e2e:debug  # Playwright debugger
 | `Agent Test Module.agent.md` | Vitest unit/integration tests | Medium — needs `plos_test` for integration | Synced 2026-06-08 (still NOT bootstrapped — plan only) |
 | `Agent Builder.agent.md` | THIS FILE — meta-agent | None | Active |
 
+### Module Layer (added 2026-06-22 — owners of end-to-end UX per module)
+
+| File | Module | DB Dependency | Status |
+|------|--------|---------------|--------|
+| `Module M00 Auth.agent.md` | M00 Auth (NextAuth lifecycle, sign-in / register / reset) | **HIGH** | Active (created 2026-06-22) |
+| `Module M01 Dashboard.agent.md` | M01 Morning dashboard (read-only aggregator across M02–M12) | Medium (read) | Active (created 2026-06-22) |
+| `Module M02 Tasks.agent.md` | M02 Tasks + SubTasks + Backlog | **HIGH** | Active (created 2026-06-22) |
+| `Module M03 Projects.agent.md` | M03 Projects | **HIGH** | Active (created 2026-06-22) |
+| `Module M04 Habits.agent.md` | M04 Habits + HabitLogs + streaks | **HIGH** | Active (created 2026-06-22) |
+| `Module M05 Planning.agent.md` | M05 Daily Planner + TimeBlocks + AI plan-propose / replan / templates | **HIGH** | Active (created 2026-06-22) |
+| `Module M06 Goals.agent.md` | M06 Goals (horizon × category) | **HIGH** | Active (created 2026-06-22) |
+| `Module M07 Journal.agent.md` | M07 Journal entries (Tiptap) | **HIGH** | Active (created 2026-06-22) |
+| `Module M08 Health.agent.md` | M08 Health logs (typed metrics) | **HIGH** | Active (created 2026-06-22) |
+| `Module M09 Learning.agent.md` | M09 Learning items | **HIGH** | Active (created 2026-06-22) |
+| `Module M10 Ideas.agent.md` | M10 Idea board + promote-to-Task/Project | **HIGH** | Active (created 2026-06-22) |
+| `Module M11 Settings.agent.md` | M11 User settings (work mode, AI provider pref ADL #34, AI memory mgmt) | **HIGH** | Active (created 2026-06-22) |
+| `Module M12 Chat.agent.md` | M12 Chat UI + intent-claim wiring + nudges + cron | **HIGH** | Active (created 2026-06-22) |
+
 ---
 
 ## Inter-Agent Dependency Map
@@ -109,15 +127,30 @@ Infrastructure Layer (DB / Auth / Storage)
 ├── Architect Agent        ← owns schema.prisma MODELS (enums/relations/indexes),
 │     │                     folder contracts, API contracts, ADL
 │     │                     (datasource URL block content = LocalDBAgent)
-│     └── depended on by: Backend Agent, AI Agent, Test Module Agent
+
+Module Layer (UX owners — added 2026-06-22)
 │
-├── Backend Agent          ← owns src/lib/db.ts singleton, API route handlers,
-│     │                     NextAuth config, Zod validations, seed.ts logic
-│     │                     (schema = Architect; env files = LocalDBAgent)
-│     └── depended on by: Frontend Agent, AI Agent, E2E Test Agent
-│
-└── AI Agent               ← reads data via Backend API; may have direct DB reads for embeddings
-      └── depended on by: Frontend Agent (AI-powered components)
+└── Module M00 … M12 Agents   ← each owns end-to-end UX of one module
+      ├── reads: Architect (schema), Backend (route conventions), Frontend (component library), AI (provider plumbing — M05/M11/M12 only), LocalDB (migration cadence)
+      ├── writes: only feature specs + acceptance checklists; never schema, never NextAuth config, never provider SDK calls
+      └── dispatch order on a feature request:
+          (1) Module Agent — designs UX spec + acceptance checklist
+          (2) Architect Agent — if schema change is required (then LocalDBAgent runs migration)
+          (3) Backend Agent — implements `/api/<module>/*` route handlers
+          (4) AI Agent — only if AI is involved (M05 planner, M11 provider pref, M12 chat)
+          (5) Frontend Agent — implements pages + components + hook
+          (6) Test E2E Agent — extends `e2e/m0X-<module>.spec.ts`
+          (7) GIT Agent — commit message of form `feat(M0X <module>): …`
+```
+
+### Dependency Rules
+- **DB instance / port / env file change** → must update: LocalDBAgent → Architect Agent → Backend Agent → AI Agent → both Test Agents → Master Orchestrator
+- **Schema model change** → must update: Module agent (UX rationale) → Architect Agent (model) → LocalDBAgent (migration) → Backend Agent (handler) → AI Agent (if reads), Frontend Agent (hook + UI) → Module agent acceptance checklist
+- **Auth provider change** → must update: Module M00 Auth → Backend Agent → Frontend Agent
+- **DB provider change** (e.g. Supabase → local PostgreSQL) → MODE 4 MIGRATE — must update ALL agents with DB Dependency = HIGH or Medium
+- **New API route** → must update: owning Module agent (defines contract) → Backend Agent (implements) → Frontend Agent (if consumed by UI)
+- **New LLM/model** → must update: AI Agent only (unless it changes API contract; if it does, also M11 Settings + M12 Chat)
+- **New module-level feature** → must update: owning Module agent ONLY (it dispatches to cross-cutting agents); cross-cutting agents update *their own* docs only when their conventions change, not on every feature
 
 Orchestration Layer
 │
@@ -580,3 +613,4 @@ Read Agent Builder.agent.md. Upgrade yourself to reflect the current state of th
 | 2026-06-08 | EXECUTE | LocalDBAgent, Agent Test E2E, Architect ADL | Concrete migration kit + E2E bootstrap delivered to codebase. Reality before: `.env.local` still pointed at remote Supabase (`aws-1-...supabase.com:6543`), `.env.example` still had `supabase.co` placeholders, `package.json` had old `db:push`/`db:seed` script names, no Playwright config, no E2E specs, no Postgres install on agent's PC. Reality after: (a) DB kit at `plos-app/scripts/db/` — `bootstrap.sql` (idempotent CREATE DB + role), `init-env.ps1` (generates fresh `.env.local` + `.env.production.local` with random secrets), `verify.ps1` (connection check for all 3 DBs), `dump-supabase.ps1` + `restore-local.ps1` (live data migration). (b) `docker-compose.prod-db.yml` for `plos_prod` container on `:5433`. (c) `.env.example` sanitized (no more Supabase URLs). (d) `.env.test` committed (no real secrets, points at `plos_test`). (e) `package.json` scripts switched to canonical `db:dev:*` / `db:prod:*` / `db:test:*` + `test:e2e*` family (also wraps `dev` with `dotenv -e .env.local` and `start` with `dotenv -e .env.production.local`). (f) `.gitignore` extended for `.env.supabase.backup` and `prisma/snapshots/`. (g) Playwright suite: `playwright.config.ts`, `e2e/global.setup.ts` (force-reset + seed canonical user), `e2e/fixtures.ts` (`authedPage` fixture), `e2e/helpers/{db,auth}.ts`, and 12 module specs (M0 auth through M11 settings). (h) `@playwright/test ^1.49.1` added to devDeps. (i) `MIGRATION-RUNBOOK.md` with phase-by-phase commands + troubleshooting. (j) Architect ADL extended with #21 (bootstrap kit) and #22 (Playwright suite). Type-check confirmed: 0 unexpected `tsc --noEmit` errors (only expected `@playwright/test`-not-installed errors which resolve after `npm install` on the target PC). Migration cannot be executed on this PC (no Postgres / Docker / firewall). Handoff to user for execution on local-DB PC via the runbook. |
 | 2026-06-14 | UPGRADE | **ALL 11 agents** | Added canonical `## Execution Environment (Dual-PC Workflow)` section (verbatim) to every agent file immediately after `## Identity`: Master Orchestrator, Agent Architect, Backend Agent, Frontend Agent, AI Agent, Agent Audit, Agent GIT, Agent Test E2E, Agent Test Module, LocalDBAgent, Agent Builder. Each file also got an agent-specific corollary blockquote (AI: Ollama home-only; Audit: defer-to-home flag in reports; GIT: office=push-origin, home=pull-target, no install-required hooks; E2E + Module: Playwright/Vitest run home-only; LocalDB: prime directive satisfied home-only; Builder: MODE 3 template must include this section). Also updated the Standard Agent Template (MODE 3) so newly built agents inherit the section by default, and added "Runtime host = Home PC only" row to the template's Stack Contract table. **Reason:** user works on an office PC where no DB, Docker, Ollama, or `node_modules/` exists — only code is authored + pushed to GitHub from there; the home PC is the sole runtime environment (`git pull` → `npm install` → Prisma migrate → Ollama → `npm run dev` → batch files). All agents must respect this split and never instruct execution on the office PC. |
 | 2026-06-15 | UPGRADE | **ALL 11 agents + template** | Added canonical `## Post-Pull Verification (Home PC)` section to every agent file immediately after the Execution Environment block, plus an agent-specific `**[Agent] extras**` corollary describing the extra verification each domain requires after `git pull`. Canonical block is a 9-step checklist (install → prisma generate → db:dev:migrate → reseed → db:test:setup → test → test:e2e → restart dev → browser smoke) with a Vitest / Playwright npm-script cheat-sheet and a stop-on-red guardrail. Per-agent extras: Orchestrator (gate phase advance on green), Architect (mandatory migrate + grep stale refs), Backend (prioritise test:int + auth E2E + cron probe), Frontend (kill stale dev server on config change), AI (`ollama list` + AI Day Planner browser check), Audit (re-run `audit:full` + `audit:localdb`), GIT (`git status` after pull, no dirty-rebase tests), E2E (`npx playwright install` on version bump + per-module spec runner), Module (Vitest not yet bootstrapped — step 6 is N/A until built), LocalDB (`verify.ps1` first, then per-DB migrate + idempotent bootstrap.sql replay), Builder (agent-only pulls skip the checklist). Standard Template (MODE 3) updated so new agents inherit Post-Pull — used a slimmed version without nested fences to remain inside the outer `\`\`\`markdown` code block. **Reason:** user requested every agent guide them on unit testing after `git pull` and surface any extra steps each agent's domain may need. |
+| 2026-06-22 | BUILD + UPGRADE | **13 new Module agents** + Master Orchestrator + Backend Agent + Frontend Agent + LocalDBAgent + Builder (self) | Introduced the **Module Layer**: one agent per PLOS module (M00–M12) that owns the **end-to-end user experience** of that module — feature spec, UX flow, fields, validations, acceptance checklist, e2e coverage. Created `Module M00 Auth.agent.md`, `M01 Dashboard`, `M02 Tasks` (with Backlog folded in), `M03 Projects`, `M04 Habits`, `M05 Planning`, `M06 Goals`, `M07 Journal`, `M08 Health`, `M09 Learning`, `M10 Ideas`, `M11 Settings`, `M12 Chat`. Each file carries verbatim Execution Environment + Post-Pull blocks, a Scope Map (app routes, API routes, components, hooks, schema models owned-by-Architect), Triggers, Protocol, Acceptance Checklist, Stack Contract, Guardrails, Session Start Prompt, Audit Log. Cross-cutting agents updated: **Master Orchestrator** — added "Module-level sub-agents" subsection to the sub-agent table + a "Module-feature requests (default dispatch path)" routing table after "How to Activate a Sub-Agent"; **Backend Agent** — added "Module Agents (UX owners — dispatch source)" section listing each module's API surfaces + Backend protocol for module-driven work (route under canonical path, `requireUserId()` first, Zod second, never invent a new module surface); **Frontend Agent** — added matching "Module Agents (UX owners — dispatch source)" section listing each module's UI surfaces + Frontend protocol (extend existing hook, no Prisma/SDK imports, one hook file per module, cross-module reads via the owning module's `/api/*` route, never direct Prisma); **LocalDBAgent** — added "Module Agents (request source for schema migrations)" section listing schema models per module + migration protocol (dev migrate → prod-mirror deploy → test setup → hosted dry-run → `verify.ps1` → hand back migration name to module agent); **Agent Builder (this file)** — added Module Layer block to the Registry (all 13 with HIGH/Medium DB Dependency), extended the Inter-Agent Dependency Map with a "Module Layer (UX owners)" block showing the 7-step dispatch order on a feature request, extended Dependency Rules with two new rules (schema-model change goes Module → Architect → LocalDB → Backend → AI/Frontend → Module checklist; new module-level feature stays inside the owning Module agent unless cross-cutting conventions change). Conflict Detection Rules 1–5 re-verified: module agents never define schema (Rule 1 ✅), never instantiate PrismaClient (Rule 2 ✅), never own NextAuth config (Rule 3 — M00 references Backend ✅), routes listed are the canonical ones from `src/app/api/**` (Rule 4 ✅), no stack version restated (Rule 5 ✅). **Reason:** user requested module-specific agents — each owning end-to-end functionality of one module — so future feature requests for a given module activate the matching Module agent first; the module agent then dispatches to the cross-cutting agents (Architect / Backend / Frontend / AI / LocalDB / Test E2E / GIT) in dependency order. Master Orchestrator's dispatch table makes the routing automatic. No application code changed; only `.github/agents/*.agent.md` files. |

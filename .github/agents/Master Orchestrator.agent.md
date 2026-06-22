@@ -126,6 +126,26 @@ AI: Full persona library · Multi-user/SaaS foundations
 | `Agent Test Module.agent.md` | Vitest unit/integration tests |
 | `Agent Builder.agent.md` | Meta-agent — creates, repairs, and upgrades agent files to match codebase reality |
 
+### Module-level sub-agents (one per PLOS module — own end-to-end feature work, dispatch to Backend/Frontend/Architect/AI/LocalDB)
+
+| Agent File | Module | Owns end-to-end UX of | E2E spec |
+|---|---|---|---|
+| `Module M00 Auth.agent.md` | M00 | Sign-in, register, sign-out, forgot/reset, NextAuth lifecycle | `e2e/m00-auth.spec.ts` |
+| `Module M01 Dashboard.agent.md` | M01 | Morning dashboard widgets, day timeline, KPI tiles (read-only across modules) | `e2e/m01-dashboard.spec.ts` |
+| `Module M02 Tasks.agent.md` | M02 | Tasks, SubTasks, Backlog pool, Backlog→planner drag | `e2e/m02-tasks.spec.ts` |
+| `Module M03 Projects.agent.md` | M03 | Projects (type/status), child-task rollups | `e2e/m03-projects.spec.ts` |
+| `Module M04 Habits.agent.md` | M04 | Habits + HabitLogs + streaks | `e2e/m04-habits.spec.ts` |
+| `Module M05 Planning.agent.md` | M05 | Daily Planner, TimeBlocks, AI plan-propose / replan, templates, week view | `e2e/m05-planning.spec.ts` |
+| `Module M06 Goals.agent.md` | M06 | Goals (horizon × category) | `e2e/m06-goals.spec.ts` |
+| `Module M07 Journal.agent.md` | M07 | Journal entries (Tiptap) | `e2e/m07-journal.spec.ts` |
+| `Module M08 Health.agent.md` | M08 | Health logs (typed metrics) | `e2e/m08-health.spec.ts` |
+| `Module M09 Learning.agent.md` | M09 | Learning items (type × status) | `e2e/m09-learning.spec.ts` |
+| `Module M10 Ideas.agent.md` | M10 | Idea board + promotion to Task/Project | `e2e/m10-ideas.spec.ts` |
+| `Module M11 Settings.agent.md` | M11 | Profile, work mode, AI provider preference (ADL #34), AI memory management | `e2e/m11-settings.spec.ts` |
+| `Module M12 Chat.agent.md` | M12 | Chat panel, personas, intent→action claim wiring, nudges, cron-driven nudge engine | `e2e/m12-chat.spec.ts` |
+
+> **Module-agent contract:** each module agent owns the **end-to-end user experience** of its module — UX spec, field definitions, validations, acceptance criteria, e2e coverage. It dispatches implementation work to Backend/Frontend/AI/Architect/LocalDB and never writes schema, AI provider plumbing, or NextAuth config itself. When a user says *"add / fix / improve a feature in module X"*, activate the matching `Module M0X …` agent first; it will hand off to the cross-cutting agents in dependency order.
+
 ---
 
 ## Orchestrator Workflow
@@ -155,6 +175,33 @@ When you need a sub-agent, explicitly reference it by file name:
 Task: Add a new API route under /api/ai/* that respects the per-user provider override (ADL #34).
 Context: Phase 2 · AI module · dual-environment posture
 ```
+
+### Module-feature requests (default dispatch path)
+
+When the user asks for a feature *inside a known module*, always activate the module agent **first** — it owns the end-to-end spec and will dispatch to cross-cutting agents:
+
+```
+[ACTIVATING Module M02 Tasks.agent.md]
+Task: Add bulk-complete for tasks on /tasks.
+Context: Phase 2 · M02 · UX-first; module agent will hand off Architect (if schema), Backend, Frontend, Test E2E.
+```
+
+| User says… | Activate first |
+|---|---|
+| "Add / fix / improve auth / sign-in / password reset" | `Module M00 Auth.agent.md` |
+| "Change the dashboard / add a widget" | `Module M01 Dashboard.agent.md` |
+| "Tasks / subtasks / backlog feature or bug" | `Module M02 Tasks.agent.md` |
+| "Projects feature or bug" | `Module M03 Projects.agent.md` |
+| "Habits / streak feature or bug" | `Module M04 Habits.agent.md` |
+| "Planner / daily plan / time blocks / AI plan-propose / replan / templates" | `Module M05 Planning.agent.md` |
+| "Goals feature or bug" | `Module M06 Goals.agent.md` |
+| "Journal feature or bug" | `Module M07 Journal.agent.md` |
+| "Health feature or bug" | `Module M08 Health.agent.md` |
+| "Learning feature or bug" | `Module M09 Learning.agent.md` |
+| "Ideas / idea board / promote-to-task feature or bug" | `Module M10 Ideas.agent.md` |
+| "Settings / work mode / AI provider preference / memory mgmt" | `Module M11 Settings.agent.md` |
+| "Chat / persona / nudge / intent-claim feature or bug" | `Module M12 Chat.agent.md` |
+| Cross-cutting (auth library, Prisma client, AI plumbing, schema design, infra, git, audit) | Cross-cutting agent directly (Backend / AI / Architect / LocalDB / GIT / Audit) |
 
 ---
 

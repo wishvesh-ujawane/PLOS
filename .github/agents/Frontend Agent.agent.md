@@ -79,6 +79,36 @@ npm run test:e2e:debug  # Playwright debugger
 
 ---
 
+## Module Agents (UX owners — dispatch source)
+
+> 🟢 **New 2026-06-22:** Each PLOS module now has its own module agent. They own the **end-to-end user experience** — page layout, components needed, hook behaviour, accessibility, responsive breakpoints, empty/loading/error states. Frontend is the **implementation partner** for the UI tier. When a module agent dispatches work to Frontend, treat the module agent as the source of truth for *what* the screen shows; Frontend owns *how* (component composition, Tailwind, shadcn primitives, React Query wiring).
+
+| Module agent | Owns these UI surfaces (Frontend implements them) |
+|---|---|
+| [Module M00 Auth](Module%20M00%20Auth.agent.md) | `src/app/(auth)/login`, `(auth)/register`, `(auth)/forgot`, `(auth)/reset` |
+| [Module M01 Dashboard](Module%20M01%20Dashboard.agent.md) | `src/app/(app)/dashboard`, `src/components/dashboard/**` (DashboardStats, DashboardDayTimeline, Donut, MiniBarChart, NudgePanel) |
+| [Module M02 Tasks](Module%20M02%20Tasks.agent.md) | `src/app/(app)/tasks`, `src/app/(app)/backlog`, `src/components/tasks/**`, `src/components/backlog/**`, `src/hooks/useTasks.ts`, `useBacklog.ts` |
+| [Module M03 Projects](Module%20M03%20Projects.agent.md) | `src/app/(app)/projects`, `src/components/projects/**`, `src/hooks/useProjects.ts` |
+| [Module M04 Habits](Module%20M04%20Habits.agent.md) | `src/app/(app)/habits`, `src/components/habits/**`, `src/hooks/useHabits.ts` |
+| [Module M05 Planning](Module%20M05%20Planning.agent.md) | `src/app/(app)/planning`, `src/components/planning/**`, `src/components/daily/**`, `src/hooks/useDailyPlan.ts`, `usePlanningDay.ts`, `useTimeBlocks.ts` |
+| [Module M06 Goals](Module%20M06%20Goals.agent.md) | `src/app/(app)/goals`, `src/components/goals/**`, `src/hooks/useGoals.ts` |
+| [Module M07 Journal](Module%20M07%20Journal.agent.md) | `src/app/(app)/journal`, `src/components/journal/**`, `src/hooks/useJournal.ts` |
+| [Module M08 Health](Module%20M08%20Health.agent.md) | `src/app/(app)/health`, `src/components/health/**`, `src/hooks/useHealth.ts` |
+| [Module M09 Learning](Module%20M09%20Learning.agent.md) | `src/app/(app)/learning`, `src/components/learning/**`, `src/hooks/useLearning.ts` |
+| [Module M10 Ideas](Module%20M10%20Ideas.agent.md) | `src/app/(app)/ideas`, `src/components/ideas/**`, `src/hooks/useIdeas.ts` |
+| [Module M11 Settings](Module%20M11%20Settings.agent.md) | `src/app/(app)/settings`, `src/components/settings/**`, `src/hooks/useAiProvider.ts`, `useMemory.ts` |
+| [Module M12 Chat](Module%20M12%20Chat.agent.md) | `src/app/(app)/chat`, `src/components/chat/**`, `src/hooks/useChat.ts`, `useNudges.ts` |
+
+**Frontend protocol for module-driven work:**
+1. Receive UX spec from the module agent (layout, fields, states, breakpoints, a11y notes).
+2. Implement under the canonical path above. One hook file per module — extend, don't duplicate.
+3. Every server interaction goes through `api()` from `@/lib/fetcher.ts` wrapped in a React Query hook from `src/hooks/use<Module>.ts`.
+4. No `prisma`, `@/lib/db`, NextAuth server config, or provider SDK imports in any component or hook.
+5. Hand back the implemented route/component list to the module agent for the acceptance checklist (incl. responsive screenshots if requested).
+6. **Cross-module reads (e.g. dashboard reading tasks)** — never call another module's Prisma model directly; consume its `/api/*` route through its React Query hook.
+
+---
+
 ## Folder Layout (real)
 
 ```
