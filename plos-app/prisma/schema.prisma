@@ -153,6 +153,28 @@ enum NudgeSource {
   AI // AI-rephrased SYSTEM body
 }
 
+// ADL #38 (2026-06-22): Finance Tracker module (Phase 3 slice 1).
+
+enum FinanceAccountKind {
+  CHECKING
+  SAVINGS
+  CREDIT_CARD
+  CASH
+  INVESTMENT
+  LOAN
+}
+
+enum FinanceCategoryKind {
+  INCOME
+  EXPENSE
+}
+
+enum FinanceTransactionKind {
+  INCOME
+  EXPENSE
+  TRANSFER
+}
+
 // ─── NextAuth tables ──────────────────────────────────────────────────────────
 
 model Account {
@@ -233,6 +255,12 @@ model User {
   chatMessages       ChatMessage[]
   aiMemories         AiMemory[]
   nudges             Nudge[]
+
+  // ADL #38 (2026-06-22): Finance Tracker back-relations.
+  financeAccounts     FinanceAccount[]
+  financeCategories   FinanceCategory[]
+  financeTransactions FinanceTransaction[]
+  budgets             Budget[]
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
@@ -642,4 +670,90 @@ model Nudge {
 
   @@index([userId, dismissedAt, createdAt(sort: Desc)])
   @@index([userId, kind, entityId])
+}
+
+// ─── Finance ──────────────────────────────────────────────────────────────────
+// ADL #38 (2026-06-22) — Phase 3 slice 1.
+// Models: FinanceAccount, FinanceCategory, FinanceTransaction, Budget.
+// All money is stored as Decimal(12, 2). API layer must serialise Decimals as
+// strings with .toFixed(2) — never as JSON numbers. Default currency "INR".
+// Transfers are a single FinanceTransaction row with kind=TRANSFER, categoryId
+// NULL, and transferToAccountId set; same-currency only (enforced at the API).
+
+model FinanceAccount {
+  id             String             @id @default(cuid())
+  userId         String
+  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  kind           FinanceAccountKind
+  currency       String             @default("INR")
+  openingBalance Decimal            @default(0) @db.Decimal(12, 2)
+  archived       Boolean            @default(false)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  transactions      FinanceTransaction[] @relation("AccountTransactions")
+  incomingTransfers FinanceTransaction[] @relation("AccountIncomingTransfers")
+
+  @@index([userId])
+  @@index([userId, archived])
+}
+
+model FinanceCategory {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  kind      FinanceCategoryKind
+  color     String              @default("#64748b")
+  icon      String              @default("circle")
+  archived  Boolean             @default(false)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  transactions FinanceTransaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, kind])
+  @@index([userId])
+}
+
+model FinanceTransaction {
+  id                  String                 @id @default(cuid())
+  userId              String
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId           String
+  account             FinanceAccount         @relation("AccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
+  categoryId          String?
+  category            FinanceCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  kind                FinanceTransactionKind
+  amount              Decimal                @db.Decimal(12, 2)
+  currency            String                 @default("INR")
+  occurredAt          DateTime
+  note                String?                @db.VarChar(500)
+  tags                String[]
+  transferToAccountId String?
+  transferToAccount   FinanceAccount?        @relation("AccountIncomingTransfers", fields: [transferToAccountId], references: [id], onDelete: Restrict)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([userId, occurredAt])
+  @@index([accountId])
+  @@index([categoryId])
+  @@index([userId, kind])
+}
+
+model Budget {
+  id         String          @id @default(cuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  monthStart DateTime        @db.Date
+  amount     Decimal         @db.Decimal(12, 2)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([userId, categoryId, monthStart])
+  @@index([userId, monthStart])
 }

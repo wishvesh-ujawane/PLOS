@@ -38,6 +38,14 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.idea.deleteMany({ where: { userId } });
   await p.goal.deleteMany({ where: { userId } });
   await p.project.deleteMany({ where: { userId } });
+  // ADL #38 — Finance Tracker. Order: budget → transaction → category → account.
+  // FinanceTransaction.account is onDelete: Restrict; transactions MUST be
+  // removed before their accounts. categoryId is SetNull but we delete
+  // categories before accounts to keep the wipe deterministic.
+  await p.budget.deleteMany({ where: { userId } });
+  await p.financeTransaction.deleteMany({ where: { userId } });
+  await p.financeCategory.deleteMany({ where: { userId } });
+  await p.financeAccount.deleteMany({ where: { userId } });
   // Sessions cleared so the cookie set in a previous test doesn't bleed.
   await p.session.deleteMany({ where: { userId } });
 }

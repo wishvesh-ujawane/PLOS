@@ -27,6 +27,8 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #34 | **Cloud AI providers (Gemini / OpenAI / Anthropic) reinstated for hosted environments; per-user selectable via Settings UI; Ollama remains default for local dev** |
 | #35 | **Managed remote Postgres permitted for hosted environments only (Vercel `plos.cloud101.in`); localhost remains the rule for dev / prod-mirror on the home PC** |
 | #36 | **Password-reset endpoint requires `RESET_SECRET` bearer token when `NODE_ENV=production`; UI shows "contact admin"; admin runs `scripts/auth/admin-reset.ps1` from the home PC** |
+| #37 | **Vercel production cutover** — `production-main` is the protected production branch and auto-deploys to Vercel; `@vercel/analytics` mounted in root layout; hosted Neon DB (ADL #35) now live |
+| #38 | **Finance Tracker module (Phase 3 slice 1): 4 new models (`FinanceAccount`, `FinanceCategory`, `FinanceTransaction`, `Budget`), 3 new enums, migration `m25_finance_module`; introduces `Decimal` handling convention (JSON-as-string); adds AI intents `log_expense`, `log_income`, `set_budget`** |
 
 ---
 
@@ -407,6 +409,297 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - `AGENT-AUDIT.md` gains a new red flag: any production deploy where the reset route returns 200 without a bearer header is a 🔴 Critical violation.
 
 **Status.** Decided. Implementation lands in Batch 3 alongside the Vercel deploy.
+
+---
+
+### ADL #37 — Vercel production cutover (2026-06-22)
+
+**Context.** After ADL #34 (cloud AI providers), ADL #35 (Neon carve-out) and ADL #36 (`RESET_SECRET` gate) were decided, the remaining work to take PLOS public at `https://plos.cloud101.in` was operational: pick the production branch, wire Vercel, and add basic web analytics so the owner can see if anything is actually being used. This ADL records the cutover.
+
+**Decision.**
+
+- **`production-main` is the protected production branch.** It tracks ahead of `main` and is the only branch Vercel auto-deploys. `main` remains the integration target for local work; promotions to production happen via fast-forward merges from `main` → `production-main` from the home PC.
+- **Vercel project configuration.** Root directory `plos-app/`, framework Next.js, Node 20, build command `next build`, install command `npm install`, output `.next`. `prisma generate` runs in the postinstall hook — `prisma migrate deploy` is intentionally NOT in the build (ADL #35 mandates manual migrations from the home PC via `scripts/db/migrate-hosted.ps1`).
+- **Env vars on Vercel** (production environment only): `DATABASE_URL` + `DIRECT_URL` (Neon pooled + direct, per ADL #35), `NEXTAUTH_SECRET`, `NEXTAUTH_URL=https://plos.cloud101.in`, `AUTH_TRUST_HOST=true`, `RESET_SECRET` (per ADL #36), `DEFAULT_AI_PROVIDER=gemini`, `AI_FALLBACK_CHAIN=openai,anthropic`, `GEMINI_API_KEY`/`OPENAI_API_KEY`/`ANTHROPIC_API_KEY`. **`OLLAMA_BASE_URL` is intentionally absent** — Vercel functions cannot reach a home-PC daemon.
+- **Web analytics.** `@vercel/analytics@^2.0.1` added as a runtime dep; `<Analytics />` mounted once in `src/app/layout.tsx` below the `<Providers>` tree. First-party only — no Google Analytics, no third-party tag manager, no cookie banner needed (Vercel Analytics is cookie-less).
+- **Domain.** Custom domain `plos.cloud101.in` attached via the existing Cloudflare DNS for `cloud101.in` (CNAME → Vercel). HTTPS terminated by Vercel; no edge config.
+- **Smoke check after every promotion.** Home PC opens `https://plos.cloud101.in`, logs in with the production credentials, checks: dashboard renders, chat round-trips through Gemini, a new task persists. If any of those fail, the promotion is rolled back via the Vercel dashboard's instant-rollback button.
+
+**Consequences.**
+
+- +1 runtime dep (`@vercel/analytics`). +2 lines in `src/app/layout.tsx`.
+- The `production-main` branch becomes the de-facto release contract — anything merged there is live within Vercel's deploy window (~2 min).
+- Migrations diverge from deploys: schema changes now require a deliberate two-step (push code → run hosted migration from home PC) instead of being implicit in the build. This is the correct trade-off per ADL #35.
+- Web Analytics surfaces unique visitors + page views without any PII or cookies. The cookie banner question is therefore moot for v1; revisit only if a third-party analytics tool is added.
+- Ollama-on-localhost path remains valid for dev (per ADL #34) — hosted environment is cloud-AI by configuration, not by code change.
+
+**Status.** Shipped. Cutover completed 2026-06-22; `production-main` is live at `https://plos.cloud101.in`.
+
+---
+
+### ADL #38 — Finance Tracker module (Phase 3 slice 1) (2026-06-22)
+
+**Context.** Phase 2 is production-live on Vercel + Neon (per ADL #37). The next product slice is the **Finance Tracker** — a personal ledger covering accounts, categorised transactions, and monthly budgets, deliberately scoped down from the full Phase 3 vision (no bank-feed import, no receipt OCR, no investment tracking). The user is in India and runs PLOS as a single-tenant personal product; multi-currency conversion and multi-tenant SaaS concerns are out of scope for this slice. The AI chat surface (ADL #25/#26) gains three new intents so transactions can be logged conversationally without leaving the chat panel.
+
+**Naming-collision note.** NextAuth already owns `model Account` (OAuth provider link table) in `prisma/schema.prisma`. Re-using the bare name `Account` for a financial account would be ambiguous in code (`prisma.account.*` would silently target the wrong table), break IDE autocomplete, and create a landmine for future refactors. Similarly, `Category` is too generic and is likely to be wanted later for project / learning / habit categorisation. **All Finance models therefore take the `Finance*` prefix** (`FinanceAccount`, `FinanceCategory`, `FinanceTransaction`). `Budget` does not need a prefix — it is unambiguous and unlikely to clash with future modules.
+
+**Decision.**
+
+- **4 new Prisma models** (full field shapes are defined here; the LocalDB agent transcribes them into `plos-app/prisma/schema.prisma` verbatim):
+
+  1. **`FinanceAccount`** — a user's place to keep money.
+     - `id String @id @default(cuid())`
+     - `userId String` + `user User @relation(fields: [userId], references: [id], onDelete: Cascade)`
+     - `name String` (e.g. "HDFC Savings", "Cash Wallet")
+     - `kind FinanceAccountKind`
+     - `currency String @default("INR")` (ISO 4217, 3 chars — see *Currency* below)
+     - `openingBalance Decimal @db.Decimal(12, 2) @default(0)`
+     - `archived Boolean @default(false)`
+     - `createdAt DateTime @default(now())`
+     - `updatedAt DateTime @updatedAt`
+     - Relations: `transactions FinanceTransaction[] @relation("AccountTransactions")`, `incomingTransfers FinanceTransaction[] @relation("AccountIncomingTransfers")`
+     - `@@index([userId])`
+     - `@@index([userId, archived])`
+
+  2. **`FinanceCategory`** — income or expense bucket.
+     - `id String @id @default(cuid())`
+     - `userId String` + cascading `User` relation
+     - `name String`
+     - `kind FinanceCategoryKind`
+     - `color String @default("#64748b")` (hex, displayed in the UI)
+     - `icon String @default("circle")` (lucide-react icon name)
+     - `archived Boolean @default(false)`
+     - `createdAt DateTime @default(now())`
+     - `updatedAt DateTime @updatedAt`
+     - Relations: `transactions FinanceTransaction[]`, `budgets Budget[]`
+     - `@@unique([userId, name, kind])` — a user can have one "Food" expense category and one "Food" income category, but not two of the same kind
+     - `@@index([userId])`
+
+  3. **`FinanceTransaction`** — single ledger row.
+     - `id String @id @default(cuid())`
+     - `userId String` + cascading `User` relation
+     - `accountId String` (the "from" account; for INCOME this is the receiving account)
+     - `account FinanceAccount @relation("AccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)`
+     - `categoryId String?` (nullable — uncategorised is a valid state)
+     - `category FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)`
+     - `kind FinanceTransactionKind`
+     - `amount Decimal @db.Decimal(12, 2)` (always positive; sign is implied by `kind`)
+     - `currency String` (denormalised from the account at write-time for audit stability)
+     - `occurredAt DateTime` (user-supplied date/time of the transaction, defaults to "now" at insert)
+     - `note String?` (≤ 500 chars, enforced via zod at the API boundary — not via DB constraint)
+     - `tags String[]` (Postgres text array; lower-cased + trimmed at the API layer)
+     - `transferToAccountId String?` (set ONLY when `kind = TRANSFER`)
+     - `transferToAccount FinanceAccount? @relation("AccountIncomingTransfers", fields: [transferToAccountId], references: [id], onDelete: Restrict)`
+     - `createdAt DateTime @default(now())`
+     - `updatedAt DateTime @updatedAt`
+     - `@@index([userId, occurredAt])` — covers the dominant "show me this month" query
+     - `@@index([accountId])`
+     - `@@index([categoryId])`
+     - `@@index([userId, kind])` — used by the summary endpoint
+
+  4. **`Budget`** — monthly cap per category.
+     - `id String @id @default(cuid())`
+     - `userId String` + cascading `User` relation
+     - `categoryId String` + `category FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)`
+     - `monthStart DateTime @db.Date` (always the first day of the month, normalised at the API layer)
+     - `amount Decimal @db.Decimal(12, 2)`
+     - `createdAt DateTime @default(now())`
+     - `updatedAt DateTime @updatedAt`
+     - `@@unique([userId, categoryId, monthStart])` — one budget per category per month
+     - `@@index([userId, monthStart])`
+
+  `User` gets four new back-relations (`financeAccounts`, `financeCategories`, `financeTransactions`, `budgets`) — added by LocalDB at migration time.
+
+- **3 new enums:**
+  ```prisma
+  enum FinanceAccountKind {
+    CHECKING
+    SAVINGS
+    CREDIT_CARD
+    CASH
+    INVESTMENT
+    LOAN
+  }
+
+  enum FinanceCategoryKind {
+    INCOME
+    EXPENSE
+  }
+
+  enum FinanceTransactionKind {
+    INCOME
+    EXPENSE
+    TRANSFER
+  }
+  ```
+  Placed in the `// ─── Enums ───` block of `schema.prisma` alongside the existing enums.
+
+- **`Decimal` handling convention — first use in PLOS, set the precedent now:**
+  - **Storage.** Always `Decimal @db.Decimal(12, 2)` for monetary values. 12 total digits, 2 after the decimal — supports up to 9,999,999,999.99 in any currency. Never use `Float` / `Double` for money.
+  - **Prisma client.** Returns `Prisma.Decimal` (Decimal.js instance). Comparisons must use `.equals()` / `.lt()` / `.gt()`, never `===`.
+  - **API serialisation.** The API layer (handlers under `src/app/api/finance/**`) MUST convert every `Decimal` to a **string** before returning JSON. `JSON.stringify` on a `Prisma.Decimal` produces a string by default — but explicit `.toFixed(2)` is required so the wire format is always `"1234.50"`, never `"1234.5"` and never the scientific-notation form that very large or very small numbers would take. Numbers in JSON are IEEE-754 doubles and silently lose precision at 17+ digits — never send a money value as a JSON number.
+  - **Frontend display.** Components in `components/finance/**` parse strings with `parseFloat` only at the boundary of `Intl.NumberFormat` formatting. Display uses the user's browser locale (`navigator.language`) with `{ style: "currency", currency: <txn.currency> }`. Arithmetic in React state stays as strings until the very last moment to avoid accumulating float error in running totals.
+  - **Validation.** Zod schemas in `src/lib/validations/finance.ts` accept `amount` as `z.string().regex(/^\d+(\.\d{1,2})?$/)` then `.transform(s => new Prisma.Decimal(s))`. This keeps the wire contract uniform with the read path.
+  - This convention applies to every future PLOS model that introduces a `Decimal` column. Document it in the new module's README when the LocalDB agent creates one.
+
+- **Transfer semantics.**
+  - A TRANSFER is **ONE `FinanceTransaction` row**, not two. The row carries `kind = TRANSFER`, `accountId` = source, `transferToAccountId` = destination, and a single `amount`.
+  - Net effect per account is computed in the read layer: source account treats the row as outgoing, destination treats it as incoming. The summary endpoint (see below) handles this branching.
+  - **Rationale for ONE row, not two:** (a) editing or deleting a transfer is a single operation — no risk of leaving a half-applied transfer if the second write fails; (b) category sums naturally exclude transfers because `categoryId` is `null` for them (transfers don't have a category); (c) the audit trail shows the user's intent as a single event, not as a pair of cancelling entries; (d) avoids needing a `transferGroupId` correlation column.
+  - TRANSFER rows MUST have `categoryId = null` and `transferToAccountId != null`. Enforced at the zod layer, not the DB — keeps the constraint visible in code.
+  - A TRANSFER between two accounts in different currencies is **rejected** at the API layer for this slice (multi-currency conversion is out of scope). Same-currency transfers only.
+
+- **Currency.**
+  - Default `"INR"` (Indian Rupee). User confirmed to be in India per existing AGENTS notes; this entry treats that as established. **Open question for the user:** if the production deploy at `plos.cloud101.in` ever serves users outside India, this default needs revisiting. Flag in the implementation PR if user disputes the default.
+  - Each `FinanceAccount` carries its own `currency`. The user can hold a CAD account and an INR account simultaneously.
+  - Every `FinanceTransaction` denormalises `currency` from its account at insert time and never updates it. If the user later edits the account's currency (which we won't allow in this slice — there's no UI for it), historical transactions retain their original currency.
+  - The summary endpoint groups totals **per currency** — there is no implicit FX conversion. Multi-currency totals are an explicit non-goal of this slice.
+
+- **Migration.**
+  - **Slot name: `m25_finance_module`.** Confirmed against `plos-app/prisma/migrations/` — existing slots on disk are `20260614181848_m22_nudge_engine/` and `20260619120000_m24_user_ai_provider/`. Next free `m`-slot is `m25` (gap between m22 and m24 is historical and intentional; do not reuse `m23`).
+  - **Office PC (where this ADL is written):** does **not** run any Prisma commands. The schema edit and `prisma migrate dev --create-only --name m25_finance_module` are produced by the LocalDB agent on the home PC, then the resulting migration folder is committed and pushed.
+  - **Home PC sequence:**
+    1. `npm run db:dev:migrate` against `plos_dev` on `localhost:5432`.
+    2. `scripts/db/migrate-hosted.ps1 -DryRun` to print the SQL that would run against Neon.
+    3. `scripts/db/migrate-hosted.ps1` (without `-DryRun`) to apply against `plos_hosted` on Neon, per ADL #35.
+    4. `npm run db:test:setup` to refresh the test DB schema before the next Playwright run.
+  - **Hosted-DB carve-out (ADL #35) compliance.** The migration uses no Postgres extensions beyond what Neon supports out of the box (no `pg_cron`, no `pgvector`, no `pg_trgm` — none are needed here). No `LOCALTIMESTAMP`-style server-clock-dependent defaults. `Decimal` and `Date` types are core PostgreSQL and work identically on both engines. Verified to be Neon-safe.
+
+- **API surface (declarative — Backend agent implements):**
+  - `GET    /api/finance/accounts` — list; query `?archived=true|false` (default false)
+  - `POST   /api/finance/accounts` — create
+  - `GET    /api/finance/accounts/[id]` — fetch one
+  - `PATCH  /api/finance/accounts/[id]` — update (name, kind, color, archived; `currency` immutable in this slice)
+  - `DELETE /api/finance/accounts/[id]` — soft-delete (sets `archived = true`); hard-delete blocked while transactions exist (`onDelete: Restrict` enforces this at the DB layer)
+  - `GET    /api/finance/categories` — list; query `?kind=INCOME|EXPENSE`, `?archived=`
+  - `POST   /api/finance/categories`
+  - `PATCH  /api/finance/categories/[id]`
+  - `DELETE /api/finance/categories/[id]` — soft-delete; transactions referencing it have their `categoryId` `SetNull`'d per the relation policy
+  - `GET    /api/finance/transactions` — list; query `?from=YYYY-MM-DD`, `?to=YYYY-MM-DD`, `?accountId=`, `?categoryId=`, `?kind=`, `?page=`, `?pageSize=` (default 50, max 200)
+  - `POST   /api/finance/transactions`
+  - `GET    /api/finance/transactions/[id]`
+  - `PATCH  /api/finance/transactions/[id]`
+  - `DELETE /api/finance/transactions/[id]`
+  - `GET    /api/finance/budgets?month=YYYY-MM` — list active budgets for the month
+  - `POST   /api/finance/budgets` — upsert by `(userId, categoryId, monthStart)`
+  - `DELETE /api/finance/budgets/[id]`
+  - `GET    /api/finance/summary?month=YYYY-MM` — returns `{ month, currency: string[], totalIncome: Record<currency, string>, totalExpense: Record<currency, string>, net: Record<currency, string>, byCategory: Array<{ categoryId, name, kind, currency, total }>, byAccount: Array<{ accountId, name, currency, balance, income, expense }> }`. TRANSFER rows are excluded from `totalIncome` / `totalExpense` / `byCategory` and contribute only to `byAccount.balance` movement.
+  - **Every route opens with `const userId = await requireUserId();`** and scopes every Prisma query on `{ userId }`. No exceptions. This is the Phase-1 isolation contract, unchanged.
+
+- **AI intent additions** (additive to the action vocabulary from ADL #26 — no existing action changes shape):
+  ```ts
+  // src/lib/ai/actions.ts — additions, not replacements
+  type LogExpenseAction = {
+    type: "log_expense";
+    amount: string;              // decimal as string per the Decimal convention
+    category?: string;           // case-insensitive name match
+    account?: string;            // case-insensitive name match
+    note?: string;
+    occurredAt?: string;         // ISO date; defaults to now()
+  };
+  type LogIncomeAction = {
+    type: "log_income";
+    amount: string;
+    category?: string;
+    account?: string;
+    note?: string;
+    occurredAt?: string;
+  };
+  type SetBudgetAction = {
+    type: "set_budget";
+    category: string;            // required; budgets without a category are meaningless
+    amount: string;
+    month?: string;              // YYYY-MM; defaults to current month in user's timezone
+  };
+  ```
+  **Resolution rules (executed server-side in `src/lib/ai/actions.ts` when persisting the action's side-effect):**
+  - **Account resolution.** Case-insensitive exact match on `FinanceAccount.name`. If multiple match (shouldn't happen — names should be unique-per-user by convention, but we don't enforce it at the DB level), pick the most-recently-used: `ORDER BY (SELECT MAX(occurredAt) FROM FinanceTransaction WHERE accountId = FinanceAccount.id) DESC NULLS LAST`. If no match, fall back to the user's globally most-recently-used non-archived account. If the user has zero accounts, the action is rejected with a friendly error in the chat `rejections[]` array (per the envelope convention from ADL #25).
+  - **Category resolution.** Case-insensitive exact match on `FinanceCategory.name` filtered by the inferred `kind` (`EXPENSE` for `log_expense`, `INCOME` for `log_income`). If no match, the transaction is persisted with `categoryId = null` (uncategorised) — **the action does NOT fail just because the category is unknown.** The chat reply includes a "saved to Uncategorised — you can recategorise from /finance" note.
+  - **Currency.** Inherited from the resolved account. Never set by the AI directly.
+  - **`occurredAt`.** Parsed with `chrono-node` (already a dep via existing planner code). If unparseable, defaults to `new Date()` at server time.
+  - **`set_budget` resolution.** Category match is required — if it doesn't exist, the action creates the category on the fly with `kind = EXPENSE` (budgets are expense-side only in this slice), `color = "#64748b"`, `icon = "circle"`, then upserts the budget. `month` defaults to the first day of the current month in `Asia/Kolkata` (user's timezone — see Open Questions below if this needs to be configurable).
+  - Each action returns a `FinanceTransaction.id` or `Budget.id` in the action's `result` so the chat UI can render a "Saved expense → ₹250 Food" chip with a click-through to `/finance/transactions/[id]`.
+
+- **Frontend route.**
+  - **`plos-app/src/app/(app)/finance/page.tsx`** — replaces the current "Coming in Phase 3" stub. Server component that gates on the existing `(app)/layout.tsx` session check (no new gating logic).
+  - **Components under `plos-app/src/components/finance/`:**
+    - `AccountList` — grid of cards, one per non-archived account, showing name, kind icon, current balance (computed client-side from `useFinance()`), currency. Click → drawer to edit / archive.
+    - `TransactionTable` — paginated table with month + category + account filters. Columns: date, account, category (colored pill with icon), kind icon, note, amount (right-aligned, sign-coloured: red for EXPENSE, green for INCOME, neutral for TRANSFER). Row click → edit drawer. Empty state with primary CTA "Log your first transaction".
+    - `BudgetRings` — one ring per category with an active budget for the selected month; ring fills based on `spent / budget`. Tooltip shows raw numbers. Over-budget rings turn red.
+    - `MonthSummary` — header strip showing total income, total expense, net, and a thin sparkline of daily net for the month.
+  - **Hook: `plos-app/src/hooks/useFinance.ts`** — React Query wrapper exposing `accounts`, `categories`, `transactions`, `budgets`, `summary` with the standard `data` / `isLoading` / `error` shape. Mutations: `createTransaction`, `updateTransaction`, `deleteTransaction`, `upsertBudget`, etc., each invalidating the relevant query keys (`["finance", "transactions", monthKey]` etc.).
+  - No new layout, no new navigation entries beyond what the existing sidebar already shows for `/finance`.
+
+- **Out of scope (explicit non-decisions, all deferred to later Phase 3 sub-slices and tracked here so future agents don't re-litigate):**
+  1. **Receipt OCR** (photograph → transaction draft). Deferred to a later slice; would require image upload + an OCR provider; trivial to bolt on once a `receiptUrl` column lands.
+  2. **Bank-feed import** (Plaid, Salt Edge, Account Aggregator). Deferred; provider choice depends on user's bank, and Indian AA framework needs separate vetting.
+  3. **Multi-currency conversion / FX rates.** Deferred; the per-currency segmentation in `/api/finance/summary` is the workaround for now.
+  4. **Recurring transactions** (rent, salary, EMIs). Deferred; would add a `RecurringTransaction` model + a cron job similar to the nudge engine (ADL #22).
+  5. **Debt payoff / loan amortisation calculators.** Deferred; `LOAN` is included in `FinanceAccountKind` as a forward-looking placeholder but the slice has no dedicated UI for amortisation.
+  6. **Investment portfolio tracking** (positions, prices, returns). Deferred; `INVESTMENT` accounts in this slice are treated as cash-balance accounts.
+  7. **Tax categorisation** (HSN codes, GST, ITR-mapping). Deferred; out of personal-product scope until the user explicitly asks.
+  8. **CSV import / export.** Deferred; once the manual UI is solid, a CSV importer is a small follow-up.
+  9. **Multi-tenant / household sharing of accounts.** Deferred; the model is single-user (one `userId` per row); a future "shared workspace" feature would need a separate `Workspace` model and is not on the roadmap.
+  10. **Split transactions** (one purchase across multiple categories). Deferred; would require a `TransactionSplit` child table.
+
+**Consequences.**
+
+- **+4 models** (`FinanceAccount`, `FinanceCategory`, `FinanceTransaction`, `Budget`), **+3 enums** (`FinanceAccountKind`, `FinanceCategoryKind`, `FinanceTransactionKind`), **+1 migration** (`m25_finance_module`), **+5 API route groups** (≈15 individual handlers including `[id]` and `summary`), **+3 AI intents** (`log_expense`, `log_income`, `set_budget`), **+1 page** (`/finance`), **+1 hook** (`useFinance`), **+4 components** (`AccountList`, `TransactionTable`, `BudgetRings`, `MonthSummary`).
+- **No changes to existing models or routes.** This is a purely additive slice. `User` gains four back-relations but no field changes.
+- **Tenant-isolation rule unchanged.** Every new route uses `requireUserId()`; every new query is scoped on `{ userId }`. No Postgres RLS is added.
+- **First use of `Decimal` in PLOS** — the serialisation convention above (string-in-JSON, never float) becomes the PLOS-wide rule for monetary or otherwise precision-sensitive numerics. Future modules must follow it.
+- **`onDelete` semantics now include `Restrict`** — first use in the schema. Used to prevent deleting an account or a transfer-target account that still has transactions pointing at it, forcing the user to archive instead. Documented in the model invariants for future agents.
+- **AI action vocabulary grows by 3.** No existing action is changed. The new actions follow the same `JSON-envelope side-effect` pattern from ADL #25 / #26 — the chat stream stays plain text; structured actions come from the second-pass intent extractor.
+- **Hosted-DB compatibility preserved.** The migration is Neon-safe (no extensions, no engine-specific SQL). ADL #35's carve-out is satisfied.
+- **PWA shell unchanged.** No new service-worker assets, no new offline behaviour beyond what `/finance` inherits from the existing app shell (ADL #27).
+
+**Hand-off — LocalDB agent.** The schema changes below should be applied **in this order** to keep the diff reviewable and the migration apply cleanly:
+
+1. Add the three new enums (`FinanceAccountKind`, `FinanceCategoryKind`, `FinanceTransactionKind`) in the existing `// ─── Enums ───` block of `plos-app/prisma/schema.prisma`, alphabetically near the existing `Finance*`-adjacent enums.
+2. Add the four new models (`FinanceAccount`, `FinanceCategory`, `FinanceTransaction`, `Budget`) at the end of the schema file, grouped under a new `// ─── Finance ───` section comment.
+3. Add the four new back-relations to `model User` (`financeAccounts FinanceAccount[]`, `financeCategories FinanceCategory[]`, `financeTransactions FinanceTransaction[]`, `budgets Budget[]`).
+4. Run `npx prisma format` and confirm a clean diff.
+5. Run `prisma migrate dev --create-only --name m25_finance_module` on the home PC against `plos_dev`. Review the generated SQL — confirm no `pg_trgm` / `pgvector` / `pg_cron` extensions are referenced, confirm `Decimal(12,2)` becomes `DECIMAL(12,2)`, confirm all FK constraints carry `ON DELETE CASCADE` / `ON DELETE SET NULL` / `ON DELETE RESTRICT` matching the relation directives.
+6. Apply via `npm run db:dev:migrate`, then test-DB via `npm run db:test:setup`.
+7. Hosted apply: `scripts/db/migrate-hosted.ps1 -DryRun` → review → `scripts/db/migrate-hosted.ps1` for Neon.
+8. Commit the migration folder under `plos-app/prisma/migrations/<timestamp>_m25_finance_module/` and push.
+9. Hand off to the Backend agent for `src/app/api/finance/**` and to the Frontend agent for `src/components/finance/**` + `src/app/(app)/finance/page.tsx` + `src/hooks/useFinance.ts`. The AI agent picks up the three new intents in `src/lib/ai/actions.ts` + the resolution rules above.
+
+**Resolved decisions** (user-confirmed at planning time, 2026-06-22):
+
+1. **Default currency = `"INR"`.** Confirmed. `@default("INR")` on `FinanceAccount.currency`; account-creation form defaults the dropdown to INR. Multi-currency conversion remains out of scope; per-account currency stays free-form ISO 4217.
+2. **Timezone for `set_budget` month resolution = `Asia/Kolkata` (IST).** Confirmed. Server resolves "current month" / "this month" / "June" by computing `startOfMonth(now, { timeZone: "Asia/Kolkata" })`. No client-supplied timezone for v1; revisit only if the user reports drift while travelling.
+3. **Cross-currency transfers — rejected.** Confirmed. API returns `400 { error: "Cross-currency transfers are not supported" }` when `fromAccount.currency !== toAccount.currency`. No `exchangeRate` column added; ledger stays single-currency-per-row.
+4. **`LOAN` account balance semantics = plain sum, sign-as-shown.** Confirmed. `balance = openingBalance + Σ incoming − Σ outgoing`. The user records loan payments as positive `EXPENSE` rows on the `LOAN` account; no special negative-balance semantics. Document this in the `/finance` empty-state copy when the user creates their first `LOAN` account.
+
+**Status.** Decided. Implementation pending — LocalDB agent next.
+
+---
+
+### ADL #39 — Native mobile app deferred to Phase 3; React Native / Expo path; no agent file yet (2026-06-22)
+
+**Context.** PLOS already has a credible mobile story today: the layout is fully responsive (every module agent enforces this), the mobile shell shipped under ADL #27 Phase A, and the app is installable as a PWA under ADL #27 Phase B (manifest, icons, Add-to-Home-Screen). The orchestrator session of 2026-06-22 asked whether to spin up a dedicated *mobile* agent now. The honest answer: *we don't need one yet, but we do need to lock the path so the question doesn't keep coming back*. Three options were on the table — (A) keep hardening the PWA, (B) wrap the existing Next.js build in Capacitor, (C) build a separate React Native / Expo app. The user chose **C** and explicitly **deferred it to Phase 3**, with the orchestrator dispatching to the (future) mobile agent on demand — same dispatch pattern as the module agents.
+
+**Decision.**
+
+- **No `Agent Mobile RN.agent.md` file is created today.** Creating an agent file before its phase is active violates the "never implement Phase 3 features while Phase 2 is incomplete" guardrail. The agent is *specified* here so Agent Builder can scaffold it in one shot when Phase 3 begins.
+- **Path C — React Native + Expo (managed workflow), separate `plos-mobile/` repo-sibling.** Not Capacitor. Not a PWA-only future. Capacitor was tempting (high code reuse) but the user wants real native feel, real native push, and store presence without the long-term ceiling Capacitor imposes on gesture / animation / hardware-integration work. Expo is chosen over bare RN for OTA updates (EAS Update), prebuilt push infra (Expo Notifications), and store-submit tooling (EAS Submit) — all of which save weeks of plumbing for a single-developer project.
+- **Phase gate.** Mobile native work is **Phase 3, slice 2** — strictly after **Finance Tracker (ADL #38, Phase 3 slice 1)** ships and after the Phase 2 AI work (personas, intent parser, nudge engine, cloud provider chain — ADL #22/#23/#26/#34) is feature-complete on the web. No mobile commits before then.
+- **Dispatch model.** Orchestrator-only. When the user says *"work on the mobile app"*, the orchestrator activates the (then-existing) `Agent Mobile RN.agent.md`, which dispatches downward to Backend (for any mobile-specific API additions), AI (for any mobile-specific prompt shaping), and Architect (for any schema impact — none expected for v1). Module agents (M00–M12) are **not** rewritten for mobile; mobile screens are a parallel UI that consumes the same `/api/*` routes via a typed client.
+- **Code-sharing rule.** The mobile app shares **only**: (1) Zod validators under `src/lib/validations/**` (lifted into a shared `@plos/shared` workspace package at Phase 3 kickoff), (2) the typed API contract (auto-generated from Zod or hand-mirrored — decided at kickoff), (3) the persona prompts (`src/lib/ai/personas.ts` → shared). It does **not** share React components, hooks, or Tailwind classes — the RN UI is its own tree.
+- **What the mobile app owns natively (and the web does not).** Biometric unlock (Face ID / fingerprint), real push notifications routed through the nudge engine (ADL #22), background daily-brief refresh, share-sheet integration for "save to Ideas" / "save to Tasks", and (stretch) a homescreen widget for today's top priority.
+- **Auth contract for mobile.** NextAuth's cookie-session model does not extend cleanly to native apps. When mobile work begins, a new ADL will introduce a **mobile-only token endpoint** (bearer JWT, short-lived access + refresh, server-side issued via the existing email+password verify path) — this is the single biggest backend change the mobile app will force. Flagging it here so it is not forgotten.
+- **Hosted backend assumed.** The mobile app talks to `https://plos.cloud101.in` (ADL #37). It never tries to reach a home-PC Ollama daemon. Local-dev mobile testing points at `npm run dev` on the home PC's LAN IP — never at office-PC, never at production.
+
+**Consequences.**
+
+- Zero code change today. One ADL entry + one planning stub (`docs/MOBILE-APP-PLAN.md`).
+- Locks the user out of the Capacitor / PWA-only paths for future native work — those are now explicit non-goals.
+- Reserves namespace: `plos-mobile/` at the workspace root, `@plos/shared` workspace package name, `Agent Mobile RN.agent.md` agent filename. None created today; reserved by reference.
+- Reserves a future ADL slot for the mobile auth token endpoint (likely **ADL #40+** once Phase 3 begins and the contract is finalised).
+- The orchestrator greeting and dispatch table do **not** change today — there is no mobile agent to dispatch to yet. They will be updated in the same commit that creates the agent file at Phase 3 kickoff.
+
+**Status.** Deferred. Phase 3 slice 2. Specification frozen. Implementation not started; no agent file created. See [docs/MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md) for the full plan that Agent Builder will use to scaffold `Agent Mobile RN.agent.md` when Phase 3 slice 2 opens.
 
 ---
 
