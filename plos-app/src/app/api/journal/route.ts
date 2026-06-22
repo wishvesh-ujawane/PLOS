@@ -3,6 +3,9 @@ import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { journalUpsertSchema } from "@/lib/validations/journal";
 
+// Reads the session cookie via requireUserId() — inherently dynamic.
+export const dynamic = "force-dynamic";
+
 function parseDay(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));

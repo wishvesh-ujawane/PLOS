@@ -6,6 +6,9 @@ import type { TemplateSlot } from "@/lib/validations/timeBlock";
 import { DEFAULT_TEMPLATES, autoWorkMode } from "@/lib/planning/timeBlocks";
 import { mergeDay } from "@/lib/planning/merge";
 
+// Reads the session cookie via requireUserId() — inherently dynamic.
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/planning/day?date=YYYY-MM-DD&workMode=...
  *

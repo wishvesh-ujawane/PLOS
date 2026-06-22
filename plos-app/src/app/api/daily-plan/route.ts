@@ -4,6 +4,9 @@ import { Prisma } from "@prisma/client";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { dailyPlanUpsertSchema } from "@/lib/validations/dailyPlan";
 
+// Reads the session cookie via requireUserId() — inherently dynamic.
+export const dynamic = "force-dynamic";
+
 function parseDay(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));

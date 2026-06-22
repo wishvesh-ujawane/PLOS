@@ -8,6 +8,13 @@ import { CommandPalette } from "@/components/layout/CommandPalette";
 import { TopLoader } from "@/components/layout/TopLoader";
 import type { WorkMode } from "@/lib/validations/habit";
 
+// All routes inside (app) require an authenticated session via auth() —
+// which reads cookies(). Mark the whole group dynamic so Next.js does not
+// attempt to prerender at build time. Without this, every page emits a
+// noisy "Dynamic server usage" + "[app-layout] auth() failed" log line
+// during `next build`, even though the build itself succeeds.
+export const dynamic = "force-dynamic";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   let session: Session | null = null;
   try {

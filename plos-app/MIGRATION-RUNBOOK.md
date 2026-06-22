@@ -254,7 +254,7 @@ Either the password is wrong (copy-paste truncation) or the role was reset in Ne
 The env var either isn't set in Vercel, or is scoped to the wrong environment (e.g. only "Production" while you're hitting a "Preview" deploy URL like `plos-<hash>-…vercel.app`).
 
 **Fix:**
-1. Vercel → Project → Settings → Environment Variables
+1. Vercel → Project → Settings → Environment Variables 
 2. Find `DATABASE_URL` — the right column must show **all three** pills: `Production`, `Preview`, `Development`. If any are missing, click ⋯ → Edit → tick the missing scopes → Save.
 3. Repeat the scope check for every key in I.5 (`DIRECT_URL`, `NEXTAUTH_SECRET`, all AI keys, `RESET_SECRET`, `CRON_SECRET`, etc.).
 4. If `DATABASE_URL` is missing entirely, re-add it. **Paste the raw URL with NO surrounding double quotes.**

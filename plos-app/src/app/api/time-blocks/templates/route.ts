@@ -8,6 +8,9 @@ import {
 import { DEFAULT_TEMPLATES } from "@/lib/planning/timeBlocks";
 import type { Prisma, WorkMode } from "@prisma/client";
 
+// Reads the session cookie via requireUserId() — inherently dynamic.
+export const dynamic = "force-dynamic";
+
 /**
  * GET /api/time-blocks/templates           → all templates (with defaults for missing modes)
  * GET /api/time-blocks/templates?mode=WFH  → single template

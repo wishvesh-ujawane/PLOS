@@ -3,6 +3,9 @@ import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { nudgeListQuerySchema } from "@/lib/validations/nudge";
 
+// Reads the session cookie via requireUserId() — inherently dynamic.
+export const dynamic = "force-dynamic";
+
 export async function GET(req: NextRequest) {
   try {
     const userId = await requireUserId();
