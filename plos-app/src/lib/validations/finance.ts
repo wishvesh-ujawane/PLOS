@@ -52,8 +52,15 @@ export const financeAccountCreateSchema = z.object({
 
 export const financeAccountUpdateSchema = financeAccountCreateSchema.partial();
 
-export type FinanceAccountCreateInput = z.infer<typeof financeAccountCreateSchema>;
-export type FinanceAccountUpdateInput = z.infer<typeof financeAccountUpdateSchema>;
+// NOTE on z.input vs z.infer: schemas use `.default()` for `currency`,
+// `openingBalance`, and `archived`. `z.infer` returns the OUTPUT type where
+// defaulted fields are required (post-parse). Form/HTTP callers supply the
+// INPUT shape, so the public type alias must use `z.input` — otherwise
+// `<AccountFormDialog>` is forced to set `archived: false` on every submit.
+// Route handlers consume the parsed output directly via `.parse()` and never
+// import the type, so they're unaffected.
+export type FinanceAccountCreateInput = z.input<typeof financeAccountCreateSchema>;
+export type FinanceAccountUpdateInput = z.input<typeof financeAccountUpdateSchema>;
 
 // ─── FinanceCategory ─────────────────────────────────────────────────────────
 
@@ -67,8 +74,8 @@ export const financeCategoryCreateSchema = z.object({
 
 export const financeCategoryUpdateSchema = financeCategoryCreateSchema.partial();
 
-export type FinanceCategoryCreateInput = z.infer<typeof financeCategoryCreateSchema>;
-export type FinanceCategoryUpdateInput = z.infer<typeof financeCategoryUpdateSchema>;
+export type FinanceCategoryCreateInput = z.input<typeof financeCategoryCreateSchema>;
+export type FinanceCategoryUpdateInput = z.input<typeof financeCategoryUpdateSchema>;
 
 // ─── FinanceTransaction ──────────────────────────────────────────────────────
 
@@ -160,8 +167,8 @@ export const financeTransactionUpdateSchema = financeTransactionBase
     applyTransferRules(data, ctx, { requireTransferTarget: false }),
   );
 
-export type FinanceTransactionCreateInput = z.infer<typeof financeTransactionCreateSchema>;
-export type FinanceTransactionUpdateInput = z.infer<typeof financeTransactionUpdateSchema>;
+export type FinanceTransactionCreateInput = z.input<typeof financeTransactionCreateSchema>;
+export type FinanceTransactionUpdateInput = z.input<typeof financeTransactionUpdateSchema>;
 
 // ─── Budget ──────────────────────────────────────────────────────────────────
 
