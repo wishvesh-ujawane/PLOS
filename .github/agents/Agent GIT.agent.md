@@ -72,7 +72,7 @@ npm run test:e2e:debug  # Playwright debugger
 ```
 Remote: github.com/<username>/plos
 Branches:
-  production-main → PROTECTED · auto-deploys to Vercel production (plos.bytetobrain.com) — ADL #37
+  production-main → PROTECTED · auto-deploys to Vercel production (plos.cloud101.in) — ADL #37
   main            → stable development trunk; PRs from feat/* land here first
   feat/*          → feature branches (one per milestone or sub-task)
   fix/*           → bug fix branches

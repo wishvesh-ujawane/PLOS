@@ -3,18 +3,18 @@
 # ADL ref: #36 (RESET_SECRET-gated password reset in production).
 #
 # Usage (HOME PC ONLY):
-#   .\scripts\auth\admin-reset.ps1 -Email "you@bytetobrain.com"
+#   .\scripts\auth\admin-reset.ps1 -Email "you@cloud101.in"
 #       Prompts for a new password securely (no echo).
 #
-#   .\scripts\auth\admin-reset.ps1 -Email "you@bytetobrain.com" -NewPassword "letmein!!"
+#   .\scripts\auth\admin-reset.ps1 -Email "you@cloud101.in" -NewPassword "letmein!!"
 #       Inline password (for one-liners; the secure prompt form is preferred).
 #
-#   .\scripts\auth\admin-reset.ps1 -Email "you@bytetobrain.com" -DryRun
+#   .\scripts\auth\admin-reset.ps1 -Email "you@cloud101.in" -DryRun
 #       Print the request that WOULD be sent. No write.
 #
 # Requires `.env.production.hosted.local` in plos-app/ with:
 #   - RESET_SECRET           (matches the Vercel env var)
-#   - PLOS_PROD_URL          (default: https://plos.bytetobrain.com)
+#   - PLOS_PROD_URL          (default: https://plos.cloud101.in)
 #
 # This script is intentionally home-PC-only and not aliased in package.json.
 # ============================================================
@@ -68,7 +68,7 @@ $targetUrl = if ($Url) { $Url } else {
     $configured = Get-EnvValue -Key 'PLOS_PROD_URL' -Body $content
     if ($configured) { $configured } else {
         $nextAuthUrl = Get-EnvValue -Key 'NEXTAUTH_URL' -Body $content
-        if ($nextAuthUrl) { $nextAuthUrl } else { 'https://plos.bytetobrain.com' }
+        if ($nextAuthUrl) { $nextAuthUrl } else { 'https://plos.cloud101.in' }
     }
 }
 

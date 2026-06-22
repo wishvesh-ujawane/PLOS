@@ -4,10 +4,12 @@ PLOS is a personal second-brain and life command center: projects, habits,
 goals, journal, daily planning, an AI coach, and a chat assistant — all
 running against a **local** Postgres database (no remote DB ever).
 
-Architecture, agents, and decisions live at the repo root:
+Architecture, agents, and decisions live under `docs/` and `.github/agents/`:
 
-- [`AGENT-ARCHITECT.md`](../AGENT-ARCHITECT.md) — system design + Architecture
-  Decisions Log (ADL #1 → #27).
+- [`docs/AGENT-ARCHITECT.md`](../docs/AGENT-ARCHITECT.md) — system design + Architecture
+  Decisions Log (ADL #1 → #37).
+- [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md) — branch contract, deploy gates, rollback playbook.
+- [`plos-app/docs/MIGRATION-RUNBOOK.md`](docs/MIGRATION-RUNBOOK.md) — hosted Neon + Vercel env-var runbook.
 - Each specialist sub-agent (Frontend, Backend, AI, LocalDB, Audit, Git,
   Builder, Test E2E, Test Module) is created just-in-time in
   `.github/agents/`.

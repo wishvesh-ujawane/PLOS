@@ -407,7 +407,7 @@ Required entries:
 | `DATABASE_URL` | Neon **pooled** URL (I.1a) | Hostname has `-pooler.`; URL ends with `?sslmode=require&channel_binding=require&pgbouncer=true&connection_limit=1` |
 | `DIRECT_URL` | Neon **direct** URL (I.1a) | Hostname has NO `-pooler.`; URL ends with `?sslmode=require&channel_binding=require` (NO `pgbouncer`, NO `connection_limit`) |
 | `NEXTAUTH_SECRET` | Same value as I.2 | 32-byte base64 |
-| `NEXTAUTH_URL` | `https://plos.bytetobrain.com` | Final domain (use the `*.vercel.app` URL temporarily if domain isn't attached yet) |
+| `NEXTAUTH_URL` | `https://plos.cloud101.in` | Final domain (use the `*.vercel.app` URL temporarily if domain isn't attached yet) |
 | `AUTH_TRUST_HOST` | `true` | Required for NextAuth v5 behind Vercel's proxy |
 | `DEFAULT_AI_PROVIDER` | `gemini` | ADL #34 — first provider tried |
 | `AI_FALLBACK_CHAIN` | `openai,anthropic` | Comma-separated, no spaces — order matters |
@@ -436,23 +436,23 @@ Vercel auto-deploys when you push to `production-main`. Either:
 
 The build runs `prisma generate` + `next build`. It does **NOT** run `prisma migrate deploy` — that's intentional (you control schema from the home PC).
 
-### I.7  Custom domain `plos.bytetobrain.com`
+### I.7  Custom domain `plos.cloud101.in`
 
 1. Vercel → Project → Settings → Domains → "Add"
-2. Enter `plos.bytetobrain.com`
+2. Enter `plos.cloud101.in`
 3. Vercel shows you the required DNS record:
    ```
    Type:  CNAME
    Name:  plos
    Value: cname.vercel-dns.com
    ```
-4. Add that record in the **bytetobrain.com** DNS control panel
+4. Add that record in the **cloud101.in** DNS control panel
 5. Back in Vercel, click "Refresh" — within a few minutes the TLS certificate provisions automatically
-6. Visit https://plos.bytetobrain.com → should load the login page
+6. Visit https://plos.cloud101.in → should load the login page
 
 ### I.8  Production smoke test (~5 min)
 
-1. https://plos.bytetobrain.com/register — create your real account
+1. https://plos.cloud101.in/register — create your real account
 2. /login → log in
 3. /settings → "AI Provider" card shows Gemini, OpenAI, Anthropic all enabled; Ollama disabled (correct — Vercel can't reach Ollama)
 4. /chat → send a message → reply streams from Gemini, header shows `· gemini · gemini-2.0-flash`
@@ -465,7 +465,7 @@ The build runs `prisma generate` + `next build`. It does **NOT** run `prisma mig
 |---|---|---|
 | Code-only change | office or home PC | `git push` → Vercel auto-deploys |
 | New Prisma migration | home PC only | `npm run db:dev:migrate` (local) → push → `.\scripts\db\migrate-hosted.ps1` (Neon) → Vercel auto-deploys |
-| Need to reset a forgotten password | home PC only | `.\scripts\auth\admin-reset.ps1 -Email you@bytetobrain.com -NewPassword 'new'` *(lands in Batch 3)* |
+| Need to reset a forgotten password | home PC only | `.\scripts\auth\admin-reset.ps1 -Email you@cloud101.in -NewPassword 'new'` *(lands in Batch 3)* |
 | Update a Vercel env var | browser | Vercel UI → Settings → Env Vars → save → click "Redeploy" on latest |
 
 ### I.10  Emergency recovery

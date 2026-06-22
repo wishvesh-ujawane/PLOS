@@ -9,15 +9,15 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 
 **PLOS** is a personal second-brain and life command center web application.
 
-| Layer | Local (dev / prod-mirror) | Hosted (Vercel @ plos.bytetobrain.com) |
+| Layer | Local (dev / prod-mirror) | Hosted (Vercel @ plos.cloud101.in) |
 |---|---|---|
 | Frontend | Next.js 14 App Router · Tailwind · shadcn/ui · React Query · Zustand | same code, deployed to Vercel |
 | DB | `plos_dev` @ `localhost:5432` (native PG) · `plos_prod` @ `localhost:5433` (Docker) | `plos_hosted` on **Neon** (Singapore region) — carved-out exception to ADL #20 via **ADL #35** |
 | AI | **Ollama** (`OllamaProvider` → `http://localhost:11434`, `llama3.1:8b`) | **Cloud providers** — Gemini Flash (default) / OpenAI / Anthropic; per-user override via `User.aiProvider` (**ADL #34**) |
-| Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcryptjs) · DB sessions | same + `NEXTAUTH_URL=https://plos.bytetobrain.com` + `AUTH_TRUST_HOST=true` + **`RESET_SECRET`-gated** `/forgot` & `/api/auth/reset-password` (**ADL #36**) |
+| Auth | NextAuth v5 + `@auth/prisma-adapter` · email+password (bcryptjs) · DB sessions | same + `NEXTAUTH_URL=https://plos.cloud101.in` + `AUTH_TRUST_HOST=true` + **`RESET_SECRET`-gated** `/forgot` & `/api/auth/reset-password` (**ADL #36**) |
 | Tenant Isolation | Application-layer `requireUserId()` in `src/lib/api.ts` — **no Postgres RLS** | identical — same code path |
 | Migrations | `npm run db:dev:migrate` / `db:prod:migrate` — home PC only | `scripts/db/migrate-hosted.ps1 -DryRun` then deploy — **manual from home PC**, never on Vercel build |
-| Where to test | `http://localhost:3000` | `https://plos.bytetobrain.com` (smoke only — all dev/test stays local) |
+| Where to test | `http://localhost:3000` | `https://plos.cloud101.in` (smoke only — all dev/test stays local) |
 
 ---
 
@@ -89,7 +89,7 @@ AI: Basic chat placeholder + 3 persona stubs (Mentor, Coach, Technical)
 
 ### Phase 2 — Intelligence ← CURRENT PRIORITY
 AI: Local Ollama (dev) + Cloud providers (hosted, ADL #34) · Per-user provider override · Persona engine · Intent parser · Proactive nudge engine · Context engine (goals ↔ tasks ↔ habits)
-Deploy: Vercel @ plos.bytetobrain.com (ADL #35 — Neon) + hardened auth (ADL #36 — RESET_SECRET)
+Deploy: Vercel @ plos.cloud101.in (ADL #35 — Neon) + hardened auth (ADL #36 — RESET_SECRET)
 
 ### Phase 3 — Expansion
 Modules: Finance Tracker · Relationships/CRM
@@ -105,7 +105,7 @@ AI: Full persona library · Multi-user/SaaS foundations
 
 > 📌 **Cloud AI reintroduced (ADL #34 — 2026-06-19):** Cloud providers (Gemini / OpenAI / Anthropic) added back as additive registry entries. Provider chain still defaults to `["ollama"]` locally; hosted deploys set `DEFAULT_AI_PROVIDER=gemini`. `User.aiProvider` enables per-user override (validated against `available()` at call time). **ADL #32 stands** for local dev — it is not the only chain anymore.
 
-> 📌 **Hosted DB exception (ADL #35 — 2026-06-19):** Neon Postgres allowed **only** for the Vercel deploy via `plos_hosted`. The `*.neon.tech` host MUST NOT appear in `.env.local`, `.env.production.local`, `.env.test`, or anywhere outside `.env.production.hosted.local` / `MIGRATION-RUNBOOK.md`. All dev work still hits localhost.
+> 📌 **Hosted DB exception (ADL #35 — 2026-06-19):** Neon Postgres allowed **only** for the Vercel deploy via `plos_hosted`. The `*.neon.tech` host MUST NOT appear in `.env.local`, `.env.production.local`, `.env.test`, or anywhere outside `.env.production.hosted.local` / `plos-app/docs/MIGRATION-RUNBOOK.md`. All dev work still hits localhost.
 
 > 📌 **Hardened password reset (ADL #36 — 2026-06-19):** In production, `/api/auth/forgot-password` and `/api/auth/reset-password` require `Authorization: Bearer $RESET_SECRET` (timing-safe compare, min-16-char secret). `/forgot` shows a "contact admin" card. Recovery via `scripts/auth/admin-reset.ps1` from the home PC. **No change to dev/test — ADL #13 direct-reset still in effect locally.**
 
@@ -115,7 +115,7 @@ AI: Full persona library · Multi-user/SaaS foundations
 
 | Agent File | Responsibility |
 |---|---|
-| `Agent Architect.agent.md` | System design, Prisma schema, folder structure, Architecture Decisions Log (root `AGENT-ARCHITECT.md`) |
+| `Agent Architect.agent.md` | System design, Prisma schema, folder structure, Architecture Decisions Log (`docs/AGENT-ARCHITECT.md`) |
 | `Frontend Agent.agent.md` | Next.js App Router UI, components, hooks, responsive design |
 | `Backend Agent.agent.md` | API routes, Prisma client, NextAuth (incl. `RESET_SECRET` gate — ADL #36), cron jobs |
 | `AI Agent.agent.md` | Multi-provider LLM client (Ollama local + Gemini/OpenAI/Anthropic hosted — ADL #34), per-user override, personas, intent parser, nudge engine |
@@ -173,7 +173,7 @@ Context: Phase 2 · AI module · dual-environment posture
 
 ## Architecture Decisions Log (Summary)
 
-Full entries live in `AGENT-ARCHITECT.md`. Recent decisions that affect every agent:
+Full entries live in `docs/AGENT-ARCHITECT.md`. Recent decisions that affect every agent:
 
 | ADL # | Decision | Impact |
 |---|---|---|
@@ -211,11 +211,11 @@ Wait for the sub-agent output, review it against this agent's guardrails, then c
 - All Prisma queries that read or mutate user data must be scoped via `requireUserId()` — tenant isolation lives in the application layer (no Postgres RLS).
 - All database access goes through `db` from `@/lib/db` (Prisma singleton) — no direct SQL, no second `PrismaClient`.
 - No hardcoded API keys — use `.env.local` for dev, `.env.production.local` for prod mirror, `.env.production.hosted.local` for Vercel push. Never prefix server secrets with `NEXT_PUBLIC_`.
-- No remote database URLs in dev/test — all connections point to localhost. Any `*.supabase.co` URL is a 🔴 Critical violation. `*.neon.tech` is allowed **only** in `.env.production.hosted.local` and `MIGRATION-RUNBOOK.md` (ADL #35).
+- No remote database URLs in dev/test — all connections point to localhost. Any `*.supabase.co` URL is a 🔴 Critical violation. `*.neon.tech` is allowed **only** in `.env.production.hosted.local` and `plos-app/docs/MIGRATION-RUNBOOK.md` (ADL #35).
 - Session cookie name must come from `@/lib/auth-cookie-names` (Edge-safe) or `@/lib/auth-cookie` (Node) — never hardcode the literal `"plos.session-token"` in middleware or route handlers.
 - Every UI component must be fully responsive (mobile + desktop).
 - AI calls must never block the UI — always async with loading states.
 - Every commit must reference the phase and module + relevant ADL number in its message.
 - If a requirement is ambiguous, ask the user before proceeding.
-- When an architectural decision deviates from the original plan, log it in the Architecture Decisions Log (ADL) in `AGENT-ARCHITECT.md` **before** writing any code.
+- When an architectural decision deviates from the original plan, log it in the Architecture Decisions Log (ADL) in `docs/AGENT-ARCHITECT.md` **before** writing any code.
 

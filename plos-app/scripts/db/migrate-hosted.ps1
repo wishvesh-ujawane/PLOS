@@ -103,7 +103,7 @@ try {
     if ($code -eq 0) {
         Write-Host ''
         Write-Host '[OK] Hosted migrations applied successfully.' -ForegroundColor Green
-        Write-Host '     Next: verify the Vercel deploy can connect — visit https://plos.bytetobrain.com'
+        Write-Host '     Next: verify the Vercel deploy can connect — visit https://plos.cloud101.in'
     } else {
         Write-Host ''
         Write-Host "[FAIL] prisma migrate deploy exited with code $code" -ForegroundColor Red

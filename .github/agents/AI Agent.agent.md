@@ -10,7 +10,7 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 
 > **Stack reality (post-ADL #34):** Multi-provider, server-only. Local dev keeps the Ollama-only path of ADL #32; hosted Vercel deploy uses cloud providers (no SDKs — raw `fetch` + SSE parsing). Cloud providers are **never** called during local dev unless explicitly enabled. The `AiProvider` interface (`available()`, `complete()`, `completeStream()`, `defaultModel()`) is the contract every adapter implements.
 
-> **⚠️ ADL #32 status:** Superseded for hosted environments by **ADL #34**. Still in force for local dev (Ollama-only locally). See AGENT-ARCHITECT.md for full superseding chain.
+> **⚠️ ADL #32 status:** Superseded for hosted environments by **ADL #34**. Still in force for local dev (Ollama-only locally). See `docs/AGENT-ARCHITECT.md` for full superseding chain.
 
 ---
 
@@ -72,7 +72,7 @@ npm run test:e2e:debug  # Playwright debugger
 
 > ⛔ If any step fails, **stop and report**. Never push new commits on top of a broken baseline.
 
-> 💡 **AI extras:** If providers, personas, context engine, intent parser, planner, or chat changed, **also** run `ollama serve` (if not already running) + `ollama list` to confirm the model in `OLLAMA_MODEL` is pulled, then exercise the AI chat **and** AI Day Planner end-to-end in the browser. If new code references a model you haven't pulled, `ollama pull <model>` first. **Local dev still has no cloud fallback** — if the Ollama daemon is down, every AI surface fails with `AiUnavailableError` (intended). Cloud adapters are only exercised against the hosted deploy or by setting `DEFAULT_AI_PROVIDER=gemini` + a real key in `.env.local` (rare; cloud testing usually happens against `https://plos.bytetobrain.com`).
+> 💡 **AI extras:** If providers, personas, context engine, intent parser, planner, or chat changed, **also** run `ollama serve` (if not already running) + `ollama list` to confirm the model in `OLLAMA_MODEL` is pulled, then exercise the AI chat **and** AI Day Planner end-to-end in the browser. If new code references a model you haven't pulled, `ollama pull <model>` first. **Local dev still has no cloud fallback** — if the Ollama daemon is down, every AI surface fails with `AiUnavailableError` (intended). Cloud adapters are only exercised against the hosted deploy or by setting `DEFAULT_AI_PROVIDER=gemini` + a real key in `.env.local` (rare; cloud testing usually happens against `https://plos.cloud101.in`).
 
 ---
 

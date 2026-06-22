@@ -25,7 +25,7 @@ Recorded in `Master Orchestrator` mode header. Summary:
 | #28 | Implicit AI fallback chain includes Ollama; `.env.example` defaults realigned to ADL #21 |
 | #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** |
 | #34 | **Cloud AI providers (Gemini / OpenAI / Anthropic) reinstated for hosted environments; per-user selectable via Settings UI; Ollama remains default for local dev** |
-| #35 | **Managed remote Postgres permitted for hosted environments only (Vercel `plos.bytetobrain.com`); localhost remains the rule for dev / prod-mirror on the home PC** |
+| #35 | **Managed remote Postgres permitted for hosted environments only (Vercel `plos.cloud101.in`); localhost remains the rule for dev / prod-mirror on the home PC** |
 | #36 | **Password-reset endpoint requires `RESET_SECRET` bearer token when `NODE_ENV=production`; UI shows "contact admin"; admin runs `scripts/auth/admin-reset.ps1` from the home PC** |
 
 ---
@@ -308,7 +308,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ### ADL #34 — Cloud AI providers reinstated for hosted environments; per-user selectable (2026-06-19)
 
-**Context.** ADL #32 (2026-06-15) collapsed the AI chain to Ollama-only, which is correct for local home-PC use but makes the product **un-deployable** to Vercel — Vercel functions cannot reach `http://localhost:11434` on the user's home PC. The user has now decided to publish PLOS at `https://plos.bytetobrain.com` (Vercel) for mobile / out-of-home access while continuing to use Ollama for free local dev. Cloud providers must come back, but only where Ollama can't reach.
+**Context.** ADL #32 (2026-06-15) collapsed the AI chain to Ollama-only, which is correct for local home-PC use but makes the product **un-deployable** to Vercel — Vercel functions cannot reach `http://localhost:11434` on the user's home PC. The user has now decided to publish PLOS at `https://plos.cloud101.in` (Vercel) for mobile / out-of-home access while continuing to use Ollama for free local dev. Cloud providers must come back, but only where Ollama can't reach.
 
 **Decision.**
 
@@ -346,7 +346,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ### ADL #35 — Managed remote Postgres permitted for hosted environments (2026-06-19)
 
-**Context.** ADL #20 (2026-06) mandated zero remote DBs after the Supabase removal — `plos_dev` on `localhost:5432`, `plos_prod` on `localhost:5433` in Docker. The new Vercel deployment at `https://plos.bytetobrain.com` cannot reach either; Vercel functions resolve `localhost` to the function sandbox, not the user's home PC. A hosted database is therefore a hard requirement for the public deploy.
+**Context.** ADL #20 (2026-06) mandated zero remote DBs after the Supabase removal — `plos_dev` on `localhost:5432`, `plos_prod` on `localhost:5433` in Docker. The new Vercel deployment at `https://plos.cloud101.in` cannot reach either; Vercel functions resolve `localhost` to the function sandbox, not the user's home PC. A hosted database is therefore a hard requirement for the public deploy.
 
 **Decision.**
 
@@ -357,7 +357,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Seed is opt-in.** `prisma/seed.ts` is not run against `plos_hosted` automatically; first-time seeding is a one-shot manual command. No demo data is shipped to the public host.
 - **Tenant isolation unchanged.** `requireUserId()` in `src/lib/api.ts` continues to be the only isolation layer. **No Postgres RLS is enabled on the hosted DB** — same application-layer rule as local. This is explicitly accepted: the hosted instance is single-tenant for the foreseeable future (just the owner / family on a public URL).
 - **Backups.** The chosen managed provider's automatic daily backups are sufficient for v1; a periodic `pg_dump` from the home PC into the existing `scripts/db/restore-local.ps1` flow gives a local copy for disaster recovery.
-- **NextAuth session table.** No changes — `Account`, `Session`, `User`, `VerificationToken` tables already work on any Postgres. `NEXTAUTH_URL=https://plos.bytetobrain.com` and `AUTH_TRUST_HOST=true` are set on Vercel.
+- **NextAuth session table.** No changes — `Account`, `Session`, `User`, `VerificationToken` tables already work on any Postgres. `NEXTAUTH_URL=https://plos.cloud101.in` and `AUTH_TRUST_HOST=true` are set on Vercel.
 - **Connection limits.** Vercel's serverless functions can blow past direct-connection limits on free Postgres tiers. The chosen managed provider must offer **PgBouncer / connection pooling** in front of the database (Neon's pooled URL, Vercel Postgres' `POSTGRES_URL`, Supabase pooler, Railway's PgBouncer plugin) — Prisma uses the pooled URL as `DATABASE_URL` and the direct URL as `DIRECT_URL`.
 
 **Open question — managed provider choice.** All four candidates work. Defaults assumed unless user picks otherwise during planning:
@@ -392,9 +392,9 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **UI surface in production.** The `/login` page's "Forgot password?" link displays "Contact admin for a reset" instead of routing to the reset form. The reset form itself is removed from the production bundle via a server-side check that returns a 404 page when `NODE_ENV=production` and no admin session is present.
 - **Admin reset workflow on home PC.** A new script `scripts/auth/admin-reset.ps1` wraps the call:
   ```powershell
-  .\scripts\auth\admin-reset.ps1 -Email "you@bytetobrain.com" -NewPassword "<plaintext>"
+  .\scripts\auth\admin-reset.ps1 -Email "you@cloud101.in" -NewPassword "<plaintext>"
   ```
-  The script reads `RESET_SECRET` and the target host (`PLOS_PROD_URL`, default `https://plos.bytetobrain.com`) from `.env.production.hosted.local` — a file that lives ONLY on the home PC, mirrors the Vercel env values, and is `.gitignore`'d.
+  The script reads `RESET_SECRET` and the target host (`PLOS_PROD_URL`, default `https://plos.cloud101.in`) from `.env.production.hosted.local` — a file that lives ONLY on the home PC, mirrors the Vercel env values, and is `.gitignore`'d.
 - **Last-resort fallback.** If `RESET_SECRET` is lost, the Neon SQL console can run `UPDATE "User" SET "passwordHash" = '<bcrypt-of-new-pw>' WHERE email = ...`. Documented in the runbook, not automated.
 - **Test coverage.** When E2E tests run with `NODE_ENV=test` they hit the open path (no header required), so M00 auth tests need no change. A new unit test asserts the production gate (`NODE_ENV=production` + no header → 401; with valid header → 200).
 - **No new dependencies, no new tables, no new env vars beyond `RESET_SECRET` and the home-PC-only `PLOS_PROD_URL`.**
@@ -412,7 +412,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 | File | Status |
 |---|---|
-| `AGENT-ARCHITECT.md` | this file |
+| `docs/AGENT-ARCHITECT.md` | this file |
 | `AGENT-BACKEND.md` | created just-in-time |
 | `AGENT-FRONTEND.md` | created just-in-time |
 | `AGENT-AI.md` | created just-in-time |

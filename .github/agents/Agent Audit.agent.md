@@ -189,7 +189,7 @@ Select-String -Path .gitignore -Pattern '\.env\.local' -Quiet
 # 15. Remote DB hosts (LocalDBAgent prime directive + ADL #35 carve-out)
 # MUST return nothing for *.supabase.co / railway.app / render.com / planetscale.
 # *.neon.tech allowed ONLY in plos-app/.env.production.hosted.local (gitignored)
-# and plos-app/MIGRATION-RUNBOOK.md — anywhere else is a Critical violation.
+# and plos-app/docs/MIGRATION-RUNBOOK.md — anywhere else is a Critical violation.
 Get-ChildItem -Recurse -File -Include *.ts,*.tsx,*.json,*.md,.env* `
   | Where-Object { $_.FullName -notmatch '\\(node_modules|\.next|\.git|playwright-report)\\' } `
   | Where-Object { $_.Name -ne '.env.production.hosted.local' -and $_.Name -ne '.env.production.hosted.example' -and $_.Name -ne 'MIGRATION-RUNBOOK.md' } `
@@ -385,7 +385,7 @@ Per [LocalDBAgent](.github/agents/LocalDBAgent.agent.md): zero remote DB, single
 | Check | Status | Detail |
 |---|---|---|
 | No `*.supabase.co` / `railway.app` / `render.com` / `?sslmode=require` URLs anywhere (scan 15) | ✅ / 🔴 | `<list violators>` |
-| No `*.neon.tech` outside `plos-app/.env.production.hosted.local` + `plos-app/.env.production.hosted.example` + `plos-app/MIGRATION-RUNBOOK.md` (scan 15, ADL #35) | ✅ / 🔴 | `<list violators>` |
+| No `*.neon.tech` outside `plos-app/.env.production.hosted.local` + `plos-app/.env.production.hosted.example` + `plos-app/docs/MIGRATION-RUNBOOK.md` (scan 15, ADL #35) | ✅ / 🔴 | `<list violators>` |
 | No cloud AI keys (`GEMINI_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GROQ_API_KEY`) in `.env.local` or `.env.test` (scan 15a, ADL #34) | ✅ / 🔴 | `<list>` |
 | No cloud-AI SDK packages installed (scan 15b, ADL #34 — raw `fetch` only) | ✅ / 🔴 | `<list>` |
 | `/api/auth/forgot-password` and `/api/auth/reset-password` import `requireAdminResetSecret` (scan 15c, ADL #36) | ✅ / 🔴 | `<list missing>` |

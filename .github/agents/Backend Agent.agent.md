@@ -101,7 +101,7 @@ Files in use (per LocalDBAgent):
 | `.env.test` | Vitest + Playwright | `localhost:5432` / `plos_test` |
 | `.env.production.hosted.local` | Vercel-bound migrations on home PC (`scripts/db/migrate-hosted.ps1`) — **never** loaded by `npm run dev` | Neon `plos_hosted` (ADL #35) |
 
-**Hosted deploy:** env vars on Vercel must include `DATABASE_URL`, `DIRECT_URL` (Neon URLs), `NEXTAUTH_URL=https://plos.bytetobrain.com`, `AUTH_TRUST_HOST=true`, `NEXTAUTH_SECRET`, **`RESET_SECRET`** (min 16 chars — ADL #36), `DEFAULT_AI_PROVIDER=gemini`, `AI_FALLBACK_CHAIN=gemini,openai,anthropic`, and the cloud AI keys.
+**Hosted deploy:** env vars on Vercel must include `DATABASE_URL`, `DIRECT_URL` (Neon URLs), `NEXTAUTH_URL=https://plos.cloud101.in`, `AUTH_TRUST_HOST=true`, `NEXTAUTH_SECRET`, **`RESET_SECRET`** (min 16 chars — ADL #36), `DEFAULT_AI_PROVIDER=gemini`, `AI_FALLBACK_CHAIN=gemini,openai,anthropic`, and the cloud AI keys.
 
 Variables the Backend consumes:
 

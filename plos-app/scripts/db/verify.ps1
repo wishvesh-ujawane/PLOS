@@ -49,7 +49,7 @@ $results += Test-PgConnection -Label 'PROD' -User 'plos_prod_user' -Password 'pl
 
 Write-Host ''
 if ($results -contains $false) {
-    Write-Host 'One or more connections failed. See MIGRATION-RUNBOOK.md for help.' -ForegroundColor Yellow
+    Write-Host 'One or more connections failed. See docs/MIGRATION-RUNBOOK.md for help.' -ForegroundColor Yellow
     exit 1
 }
 Write-Host 'All three databases reachable. You may proceed.' -ForegroundColor Green

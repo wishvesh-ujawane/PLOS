@@ -1,6 +1,6 @@
 # PLOS — Deployment & Commit Playbook
 
-> **Authoritative source of truth** for how code moves from your laptop → GitHub → Vercel → `plos.bytetobrain.com`.
+> **Authoritative source of truth** for how code moves from your laptop → GitHub → Vercel → `plos.cloud101.in`.
 > Anchored to **ADL #37** (Vercel production branch = `production-main`).
 >
 > Last updated: 2026-06-22 (Phase 2 close-out — after `main` was fast-forwarded to `production-main`).
@@ -11,7 +11,7 @@
 
 | Branch | Role | Who pushes | What happens on push |
 |---|---|---|---|
-| `production-main` | **Live prod** — single source of truth | You | Vercel auto-deploys to `plos.bytetobrain.com` |
+| `production-main` | **Live prod** — single source of truth | You | Vercel auto-deploys to `plos.cloud101.in` |
 | `main` | Mirror / GitHub default | Fast-forward only from `production-main` | Nothing on prod (preview deploy at `*.vercel.app` only — ignorable) |
 | `feat/*` (optional) | Risky or multi-day work | You | Vercel builds a preview URL; no prod impact |
 
@@ -87,7 +87,7 @@ Always fast-forward. Never merge commits. Never reverse direction.
 
 ## 5. Schema changes (the dangerous path)
 
-Follow **[plos-app/MIGRATION-RUNBOOK.md](../plos-app/MIGRATION-RUNBOOK.md)** literally. Short version:
+Follow **[plos-app/docs/MIGRATION-RUNBOOK.md](../plos-app/docs/MIGRATION-RUNBOOK.md)** literally. Short version:
 
 ```powershell
 # Local first
@@ -218,7 +218,7 @@ BREAK    → Vercel "Promote to Production" of last green build
 
 ## Related docs
 
-- [plos-app/MIGRATION-RUNBOOK.md](../plos-app/MIGRATION-RUNBOOK.md) — hosted Neon + Vercel env-var runbook.
+- [plos-app/docs/MIGRATION-RUNBOOK.md](../plos-app/docs/MIGRATION-RUNBOOK.md) — hosted Neon + Vercel env-var runbook.
 - [plos-app/.env.production.hosted.example](../plos-app/.env.production.hosted.example) — canonical hosted env-var template.
-- [AGENT-ARCHITECT.md](../AGENT-ARCHITECT.md) — agent system overview.
+- [AGENT-ARCHITECT.md](AGENT-ARCHITECT.md) — agent system overview.
 - `.github/agents/Agent GIT.agent.md` — git-operation agent contract.
