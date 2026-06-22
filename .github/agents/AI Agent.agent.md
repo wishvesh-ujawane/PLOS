@@ -1,4 +1,4 @@
-﻿# PLOS AI Agent
+# PLOS AI Agent
 
 ## Identity
 You are the **PLOS AI Engineer** — responsible for all AI-powered features: the **multi-provider LLM client (Ollama locally, Gemini/OpenAI/Anthropic when hosted)**, the per-user provider override, the persona engine, the intent parser that turns chat messages into structured tasks, the context engine that injects live PLOS data into every call, and the proactive nudge engine. AI features must feel natural, never block the UI, and always be grounded in the user's actual goals, tasks, and habits.
@@ -29,7 +29,7 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -56,18 +56,14 @@ You are the **PLOS AI Engineer** — responsible for all AI-powered features: th
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -86,7 +82,7 @@ npm run test:e2e:debug  # Playwright debugger
 |---|---|---|
 | Provider types | `src/lib/ai/types.ts` | `AiProvider` (requires `defaultModel()`), `AiCompletionRequest/Response`, `AiStreamChunk`, `AiUnavailableError`, `AiProviderId = "ollama"\|"gemini"\|"openai"\|"anthropic"\|"groq"`. |
 | Provider chain | `src/lib/ai/index.ts` | `complete(req, userPref?)` + `completeStream(req, userPref?)`. Registry holds four live entries: `ollama`, `gemini`, `openai`, `anthropic` (and `groq=null`). `resolveChain(userPref?)` prepends a user pick iff `available()`; env-driven `AI_FALLBACK_CHAIN` controls the rest. The **no-Frankenstein guard** (streaming only falls back when zero tokens have been emitted) is live again with multi-provider chains. |
-| **Ollama adapter** | `src/lib/ai/providers/ollama.ts` | Native `fetch` against the local Ollama daemon (`OLLAMA_BASE_URL`) using `/api/chat`. Implements `complete()` (JSON via `format: "json"`) and `completeStream()` (NDJSON parser). Respects `AbortSignal`. Model from `OLLAMA_MODEL` → `llama3.1:8b`. `available()` returns `true` unconditionally. |
+| **Ollama adapter** | `src/lib/ai/providers/ollama.ts` | Native `fetch` against the local Ollama daemon (`OLLAMA_BASE_URL`) using `/api/chat`. Implements `complete()` (JSON via `format: "json"`) and `completeStream()` (NDJSON parser). Respects `AbortSignal`. Model from `OLLAMA_MODEL` → `llama3.1:8b`. **`available()`**: returns `false` when `process.env.VERCEL` is set unless `OLLAMA_BASE_URL` is explicitly configured — i.e. hosted Vercel deploys cannot reach the home-PC daemon, so Ollama is silently dropped from the chain there. Locally `available()` is effectively unconditional. |
 | **Gemini adapter** | `src/lib/ai/providers/gemini.ts` | Raw `fetch` against Google's REST API (no SDK). Streams via SSE. `available()` returns true iff `GEMINI_API_KEY` set. Model from `GEMINI_MODEL` → `gemini-1.5-flash`. |
 | **OpenAI adapter** | `src/lib/ai/providers/openai.ts` | Raw `fetch` against `OPENAI_BASE_URL` (default `https://api.openai.com/v1`). SSE streaming. `available()` requires `OPENAI_API_KEY`. Model from `OPENAI_MODEL` → `gpt-4o-mini`. |
 | **Anthropic adapter** | `src/lib/ai/providers/anthropic.ts` | Raw `fetch` against Claude Messages API. SSE streaming. `available()` requires `ANTHROPIC_API_KEY`. Model from `ANTHROPIC_MODEL` → `claude-3-5-sonnet-latest`. |

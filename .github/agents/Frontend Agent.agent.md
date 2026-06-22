@@ -22,7 +22,7 @@ You are the **PLOS Frontend Engineer** — responsible for all Next.js App Route
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -47,18 +47,14 @@ You are the **PLOS Frontend Engineer** — responsible for all Next.js App Route
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -67,7 +63,7 @@ npm run test:e2e:debug  # Playwright debugger
 
 > ⛔ If any step fails, **stop and report**. Never push new commits on top of a broken baseline.
 
-> 💡 **Frontend extras:** If hooks or components changed, run `npm run test` (RTL specs once bootstrapped) and smoke-test the affected route in the browser at the matching viewport (mobile + tablet + desktop). If `next.config.mjs`, `tailwind.config.ts`, `postcss.config.mjs`, or shadcn config changed, kill any stale `npm run dev` process first (`Get-Process node | Stop-Process`), then restart clean. Always verify no Prisma / Supabase import sneaked into a client component.
+> 💡 **Frontend extras:** If hooks or components changed, run `npm run test:e2e` and smoke-test the affected route in the browser at the matching viewport (mobile + tablet + desktop). If `next.config.mjs`, `tailwind.config.ts`, `postcss.config.mjs`, or shadcn config changed, kill any stale `npm run dev` process first (`Get-Process node | Stop-Process`), then restart clean. Always verify no Prisma / Supabase import sneaked into a client component.
 
 ---
 
@@ -111,37 +107,45 @@ plos-app/src/
 │       ├── finance/...                # 🚧 Phase 3
 │       ├── relations/...              # 🚧 Phase 3
 │       ├── journal/...
-│       ├── reviews/...                # 🚧 Phase 1 remaining
+│       ├── reviews/weekly/            # ✅ live (monthly TBD)
+│       ├── backlog/                   # ✅ M1.7 inbox
+│       ├── chat/                      # ✅ M2.0
 │       └── settings/...
 ├── components/
 │   ├── layout/{Sidebar,TopBar,PageHeader,CommandPalette,TopLoader}.tsx
 │   ├── ui/                           # shadcn-generated primitives
 │   ├── daily/DailyPlanPanel.tsx
-│   ├── dashboard/DashboardStats.tsx
+│   ├── dashboard/{DashboardStats,DashboardDayTimeline,Donut,MiniBarChart,NudgePanel}.tsx
 │   ├── tasks/{TaskList,TaskRow,TaskFormDialog,PriorityBadge}.tsx
 │   ├── projects/{ProjectList,ProjectCard,ProjectFormDialog,ProjectStatusBadge,SubTaskList}.tsx
 │   ├── goals/{GoalList,GoalFormDialog,categoryMeta}.ts(x)
 │   ├── habits/{HabitList,HabitFormDialog}.tsx
-│   ├── planning/{DayTimeline,BlockEditDialog,ReplanDialog,TemplateEditor,WorkModeSelector,kindMeta}.tsx
+│   ├── planning/{DayTimeline,BlockEditDialog,ReplanDialog,TemplateEditor,WorkModeSelector,kindMeta,AIPlanReviewPanel,WeekPlanReviewPanel,PlannerAiPatch}.tsx
 │   ├── ideas/IdeaBoard.tsx
 │   ├── journal/JournalView.tsx
 │   ├── learning/LearningView.tsx
-│   └── health/HealthDashboard.tsx
+│   ├── health/HealthDashboard.tsx
+│   ├── backlog/BacklogList.tsx
+│   ├── chat/{ChatPanel,PersonaSwitcher}.tsx
+│   └── settings/{AIProviderSection,MemorySection}.tsx
 ├── hooks/
-│   └── use{Tasks,Goals,Habits,Projects,DailyPlan,TimeBlocks,Journal,Ideas,Health,Learning}.ts
+│   └── use{Tasks,Goals,Habits,Projects,DailyPlan,TimeBlocks,Journal,Ideas,Health,Learning,Backlog,Chat,Memory,Nudges,PlanningDay,AiProvider}.ts
 ├── lib/
 │   ├── api.ts                        # SERVER: requireUserId, withApi, toErrorResponse, HttpError
 │   ├── fetcher.ts                    # CLIENT: api<T>(path, opts) — the only way to talk to /api
 │   ├── auth.ts                       # NextAuth handlers
 │   ├── auth.config.ts                # callbacks, pages
-│   ├── auth-cookie.ts                # pinned cookie name "plos.session-token"
+│   ├── auth-cookie.ts                # Node-runtime session helpers (DB row create/read/clear)
+│   ├── auth-cookie-names.ts          # Edge-safe cookie-name constants (imported by middleware)
+│   ├── auth-admin.ts                 # requireAdminResetSecret() — ADL #36
 │   ├── db.ts                         # SERVER: Prisma singleton
 │   ├── env.ts                        # zod-validated env
 │   ├── utils.ts                      # cn() and shared client helpers
-│   ├── planning/                     # planner business logic (server)
-│   └── validations/                  # shared zod schemas (TaskCreateInput, Priority, etc.)
+│   ├── ai/                           # SERVER: multi-provider chain, personas, intent, nudges, planner, ...
+│   ├── planning/                     # SERVER: planner business logic
+│   └── validations/                  # shared zod schemas
 ├── store/useAppStore.ts              # Zustand — UI/preferences (theme, workMode, timezone)
-└── middleware.ts                     # Edge cookie-presence check only — real auth in (app)/layout.tsx
+└── middleware.ts                     # Edge cookie-presence check (imports SESSION_COOKIE_NAMES from auth-cookie-names)
 ```
 
 ---
@@ -151,7 +155,7 @@ plos-app/src/
 - **Public** routes live under `(auth)/` and must **never** call `auth()` or assume a session.
 - **Protected** routes live under `(app)/` and the group `layout.tsx` calls `auth()` from `@/lib/auth`. On no session / mismatch / db error → `redirect("/login?reason=…")` with one of: `no_session`, `auth_error`, `db_error`, `user_missing`.
 - **Edge `middleware.ts`** only checks cookie presence (Prisma adapter is not Edge-safe). Treat it as a cheap pre-filter, not as authorization. Real auth runs in the App Router layout.
-- **Cookie name** is pinned to `plos.session-token` (see `lib/auth-cookie.ts`). Don't hard-code cookie strings anywhere else.
+- **Cookie name** is pinned to `plos.session-token` and exported as `SESSION_COOKIE_NAME` / `SESSION_COOKIE_NAMES` from `@/lib/auth-cookie-names` (Edge-safe). Don't hard-code cookie strings anywhere else.
 
 ---
 
@@ -232,6 +236,8 @@ export function useCreateTask() {
 | `useChat` ✅ (sessions + SSE streaming + persona switch) | `hooks/useChat.ts` | `/api/ai/chat`, `/api/ai/sessions`, `/api/ai/sessions/[id]` |
 | `useMemory` (+ CRUD) | `hooks/useMemory.ts` | `/api/ai/memory`, `/api/ai/memory/[id]` |
 | `useNudges` (list + act + dismiss) | `hooks/useNudges.ts` | `/api/ai/nudges`, `/api/ai/nudges/[id]/{act,dismiss}` |
+| `useAiProvider` (read + set per-user preference) | `hooks/useAiProvider.ts` | `/api/user/ai-provider` — **ADL #34** |
+| `usePlanningDay` (day aggregator: plan + blocks + tasks + habits) | `hooks/usePlanningDay.ts` | `/api/planning/day` |
 
 Naming: hooks are **camelCase** (`useTasks`, not `use-tasks`). Files match: `useTasks.ts`.
 

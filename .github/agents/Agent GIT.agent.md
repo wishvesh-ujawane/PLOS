@@ -20,7 +20,7 @@ You are the **PLOS Git Workflow Manager** — responsible for all version contro
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -47,18 +47,14 @@ You are the **PLOS Git Workflow Manager** — responsible for all version contro
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -76,12 +72,25 @@ npm run test:e2e:debug  # Playwright debugger
 ```
 Remote: github.com/<username>/plos
 Branches:
-  main          → production-ready code only (auto-deploys to Vercel)
-  dev           → integration branch (all feature branches merge here first)
-  feat/*        → feature branches (one per milestone or sub-task)
-  fix/*         → bug fix branches
-  chore/*       → tooling, config, dependency updates
+  production-main → PROTECTED · auto-deploys to Vercel production (plos.bytetobrain.com) — ADL #37
+  main            → stable development trunk; PRs from feat/* land here first
+  feat/*          → feature branches (one per milestone or sub-task)
+  fix/*           → bug fix branches
+  chore/*         → tooling, config, dependency updates
 ```
+
+### Promotion policy (ADL #37 — 2026-06-22)
+
+- Day-to-day work lands on `main` via PRs from `feat/*` / `fix/*` / `chore/*`.
+- `production-main` is **only** advanced by fast-forwarding from `main` *after* the home PC has run `npm run test:e2e` clean and the user has smoke-tested the affected modules locally.
+- Promotion is a deliberate two-step performed from the home PC:
+  ```powershell
+  git checkout production-main
+  git pull --ff-only origin production-main
+  git merge --ff-only main          # fails fast if main has diverged
+  git push origin production-main   # triggers Vercel production deploy
+  ```
+- **Never force-push `production-main`.** **Never** commit directly to it. **Never** merge `feat/*` straight into it. If a hotfix is needed for production only, branch `hotfix/<short>` from `production-main`, PR back to `production-main`, then back-merge into `main` immediately.
 
 ### Branch naming convention
 
@@ -166,9 +175,9 @@ Closes #12
 Every milestone follows this exact sequence. Never deviate.
 
 ```bash
-# 1. Always start from an up-to-date dev branch
-git checkout dev
-git pull origin dev
+# 1. Always start from an up-to-date main
+git checkout main
+git pull origin main
 
 # 2. Create a feature branch
 git checkout -b feat/m<X>.<Y>-<description>
@@ -184,20 +193,23 @@ git diff --staged            # read every change one last time
 # 5. Push feature branch (ONLY after user confirms)
 git push origin feat/m<X>.<Y>-<description>
 
-# 6. Merge to dev (after user confirms PR is ready)
-git checkout dev
-git merge --no-ff feat/m<X>.<Y>-<description>
-git push origin dev
-
-# 7. Merge dev → main only when milestone is FULLY complete and tested
+# 6. Merge to main (after user confirms PR is ready)
 git checkout main
-git merge --no-ff dev
+git merge --no-ff feat/m<X>.<Y>-<description>
 git push origin main
+
+# 7. Promote main → production-main only when milestone is FULLY complete,
+#    test:e2e passes on the home PC, and the user smoke-tests locally.
+#    See "Promotion policy (ADL #37)" above for the fast-forward-only flow.
+git checkout production-main
+git pull --ff-only origin production-main
+git merge --ff-only main
+git push origin production-main   # auto-deploys to Vercel production
 ```
 
-> ⛔ Never `git push origin main` directly from a feature branch.
+> ⛔ Never `git push origin production-main` from a feature branch.
 > ⛔ Never use `git add .` — always stage specific files to avoid committing secrets or debug code.
-> ⛔ Never push if `.env.local` appears in `git status`.
+> ⛔ Never push if `.env.local`, `.env.production.local`, `.env.production.hosted.local`, or `.env.supabase.backup` appears in `git status`.
 
 ---
 

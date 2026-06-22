@@ -11,22 +11,24 @@ Run me at the start of any new development session, after any large batch of com
 
 ---
 
-## Current Reality Snapshot (auto-updated 2026-06-15)
+## Current Reality Snapshot (auto-updated 2026-06-22)
 
-- **Stack:** Next.js 14 · Prisma 6 · Postgres (local: plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432 · hosted: plos_hosted on Neon — ADL #35) · NextAuth v5 (email+password, `RESET_SECRET`-gated in prod per ADL #36) · **Multi-provider AI** (Ollama local + Gemini/OpenAI/Anthropic hosted — ADL #34, supersedes #32 for hosted only)
+- **Stack:** Next.js 14 · Prisma 6 · Postgres (local: plos_dev@5432 native, plos_prod@5433 Docker, plos_test@5432 · hosted: plos_hosted on Neon — ADL #35, **live in production**) · NextAuth v5 (email+password, `RESET_SECRET`-gated in prod per ADL #36) · **Multi-provider AI** (Ollama local + Gemini/OpenAI/Anthropic hosted — ADL #34, supersedes #32 for hosted only) · **Vercel production deploy live on `production-main` branch with Web Analytics (ADL #37)**
 - **DB instances reachable:** 🏠 not verified from office PC — re-run `verify.ps1` on home PC
 - **Prisma models:** **22** — Account, Session, VerificationToken, User, Project, Task, SubTask, Habit, HabitLog, Journal, DailyPlan, Goal, Idea, HealthLog, LearningItem, TimeBlock, TimeBlockTemplate, BacklogItem, ChatSession, ChatMessage, AiMemory, Nudge
-- **API routes:** **51** (incl. 9 AI routes, 1 cron, 3 dev-only)
-- **Hooks:** **14** — useBacklog, useChat, useDailyPlan, useGoals, useHabits, useHealth, useIdeas, useJournal, useLearning, useMemory, useNudges, useProjects, useTasks, useTimeBlocks
-- **requireUserId coverage:** **47/47** of guarded routes; 4 legitimate exceptions (cron `x-cron-secret` + 3 dev-only `NODE_ENV`-gated)
-- **LocalDBAgent compliance:** ✅ (after 2026-06-15 fixes: `db:dev:generate` added, `dump-supabase.ps1` archived to `legacy/`, schema reformatted)
-- **TypeScript:** ✅ clean as of 2026-06-15 (ChatPanel `SavedAs` union resynced with `src/lib/ai/actions.ts`)
+- **API routes:** **55** (incl. 10 AI routes, 1 cron, 3 dev-only, 1 per-user AI provider)
+- **Hooks:** **16** — useAiProvider, useBacklog, useChat, useDailyPlan, useGoals, useHabits, useHealth, useIdeas, useJournal, useLearning, useMemory, useNudges, usePlanningDay, useProjects, useTasks, useTimeBlocks
+- **requireUserId coverage:** **51/51** of guarded user routes; 4 legitimate exception categories (cron `x-cron-secret`, 3 dev-only `NODE_ENV`-gated, `auth/*` flows, `ping`)
+- **LocalDBAgent compliance:** ✅ (all canonical `db:*` scripts present; no remote DB URLs outside `.env.production.hosted.local` carve-out; single `new PrismaClient()`)
+- **TypeScript:** 🏠 deferred — office PC reports stale-client errors on `User.aiProvider` (m24 migration) and `@vercel/analytics/next` (just installed). Re-run `npx tsc --noEmit` on home PC after `npm install` + `npm run db:dev:generate`.
+- **Cookie-name single source of truth:** ✅ `src/lib/auth-cookie-names.ts` (Edge-safe constants); middleware no longer hardcodes literals (fixed 2026-06-22)
 - **Outstanding security item:** `plos-app/.env.supabase.backup` still on disk with live creds — gitignored, but rotate the upstream Supabase password and delete the file
-- **Milestones complete:** M0.x · M1.1–M1.6 · M1.7 (Backlog) · M2.0 (Chat + sessions + memory + intent) · M2.2 (Nudge engine)
-- **Milestones in progress:** M1.7 Reviews/CommandPalette polish · M2.x code cleanup for ADL #32 (remove `providers/gemini.ts`, `providers/openai.ts`, `@google/generative-ai` + `openai` SDKs, cloud env vars from `.env.example`)
-- **Milestones not started:** Phase 3 Finance/Relations APIs
-- **Agent files last synced:** 2026-06-15 (Orchestrator, Architect, Backend, Frontend, AI, LocalDB, Audit)
-- **Next audit trigger:** after `AiUsage`/`AiCache` lands, or after the next milestone is marked complete
+- **Milestones complete:** M0.x · M1.1–M1.4 · M1.6 · M1.7 (Backlog) · M2.0 · M2.2 · M2.3 · M2.4 · M2.5 · **Vercel production cutover (ADL #37)** · **per-user AI provider preference (ADL #34 + m24)**
+- **Milestones in progress:** M1.5 Dashboard polish · M1.7 weekly review (page live, monthly missing) · M1.7 CommandPalette quick-create flows · M1.7 mobile bottom nav (not started)
+- **Milestones cancelled/superseded:** M2.1 (quotas/cache) by ADL #32 · M2.x ADL #32 single-provider cleanup superseded by ADL #34 (4 provider adapters intentionally retained)
+- **Milestones not started:** Phase 3 Finance/Relations APIs (route shells only)
+- **Agent files last synced:** 2026-06-22 (Audit, Architect, Backend, Frontend, AI, GIT, Master Orchestrator, Test E2E, Test Module)
+- **Next audit trigger:** after Phase 3 begins, after `.env.supabase.backup` is rotated + deleted, or after the next milestone is marked complete
 
 ---
 
@@ -45,7 +47,7 @@ Run me at the start of any new development session, after any large batch of com
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -72,18 +74,15 @@ Run me at the start of any new development session, after any large batch of com
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+
+> ℹ️ **Unit-test layer:** Vitest is **not** installed (decision: 2026-06-22). The project relies on Playwright e2e + manual browser smoke for verification. Re-evaluate if/when Phase 3 begins.
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -431,16 +430,19 @@ Phase definitions per [Master Orchestrator.agent.md](.github/agents/Master%20Orc
 | M1.6 Ideas | ✅ Complete (per ADL #12) | — | — |
 | M1.6 Health | ✅ Complete (per ADL #12) | — | — |
 | M1.6 Learning | ✅ Complete (per ADL #12) | — | — |
-| M1.7 Reviews module | ❌ Not started | — | weekly/monthly review pages + API |
+| M1.7 Reviews — weekly review page | ✅ Complete | `/reviews/weekly` page live | — |
+| M1.7 Reviews — monthly review | ❌ Not started | — | monthly review page + API |
 | M1.7 Mobile bottom nav | ❌ Not started | — | — |
 | M1.7 CommandPalette feature-complete | 🟡 Partial | shell | quick-create flows |
 | M2.0 AI Chat (3 personas, intent parser) | ✅ Complete | provider abstraction, personas, context engine, `/api/ai/*`, chat UI — streamed, persisted, intent-extracted | — |
-| M2.1 Multi-provider + quotas + cache | ⛔ **Cancelled by ADL #32** — single-provider chain; quotas/cache deferred indefinitely (no per-call cost on local Ollama) | — | — |
+| M2.1 Multi-provider + quotas + cache | ⛔ **Cancelled by ADL #32** — quotas/cache deferred indefinitely | — | — |
 | M2.2 Nudge engine | ✅ Complete | `Nudge` model, `/api/cron/nudges`, `/api/ai/nudges/*`, Dashboard `NudgePanel` | — |
 | M2.3 Persona library + Memory v2 (ADL #23/#24) | ✅ Complete | 4 personas (`builder`/`coach`/`mentor`/`tactician`), per-session lock, MemorySection v2 | — |
 | M2.4 AI Day Planner (ADL #25) | ✅ Complete | `/api/daily-plan/ai-propose` + `/ai-accept` + AIPlanReviewPanel | — |
 | M2.5 Action vocab + Week planner (ADL #26) | ✅ Complete | 5 new actions, `/api/daily-plan/ai-propose-range`, WeekPlanReviewPanel | — |
-| **M2.x ADL #32 cleanup** | ⚠ In progress | architecture decision logged, agents propagated | code: delete `providers/{gemini,openai}.ts`, `@google/generative-ai` + `openai` deps, cloud env vars; collapse `resolveChain()` to `["ollama"]` |
+| **M2.x — Vercel production cutover (ADL #37)** | ✅ Complete | `production-main` branch promoted to Vercel production; `@vercel/analytics@^2.0.1` + `<Analytics />` in root layout; hosted Neon DB live | — |
+| **M2.x — Per-user AI provider (ADL #34)** | ✅ Complete | `User.aiProvider` field + m24 migration + `/api/user/ai-provider` + `useAiProvider` hook + `AIProviderSection` component | — |
+| ~~M2.x ADL #32 cleanup~~ | ⛔ **Superseded by ADL #34** | — | All 4 provider adapters intentionally retained; no cleanup needed |
 | Phase 3 Finance | ❌ Not started | route shell only | — |
 | Phase 3 Relations | ❌ Not started | route shell only | — |
 
@@ -561,3 +563,14 @@ NEXT AUDIT TRIGGER: After M<x.x> is marked complete
 - If TypeScript has errors, flag each one with the file and line number.
 - Never assume a file is correct because it exists — read its contents and verify the implementation matches the spec.
 - After outputting the report, ask: "Would you like me to apply the recommended agent file updates now?"
+
+---
+
+## Audit Log
+
+| Date | Trigger | Critical findings | Agent files updated |
+|------|---------|-------------------|---------------------|
+| 2026-06-15 | audit:full | LocalDBAgent fixes (db:dev:generate, dump-supabase.ps1 archived) | Orchestrator, Architect, Backend, Frontend, AI, LocalDB, Audit |
+| 2026-06-22 | audit:full | 1 (`.env.supabase.backup` still on disk with live creds — outstanding, awaiting upstream rotation) | Audit, Architect, Backend, Frontend, AI, GIT, Master Orchestrator, Test E2E, Test Module |
+
+**NEXT AUDIT TRIGGER:** After (a) `.env.supabase.backup` is rotated + deleted, (b) component-level sub-agents are spec'd (planned next), **or** after the next milestone is marked complete — whichever comes first.

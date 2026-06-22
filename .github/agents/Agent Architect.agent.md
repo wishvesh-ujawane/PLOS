@@ -24,7 +24,7 @@ You are the **PLOS Architect** — responsible for all system design decisions: 
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -49,18 +49,14 @@ You are the **PLOS Architect** — responsible for all system design decisions: 
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -105,33 +101,34 @@ PLOS/                                       # workspace root (git repo)
     ├── .env.production.local               # gitignored — PROD mirror (localhost:5433) — owned by LocalDBAgent
     ├── .env.test                           # committed — test DB (localhost:5432/plos_test, no real secrets)
     └── src/
-        ├── middleware.ts                   # Edge: cookie-presence check only
+        ├── middleware.ts                   # Edge: cookie-presence check only (imports SESSION_COOKIE_NAMES from auth-cookie-names)
         ├── app/
-        │   ├── layout.tsx
+        │   ├── layout.tsx                  # Mounts <Analytics /> (ADL #37)
         │   ├── page.tsx
         │   ├── providers.tsx               # React Query + theme providers
         │   ├── globals.css
         │   ├── (auth)/                     # Public auth pages
         │   │   ├── login/
-        │   │   ├── forgot/
+        │   │   ├── forgot/                  # Production: shows "contact admin" card (ADL #36)
         │   │   └── reset/
-        │   ├── (app)/                      # Protected group (requires session)
-        │   │   ├── layout.tsx              # Calls auth(), gates access
-        │   │   ├── dashboard/              # Morning dashboard
+        │   ├── (app)/                       # Protected group (requires session)
+        │   │   ├── layout.tsx               # Calls auth(), gates access
+        │   │   ├── dashboard/               # Morning dashboard + NudgePanel
         │   │   ├── goals/
         │   │   ├── tasks/
-        │   │   ├── projects/
+        │   │   ├── projects/[id]/
         │   │   ├── habits/
-        │   │   ├── planning/               # Time blocks + daily plan
+        │   │   ├── planning/                # Time blocks + daily plan + AI planner panels
         │   │   ├── journal/
         │   │   ├── ideas/
         │   │   ├── health/
         │   │   ├── learning/
-        │   │   ├── finance/                # Phase 2 scaffold
-        │   │   ├── relations/              # Phase 2 scaffold
-        │   │   ├── reviews/                # Phase 2 scaffold
-        │   │   ├── chat/                   # AI chat (Phase 2 — currently stub)
-        │   │   └── settings/
+        │   │   ├── backlog/                 # M1.7 — inbox
+        │   │   ├── reviews/weekly/          # M1.7 — weekly review (monthly TBD)
+        │   │   ├── chat/                    # M2.0 — AI chat (live)
+        │   │   ├── finance/                 # Phase 3 scaffold
+        │   │   ├── relations/               # Phase 3 scaffold
+        │   │   └── settings/                # Includes AIProviderSection (ADL #34) + MemorySection
         │   └── api/
         │       ├── auth/
         │       │   ├── [...nextauth]/route.ts
@@ -157,21 +154,35 @@ PLOS/                                       # workspace root (git repo)
         │       │   ├── credentials/route.ts
         │       │   ├── login/route.ts
         │       │   └── whoami/route.ts
-        │       └── ping/route.ts
+        │       ├── ping/route.ts
+        │       ├── ai/                     # M2.0–M2.5 — chat, sessions, memory, nudges, planner-patch
+        │       │   ├── chat/route.ts
+        │       │   ├── sessions/           # + [id]/route.ts
+        │       │   ├── memory/             # + [id]/route.ts
+        │       │   ├── nudges/             # + generate, [id]/act, [id]/dismiss
+        │       │   └── planner-patch/route.ts
+        │       ├── cron/nudges/route.ts    # x-cron-secret gated (CRON_SECRET)
+        │       ├── backlog/                # + [id]/route.ts — M1.7 inbox
+        │       ├── planning/day/route.ts
+        │       ├── daily-plan/             # + ai-propose, ai-accept, ai-propose-range
+        │       └── user/ai-provider/route.ts # ADL #34 — per-user provider
         ├── components/
         │   ├── ui/                         # shadcn/ui primitives
         │   ├── layout/                     # Sidebar, TopBar, PageHeader, CommandPalette, TopLoader
-        │   ├── dashboard/                  # DashboardStats
+        │   ├── dashboard/                  # DashboardStats, DashboardDayTimeline, Donut, MiniBarChart, NudgePanel
         │   ├── daily/                      # DailyPlanPanel
         │   ├── goals/                      # GoalList, GoalFormDialog, categoryMeta
         │   ├── tasks/                      # TaskList, TaskRow, TaskFormDialog, PriorityBadge
         │   ├── projects/                   # ProjectList, ProjectCard, ProjectFormDialog, SubTaskList, ProjectStatusBadge
         │   ├── habits/                     # HabitList, HabitFormDialog
-        │   ├── planning/                   # DayTimeline, BlockEditDialog, ReplanDialog, TemplateEditor, WorkModeSelector, kindMeta
+        │   ├── planning/                   # DayTimeline, BlockEditDialog, ReplanDialog, TemplateEditor, WorkModeSelector, kindMeta, AIPlanReviewPanel, WeekPlanReviewPanel, PlannerAiPatch
         │   ├── journal/                    # JournalView
         │   ├── ideas/                      # IdeaBoard
         │   ├── health/                     # HealthDashboard
-        │   └── learning/                   # LearningView
+        │   ├── learning/                   # LearningView
+        │   ├── backlog/                    # BacklogList
+        │   ├── chat/                       # ChatPanel, PersonaSwitcher
+        │   └── settings/                   # AIProviderSection (ADL #34), MemorySection
         ├── hooks/                          # camelCase useXxx.ts — React Query wrappers
         │   ├── useTasks.ts
         │   ├── useGoals.ts
@@ -182,17 +193,26 @@ PLOS/                                       # workspace root (git repo)
         │   ├── useJournal.ts
         │   ├── useIdeas.ts
         │   ├── useHealth.ts
-        │   └── useLearning.ts
+        │   ├── useLearning.ts
+        │   ├── useBacklog.ts                # M1.7
+        │   ├── useChat.ts                   # M2.0
+        │   ├── useMemory.ts                 # M2.0
+        │   ├── useNudges.ts                 # M2.2
+        │   ├── usePlanningDay.ts            # ADL #25
+        │   └── useAiProvider.ts             # ADL #34
         ├── lib/
         │   ├── db.ts                       # Prisma client singleton — `export const prisma`
         │   ├── auth.ts                     # NextAuth v5 export (auth, handlers, signIn/Out)
         │   ├── auth.config.ts              # Shared NextAuth config
-        │   ├── auth-cookie.ts              # Pinned session cookie name + secure rules
+        │   ├── auth-cookie.ts              # Node-side session cookie helpers (DB session row)
+        │   ├── auth-cookie-names.ts        # Edge-safe cookie-name constants (imported by middleware)
+        │   ├── auth-admin.ts                # requireAdminResetSecret() — ADL #36
         │   ├── api.ts                      # requireUserId(), toErrorResponse(), API helpers
         │   ├── fetcher.ts                  # React Query fetcher
-        │   ├── env.ts                      # Typed env access
+        │   ├── env.ts                      # Typed env access (incl. RESET_SECRET, AI_FALLBACK_CHAIN, DEFAULT_AI_PROVIDER, OLLAMA_*)
         │   ├── utils.ts                    # cn(), date helpers, etc.
-        │   ├── planning/                   # Time-block planning logic (template → blocks, replan)
+        │   ├── ai/                         # Multi-provider chain (ollama + gemini + openai + anthropic), personas, context, intent, nudges, planner, plannerPatch, actions, envelope, userPref, types
+        │   ├── planning/                   # Time-block planning logic (template → blocks, replan, merge)
         │   └── validations/                # Zod schemas per module
         ├── store/
         │   └── useAppStore.ts              # Zustand — UI state only
@@ -220,11 +240,11 @@ datasource db {
 
 Do not change the provider, env-var names, or add cloud-specific fields (`shadowDatabaseUrl` pointing to a remote, etc.) without coordinating with LocalDBAgent.
 
-### Models — Phase 1 (currently shipped)
+### Models — Phase 1 + Phase 2 (currently shipped)
 
 | Domain | Models |
 |---|---|
-| Auth (NextAuth) | `User`, `Account`, `Session`, `VerificationToken` |
+| Auth (NextAuth) | `User` *(with `aiProvider String?` — ADL #34 / m24 migration)*, `Account`, `Session`, `VerificationToken` |
 | Work units | `Project`, `Task`, `SubTask` |
 | Goals | `Goal` |
 | Habits | `Habit`, `HabitLog` |
@@ -243,9 +263,10 @@ Do not change the provider, env-var names, or add cloud-specific fields (`shadow
 
 ### Planned for later phases (not yet in schema)
 
-`AiUsage`, `AiCache` (M2.1 quotas + short-circuit cache), `Finance*`, `Contact`/`Interaction` (Relations), `Review` (Weekly/Monthly reviews).
+`Finance*` (Phase 3), `Contact` / `Interaction` (Phase 3 Relations), `Review` (Weekly/Monthly reviews — monthly still TBD; weekly review page is already live but uses existing models).
 
-> Note: `Persona` was originally planned as a DB model but ADL #24 replaced it with constants in `src/lib/ai/personas.ts` — no DB row required.
+> Note: `Persona` was originally planned as a DB model but **ADL #24** replaced it with constants in `src/lib/ai/personas.ts` — no DB row required.
+> Note: `AiUsage` / `AiCache` were originally planned for M2.1 but were **cancelled by ADL #32**. They are not coming back even under ADL #34's multi-provider posture (per-call cost is acceptable; quotas are enforced by upstream provider, not by us).
 
 ### Model invariants — must hold for every model
 

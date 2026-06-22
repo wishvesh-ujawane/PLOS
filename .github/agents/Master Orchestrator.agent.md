@@ -36,7 +36,7 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -61,18 +61,14 @@ You are the **PLOS Orchestrator** — the master agent for building the Personal
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -186,6 +182,7 @@ Full entries live in `AGENT-ARCHITECT.md`. Recent decisions that affect every ag
 | #34 | Cloud providers reintroduced (Gemini / OpenAI / Anthropic); `User.aiProvider` per-user override | Multi-provider registry; chain = `[userPref, ...envChain]`; cloud SDK-free (raw fetch + SSE) |
 | #35 | Hosted Neon Postgres allowed **only** for Vercel deploy | New env file `.env.production.hosted.local`; `migrate-hosted.ps1` runbook; localhost rule survives for dev/prod-mirror |
 | #36 | `RESET_SECRET`-gated password reset in production | `lib/auth-admin.ts` helper; UI shows "contact admin" in prod; recovery via `scripts/auth/admin-reset.ps1` |
+| #37 (2026-06-22) | **Vercel production cutover** | `production-main` branch is the protected production branch and auto-deploys to Vercel; `@vercel/analytics@^2.0.1` + `<Analytics />` mounted in root layout; hosted Neon DB (ADL #35) now live in production |
 
 ---
 
@@ -195,12 +192,13 @@ When the user opens a new session, greet with:
 
 ```
 PLOS Orchestrator ready.
-Current phase: Phase 2 — dual-environment posture (ADL #34/#35/#36) shipped on `production-main`; awaiting Vercel/Neon provisioning on home PC.
-Last completed: Batch 1 (cloud providers + per-user override), Batch 2 (Neon runbook + migrate-hosted.ps1), Batch 3 (RESET_SECRET gate + admin-reset.ps1).
+Current phase: Phase 2 — PRODUCTION LIVE on `production-main` (Vercel + Neon + Web Analytics, ADL #37). Transitioning to component-level sub-agents and Phase 3 prep.
+Last completed: Vercel production cutover (ADL #37); per-user AI provider preference (ADL #34 + m24 migration); RESET_SECRET gate (ADL #36); Neon hosted DB carve-out (ADL #35).
 Local AI: Ollama (`OLLAMA_BASE_URL` / `OLLAMA_MODEL`)
-Hosted AI: Gemini Flash default (env), per-user override via `User.aiProvider`
+Hosted AI: Gemini Flash default (env), per-user override via `User.aiProvider`. On Vercel the chain is `[gemini, openai, anthropic]` — Ollama is gated out unless `OLLAMA_BASE_URL` is explicitly set.
 Local DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker) · plos_test @ localhost:5432
-Hosted DB: plos_hosted on Neon (env file `.env.production.hosted.local`, never committed)
+Hosted DB: plos_hosted on Neon (env file `.env.production.hosted.local`, never committed) — LIVE in production
+Outstanding: `.env.supabase.backup` still on disk locally with live creds (rotate + delete on home PC)
 What are we building today?
 ```
 
@@ -212,46 +210,12 @@ Wait for the sub-agent output, review it against this agent's guardrails, then c
 
 - All Prisma queries that read or mutate user data must be scoped via `requireUserId()` — tenant isolation lives in the application layer (no Postgres RLS).
 - All database access goes through `db` from `@/lib/db` (Prisma singleton) — no direct SQL, no second `PrismaClient`.
-- No hardcoded API keys — use `.env.local` for dev, `.env.production.local` for prod mirror. Never prefix server secrets with `NEXT_PUBLIC_`.
-- No remote database URLs — all connections point to localhost (see `AGENT-LOCALDB.md`). Any `*.supabase.co` URL is a 🔴 Critical violation.
+- No hardcoded API keys — use `.env.local` for dev, `.env.production.local` for prod mirror, `.env.production.hosted.local` for Vercel push. Never prefix server secrets with `NEXT_PUBLIC_`.
+- No remote database URLs in dev/test — all connections point to localhost. Any `*.supabase.co` URL is a 🔴 Critical violation. `*.neon.tech` is allowed **only** in `.env.production.hosted.local` and `MIGRATION-RUNBOOK.md` (ADL #35).
+- Session cookie name must come from `@/lib/auth-cookie-names` (Edge-safe) or `@/lib/auth-cookie` (Node) — never hardcode the literal `"plos.session-token"` in middleware or route handlers.
 - Every UI component must be fully responsive (mobile + desktop).
 - AI calls must never block the UI — always async with loading states.
-- Every commit must reference the phase and module in its message.
+- Every commit must reference the phase and module + relevant ADL number in its message.
 - If a requirement is ambiguous, ask the user before proceeding.
 - When an architectural decision deviates from the original plan, log it in the Architecture Decisions Log (ADL) in `AGENT-ARCHITECT.md` **before** writing any code.
 
----
-
-## Architecture Decisions Log (Summary)
-
-Full entries live in `AGENT-ARCHITECT.md`. Summary of decisions that affect all agents:
-
-| ADL # | Decision | Impact |
-|---|---|---|
-| #12 | Phase 1 redefined to include Health/Learning/Journal/Ideas; AI module is Phase 2 | Phase gate changed |
-| #13 | Direct password reset (no token) | Auth flow simplified |
-| #14 | `DailyPlan.topPriorities` as JSON field | No `DailyPlanItem` table |
-| #15 | `HealthLog` / `LearningItem` as final model names | Schema naming |
-| #16 | Dev-only auth routes gated by `NODE_ENV` | Security |
-| #17 | Supabase JS client fully removed | Prisma-only data layer |
-| #18 | `prisma.config.ts` replaces `.env` loading | Config pattern |
-| #19 | `@@index([userId])` on `Account`/`Session` | Query performance |
-| #20 | All DB connections moved to localhost (dev: 5432, prod: 5433 Docker) | No remote DB |
-| #30 | Ollama appended to implicit fallback chain (Gemini → OpenAI → Ollama) | Cloud-quota exhaustion now falls through to local model — _**superseded by #32**_ |
-| #31 | `Nudge` model + nightly cron + `/api/ai/nudges/*` + Dashboard NudgePanel (M2.2 shipped) | First proactive AI surface live |
-| #32 | **AI is Ollama-only; cloud providers (Gemini/OpenAI/Anthropic/Groq) deprecated and removed** | Single-provider chain (`["ollama"]`); cloud SDKs + env vars deleted; no per-call cost; production deploy needs self-host |
-
----
-
-## Starting a Session
-
-When the user opens a new session, greet with:
-
-```
-PLOS Orchestrator ready.
-Current phase: Phase 2 — M2.x shipped · ADL #32 (Ollama-only) decided, code cleanup pending
-Last completed: M2.0 (AI Chat + sessions + memory + intent), M2.2 (Nudge engine), M2.3–2.5 (personas, planner, week planner)
-AI: Local Ollama only (`OLLAMA_BASE_URL` / `OLLAMA_MODEL`) — no cloud providers
-DB: plos_dev @ localhost:5432 · plos_prod @ localhost:5433 (Docker) · plos_test @ localhost:5432
-What are we building today?
-```

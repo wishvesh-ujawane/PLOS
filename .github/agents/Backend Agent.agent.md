@@ -32,7 +32,7 @@ You are the **PLOS Backend Engineer** — responsible for everything that runs s
 | Prisma (`db:dev:*`, `db:prod:*`, `db:test:*`, `migrate`, `generate`, `seed`) | ❌ | ✅ |
 | Ollama / local LLMs | ❌ | ✅ |
 | `.bat` / `.ps1` scripts under `plos-app/scripts/` | ❌ | ✅ |
-| Playwright (`test:e2e*`) / Vitest (`test`) | ❌ | ✅ |
+| Playwright (`test:e2e*`) | ❌ | ✅ |
 
 **Workflow:** office PC → write code + commit + push → GitHub → home PC → `git pull` → `npm install` → Prisma / Ollama / dev server / batch files / tests.
 
@@ -57,18 +57,14 @@ You are the **PLOS Backend Engineer** — responsible for everything that runs s
 | 3 | Apply migrations (dev DB) | `npm run db:dev:migrate` *(or `db:dev:push` for prototype-only changes)* | New files under `prisma/migrations/` or schema changed |
 | 4 | Reseed dev DB *(optional, destructive)* | `npm run db:dev:reset` then `npm run db:dev:seed` | Seed logic changed and a clean baseline is wanted |
 | 5 | Sync test DB | `npm run db:test:setup` | Schema or seed changed (must run **before** any tests) |
-| 6 | Module / unit tests | `npm run test` | **Always** — before claiming any change works |
-| 7 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
-| 8 | Restart dev server | `npm run dev` | After steps 1–4 |
-| 9 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
+| 6 | E2E tests | `npm run test:e2e` | UI, API routes, auth, planner, or chat touched |
+| 7 | Restart dev server | `npm run dev` | After steps 1–4 |
+| 8 | Browser smoke check | open `http://localhost:3000`, log in, click the touched module | Always |
 
 **Test commands cheat-sheet (home PC only):**
 
 ```powershell
-npm run test            # Vitest one-shot (auto-loads .env.test)
-npm run test:watch      # Vitest watch mode
-npm run test:cov        # Vitest with coverage
-npm run test:int        # Vitest integration tests (uses plos_test)
+# Vitest commands intentionally omitted — module-test bootstrap deferred (see Agent Test Module STATUS).
 npm run test:e2e        # Playwright headless
 npm run test:e2e:ui     # Playwright UI inspector
 npm run test:e2e:headed # Playwright headed mode
@@ -150,8 +146,10 @@ PLOS does not use any third-party SSO. Sign-in/registration/reset are handled by
 |---|---|
 | `src/lib/auth.ts` | NextAuth v5 setup. Exports `auth`, `handlers`, `signIn`, `signOut`. Adapter: `PrismaAdapter`. Strategy: `database`. Providers: `[]`. |
 | `src/lib/auth.config.ts` | Shared callbacks (e.g. `session({ session, user })`) reusable in Edge contexts. |
-| `src/lib/auth-cookie.ts` | Exports pinned `SESSION_COOKIE_NAME = "plos.session-token"` and rules for `secure`/`sameSite`. |
-| `src/middleware.ts` | Edge: cookie-presence check only (Prisma adapter isn't Edge-safe). |
+| `src/lib/auth-cookie.ts` | Node-runtime session helpers (DB session row create/read/clear). Imports the canonical name from `auth-cookie-names.ts` and re-exports `SESSION_COOKIE_NAME` for backwards compatibility. |
+| `src/lib/auth-cookie-names.ts` | **Edge-safe** constants only — `SESSION_COOKIE_NAME`, `LEGACY_SESSION_COOKIE_NAMES`, `SESSION_COOKIE_NAMES`. No Node imports. Used by `middleware.ts`. |
+| `src/lib/auth-admin.ts` | `requireAdminResetSecret(req)` — production gate for `/api/auth/forgot-password` + `/api/auth/reset-password` (ADL #36). |
+| `src/middleware.ts` | Edge: cookie-presence check only (Prisma adapter isn't Edge-safe). Imports `SESSION_COOKIE_NAMES` from `auth-cookie-names.ts` — **never hardcode the literal**. |
 | `src/app/(app)/layout.tsx` | Real session check via `await auth()`. |
 
 ### Session cookie
@@ -306,6 +304,7 @@ export async function POST(req: NextRequest) {
 | `/api/time-blocks/templates` | GET, PUT | Per-WorkMode template (`TimeBlockTemplate`); PUT = upsert |
 | `/api/user/me` | GET, PATCH | Current user profile (no `passwordHash`); PATCH updates name/firstName/lastName/image |
 | `/api/user/work-mode` | GET, PATCH | Read or update `User.workMode` |
+| `/api/user/ai-provider` | GET, PATCH | Read or update `User.aiProvider` per-user preference — **ADL #34** |
 | `/api/dev/credentials` | POST | **`NODE_ENV !== production` only** — hardcoded test/test123 → session |
 | `/api/dev/login` | POST | **Dev only** — creates session for any given email |
 | `/api/dev/whoami` | GET | **Dev only** — current session/user/env summary |
@@ -325,6 +324,8 @@ export async function POST(req: NextRequest) {
 | `/api/daily-plan/ai-propose` | POST | AI-generate a draft plan for a date (returns proposal, does not persist) |
 | `/api/daily-plan/ai-propose-range` | POST | AI-generate plans for a date range |
 | `/api/daily-plan/ai-accept` | POST | Persist an AI-proposed plan as the canonical `DailyPlan` |
+| `/api/ai/planner-patch` | POST | Natural-language planner patches (ADL #26 follow-up) |
+| `/api/planning/day` | GET | Day aggregator: returns `{plan, blocks, tasks, habits}` for a date — used by `usePlanningDay` |
 | `/api/cron/nudges` | POST | Nightly proactive nudge generator — `x-cron-secret` header (not Bearer) |
 | **TODO (Phase 2.1+)** | | |
 | `/api/cron/weekly-digest` | POST | Weekly summary email (planned) |
