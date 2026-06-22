@@ -36,6 +36,78 @@ const registry: Record<AiProviderId, AiProvider | null> = {
   groq: null, // adapter not yet wired
 };
 
+/**
+ * Convert a provider's raw error into a short, user-friendly string.
+ * Raw HTTP bodies (often hundreds of lines of JSON) are NOT included — they
+ * stay in `console.warn` for server-side diagnostics. The UI gets one clean
+ * sentence per failing provider.
+ */
+function humanizeProviderError(providerId: AiProviderId, err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const label =
+    providerId === "ollama"
+      ? "Ollama"
+      : providerId === "gemini"
+        ? "Gemini"
+        : providerId === "openai"
+          ? "OpenAI"
+          : providerId === "anthropic"
+            ? "Anthropic"
+            : providerId === "groq"
+              ? "Groq"
+              : providerId;
+
+  // Network / daemon-down
+  if (/unreachable|fetch failed|ECONNREFUSED|ENOTFOUND|network error/i.test(raw)) {
+    return providerId === "ollama"
+      ? `${label}: local model not running`
+      : `${label}: network error reaching the service`;
+  }
+
+  // Missing key / not configured
+  if (/API_KEY is not set|not configured|missing/i.test(raw)) {
+    return `${label}: not configured (missing API key)`;
+  }
+
+  // HTTP status — extract "HTTP NNN" and classify
+  const httpMatch = raw.match(/HTTP\s+(\d{3})/i);
+  if (httpMatch) {
+    const status = Number(httpMatch[1]);
+    if (status === 429) {
+      // Differentiate "out of credits" vs plain rate-limit when possible.
+      if (/insufficient_quota|no remaining|billing/i.test(raw)) {
+        return `${label}: quota exceeded (no remaining credits — check billing)`;
+      }
+      if (/free_tier|free tier|RESOURCE_EXHAUSTED/i.test(raw)) {
+        return `${label}: free-tier quota exceeded (rate limit / daily cap hit)`;
+      }
+      return `${label}: rate limit / quota exceeded`;
+    }
+    if (status === 401 || status === 403) {
+      return `${label}: authentication failed (invalid API key)`;
+    }
+    if (status === 404) {
+      return `${label}: model or endpoint not found`;
+    }
+    if (status >= 500) {
+      return `${label}: service temporarily unavailable (HTTP ${status})`;
+    }
+    if (status === 400) {
+      return `${label}: bad request (invalid prompt or parameters)`;
+    }
+    return `${label}: request failed (HTTP ${status})`;
+  }
+
+  // Validation errors from our own adapter code
+  if (/at least one user\/assistant message/i.test(raw)) {
+    return `${label}: empty prompt`;
+  }
+
+  // Generic fallback — keep it to one short line.
+  const trimmed = raw.split(/\r?\n/)[0].slice(0, 120);
+  return `${label}: ${trimmed}`;
+}
+
 function resolveChain(userPreference?: AiProviderId | null): AiProvider[] {
   const primary = (process.env.DEFAULT_AI_PROVIDER || "ollama") as AiProviderId;
   const explicit = (process.env.AI_FALLBACK_CHAIN || "")
@@ -118,13 +190,8 @@ export async function complete(
     }
   }
 
-  const summary = errors
-    .map((e) => {
-      const msg = e.error instanceof Error ? e.error.message : String(e.error);
-      return `${e.provider}: ${msg}`;
-    })
-    .join(" | ");
-  throw new AiUnavailableError(`All AI providers failed → ${summary}`);
+  const summary = errors.map((e) => humanizeProviderError(e.provider, e.error)).join(" · ");
+  throw new AiUnavailableError(`AI is currently unavailable — ${summary}`);
 }
 
 /**
@@ -177,22 +244,16 @@ export async function* completeStream(
       errors.push({ provider: provider.id, error: err });
       // Frankenstein guard: never silently switch providers mid-stream.
       if (yieldedAny) {
-        const msg = err instanceof Error ? err.message : String(err);
         throw new AiUnavailableError(
-          `${provider.id} failed mid-stream after partial output: ${msg}`,
+          `${humanizeProviderError(provider.id, err)} (failed mid-reply)`,
         );
       }
       // else: zero tokens emitted — safe to try the next provider.
     }
   }
 
-  const summary = errors
-    .map((e) => {
-      const msg = e.error instanceof Error ? e.error.message : String(e.error);
-      return `${e.provider}: ${msg}`;
-    })
-    .join(" | ");
-  throw new AiUnavailableError(`All streaming providers failed → ${summary}`);
+  const summary = errors.map((e) => humanizeProviderError(e.provider, e.error)).join(" · ");
+  throw new AiUnavailableError(`AI is currently unavailable — ${summary}`);
 }
 
 export { AiUnavailableError } from "./types";

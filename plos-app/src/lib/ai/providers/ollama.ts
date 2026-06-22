@@ -88,8 +88,18 @@ export const ollamaProvider: AiProvider = {
   id: "ollama",
 
   available() {
-    // Ollama defaults to localhost and needs no API key — we always treat it
-    // as available and surface unreachability at call time with a clear error.
+    // ADL #34 guardrail: Ollama must NOT appear in the hosted (Vercel) chain.
+    // The Vercel runtime cannot reach a home-PC daemon, so leaving Ollama in
+    // the chain there just produces a confusing "Ollama unreachable" tail on
+    // every failure. On Vercel, only consider Ollama available when an
+    // explicit OLLAMA_BASE_URL points at a publicly-reachable daemon (which
+    // is never set on Vercel today and is intentionally forbidden by the
+    // Master Orchestrator guardrails).
+    if (process.env.VERCEL) {
+      return Boolean(process.env.OLLAMA_BASE_URL);
+    }
+    // Local dev: Ollama defaults to localhost and needs no API key — treat
+    // as always available and surface unreachability at call time.
     return true;
   },
 
