@@ -1,4 +1,4 @@
-> **Note (6 Dec 2026, ADL #40).** The Expo mobile app is release R3 in `PRD.md` ?15.2. Where this stub conflicts with the root documents (auth, AI providers, API surface), the root documents win: `ARCHITECTURE.md` ?17 and `API.md` ?14.
+> **Note (6 Dec 2026, ADL #40).** The Expo mobile app is release R3 in `PRD.md` §15.2. Where this stub conflicts with the root documents (auth, AI providers, API surface), the root documents win: `ARCHITECTURE.md` §17 and `API.md` §14.
 
 # PLOS Mobile App — Planning Stub
 

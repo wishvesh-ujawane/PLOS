@@ -5,10 +5,11 @@ Operational procedures for PLOS v2. Each section names the document it implement
 | Section | Status |
 |---|---|
 | 1. Development PC and test database | Current |
-| 2. Scheduler setup (Supabase `pg_cron`, ARCHITECTURE §16.4) | Added in Phase 12 |
-| 3. Backups and restore drill (ARCHITECTURE §16.5, DATABASE §18) | Added in Phase 13 |
-| 4. Domain cutover (PRD §13.1) | Added in Phase 14 |
-| 5. Secret rotation (ARCHITECTURE §11.3) | Added in Phase 2 |
+| 2. Stage environment and production branch (ADL #45) | Current |
+| 3. Scheduler setup (Supabase `pg_cron`, ARCHITECTURE §16.4) | Added in Phase 12 |
+| 4. Backups and restore drill (ARCHITECTURE §16.5, DATABASE §18) | Added in Phase 13 |
+| 5. Domain cutover (PRD §13.1) | Added in Phase 14 |
+| 6. Secret rotation (ARCHITECTURE §11.3) | Added in Phase 2 |
 
 ---
 
@@ -39,3 +40,63 @@ Implements AGENTS.md §2 and §14.3 and ADL #43 (PD3).
 - Every push to `stage` runs the full CI pipeline once Phase 1.7 is complete.
 - When a change touches the database, the commit body says "database tests verified in CI" and names the workflow run.
 - A failing CI database test blocks the owner's `stage` → `main` pull request.
+
+---
+
+## 2. Stage environment and production branch
+Implements ADL #45 (owner decisions, 6 Dec 2026). **Owner-run.** Agents never change Vercel, Supabase, DNS or production settings.
+
+| Environment | Git branch | Website | Database |
+|---|---|---|---|
+| Production | `main` (after step 2.1); `production-main` until then | `plos.cloud101.in` (later `life.wishveshujawane.in`) | Unchanged until go-live (Phase 14) |
+| **Stage** (testing) | `stage` | Stable stage URL (step 2.4) | Supabase project `plos-stage` |
+| Other branches | any | Throw-away preview URLs | **None**: no database variables |
+
+### 2.1 Make `main` the production branch without changing production
+`main` is behind `production-main`, so it must catch up **before** Vercel switches. Otherwise production would redeploy older code.
+1. Confirm nothing is pending on `production-main`: `git fetch` and check that `origin/production-main` is the commit production runs (Vercel → Deployments → Production).
+2. Fast-forward `main` to `production-main` (owner only): `git push origin origin/production-main:main`. This must be a fast-forward; if git refuses, stop and investigate. Never force.
+3. Vercel → Project → **Settings → Environments → Production → Branch Tracking** (older UI: **Settings → Git → Production Branch**) → set to `main` → Save.
+4. Check: Vercel redeploys production from `main` at the **same commit** that was live before. Open `plos.cloud101.in` and sign in. Nothing should have changed.
+5. From now on, `production-main` is frozen. Releases reach production only through the owner's `stage` → `main` pull requests.
+
+### 2.2 Create the Supabase stage project
+1. Supabase → **New project**: name `plos-stage`, region **Mumbai (ap-south-1)**, strong database password stored only in your password manager.
+2. **Turn off the Data API for the `public` schema** (Project Settings → Data API → remove `public` from exposed schemas, or disable the Data API). The app uses Prisma only; this stops Supabase's auto-generated REST API from exposing tables (DATABASE §14).
+3. Project → **Connect** → **ORMs → Prisma**, and copy the two connection strings:
+   - `DATABASE_URL` = **transaction pooler** (port `6543`) with `?pgbouncer=true&connection_limit=1` appended;
+   - `DIRECT_URL` = **direct / session** connection (port `5432`).
+   Keep them only in the password manager and Vercel. Never in a file in the repo or on the corporate PC.
+
+### 2.3 Load the schema into the stage database
+The v1 migration history can't build a database from empty (it started from `db push`; see IMPLEMENTATION-PLAN PD1). Until the Phase 2.4 baseline exists, load the **current** schema once with generated SQL. No database connection from the corporate PC is needed:
+1. On any PC with the repo: `cd plos-app` → `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > stage-schema.sql`.
+2. Supabase (`plos-stage`) → **SQL Editor** → paste the contents of `stage-schema.sql` → **Run**.
+3. Delete `stage-schema.sql` (don't commit it).
+4. Phase 2.4 later **resets** the stage database and applies the v2 baseline migration through CI. From then on, the stage schema changes only through CI migrations (`DIRECT_URL_STAGING`).
+
+### 2.4 Configure the stage website on Vercel
+1. Vercel → Project → **Settings → Environment Variables**. For each variable below choose **Preview**, then **"Select a custom Preview branch" → `stage`**:
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | From step 2.2 (stage project) |
+| `NEXTAUTH_URL`, `NEXT_PUBLIC_APP_URL` | The stage URL from step 2.4.3 (`https://…`, no trailing slash). `APP_URL` replaces these in Phase 2/3 |
+| `NEXTAUTH_SECRET`, `CRON_SECRET` | **New** random values (e.g. `openssl rand -base64 32`). Never reuse production values |
+| AI provider variables | Only when an AI feature needs testing; Portkey values from Phase 10 |
+
+2. **Check the generic Preview variables** (Preview, all branches): they must **not** contain any production database URL or production secret. Remove any that do, so throw-away branch previews have no database.
+3. **Stable stage URL.** Either:
+   - **Built-in:** Vercel's branch URL `https://<project>-git-stage-<team>.vercel.app` (shown on any `stage` deployment) is stable across pushes; or
+   - **Custom (recommended):** Settings → **Domains** → Add e.g. `stage.wishveshujawane.in` → set **Git Branch** = `stage` → add the CNAME record Vercel shows at your DNS provider.
+
+   Use the chosen URL in `NEXTAUTH_URL` / `NEXT_PUBLIC_APP_URL`.
+4. **Deployment Protection:** keep Vercel Authentication on for previews, so only you can open the stage site. Later phases that need machine access to stage (planner sync tests, cron calls) use Vercel's *Protection Bypass for Automation* secret; it's added when needed.
+5. Redeploy: push any commit to `stage` (or Vercel → Deployments → latest `stage` → Redeploy).
+
+### 2.5 Verify
+1. Open the stage URL; it serves the latest `stage` commit.
+2. Create a test account on stage and add a test task.
+3. Supabase `plos-stage` → Table Editor → the user and task rows exist there.
+4. Production (`plos.cloud101.in`) shows none of that data and runs the same commit as before.
+5. For CI later (Phase 1.7/2): add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL). No production secret is ever added to GitHub until go-live.

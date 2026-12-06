@@ -54,9 +54,10 @@ These rules apply to **every coding agent, every task**, in this repository. The
 
 ### 3.2 Branches
 - **`stage`** is the working branch (owner decision, 6 Dec 2026). Agents commit to `stage` and push `stage`. **The owner opens pull requests from `stage` into `main` by hand.** Agents never open, merge or approve pull requests into `main`.
-- `main` is the GitHub default branch and the integration target of the owner's pull requests.
-- **`production-main` is Vercel's production branch** (ADL #37): pushes to it deploy `plos.cloud101.in`. `stage` was branched from it, so it contains everything. **Agents never push to `production-main` or `main`.** **[OPEN, owner]** How releases reach production once `stage` → `main` pull requests start (fast-forward `production-main` from `main`, or switch Vercel's production branch to `main`) is the owner's decision; until then, follow `docs/DEPLOYMENT.md` for production.
-- **Vercel builds a preview deployment for every pushed branch, including `stage`.** Before Phase 2 resets any database, the owner confirms that Vercel's *Preview* environment variables don't point at the production database.
+- **`main` is the production branch** (owner decision, ADL #45). The owner switches Vercel's production branch from `production-main` to `main` in the Vercel project settings; until that switch is made, production keeps deploying from `production-main` exactly as today. After the switch, `production-main` is frozen (history only).
+- **Production stays as it is during the rebuild** (`plos.cloud101.in`, its current database, ADL #45). Agents never touch production, its database or its environment variables. v2 reaches production only at go-live (Phase 14), on a new Supabase production project.
+- **`stage` is the testing environment:** a stable stage website on Vercel with its own Supabase **stage** database (setup in `docs/RUNBOOK.md` §2). "Staging" in ARCHITECTURE.md, DATABASE.md and API.md means this `stage` environment.
+- **Agents never push to `main` or `production-main`.**
 - Short-lived topic branches (`feat/<module>-<short>`, `fix/…`) are allowed locally for experiments, but the result lands on `stage` as clean commits.
 - Before starting work: `git fetch` and make sure `stage` is up to date with `origin/stage`. Never rebase or force-push `stage`.
 

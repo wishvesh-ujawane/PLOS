@@ -580,8 +580,8 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 |---|---|---|---|---|
 | **Local** | **No local database (PD3).** Local work = lint, type check, unit tests, build. Database-backed work is verified in CI or on staging | `fake` by default; `portkey` optional | Logged to the console (no sending) unless keys are set | `http://localhost:3000` |
 | **Test** (CI) | GitHub Actions Postgres service (`plos_test`), reset per run | `fake` | Disabled (captured in memory) | `http://localhost:3000` |
-| **Preview** (Vercel, per pull request) | Supabase **staging** project | `portkey` | Resend test mode; push enabled | Vercel preview URL |
-| **Production** | Supabase **production** project | `portkey` | Live | `plos.cloud101.in` → `life.wishveshujawane.in` after cutover (PRD §13.1) |
+| **Stage** (Vercel Preview environment, branch `stage`, ADL #45) | Supabase **stage** project (`plos-stage`, Mumbai) | `portkey` | Resend test mode; push enabled | Stable stage URL (Vercel branch domain, RUNBOOK §2). "Staging" in these documents means this environment |
+| **Production** | Until go-live: unchanged (current hosted database, `plos.cloud101.in`). From go-live (Phase 14): new Supabase **production** project | `portkey` | Live | `plos.cloud101.in` → `life.wishveshujawane.in` after cutover (PRD §13.1) |
 
 ### 11.2 Variables
 All variables are validated at startup by a Zod schema in `lib/env.ts`, which is server-only. A missing or invalid required variable stops the app from starting. Only variables prefixed `NEXT_PUBLIC_` reach the browser.
@@ -726,9 +726,9 @@ Merging requires every step to pass.
 ### 16.2 Release flow
 | Step | Mechanism |
 |---|---|
-| Preview | Vercel creates a preview deployment per pull request, connected to the **staging** database. Staging migrations run from CI (`DIRECT_URL_STAGING`) before the E2E smoke test |
+| Stage | Every push to `stage` deploys the stable stage website (Vercel Preview scoped to the `stage` branch) on the Supabase **stage** database (RUNBOOK §2). Stage migrations run from CI (`DIRECT_URL_STAGING`) before the E2E smoke test. Other branches get ordinary preview URLs without database access |
 | Production migration | When the production branch is updated, a CI job runs `prisma migrate deploy` with `DIRECT_URL_PROD` (backward-compatible migrations only, §6.2) |
-| Production deploy | Vercel builds the **production branch**, currently `production-main` (ADL #37), and promotes it once CI passes. **[OPEN, owner]** Whether production keeps deploying from `production-main` (fast-forwarded from `main`) or switches to `main` once the `stage` → `main` flow starts (ADL #43) |
+| Production deploy | Vercel builds the production branch **`main`** (ADL #45; the owner switches it from `production-main` in Vercel settings) and promotes it once CI passes. Until go-live, production keeps running v1 unchanged; v2 reaches production only in Phase 14 |
 | Smoke check | After deploy: `GET /api/status` (database reachable, env valid, no personal data) + a manual Board check |
 | Rollback | Vercel instant rollback. Database changes are backward-compatible, so the previous build still works; contract migrations ship only after the expand step has been stable for one release |
 | Scheduler | Supabase `pg_cron` + `pg_net` (AD1), configured once for production (§16.4); verified by `JobRun` entries in Diagnostics |
@@ -755,7 +755,7 @@ After that, one module per pull request.
 - **One cron job**, every 5 minutes (`*/5 * * * *`): reads the URL and secret from Vault and runs `net.http_post` to `/api/cron/tick` with `Authorization: Bearer <secret>` and a 10 s timeout.
 - **The tick replies straight away** (`202`) and does its work in `after()` (function `maxDuration` 300 s). `pg_net` doesn't wait for the jobs to finish, and a slow tick never overlaps the next one: jobs claim their `JobRun` keys first.
 - **Side benefit:** the regular call also keeps a free-tier Supabase project from pausing after a week of inactivity.
-- **Staging and preview:** no scheduler. Jobs are triggered by hand (`POST /api/cron/tick` with the staging secret) when testing.
+- **Stage:** no scheduler by default. Jobs are triggered by hand (`POST /api/cron/tick` with the stage secret) when testing; a stage `pg_cron` job may be added on the stage project if a test needs it.
 - **Monitoring:** Settings → Diagnostics shows the last tick time; if no tick has run for 30 minutes, the Board shows the alert "Scheduled jobs aren't running".
 
 ### 16.5 Backups (AD2)

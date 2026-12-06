@@ -768,9 +768,25 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 |---|---|---|
 | PD1 | Migrations: `0001_baseline` = current v1 schema squashed + RLS/REVOKE on a fresh database; each module task reshapes its own tables to the v2 design; a final contract migration removes leftover v1 tables | **Proposed: awaiting owner approval** (would update DATABASE §17.1) |
 | PD2 | Build order: Do modules + Planning before the Board (the Board reads their data) | **Proposed: awaiting owner approval** (would update PRD §15.1) |
-| PD4 | Keep `main` auto-deploying to `plos.cloud101.in` during the rebuild (test data only); reset its database once in Phase 2 | **Proposed: awaiting owner approval** |
+| PD4 | Production during the rebuild | **Resolved by ADL #45:** production unchanged until go-live; `stage` = testing environment with its own database |
 
 **Status.** Proposed. See `docs/IMPLEMENTATION-PLAN.md`.
+
+---
+
+### ADL #45 — Supabase, `main` as production branch, stage environment (2026-12-06)
+
+**Context.** Phase 0 found that the hosted v1 database is Neon (ADL #35) while ARCHITECTURE assumes Supabase, and that Vercel's production branch is `production-main` (ADL #37) while the owner's new flow is `stage` → `main`.
+
+**Decision (owner).**
+- **Database provider: Supabase** for v2 (database, Storage, `pg_cron`, Vault), as in ARCHITECTURE.md. ADL #35 (Neon for hosted) is superseded for v2.
+- **Production branch: `main`.** The owner switches Vercel's production branch from `production-main` to `main` after fast-forwarding `main` to `production-main`, so production redeploys the same commit (RUNBOOK §2.1). `production-main` is then frozen. ADL #37 is superseded.
+- **Production stays as it is during the rebuild:** `plos.cloud101.in` and its current database are not touched until go-live (Phase 14), when v2 moves to a new Supabase production project.
+- **Stage is the testing environment:** a stable stage website (Vercel Preview scoped to branch `stage`, optional custom domain) on its own Supabase project `plos-stage` (RUNBOOK §2). Other branch previews get no database variables.
+
+**Consequences.** Resolves PD4. ARCHITECTURE §11.1/§16.2, AGENTS.md §3.2 and IMPLEMENTATION-PLAN (tasks 0.7, 2.4, 14.5, 14.6) updated. "Staging" in the documents means the `stage` environment.
+
+**Status.** Accepted.
 
 ---
 
