@@ -91,28 +91,19 @@ Future phases extend with Persona/ChatSession/ChatMessage, AiUsage/AiCache, Fina
 
 ## Local development
 
-```bash
+**No Docker and no local database** (AGENTS.md §2, ADL #43). On the development PC you run lint, type check, unit tests and builds; everything that needs Postgres (integration and E2E tests, migrations) runs in CI. See [docs/RUNBOOK.md](docs/RUNBOOK.md).
+
+```powershell
 cd plos-app
-npm install
-npm run db:push      # sync schema to your Supabase DB
-npm run dev          # http://localhost:3000
+npm ci
+npm run lint
+npx tsc --noEmit
+npm run build
 ```
 
-Required env vars in `plos-app/.env.local`:
-
-```
-DATABASE_URL=postgresql://...          # Supabase pooler
-DIRECT_URL=postgresql://...            # Supabase direct (for migrations)
-NEXTAUTH_URL=http://localhost:3000     # full HTTPS URL in Codespaces / Vercel
-NEXTAUTH_SECRET=<random, min 16 chars>
-```
-
-Useful scripts (see [plos-app/package.json](plos-app/package.json)):
-
-- `npm run dev` — Next dev server
-- `npm run build` — runs `prisma generate` then `next build`
-- `npm run db:push` / `db:migrate` / `db:studio` / `db:seed`
-- `npm run lint`
+- Behind the corporate proxy, set `$env:NODE_USE_ENV_PROXY = "1"` before commands that make Node network calls (e.g. `next build` fetching fonts, Playwright browser installs).
+- Environment variable **names** are listed in `plos-app/.env.example` (no values). Never point a local `.env*` file at staging or production.
+- Until Phase 3 replaces it, v1 still uses NextAuth variables (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`).
 
 The `postinstall` hook runs `prisma generate` so Vercel always builds against a fresh client.
 
@@ -120,11 +111,9 @@ The `postinstall` hook runs `prisma generate` so Vercel always builds against a 
 
 ## Deployment (Vercel)
 
-- Pushes to `main` auto-deploy.
-- Each deployment gets a unique URL (e.g. `plos-<hash>-...vercel.app`); the production alias points to the latest. Always check the **Deployments** tab for the live URL.
-- Required env vars in Vercel project settings: `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_URL` (production HTTPS URL), `NEXTAUTH_SECRET`.
-- **Vercel Deployment Protection** (SSO) may be enabled by default. Disable under Settings → Deployment Protection if you want public access to production.
-- Schema changes must be applied to the production DB manually (`prisma db push` or `prisma migrate deploy`) — Vercel build only runs `prisma generate`.
+- Agents commit and push to `stage`; the owner opens pull requests from `stage` into `main` (ADL #43, AGENTS.md §3).
+- Vercel's production branch is `production-main` (ADL #37), deployed to `plos.cloud101.in`; every other pushed branch gets a preview URL. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the current production routine.
+- Database migrations reach shared databases only through CI or the hosted-migration script, never `prisma db push` (DATABASE.md §17).
 
 ---
 
