@@ -1,0 +1,332 @@
+# PLOS v2: Implementation Plan
+
+| | |
+|---|---|
+| **Inputs** | PRD.md, DESIGN.md, ARCHITECTURE.md, DATABASE.md, API.md, AGENTS.md (all approved 6 Dec 2026) |
+| **Approach** | Refactor `C:\PLOS` in place (D1). Foundations first. **One task = one group of commits on `stage`**, small enough to review and verify on its own; the owner opens the pull request from `stage` into `main` by hand. Every group leaves the app building, green and deployable |
+| **No code here** | This plan names tasks, files and checks only |
+| **Labels** | **[PD#]** = planning decision needing owner approval (§Decisions) |
+
+---
+
+## How to read this plan
+- **Phases** run in order. Tasks inside a phase run in the listed order unless marked *(parallel)*.
+- **"Files"** are the likely paths, following ARCHITECTURE §4 (`plos-app/src/...` shortened to `src/...`).
+- **"Done when"** describes what must be true. AGENTS.md §14.4 checks (lint, type check, tests, build) and §16 (definition of done) always apply in addition.
+- **Regression baseline:** v1 already has Playwright specs `e2e/m00-auth` … `m13-finance`. Each module's refactor task first runs its v1 spec to record current behaviour and defects (bug-fix pass, PRD §4), then replaces it with the v2 spec.
+
+---
+
+## Planning decisions needing approval
+
+| ID | Decision | Why | Recommendation |
+|---|---|---|---|
+| **PD1** | **Migration strategy.** DATABASE §17.1 says "`0001_baseline` generated from the v2 schema". The v1 repo has only 3 incremental migrations, because its original tables were created with `db push`. So v1 can't be rebuilt from migrations, and swapping in the whole v2 schema at once would break every v1 module in one giant pull request | Small, independently verifiable steps | **Phase 2:** create `0001_baseline` = the *current* v1 schema squashed + RLS/REVOKE, on a fresh database (D11). **Each module task:** a migration that reshapes that module's tables to the DATABASE.md v2 design (drop + create is allowed; there's no data). **Phase 14:** a final "contract" migration removes leftover v1 tables. Update DATABASE §17.1 with this wording |
+| **PD2** | **Build order vs PRD §15.1.** The PRD lists "Board + onboarding" (step 2) before "Do" modules (step 3), but the Board reads tasks, habits, focus, key dates and time blocks | Build foundations before features that depend on them | Do modules + Planning first, then the Board. Update PRD §15.1 order |
+| **PD3** | **Test database without Docker** (AGENTS §2) | No Postgres or Docker on the corporate PC | **Resolved (6 Dec 2026): database-backed tests run only in CI** (GitHub Actions Postgres service). Locally: lint, type check, unit tests, build |
+| **PD4** | **Production during the rebuild.** `production-main` (Vercel's production branch, ADL #37) deploys `plos.cloud101.in`, which holds test data only (A3), while the real daily tool stays the old Life-Board until cutover (D14). Agents push only to `stage`; Vercel builds previews for it | Keeps CI/CD continuous without risk to real data | Keep production deploying as today. Reset the production database once in Phase 2 (fresh start, D11). Confirm Vercel Preview env vars don't use the production database. Real data enters only after the release, through onboarding |
+
+**Owner inputs (resolved 6 Dec 2026):**
+- **Branching:** all work is committed and pushed to `stage`, which was branched from `production-main` (it held `main` + module agents + the Finance module). The owner opens pull requests from `stage` into `main` by hand.
+- **Uncommitted files:** the workspace file was kept, with its Notion token replaced by a prompted input. The Agent Builder line-ending change was discarded. The standalone Notion agent was moved out of the repo.
+- **PD3:** CI-only database tests.
+
+---
+
+## Phase 0: Repository preparation and guardrails
+**Goal:** the repo holds the v2 source-of-truth documents, the git setup is safe on the corporate machine, and the obsolete Docker setup is gone. No change to app behaviour.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 0.1 | **Git hygiene.** Owner confirms the `production-main` role and decides about the uncommitted `.github/agents/*` edits. Set the remote to `https://wishvesh-ujawane@github.com/wishvesh-ujawane/PLOS.git`; confirm the repo-level `user.email`/`user.name`; non-interactive fetch works | git config (local only) | `git remote get-url origin` shows the owner; `git config --local` shows the Gmail identity; `git fetch` succeeds without a prompt; `git status` is clean or the owner has decided |
+| 0.2 | **Documents into the repo.** Add PRD, DESIGN, ARCHITECTURE, DATABASE, API and AGENTS at the repo root. Mark `docs/DEPLOYMENT.md`, `docs/session-templates.md` and `MOBILE-APP-PLAN.md` as superseded where they conflict. Add ADL entries #40+ recording D1–D14, AD1–AD4 and PD1–PD4 | `/*.md`, `docs/AGENT-ARCHITECT.md`, `docs/*.md` | Docs pull request merged; the ADL lists every resolved decision |
+| 0.3 | **Agent files aligned.** Add a header to every `.github/agents/*.agent.md` saying AGENTS.md and the root documents win; rewrite `LocalDBAgent` for the no-Docker setup; mark the Notion agent out of scope | `.github/agents/*` | No agent file tells an agent to use Docker, NextAuth, Server Actions or `db push` |
+| 0.4 | **Remove Docker artefacts.** Delete `docker-compose.prod-db.yml`; rewrite the Docker parts of `scripts/*.ps1` or delete those scripts; README setup without Docker | `plos-app/docker-compose.prod-db.yml`, `plos-app/scripts/*`, `README.md` | No Docker references are left (`grep -i docker` → only CI service containers, added later) |
+| 0.5 | **Test database documented (PD3).** `docs/RUNBOOK.md` → "Test database": no local database; DB tests run in CI; never point `.env*` at staging/production. `.env.example` comments updated (no Docker, no local prod mirror) | `docs/RUNBOOK.md`, `.env.example` | Runbook and env example match PD3 |
+| 0.6 | **v1 defect inventory.** Static audit now (code reading); E2E baseline of the m00–m13 specs once CI has Postgres (Phase 1.6/1.7). Defects recorded as GitHub issues labelled `module:<name>`, `v1-bug` (Planning is known to be broken, D6) | GitHub issues only | Static findings recorded; E2E baseline added once CI is ready |
+
+**Dependencies:** none. **Database/API changes:** none. **Tests:** none new; 0.6 records the baseline.
+**Phase done when:** documents merged, git verified, Docker removed, local databases work, defect issues exist.
+
+---
+
+## Phase 1: Platform upgrade (D2)
+**Goal:** v1 runs on the target stack with the v1 features unchanged. Each step is its own pull request and keeps the m00–m13 baseline no worse.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 1.1 | **Tooling base.** Node 24 (`.nvmrc`, `engines`); TypeScript strict flags (ARCHITECTURE §2, AGENTS §9) with errors fixed or listed; ESLint 9 flat config + Prettier; `server-only` marker package | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `.prettierrc*` | Lint, type check and build pass on Node 24 |
+| 1.2 | **Next.js 14 → 16 and React 18 → 19.** Run the official codemods; `middleware.ts` → `proxy.ts` (same behaviour for now); async request APIs | `src/proxy.ts`, `src/app/**`, `next.config.*` | Build passes; v1 E2E baseline is no worse |
+| 1.3 | **Tailwind 3 → 4 + DESIGN tokens.** Move the config into CSS; define every DESIGN §3–§6 token (light + dark) and the motion tokens (§11.2); the v1 generic dark theme removed | `src/app/globals.css`, `tailwind` config removed/minimal, `postcss.config.*` | Every page renders using the tokens; contrast pairs from DESIGN §3.1 verified; light/dark follow the system |
+| 1.4 | **Prisma 6 → 7.** `pg` driver adapter, `prisma.config.ts`, client stored on a global; transaction-mode pool settings (ARCHITECTURE §6.1) | `prisma/*`, `src/lib/db.ts` | App runs against `plos_dev`; `prisma generate` runs in CI |
+| 1.5 | **Dependency clean-up** (ARCHITECTURE §2.4). Remove `canvas-confetti`, `@vercel/analytics`, `nodemailer`, `zustand` (→ React state/context), `lru-cache`, `gray-matter` (personas → TS constants), `slugify` (→ helper). Add the Radix packages, `@date-fns/tz` | `package.json`, affected components, `src/lib/ai/personas.ts` | The removed packages are gone from `package.json`/lockfile; behaviour unchanged |
+| 1.6 | **Test tooling.** Vitest (unit + integration projects); Playwright projects for desktop Chromium + Pixel 7; `@axe-core/playwright`; test database reset helper; factories folder; `AI_PROVIDER=fake` hook point | `vitest.config.ts`, `playwright.config.ts`, `tests/**` | `npm run test` and `npm run test:e2e` run locally against `plos_test` |
+| 1.7 | **CI rebuild** (ARCHITECTURE §16.1). Node 24; lint → type check → format check → unit → integration (Postgres service container on the GitHub runner) → build → E2E + axe; required checks on `main` | `.github/workflows/ci.yml` | A pull request shows all checks; merge is blocked on failure |
+
+**Dependencies:** Phase 0. **Database/API changes:** none (same v1 schema). **Tests:** v1 E2E baseline per step; tooling smoke tests.
+**Phase done when:** the stack matches ARCHITECTURE §2, CI is green with the full pipeline, and the v1 features behave as before (or as documented in the defect issues).
+
+---
+
+## Phase 2: Shared foundations and fresh database baseline
+**Goal:** the cross-cutting libraries and the database guardrails every later task relies on.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 2.1 | **`lib/env`** with a Zod-validated server schema (ARCHITECTURE §11.2, API §12) and client exports for the two `NEXT_PUBLIC_*` values; v1 env names that are no longer used removed | `src/lib/env.ts`, `.env.example` | The app refuses to start with a missing required variable; `process.env` is used nowhere else (lint rule) |
+| 2.2 | **`lib/errors`, `lib/logger`, `lib/http`** (route wrapper: auth-mode declaration, origin check, Zod parsing, envelope, `X-Request-Id`, `no-store`, error mapping per API §5) | `src/lib/errors.ts`, `logger.ts`, `http.ts` | Unit tests: error mapping table, redaction (no body/amount/email in output), envelope shapes |
+| 2.3 | **`lib/dates`, `lib/money`, `lib/ids`** (IST calendar maths, en-IN formatting and compact lakh/crore form, Decimal ↔ string) | `src/lib/dates.ts`, `money.ts`, `ids.ts` | Unit tests incl. edge cases: midnight IST, month ends, 29 Feb, ₹1,85,000 formatting |
+| 2.4 | **Fresh baseline migration (PD1).** Archive the v1 migrations; `0001_baseline` = the current schema squashed + RLS on every table + `REVOKE` for `anon`/`authenticated` + default privileges; reset `plos_dev`, `plos_test`, staging and production (D11, PD4) | `prisma/migrations/0001_baseline/*` | `prisma migrate deploy` works on an empty database; the database matches the schema |
+| 2.5 | **Schema guard checks in CI** (DATABASE §17.1): migrate status clean; RLS enabled + no `anon`/`authenticated` grants; every user-owned table has `user_id` + index; no drift | `tests/integration/schema-guards.test.ts`, CI | CI fails if a table without RLS is added (verified with a temporary failing case) |
+| 2.6 | **Rate limits + repeat-safe requests:** `rate_limits` and `idempotency_keys` tables; wrapper support (API §3.6, §11) | Migration, `src/server/auth/rate-limit.ts`, `src/lib/http.ts` | Integration tests: a limit is hit → 429 + `Retry-After`; the same key returns the stored response; a different body → 409 |
+| 2.7 | **Route auth sweep test:** lists every route handler and checks no session → 401 (except Public), non-GET with a foreign Origin → 403 | `tests/integration/auth-sweep.test.ts` | The sweep runs in CI and covers new routes automatically |
+
+**Dependencies:** Phase 1. **Database changes:** baseline, `rate_limits`, `idempotency_keys`. **API changes:** none visible.
+**Phase done when:** every later handler can be written as "wrapper + service" and the schema guards protect every later migration.
+
+---
+
+## Phase 3: Authentication and account (AD3)
+**Goal:** the in-house session auth replaces NextAuth and passes the full ARCHITECTURE §7.5 checklist before any other module changes.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 3.1 | **Schema:** `users` reshaped (DATABASE §5.1), `sessions` (hash), `password_reset_tokens`; NextAuth `Account`/`VerificationToken` dropped | Migration, `prisma/schema.prisma` | Schema guards pass |
+| 3.2 | **Session module:** create/validate/renew/delete, cookie flags, `requireUser()`; `proxy.ts` cookie-presence redirect + security headers (ARCHITECTURE §7.4) | `src/server/auth/session.ts`, `require.ts`, `src/proxy.ts`, `next.config.*` | Checklist #4, 7–10, 15, 18 pass |
+| 3.3 | **Endpoints** `sign-up` (only when there are 0 users; serialisable transaction), `sign-in` (generic errors, dummy bcrypt comparison, rate limits), `sign-out`, `forgot`, `reset` (Resend email, single-use hashed token, all sessions deleted), `POST /api/me/password` | `src/app/api/auth/*`, `src/server/auth/*`, `src/server/notifications/email.ts` (minimal) | Checklist #1–3, 5, 6, 11–14, 20 pass |
+| 3.4 | **Remove NextAuth and dev routes:** delete `next-auth`, `@auth/prisma-adapter`, `/api/dev/*`, `auth.config.ts` and the NextAuth cookie helpers; `(app)/layout.tsx` uses `requireUser()` | `src/lib/auth*.ts` removed, `src/app/(app)/layout.tsx`, `package.json` | `grep next-auth` → nothing; build passes |
+| 3.5 | **Login/forgot/reset pages** rebuilt with DESIGN components (auth card, field errors, reason banner, paste allowed, autocomplete) | `src/app/(auth)/*`, `src/features/auth/*` | Checklist #19; axe clean; v1 `m00-auth.spec` replaced by the v2 spec |
+| 3.6 | **`/api/me` GET/PATCH** (settings fields from DATABASE §5.1) + `/api/status` | `src/app/api/me/*`, `src/app/api/status/*`, `src/server/user/*` | Integration tests; `/api/status` returns no personal or config data |
+
+**Dependencies:** Phase 2. **Tests:** **all 20 cases in ARCHITECTURE §7.5** (integration + E2E) + the auth sweep.
+**Phase done when:** the §7.5 checklist is fully green, NextAuth is gone, and a security review of the auth module is recorded (AGENTS §11).
+
+---
+
+## Phase 4: App shell and design-system components
+**Goal:** every shared component and layout from DESIGN §7–§8, so module screens are just assembly.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 4.1 | **Primitives:** Button, Card (alert/focus/pillar variants), Badge/Chip (count, status, pillar, AI, filter), Notice/Banner, Skeleton, EmptyState, ErrorState, Progress (bar + target marker + score scale), Stat/Money value | `src/components/ui/*` | A dev-only `/_design` page (not linked; 404 in production) shows every variant in both themes; axe clean |
+| 4.2 | **Overlays with Radix:** Dialog, Sheet (mobile), Side panel, Menu, Popover, Tooltip, Tabs, Toast (sonner, DESIGN §8.14 rules) | `src/components/ui/*` | Focus trapping, Esc and focus return verified in E2E on the design page |
+| 4.3 | **Lists and forms:** ListRow, TaskRow, ActionItem, form field anatomy, Money input, number+unit, score control, mood/energy control, file drop, segmented control, Stepper, DayNavigator, Checklist | `src/components/ui/*` | Keyboard and screen-reader names per DESIGN §13 |
+| 4.4 | **Charts:** in-house SVG line, bar, stacked bar, sparkline + text summary + "Show as table" | `src/components/ui/charts/*` | Accessible names; reduced-motion respected |
+| 4.5 | **App shell:** sidebar (groups per DESIGN §7.1 incl. Planning), top bar, mobile tab bar with the Capture centre item, More sheet, command palette (cmdk), keyboard shortcuts (with a switch-off setting), page banners (offline / session / AI paused / stale) | `src/components/layout/*`, `src/app/(app)/layout.tsx` | Navigation E2E at desktop and Pixel 7; safe-area handling; banner priority |
+| 4.6 | **Client data conventions:** TanStack Query provider and defaults (API §13.3 retry policy), query-key conventions, instant-update helper with rollback, error boundary per page region, `Idempotency-Key` helper | `src/lib/query.ts`, `src/components/layout/RegionBoundary.tsx` | Unit-tested helpers; a demo region shows loading/empty/error |
+
+**Dependencies:** Phase 1.3 (tokens), Phase 3 (layout uses the session). Can run *(parallel)* with Phase 5 after 4.5. **Database/API changes:** none. **Tests:** E2E + axe on the design page and the shell (desktop and Pixel 7, both themes); unit tests for the 4.6 helpers.
+**Phase done when:** DESIGN §8 components exist with all their states, the shell matches DESIGN §7 and §12, and axe is clean on the shell and the design page.
+
+---
+
+## Phase 5: Core model and platform services
+**Goal:** the cross-module data that everything else references: pillars, AI action log, people and key dates, tokens, nudges, jobs.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 5.1 | **Pillars:** table (DATABASE §6.1) + creation at sign-up (the 8 defaults; the same service is used by the seed); `GET /api/pillars`, `PATCH /api/pillars/:id`, `POST /api/pillars/reorder` | Migration, `src/server/pillars/*`, `src/app/api/pillars/*` | Sign-up creates exactly 8 pillars; integration tests incl. another user's id → 404 |
+| 5.2 | **AI action log and approvals core (no AI yet):** `ai_actions` table; action registry skeleton; risk-tier function; generic approve/reject/undo/bulk service; `GET /api/approvals`, `/api/ai-actions/:id` (+ approve, reject, undo, bulk); Approvals page + Board-ready approvals component | Migration, `src/server/ai/actions/*`, `src/server/approvals/*`, `src/app/api/{approvals,ai-actions}/*`, `src/app/(app)/approvals` | Unit tests for tier rules (PRD §8.4 table); integration tests for approve (re-validates, re-checks ownership), undo window, expiry |
+| 5.3 | **Nudges framework:** `nudges` table (text `kind`, dedupe key, partial unique index); detector registry; v1 detectors ported (stale goal, broken streak, overdue tasks, empty plan); dismiss/act endpoints used by the Board later | Migration, `src/server/nudges/*` | Unit tests per detector; repeating a run produces no duplicate nudges |
+| 5.4 | **Jobs framework (AD1):** `job_runs` table; `POST /api/cron/tick` (secret, 202, `after()`); job registry with "due" checks per user in IST; claiming a run by unique key; retry ≤3; daily upkeep job (retention rules from DATABASE §16 for the tables that exist so far) | Migration, `src/server/jobs/*`, `src/app/api/cron/tick` | Integration tests: wrong secret → 401; two ticks don't run a job twice; upkeep purges expired sessions and idempotency keys |
+| 5.5 | **People, contacts, key dates:** tables + API (API §7.14) + Relations page (DESIGN §14.8) + key-date reminder detector | Migration, `src/server/relations/*`, `src/app/api/{people,contacts,key-dates}/*`, `src/app/(app)/relations` | Yearly next-occurrence incl. 29 Feb; out-of-touch detector; E2E: add a person + key date + log a contact |
+| 5.6 | **Personal access tokens:** `api_tokens` table + `requireToken(scope)` + `/api/tokens` (create shows the secret once, list, revoke) + Settings → Connections | Migration, `src/server/auth/tokens.ts`, `src/app/api/tokens/*`, `src/app/(app)/settings/connections` | Integration tests: HMAC check, scope, revoked, origin mismatch; the secret never appears in a response after creation or in logs |
+
+**Dependencies:** Phases 2–4. **Database changes:** `pillars`, `ai_actions`, `nudges`, `job_runs`, `people`, `contact_logs`, `key_dates`, `api_tokens`. **API changes:** as listed (API §7.3 pillars, §7.14, §7.16, §7.17 tokens, §9 tick).
+**Phase done when:** these tables exist with RLS, their endpoints match API.md, and the tick runs locally when triggered by hand.
+
+---
+
+## Phase 6: "Do" modules (refactor and bug-fix pass, one module per pull request)
+**Goal:** the everyday modules match v2 (pillars, AI provenance, DESIGN states) with their v1 defects fixed.
+
+Each task follows the same steps:
+1. Run the v1 spec and open defect issues.
+2. Migration to reshape the tables (PD1).
+3. Repository and service.
+4. Route handlers per API.md.
+5. `features/<module>` UI with DESIGN components and states.
+6. Replace the v1 E2E spec.
+
+| # | Task | Database changes | API (API.md) | Key tests | Done when |
+|---|---|---|---|---|---|
+| 6.1 | **Tasks + subtasks + ranking feedback** | `tasks` (pillar, planned_for, completed_at, repeat, source, ai_action_id, undo_until), `subtasks`, `ranking_feedback` | §7.5 | Views (TODAY/WEEK/OVERDUE/INBOX/ALL/DONE) via indexes; completing a repeating task creates the next one; AI badge + undo through `ai_actions`; cursor pagination | `m02` replaced; defect issues closed |
+| 6.2 | **Projects** | `projects` (stage replaces status, business_id nullable, added in 9.x) | §7.6 | "Focus now" count nudge; stage mapping | `m03` replaced |
+| 6.3 | **Habits + logs** | `habits` (ritual_type, pillar), `habit_logs` (row = done) | §7.6 | Streaks, work-mode filter | `m04` replaced |
+| 6.4 | **Inbox** (Ideas merged) | `inbox_items`; `ideas` dropped | §7.6 | Capture/park/convert to a task or project; capture from the shell (4.5) | `m10` replaced |
+| 6.5 | **Daily entries + journal** | `daily_entries` (replaces `daily_plans`), `journals` | §7.7 | Autosave with `expectedUpdatedAt` → 409; recent-days strip; Tiptap JSON only | `m07` replaced |
+| 6.6 | **Goals (manual measure first)** | `goals` (pillar + measure columns + CHECK) | §7.6 | Measure consistency CHECK; on-track status calculation; other measures added in 9.x/11.x | `m06` replaced |
+| 6.7 | **Focus + visions + signed uploads** | `focuses` (one ACTIVE partial unique), `visions` | §7.4 | One active focus; signed upload (Storage mocked in tests); image deleted with its vision | New spec |
+| 6.8 | **Learning** | `learning_items` (pillar, exam, voucher) | §7.14 | Voucher/exam alerts (detectors registered in 5.3) | `m09` replaced |
+
+**Dependencies:** Phases 4–5. 6.1–6.8 can be done in any order after 6.1 *(parallel)*, but each is a separate pull request.
+**Phase done when:** every Do module passes its v2 spec in both viewports and both themes, with ownership tests and no open `v1-bug` issues for these modules.
+
+---
+
+## Phase 7: Planning rebuild (D6)
+**Goal:** a working time-blocked day per PRD §7.20, tested thoroughly (FR-PLN-09).
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 7.1 | **Pure planning engine:** create a day from the template once; overlap detection; free-slot calculation; applying a proposal (only movable, unlocked blocks); rule-based fill with Today tasks | `src/server/planning/rules.ts` | Unit tests cover all FR-PLN rules and edge cases (0/1440 bounds, locked blocks, overlaps) |
+| 7.2 | **Schema:** `template_blocks` (replaces `time_block_templates`), `time_blocks` reshaped (CHECKs), `daily_entries.work_mode/plan_created_at` used | Migration | Schema guards pass |
+| 7.3 | **Templates API + Settings → Profile & routine editor** (same timeline component) | `src/app/api/planning/templates*`, `src/app/(app)/settings/routine` | E2E: edit a WFH template |
+| 7.4 | **Day API:** get day (creates it once), blocks CRUD, complete (completes the linked task too), schedule-task, work-mode change, reset | `src/server/planning/*`, `src/app/api/planning/days/*`, `blocks/*` | Integration tests incl. the two-way task/block completion |
+| 7.5 | **Proposals:** `fill` (rule-based) and `replan` stub (returns the fill proposal with `aiStatus: FALLBACK` until Phase 10); apply selected changes through `ai_actions` | `src/app/api/planning/{days/:date/fill,days/:date/replan,proposals/*}` | Accepting some changes applies only those; overlaps block re-planning (409) |
+| 7.6 | **Planning UI** (DESIGN §8.26, §14.4a): timeline, drag + keyboard/menu moves, overlap chips, unscheduled list/sheet, before/after review panel | `src/features/planning/*`, `src/app/(app)/planning` | E2E (FR-PLN-09): create day → edit block → schedule task → fill/re-plan → accept some → reload and verify; axe clean |
+
+**Dependencies:** 6.1 (tasks), 6.3 (habits), 6.5 (daily entries), 5.2 (proposals). **Database changes:** `template_blocks`, `time_blocks`. **API changes:** API §7.8. **Tests:** FR-PLN-09 unit + integration + E2E.
+**Phase done when:** FR-PLN-01…09 pass and `m05` is replaced by the v2 spec.
+
+---
+
+## Phase 8: Board, pillar pages and ranking (rule-based)
+**Goal:** the Life Board home works end to end, using rules only, from real module data.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 8.1 | **Ranking engine (pure):** gathers candidates from modules; the PRD §8.3 formula; routine/time-fit from the planning template; feedback (snooze, not relevant); reasons generated by rules | `src/server/ranking/*` | Unit tests: ordering cases, neglect boost, snooze hides, ≤3/≤5 limits |
+| 8.2 | **`daily_rankings`** table + recompute (morning job and `after()` hooks on task/habit/import changes) | Migration, `src/server/jobs/morning.ts` | The ranking is stored for the day; recomputing is repeat-safe |
+| 8.3 | **Board aggregate:** `GET /api/board` (API §7.3) with parallel reads; One Thing suggestion; Now/Next blocks; open nudges ≤5; approvals top 3; pillar cards; focus; visions; key dates | `src/server/board/*`, `src/app/api/board` | Integration test: a single request; p95 measured locally; `aiStatus` is `FALLBACK` until Phase 10 |
+| 8.4 | **Board UI** (DESIGN §14.1): every section, empty sections hidden, inline capture, mobile order + desktop two columns | `src/features/board/*`, `src/app/(app)/board` (becomes the home route) | E2E J2 (morning plan) with rule-based items; axe clean |
+| 8.5 | **Pillar detail** `GET /api/pillars/:key` + page (DESIGN §14.2) | `src/server/pillars/*`, `src/app/(app)/pillars/[slug]` | Signals, score history (empty until reviews), autosaved status text |
+| 8.6 | **Remaining "all pillars" detectors:** focus ended, Focus-now project count, vision date, inbox waiting, scheduler not running, backup older than 35 days | `src/server/nudges/detectors/*` | Unit tests per detector |
+| 8.7 | **Remove the v1 Dashboard** (`/dashboard` redirects to `/board`; v1 dashboard components deleted) | `src/app/(app)/dashboard`, `src/components/dashboard/*` | `m01` replaced by the Board spec |
+
+**Dependencies:** Phases 5–7. **Database changes:** `daily_rankings`. **API changes:** `GET /api/board`, `GET /api/pillars/:key`. **Tests:** ranking unit tests, Board integration (one request), E2E J2.
+**Phase done when:** FR-BRD-01…09 pass with rule-based content, and the Board loads in one request.
+
+---
+
+## Phase 9: Finance (imports, planner sync, views)
+**Goal:** spending comes from Finance Clarity, plans from the Master Planner (direct sync), and budgets, net worth, goal funding and loans are calculated (PRD §7.9).
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 9.1 | **Schema:** `finance_categories`, `finance_category_aliases`, `finance_note_rules`, `import_batches`, `finance_transactions` (all CHECKs + fingerprint unique); v1 `finance_accounts`/`budgets` dropped | Migration | Schema guards; CHECK tests (card payment method on an income row rejected, etc.) |
+| 9.2 | **CSV parser (pure):** header detection v1/v2, quoting, `""`, line breaks inside cells, BOM, `\r\n`, formula-guard removal, row validation (FR-FIN-01a), the `card-purchase` alias | `src/server/imports/finance-clarity/csv.ts`, `v1.ts`, `v2.ts` | Exhaustive unit tests from PRD §7.9.1 using fake fixture files |
+| 9.3 | **Classifier + fingerprint (pure):** FR-FIN-01b order, savings corrections → RECONCILIATION, note rules (v1 only), category class, `#biz-` tag extraction, fingerprint with occurrence index | `.../classify.ts` | Unit tests for every rule and the duplicate cases |
+| 9.4 | **Import pipeline + API:** preview → mappings → confirm/discard/history (API §7.11); preview JSON cleared; expiry in upkeep | `src/server/imports/*`, `src/app/api/imports/*` | Integration: all-or-nothing rollback; re-import → 0 new rows; overlapping exports import only new rows; an expired preview is rejected |
+| 9.5 | **Import wizard UI** (DESIGN §9.5) | `src/features/imports/*`, `src/app/(app)/finance/import` | E2E J5 (CSV part) incl. invalid rows, unmapped categories, the `Unknown` chip |
+| 9.6 | **Planner snapshots:** tables (`planner_snapshots`, `planner_holdings`, `planner_line_items`, `planner_goals`), planner Zod schema (matches `planner-store.ts`), liquidity rule, file-upload path (`POST /api/imports/planner`), `IMPORT_SAMPLE_DATA` | Migration, `src/server/imports/planner/*` | Integration: an identical upload → `UNCHANGED`; totals are correct |
+| 9.7 | **External ingest:** `POST /api/ext/v1/ingest/planner` + CORS preflight per token origin (API §8) | `src/app/api/ext/v1/ingest/planner/*` | Integration: wrong origin/scope/revoked → 401/403; identical content → `UNCHANGED`; preflight headers |
+| 9.8 | **Planner-side "Sync to PLOS"** (in the `master-financial-planner` repo; its own pull request in that repo, same git rules) | Planner `Privacy & backup` page + settings | Manual + automated test in the planner repo: CREATED/UNCHANGED/401/422 messages; one retry on network errors |
+| 9.9 | **Finance read APIs + views:** overview, transactions, budgets (plan lines × categories), net worth, holdings, loans + `liability_terms` + prepayment preview, categories/aliases/note-rules CRUD (re-classifies rows on a class change) | `src/server/finance/*`, `src/app/api/finance/*`, `src/features/finance/*` | Integration: budget maths; re-classification updates only `CATEGORY` rows; the transaction list is read-only; E2E for the Finance tabs |
+| 9.10 | **Finance detectors + goal measure `PLANNER_GOAL`:** budget line ≥90%, no salary, unattributed spike, savings spent, stale import or snapshot, goal funding behind, emergency fund low | `src/server/nudges/detectors/finance.ts`, `src/server/goals/*` | Unit tests per detector; a goal's progress follows its planner goal |
+| 9.11 | **Remove manual-entry remains:** v1 transaction forms/dialogs, the `log_expense`/`log_income` chat actions (D4) | `src/components/finance/*`, `src/lib/ai/actions.ts` | `m13` replaced; no create-transaction UI or API exists |
+
+**Dependencies:** Phases 5–6 (tokens, nudges, goals). 9.8 needs 9.7 deployed to staging.
+**Phase done when:** FR-FIN-01…14 (MVP parts) pass, J5 E2E passes for both CSV and planner sync, and imported totals match the source exactly.
+
+---
+
+## Phase 10: AI brain (Portkey)
+**Goal:** AI adds wording, memory, chat and proposals on top of the working rule-based system (PRD §8; ARCHITECTURE §9).
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 10.1 | **Gateway + Portkey adapter + fake provider:** model routing by size; time limits; no SDK retries; do-not-track; `ai_usage` table and logging; other adapters kept but switched off (D5); `User.aiProvider` ignored and the selector UI hidden | `src/server/ai/gateway.ts`, `providers/*`, migration (`ai_usage`) | Unit tests with the fake provider: routing, timeout → `AI_TIMEOUT`, usage row written, no personal data in metadata |
+| 10.2 | **Structured output + guardrails:** Zod validation with one retry; health/finance post-checks; plain-text renderer with a whitelist | `src/server/ai/guardrails.ts`, `src/components/ui/AiText.tsx` | Unit tests: invalid JSON → fallback; dosing/diagnosis text replaced; no HTML rendered |
+| 10.3 | **Context builder + data minimisation** | `src/server/ai/context.ts` | Unit tests: rounding money; health values only for health features; token budget drops low-salience items first |
+| 10.4 | **Memory:** `ai_memories` reshaped (pillar, sensitivity, status, provenance); extraction in `after()`; sensitivity rules in code; dedupe; REJECTED = blocked list; Memory API (§7.16) + Settings → Memory UI; Approvals shows pending memories | Migration, `src/server/memory/*`, `src/app/api/memories/*`, `src/features/memory/*` | Unit + integration: PERSONAL/SENSITIVE → PENDING; a blocked pattern isn't re-proposed; journal extraction only when the setting is on |
+| 10.5 | **Chat:** SSE streaming (API §7.15 events), retry endpoint, read-only data tools (≤3 calls, ≤5 s each), actions → risk tiers → `ai_actions`; `chat_messages` slimmed (usage moves to `ai_usage`) | `src/server/chat/*`, `src/server/ai/tools/*`, `src/app/api/chat/*`, `src/features/chat/*` | Integration with the fake provider: Tier-1 task auto-created with undo; Tier-2 goal → PENDING; prompt-injection fixture → no Tier-3 action; `m12` replaced |
+| 10.6 | **AI wording for ranking + morning brief** (small model, batched, stored in `daily_rankings`); Board `aiStatus: OK` | `src/server/ranking/ai.ts`, `src/server/jobs/morning.ts` | The Board never waits for AI; reasons are replaced only when the AI succeeds |
+| 10.7 | **AI planning re-plan** (replaces the 7.5 stub) | `src/server/planning/ai.ts` | Proposal validated; only movable blocks change; fallback path is tested |
+| 10.8 | **Nudge AI rewording** (optional rewording, v1 behaviour kept) | `src/server/nudges/*` | Neutral titles kept (no sensitive values) |
+
+**Dependencies:** Phases 5–9 (the data the AI reads). The Portkey credentials are set in the staging/production env (owner). **Database changes:** `ai_usage`, `ai_memories` reshaped, `chat_sessions`/`chat_messages` slimmed. **API changes:** API §7.15, §7.16 memories. **Tests:** fake-provider tests in CI only; a manual check with Portkey on staging.
+**Phase done when:** PRD §8 behaviour works with Portkey on staging, every AI path has a tested fallback, and the AI tests run in CI with the fake provider only.
+
+---
+
+## Phase 11: Reflect, life modules and onboarding
+**Goal:** the remaining MVP modules: weekly review, businesses, health, onboarding (PRD §7.4, §7.10, §7.11, §7.19).
+
+| # | Task | Database changes | API | Key tests / done when |
+|---|---|---|---|---|
+| 11.1 | **Weekly review:** rule-based `weekStats`; AI draft in the background (`aiDraftStatus`); per-pillar steps; focus pillars; finalise copies values to `pillars`; proposed tasks as `ai_actions`; history | `reviews`, `review_pillars` | §7.9 | Works fully without AI (FR-REV-05); finalise runs in one transaction; E2E J7; the Reviews placeholder page replaced |
+| 11.2 | **Businesses core:** CRUD, slug, stage stepper, checklist with default stage templates, KPIs (≤5) + weekly entries, profit and loss from `#biz-` transactions, second-income tile; `projects.business_id` + `tasks.business_id` FKs enabled | `businesses`, `business_checklist_items`, `business_kpis`, `kpi_entries` | §7.12 | Integration: P&L sums, KPI limit 409, stage-change rules; E2E: create a business → KPI entry → profit appears |
+| 11.3 | **Business coach (AI)** + business detectors (inactive 14 days, KPI behind, checklist complete) + goal measure `BUSINESS_KPI` | — | §7.12 `next-steps` | Proposals ≤3 sized ≤2 h; fallback tested |
+| 11.4 | **Health core:** check-in (writes health logs + daily-entry mood/energy in one transaction), trends, medications + doses (MISSED written by the tick), checkups + done; disclaimer line | `health_logs` reshaped, `medications`, `medication_doses`, `checkups` | §7.13 | Plausibility CHECKs; E2E J4 (evening check-in); `m08` replaced |
+| 11.5 | **Health coach (AI) + health detectors** (no check-in 3 days, no workout 5 days, low sleep, dose missed, checkup due) + goal measures `HEALTH_METRIC`/`HABIT_STREAK` | — | §7.13 `coach` | Guardrail tests (no dosing/diagnosis); fallback tested |
+| 11.6 | **Onboarding wizard:** steps per FR-ONB-01; Life-Board JSON import (`POST /api/imports/lifeboard` → preview → confirm, FR-ONB-02 mapping); profile markdown → proposals (`POST /api/onboarding/profile`); routine; finance imports (links to 9.5/9.7); `onboarding/complete` | — (uses existing tables + `import_batches`) | §7.11, §7.19, §7.2 | Fake Life-Board fixture imported correctly into pillars/journal/visions/projects/inbox/reviews; E2E J1 |
+
+**Dependencies:** Phase 10 for the AI parts (11.1 draft, 11.3, 11.5, 11.6 profile); the non-AI parts depend only on Phases 5–9.
+**Phase done when:** journeys J1, J4 and J7 pass end to end, and FR-BIZ, FR-HLT (MVP), FR-REV and FR-ONB are met.
+
+---
+
+## Phase 12: Notifications and scheduled jobs
+**Goal:** reminders reach the owner by push and email, on time and only once (PRD §7.18; ARCHITECTURE §5.6–5.7).
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 12.1 | **Schema + preferences:** `notification_prefs` (defaults created at sign-up), `push_subscriptions`, `notification_logs`; `GET/PUT /api/notifications/prefs`; Settings → Notifications incl. quiet hours | Migration, `src/server/notifications/*`, `src/app/api/notifications/*` | Defaults exist for a new user; preferences validate time slots |
+| 12.2 | **Email channel** (Resend with idempotency key; neutral templates; 3 attempts across ticks) | `src/server/notifications/email.ts`, `templates/*` | Unit tests: templates contain no amounts, health values or names (fixture check) |
+| 12.3 | **Web Push:** `public/sw.js` (push + notification click only); subscription endpoints; permission UX (DESIGN §8.27); VAPID; deactivate on 404/410; fall back to email | `public/sw.js`, `src/features/notifications/*`, `src/app/api/push/*` | E2E with mocked permission; integration: 410 → inactive; failure → email |
+| 12.4 | **Dispatcher + scheduled jobs:** morning brief, evening prompt, weekly review prompt, medicine, checkup, key-date, approvals-waiting; quiet hours (medicine exempt); `POST /api/notifications/test` | `src/server/notifications/dispatcher.ts`, `src/server/jobs/*` | Integration with a fixed clock: each type sent once per slot; quiet hours respected; repeated ticks → no duplicates |
+| 12.5 | **Scheduler on Supabase** (AD1; `pg_cron` + `pg_net` + Vault) per runbook; staging is triggered by hand | `docs/RUNBOOK.md` | Production `job_runs` shows ticks every ~5 min; the Board alert appears when ticks stop (tested on staging) |
+
+**Dependencies:** Phases 5, 10–11 (content to notify about). **Database changes:** `notification_prefs`, `push_subscriptions`, `notification_logs`. **API changes:** API §7.17 (notifications/push). **Tests:** dispatcher integration with a fixed clock; push mocked E2E.
+**Phase done when:** FR-NOT-01…05 pass, and push + email work on the owner's Android phone and desktop browser on staging.
+
+---
+
+## Phase 13: Data rights, settings completion and operations
+**Goal:** everything the owner needs to run and protect PLOS on their own.
+
+| # | Task | Files / modules | Done when |
+|---|---|---|---|
+| 13.1 | **Data export** (schema-versioned JSON; Secret columns and push subscriptions excluded) | `src/server/data/export.ts`, `src/app/api/data/export` | Integration: the export contains every S1–S3 table and no Secret column |
+| 13.2 | **Restore** (all-or-nothing, `confirmation: "RESTORE"`, other sessions deleted) | `src/server/data/restore.ts`, `src/app/api/data/restore` | Round trip: export → wipe → restore gives identical counts |
+| 13.3 | **Delete account** (password + `DELETE`; cascade + Storage objects + push subscriptions deactivated) | `src/app/api/account/delete` | Integration: no rows left for the user; Storage delete called |
+| 13.4 | **Settings completion:** Diagnostics (last tick, last backup, job failures, AI usage), AI usage page, Data section, Account danger zone | `src/app/(app)/settings/*`, `src/app/api/{diagnostics,ai-usage}` | Every Settings section from DESIGN §14.13 exists |
+| 13.5 | **Backups (AD2):** `backup.yml` (manual trigger; `pg_dump` of `public` + Storage export; age encryption; 7-day artifact) + `POST /api/cron/backup-recorded`; runbook restore procedure | `.github/workflows/backup.yml`, `src/app/api/cron/backup-recorded`, `docs/RUNBOOK.md` | Workflow run on staging produces an encrypted artifact; Diagnostics shows the backup time; **restore drill** into a scratch project succeeds (DATABASE §18) |
+| 13.6 | **Retention complete:** upkeep rules for every table in DATABASE §16 | `src/server/jobs/upkeep.ts` | Integration with a fixed clock for each rule |
+
+**Dependencies:** Phases 5–12. **Database changes:** none new (retention rules only). **API changes:** API §7.18, §7.2 diagnostics/AI usage, §9 backup-recorded. **Tests:** export/restore round trip, deletion leaves no rows, retention with a fixed clock, restore drill.
+**Phase done when:** FR-DAT-01/02 pass, the restore drill is recorded in the runbook, and Diagnostics reflects real job and backup state.
+
+---
+
+## Phase 14: Hardening, contract migration and release
+**Goal:** MVP quality gates met, then cutover to `life.wishveshujawane.in` (PRD §13.1, D9, D14).
+
+| # | Task | Done when |
+|---|---|---|
+| 14.1 | **Contract migration (PD1):** drop any leftover v1 tables or columns; remove unused v1 code paths (e.g. `/backlog` hidden but kept per D7) | Schema equals DATABASE.md exactly (drift check); schema guards pass |
+| 14.2 | **Accessibility pass:** axe on every page in both themes; manual keyboard + NVDA + TalkBack run for J1, J2, J4, J5, J7 | No serious or critical issues; findings fixed or logged |
+| 14.3 | **Security review:** auth, tokens, ingest, cron endpoints, RLS, AI action pipeline, logging redaction; `npm audit` | Review recorded; critical/high findings fixed |
+| 14.4 | **Performance:** Board p95 ≤ 2 s on a Pixel-class profile over a throttled 4G connection (staging) | Measured and recorded; index or query fixes only where measured |
+| 14.5 | **Staging rehearsal:** full onboarding with the owner's real Life-Board backup, profile, Finance Clarity CSV and planner sync on **staging**; check imported data against the sources | Owner signs off that data matches (PRD §13.1 cutover condition) |
+| 14.6 | **Production go-live:** fresh production onboarding with real data; scheduler on; first manual backup | Board used for real; first backup recorded |
+| 14.7 | **Domain cutover** (PRD §13.1): `life.wishveshujawane.in` → PLOS; `plos.cloud101.in` redirects; `APP_URL`/push origin updated; planner "PLOS URL" updated; Life-Board repo archived with its last backup | The new domain serves PLOS; planner sync works against it; push works after re-subscribing |
+| 14.8 | **Success-criteria tracking set up** (PRD §16): queries or Diagnostics cards for the adoption, AI and finance metrics | The metrics are visible for the 8-week evaluation |
+
+**Phase done when:** every PRD §15.1 MVP item is delivered, PRD §16 measurement has started, and the Life-Board is retired.
+
+---
+
+## Dependency overview
+
+```
+P0 Repo prep ─▶ P1 Platform upgrade ─▶ P2 Foundations ─▶ P3 Auth ─┬─▶ P4 Shell & components ─┐
+                                                                  └─▶ P5 Core model ◀────────┘
+P5 ─▶ P6 Do modules ─▶ P7 Planning ─▶ P8 Board
+P5/P6 ─▶ P9 Finance ─┐
+P6–P9 ─▶ P10 AI brain ─▶ P11 Reflect, life modules, onboarding ─▶ P12 Notifications ─▶ P13 Data & ops ─▶ P14 Release
+```
+
+---
+
+## Recommended first task
+
+**Phase 0, task 0.1: git hygiene**, done together with the owner:
+1. The owner confirms the role of `production-main`, and decides what to do with the uncommitted edits in `.github/agents/Agent Builder.agent.md`, `PLOS.code-workspace` and the new `Agent Notion Integration.agent.md`.
+2. Set `origin` to `https://wishvesh-ujawane@github.com/wishvesh-ujawane/PLOS.git`; confirm `git config --local user.email` = `wishvesh.ujawane@gmail.com` and `user.name` = `Wishvesh Ujawane`; run a non-interactive `git fetch`.
+3. Create the branch `docs/v2-source-of-truth` from an up-to-date `main`.
+
+It is first because every later task depends on safe commits and pushes under the correct identity, and it changes no application code.
+
+**Then immediately task 0.2:** add the six approved documents and ADL entries #40+ in a docs-only pull request. From that point on, every coding agent works from the repo's own source of truth.

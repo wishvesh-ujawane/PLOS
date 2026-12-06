@@ -1,0 +1,1079 @@
+# DATABASE: PLOS v2
+
+| | |
+|---|---|
+| **Document** | Complete data model: the source of truth for the schema, migrations and data rules |
+| **Inputs** | `PRD.md` (requirements, data rules §12), `ARCHITECTURE.md` (stack, security model, jobs, backups) |
+| **Precedence** | PRD → ARCHITECTURE → DATABASE. Schema changes update this file in the same pull request as the migration |
+| **Scope** | MVP (Release 1). Items for later releases are listed in §20 and are **not** created in MVP migrations |
+
+---
+
+## 1. Technology
+
+| Item | Choice |
+|---|---|
+| Database | PostgreSQL on Supabase (major version as provisioned, 15+), region `ap-south-1` (Mumbai) |
+| Access | Prisma 7 (latest stable 7.x) with the `pg` driver adapter. **Prisma is the only way the app accesses the database** (ARCHITECTURE §6) |
+| Connections | Runtime: Supabase pooler in transaction mode (`DATABASE_URL`). Migrations/backups: direct connection (`DIRECT_URL`) |
+| Schema | `public` (Supabase Data API disabled for it, §14) |
+| Extensions | `pg_cron`, `pg_net` (scheduler, ARCHITECTURE §16.4), plus Supabase Vault for the scheduler secret. **No other extensions in MVP** |
+
+---
+
+## 2. Conventions
+
+| Topic | Rule |
+|---|---|
+| Naming | Prisma models in PascalCase singular; tables mapped to `snake_case` plural; columns mapped to `snake_case`; enums in PascalCase with UPPER_CASE values |
+| Primary keys | `id text` with a `cuid()` default (collision-safe, URL-safe, not guessable, the v1 convention). Join and log tables follow the same rule unless stated |
+| Ownership column | Every user-owned table has `user_id text NOT NULL` → `users.id` `ON DELETE CASCADE`, **including child tables** (e.g. `subtasks`). Every query can then be scoped by user without a join (ARCHITECTURE §3.3) |
+| Timestamps | `timestamptz(3)` (Prisma `@db.Timestamptz(3)`). `created_at` defaults to `now()`; `updated_at` is maintained by Prisma `@updatedAt` |
+| Calendar dates | `date`, meaning a calendar day in Asia/Kolkata (IST) |
+| Times of day | `smallint` minutes from midnight, `0–1440` |
+| Money | `numeric(12,2)`, INR, always ≥ 0 unless stated; direction comes from a separate column, never from the sign |
+| Other numbers | Measurements `numeric(8,2)`; counts `integer`; scores/ratings `smallint` |
+| Free text | `text`; lengths enforced by Zod at the API. The database enforces lengths only where the PRD sets a hard limit (transaction note ≤500) |
+| JSON | `jsonb` only for: derived caches, immutable snapshots, AI payloads, rich-text documents and small settings objects. Each `jsonb` column has a named Zod schema in the code (listed per table). **Never** used for data that is filtered, joined or constrained |
+| Soft delete | Only where the PRD needs history or restore (`archived_at`). Everything else is hard-deleted |
+| Standard columns | Marked **[std]**: `id`, `user_id`, `created_at`, `updated_at`. Append-only tables use **[std-ro]**: `id`, `user_id`, `created_at` |
+| Checks / partial indexes | Prisma can't declare `CHECK` constraints or partial indexes, so they're added as raw SQL inside the same migration (§11) |
+
+---
+
+## 3. Enums
+
+| Enum | Values |
+|---|---|
+| `PillarKey` | `HEALTH`, `FINANCE`, `CAREER`, `BUSINESS`, `RELATIONSHIPS`, `LEARNING`, `MIND`, `HOME` |
+| `ThemePref` | `SYSTEM`, `LIGHT`, `DARK` |
+| `WorkMode` | `WFH`, `WFO`, `SATURDAY`, `SUNDAY` |
+| `TokenScope` | `IMPORT_PLANNER` (MVP), `IMPORT_FINANCE`, `READ_ALL` (later releases; defined now so tokens don't need a migration later) |
+| `FocusStatus` | `ACTIVE`, `COMPLETED`, `ABANDONED` |
+| `ProjectType` | `OFFICIAL`, `PERSONAL` |
+| `ProjectStage` | `IDEA`, `FOCUS`, `LIVE`, `PARKED`, `ARCHIVED` (replaces v1 `ProjectStatus`, §19) |
+| `Priority` | `P1`, `P2`, `P3`, `P4` |
+| `TaskSource` | `MANUAL`, `AI`, `IMPORT`, `REVIEW` |
+| `RepeatRule` | `NONE`, `DAILY`, `WEEKLY`, `MONTHLY`, `YEARLY` |
+| `RitualType` | `MORNING`, `EVENING` |
+| `InboxState` | `NEW`, `PARKED`, `CONVERTED` |
+| `GoalHorizon` | `SHORT`, `MEDIUM`, `LONG` |
+| `GoalMeasure` | `MANUAL`, `PLANNER_GOAL`, `BUSINESS_KPI`, `HABIT_STREAK`, `HEALTH_METRIC` |
+| `BlockKind` | `DEEP_WORK`, `MEETING`, `BREAK`, `EXERCISE`, `MEAL`, `COMMUTE`, `PERSONAL`, `RITUAL`, `ADMIN`, `LEARNING`, `SLEEP`, `FLEX` |
+| `BlockSource` | `TEMPLATE`, `MANUAL`, `AI` |
+| `ReviewStatus` | `DRAFT`, `FINAL` |
+| `Direction` | `INCOME`, `EXPENSE` |
+| `FinanceClass` | `SPEND`, `INCOME`, `SAVING_TRANSFER`, `DEBT_PAYMENT`, `RECONCILIATION` |
+| `ClassSource` | `PAYMENT_METHOD`, `SAVINGS_CORRECTION`, `NOTE_RULE`, `CATEGORY` |
+| `PaymentMethod` | `CASH`, `BANK`, `CREDIT_CARD`, `CREDIT_CARD_PAYMENT` |
+| `SavingsCorrection` | `INCREASE`, `SPENT`, `TRANSFER` |
+| `ImportSource` | `FINANCE_CLARITY_CSV`, `PLANNER_JSON`, `PLANNER_SYNC`, `LIFEBOARD_JSON`, `PROFILE_MD`, `PLOS_EXPORT` |
+| `ImportStatus` | `PREVIEW`, `APPLIED`, `FAILED`, `EXPIRED` |
+| `PlannerSection` | `ASSET`, `LIABILITY`, `INFLOW`, `OUTFLOW` |
+| `BusinessType` | `SAAS`, `EDUCATION`, `CONTENT`, `SERVICES`, `WEBSITE` |
+| `BusinessStage` | `IDEA`, `VALIDATE`, `BUILD`, `LAUNCH`, `FIRST_REVENUE`, `GROW`, `SCALE` |
+| `BusinessStatus` | `ACTIVE`, `PAUSED`, `STOPPED` |
+| `HealthMetric` | `SLEEP_HOURS`, `STEPS`, `WORKOUT_MIN`, `WEIGHT_KG`, `WATER_L` |
+| `DataSource` | `MANUAL`, `DEVICE` (`DEVICE` reserved for future wearable sync) |
+| `DoseStatus` | `TAKEN`, `SKIPPED`, `MISSED` |
+| `LearningType` | `COURSE`, `BOOK`, `SKILL`, `CERTIFICATION` |
+| `LearningStatus` | `ACTIVE`, `COMPLETED`, `PAUSED`, `DROPPED` |
+| `ChatRole` | `USER`, `ASSISTANT` |
+| `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
+| `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
+| `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
+| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL` |
+| `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
+| `DecidedBy` | `AUTO`, `OWNER`, `SYSTEM` |
+| `Severity` | `INFO`, `WARN`, `ALERT` |
+| `NudgeSource` | `SYSTEM`, `AI` |
+| `FeedbackKind` | `SNOOZE`, `NOT_RELEVANT` |
+| `NotificationType` | `MORNING_BRIEF`, `EVENING_CHECKIN`, `WEEKLY_REVIEW`, `MEDICATION`, `CHECKUP`, `KEY_DATE`, `APPROVALS_WAITING`, `TEST` |
+| `Channel` | `PUSH`, `EMAIL` |
+| `DeliveryStatus` | `SENT`, `FAILED`, `SKIPPED` |
+| `JobStatus` | `RUNNING`, `SUCCEEDED`, `FAILED` |
+| `BacklogStatus` / `BacklogSource` | As v1 (developer-only module, PRD D7) |
+
+**Open-ended codes stored as `text`, checked against a registry in code** (so new values don't need a migration):
+- `nudges.kind` (detector names, PRD §8.6)
+- `ai_actions.type` (action registry, ARCHITECTURE §9.5)
+- `job_runs.job`
+- `ai_usage.feature`
+
+---
+
+## 4. Entity–relationship overview
+
+Grouped by domain. Every entity also belongs to `users` (`user_id`, cascade), except `rate_limits` and `job_runs`, where the user is optional. Those `user_id` links are left out of the diagram for readability.
+
+```mermaid
+erDiagram
+  users ||--o{ sessions : has
+  users ||--o{ password_reset_tokens : has
+  users ||--o{ api_tokens : has
+  users ||--|{ pillars : "has 8"
+
+  pillars |o--o{ tasks : groups
+  pillars |o--o{ goals : groups
+  pillars |o--o{ habits : groups
+  pillars |o--o{ projects : groups
+  pillars |o--o{ learning_items : groups
+  pillars |o--o{ ai_memories : groups
+  pillars |o--o{ nudges : groups
+
+  projects |o--o{ tasks : contains
+  goals |o--o{ tasks : advances
+  businesses |o--o{ tasks : drives
+  businesses |o--o{ projects : includes
+  people |o--o{ tasks : about
+  tasks ||--o{ subtasks : has
+  ai_actions |o--o{ tasks : created
+
+  habits ||--o{ habit_logs : logs
+  habits |o--o{ template_blocks : scheduled
+  template_blocks |o--o{ time_blocks : generates
+  tasks |o--o{ time_blocks : scheduled
+  habits |o--o{ time_blocks : scheduled
+  projects |o--o{ time_blocks : scheduled
+
+  reviews ||--|{ review_pillars : contains
+  pillars ||--o{ review_pillars : rated
+
+  people ||--o{ contact_logs : has
+  people |o--o{ key_dates : celebrates
+
+  import_batches ||--o{ finance_transactions : created
+  finance_categories ||--o{ finance_transactions : classifies
+  finance_categories ||--o{ finance_category_aliases : "known as"
+  businesses |o--o{ finance_transactions : "tagged #biz"
+  import_batches ||--o| planner_snapshots : created
+  planner_snapshots ||--o{ planner_holdings : contains
+  planner_snapshots ||--o{ planner_line_items : contains
+  planner_snapshots ||--o{ planner_goals : contains
+
+  businesses ||--o{ business_checklist_items : has
+  businesses ||--o{ business_kpis : tracks
+  business_kpis ||--o{ kpi_entries : records
+  business_kpis |o--o{ goals : measures
+  habits |o--o{ goals : measures
+
+  medications ||--o{ medication_doses : schedules
+
+  chat_sessions ||--o{ chat_messages : contains
+
+  users ||--o{ push_subscriptions : has
+  users ||--o{ notification_prefs : sets
+  users ||--o{ notification_logs : receives
+```
+
+**Polymorphic provenance** (by design, no foreign key):
+- `ai_memories.source_*`, `ai_actions.source_*`, `ai_actions.target_*`, `nudges.entity_*`, `inbox_items.converted_*` and `notification_logs.ref_*` hold `(type, id)` pairs that point at different tables.
+- They're used for traceability only. They're never joined for authorisation, and they're always read together with `user_id`.
+
+**Planner keys** (also no foreign key):
+- `finance_categories.plan_line_key`, `finance_categories.planner_goal_key`, `goals.planner_goal_key` and `liability_terms.liability_key` point at the planner's own stable item `id`, not at one snapshot's row. The link therefore survives every new snapshot (§7.6).
+
+---
+
+## 5. Identity and access
+
+### 5.1 `users`
+| Column | Type | Null | Default / constraint | Notes |
+|---|---|---|---|---|
+| id | text | no | PK, cuid | |
+| email | text | no | UNIQUE; CHECK `email = lower(email)` | Stored lower-cased |
+| password_hash | text | no | | bcrypt (cost 12) |
+| first_name, last_name | text | yes | | |
+| time_zone | text | no | `'Asia/Kolkata'` | Fixed for MVP; the column allows multi-user later |
+| theme | ThemePref | no | `SYSTEM` | DESIGN DD1 |
+| quiet_start_min, quiet_end_min | smallint | no | 1350, 390; CHECK 0–1440 | Quiet hours (PRD FR-NOT-04) |
+| ai_learn_from_journal | boolean | no | false | PRD FR-JRN-04 |
+| second_income_target | numeric(12,2) | yes | CHECK ≥ 0 | Business tile (FR-BIZ-06) |
+| work_mode_by_weekday | jsonb | no | `{"1":"WFO",…,"6":"SATURDAY","7":"SUNDAY"}` | Zod `WeekdayWorkModes` (FR-PLN-01) |
+| ai_provider | text | yes | | **Kept but ignored** (PRD D5) |
+| onboarded_at | timestamptz | yes | | Set when the onboarding wizard finishes |
+| created_at, updated_at | timestamptz | no | | |
+
+The "single owner" rule (sign-up only while there are 0 users) is enforced by the auth service inside a serialisable transaction (ARCHITECTURE §7.5 #3), not by a database constraint. The table stays multi-user-ready.
+
+### 5.2 `sessions` [std-ro + last_seen]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| token_hash | text | no | UNIQUE | SHA-256 of the 256-bit token; the raw token is never stored |
+| expires_at | timestamptz | no | | 30 days, renewed when <15 days remain |
+| last_seen_at | timestamptz | no | default now() | Updated at most once per 10 minutes |
+| user_agent | text | yes | | Cut to 200 characters; shown on a future "devices" list |
+
+### 5.3 `password_reset_tokens` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| token_hash | text | no | UNIQUE | SHA-256 |
+| expires_at | timestamptz | no | | +30 min |
+| used_at | timestamptz | yes | | Single use |
+
+### 5.4 `api_tokens` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| name | text | no | | e.g. "Master Planner" |
+| secret_hash | text | no | | HMAC-SHA-256(secret, `APP_SECRET`). Looked up by `id` (the token format embeds the id) |
+| scopes | TokenScope[] | no | CHECK cardinality ≥ 1 | |
+| allowed_origin | text | yes | CHECK starts with `https://` | Required for `IMPORT_PLANNER` (app rule); e.g. `https://finance.wishveshujawane.in` |
+| last_used_at | timestamptz | yes | | |
+| revoked_at | timestamptz | yes | | Revoked tokens are kept for audit |
+
+### 5.5 `rate_limits` (not user-owned)
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| key | text | no | PK | e.g. `signin:email:<sha256(email)>`, `signin:ip:<ip>`. No raw email |
+| window_start | timestamptz | no | | |
+| count | integer | no | CHECK ≥ 0 | |
+
+### 5.6 `idempotency_keys`
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| user_id | text | no | PK part 1, FK cascade | |
+| key | text | no | PK part 2 | From the `Idempotency-Key` header |
+| request_hash | text | no | | Same key + a different body → `CONFLICT` |
+| response_status | smallint | no | | |
+| response_body | jsonb | no | | Zod: the API envelope; ≤8 KB |
+| created_at | timestamptz | no | | Purged after 24 h |
+
+---
+
+## 6. Life structure, planning and reflection
+
+### 6.1 `pillars` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| key | PillarKey | no | UNIQUE (user_id, key) | Fixed set of 8 (FR-PIL-01); the colour comes from the key (DESIGN §3.3) |
+| name | text | no | | Can be renamed |
+| icon | text | no | | lucide icon name |
+| sort_order | smallint | no | | |
+| score | smallint | yes | CHECK 1–10 | Latest self-rated score (from the last final review) |
+| now_text, target_text, next_text | text | yes | | Current status; autosaved |
+| status_updated_at | timestamptz | yes | | |
+
+Pillar status lives on the pillar row (it's always one-to-one), so no separate status table is needed. Score history comes from `review_pillars`.
+
+### 6.2 `focuses` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| text | text | no | | The 90-day focus |
+| why | text | yes | | |
+| start_date | date | no | | |
+| end_date | date | no | CHECK end_date = start_date + 89 | Day 1 to day 90 |
+| status | FocusStatus | no | `ACTIVE`; partial UNIQUE (user_id) WHERE status = 'ACTIVE' | At most one active focus |
+
+### 6.3 `visions` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| title | text | no | | |
+| icon | text | yes | | User-chosen emoji |
+| image_path | text | yes | | Storage path `{userId}/vision/{id}`; never a public URL |
+| target_date | date | yes | | |
+| sort_order | smallint | no | | |
+| archived_at | timestamptz | yes | | |
+
+### 6.4 `people` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| name | text | no | | |
+| relationship | text | yes | | e.g. "Wife", "Sister" |
+| city | text | yes | | |
+| notes | text | yes | | S2 personal |
+| contact_every_days | smallint | yes | CHECK > 0 | Target contact frequency |
+| archived_at | timestamptz | yes | | |
+
+### 6.5 `contact_logs` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| person_id | text | no | FK people CASCADE | |
+| contacted_on | date | no | | |
+| note | text | yes | | |
+
+The last contact date is `max(contacted_on)` per person (indexed). It isn't copied onto `people`.
+
+### 6.6 `key_dates` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| person_id | text | yes | FK people SET NULL | |
+| title | text | no | | e.g. "Ekansh's birthday" |
+| date | date | no | | For yearly dates the year is the first occurrence; month and day drive the reminder |
+| repeats_yearly | boolean | no | true | A yearly 29 Feb date falls on 28 Feb in non-leap years |
+| lead_days | smallint[] | no | `{14,7,1}`; CHECK every value 0–60 | |
+
+### 6.7 `projects` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pillar_id | text | yes | FK pillars SET NULL | |
+| business_id | text | yes | FK businesses SET NULL | |
+| title | text | no | | |
+| description, notes | text | yes | | |
+| type | ProjectType | no | `PERSONAL` | |
+| stage | ProjectStage | no | `IDEA` | "Exactly one FOCUS" is a nudge, not a constraint (PRD FR-PRJ-02) |
+| milestones | text[] | no | `{}` | Kept from v1 |
+| emoji | text | yes | | |
+
+### 6.8 `tasks` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pillar_id | text | yes | FK pillars SET NULL | |
+| project_id | text | yes | FK projects SET NULL | |
+| goal_id | text | yes | FK goals SET NULL | |
+| business_id | text | yes | FK businesses SET NULL | |
+| person_id | text | yes | FK people SET NULL | |
+| title | text | no | | |
+| notes | text | yes | | |
+| priority | Priority | no | `P3` | |
+| due_date | date | yes | | |
+| planned_for | date | yes | | "Add to Today" for a given date; replaces v1 `todayFlag`, which went stale |
+| estimate_min | smallint | yes | CHECK 1–1440 | |
+| repeat_rule | RepeatRule | no | `NONE` | The next task is created when this one is completed (FR-TSK-03) |
+| completed_at | timestamptz | yes | | Done = `completed_at IS NOT NULL` |
+| sort_order | integer | no | 0 | |
+| source | TaskSource | no | `MANUAL` | |
+| ai_action_id | text | yes | FK ai_actions SET NULL | Set for AI-created tasks |
+| undo_until | timestamptz | yes | CHECK (undo_until IS NULL OR ai_action_id IS NOT NULL) | Tier-1 undo window (24 h) |
+
+Tier-2 (approval-needed) tasks **don't exist as rows** until they're approved. Their content waits in `ai_actions.payload`. Snooze and "not relevant" are stored in `ranking_feedback` (§9.7), not on the task.
+
+### 6.9 `subtasks` [std]
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| task_id | text | no | FK tasks CASCADE |
+| title | text | no | |
+| completed_at | timestamptz | yes | |
+| sort_order | integer | no | 0 |
+
+### 6.10 `habits` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pillar_id | text | yes | FK pillars SET NULL | |
+| title | text | no | | |
+| description | text | yes | | |
+| work_modes | WorkMode[] | no | `{}` | Empty = every day |
+| ritual_type | RitualType | yes | | NULL = normal habit (replaces v1 `isRitual` + `ritualType`) |
+| sort_order | integer | no | 0 | |
+| archived_at | timestamptz | yes | | |
+
+### 6.11 `habit_logs` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| habit_id | text | no | FK habits CASCADE; UNIQUE (habit_id, date) | A row means done that day |
+| date | date | no | | |
+| note | text | yes | | |
+
+### 6.12 `inbox_items` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| content | text | no | | |
+| state | InboxState | no | `NEW` | |
+| converted_type | text | yes | CHECK (state = 'CONVERTED') = (converted_type IS NOT NULL) | `task` \| `project` |
+| converted_id | text | yes | | Provenance only |
+
+### 6.13 `daily_entries` [std]
+One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-03), the day's work mode (FR-PLN-01) and the check-in's mood and energy (FR-HLT-01). Mood and energy are stored **only here**, not also in health logs.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | UNIQUE (user_id, date) | |
+| one_thing | text | yes | | |
+| one_thing_done_at | timestamptz | yes | | |
+| did, off_track | text | yes | | S2 personal |
+| mood, energy | smallint | yes | CHECK 1–5 | |
+| work_mode | WorkMode | yes | | NULL = weekday default |
+| plan_created_at | timestamptz | yes | | Set when the time blocks were created from the template (once, FR-PLN-03) |
+
+### 6.14 `journals` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | UNIQUE (user_id, date) | |
+| content_json | jsonb | no | | Tiptap document (Zod `TiptapDoc`); never HTML |
+| content_text | text | no | `''` | Plain-text version for search and AI extraction (only when allowed) |
+
+### 6.15 `goals` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pillar_id | text | yes | FK pillars SET NULL | |
+| title | text | no | | |
+| description | text | yes | | |
+| horizon | GoalHorizon | no | `MEDIUM` | |
+| target_date | date | yes | | |
+| measure | GoalMeasure | no | `MANUAL` | |
+| unit | text | yes | | For MANUAL |
+| target_value, current_value | numeric(14,2) | yes | CHECK ≥ 0 | For MANUAL |
+| progress | smallint | no | 0; CHECK 0–100 | Calculated when the measure isn't MANUAL |
+| planner_goal_key | text | yes | | Planner goal `id` (§7.6) |
+| business_kpi_id | text | yes | FK business_kpis SET NULL | |
+| habit_id | text | yes | FK habits SET NULL | |
+| health_metric | HealthMetric | yes | | |
+| milestones | text[] | no | `{}` | |
+| completed_at, archived_at | timestamptz | yes | | |
+
+CHECK: the reference matching `measure` is present and the others are NULL. For example, `measure = 'BUSINESS_KPI'` requires `business_kpi_id IS NOT NULL AND planner_goal_key IS NULL AND habit_id IS NULL AND health_metric IS NULL`.
+
+### 6.16 `template_blocks` [std]
+These are the routine (FR-PLN-02). Each row is a block in one work mode's default day. They replace v1 `TimeBlockTemplate.slots` JSON, so links to habits and projects are real foreign keys.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| work_mode | WorkMode | no | | |
+| start_min, end_min | smallint | no | CHECK 0 ≤ start < end ≤ 1440 | |
+| title | text | no | | |
+| kind | BlockKind | no | | |
+| movable | boolean | no | true | The AI may move it |
+| locked | boolean | no | false | Never moved |
+| habit_id | text | yes | FK habits SET NULL | |
+| project_id | text | yes | FK projects SET NULL | |
+
+### 6.17 `time_blocks` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | | |
+| start_min, end_min | smallint | no | CHECK 0 ≤ start < end ≤ 1440 | No blocks crossing midnight (FR-PLN-08) |
+| title | text | no | | |
+| kind | BlockKind | no | | |
+| movable | boolean | no | true | |
+| locked | boolean | no | false | CHECK NOT (locked AND movable) |
+| done_at | timestamptz | yes | | |
+| source | BlockSource | no | `MANUAL` | |
+| template_block_id | text | yes | FK template_blocks SET NULL | |
+| task_id | text | yes | FK tasks SET NULL | Finishing either the block or the task completes both (service rule) |
+| habit_id, project_id | text | yes | FK SET NULL | |
+| notes | text | yes | | |
+
+Overlapping blocks are **allowed** and flagged by the app (FR-PLN-04), so there's no constraint against overlaps. AI re-plan proposals are stored as `ai_actions` (type `planning.replan`), not as blocks.
+
+### 6.18 `reviews` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| week_start | date | no | UNIQUE (user_id, week_start) | Monday (IST) |
+| status | ReviewStatus | no | `DRAFT` | |
+| focus_pillars | PillarKey[] | no | `{}` | Next week's focus |
+| ai_draft | jsonb | yes | | Zod `ReviewDraft` (per-pillar summary + source references) |
+| finalised_at | timestamptz | yes | CHECK (status = 'FINAL') = (finalised_at IS NOT NULL) | |
+
+### 6.19 `review_pillars` [std]
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| review_id | text | no | FK reviews CASCADE; UNIQUE (review_id, pillar_id) |
+| pillar_id | text | no | FK pillars CASCADE |
+| score | smallint | yes | CHECK 1–10 |
+| now_text, target_text, next_text, summary | text | yes | |
+
+When a review is finalised, each pillar's `score`, `now_text`, `target_text` and `next_text` are copied to `pillars` in the same transaction.
+
+---
+
+## 7. Finance
+
+### 7.1 `finance_categories` [std]
+PLOS's own categories. Each one carries its class and its links to the planner, so budgets and goal funding need no separate budget table.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| name | text | no | UNIQUE (user_id, name) | |
+| class | FinanceClass | no | | Default class for rows matched by category (FR-FIN-03) |
+| plan_line_key | text | yes | | Planner OUTFLOW/INFLOW item `id` → budget vs actual (FR-FIN-08). Several categories can share one line |
+| planner_goal_key | text | yes | CHECK (planner_goal_key IS NULL OR class = 'SAVING_TRANSFER') | Planner goal `id` → goal funding (FR-FIN-09) |
+| archived_at | timestamptz | yes | | |
+
+### 7.2 `finance_category_aliases` [std-ro]
+Maps a **source** category name (as it appears in Finance Clarity, including `Unknown`) to a PLOS category. This is the saved mapping in the import wizard.
+
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| source_name | text | no | UNIQUE (user_id, source_name) |
+| category_id | text | no | FK finance_categories CASCADE |
+
+### 7.3 `finance_note_rules` [std]
+Only for v1-format CSV files (PRD FR-FIN-03).
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pattern | text | no | | Case-insensitive substring |
+| class | FinanceClass | no | | |
+| category_id | text | yes | FK finance_categories SET NULL | |
+| priority | smallint | no | 0 | Lower runs first |
+
+### 7.4 `import_batches` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| source | ImportSource | no | | |
+| format_version | text | yes | | e.g. `fc-csv-v2` |
+| content_hash | text | no | | SHA-256 of the normalised content |
+| status | ImportStatus | no | `PREVIEW` | |
+| preview | jsonb | yes | | Parsed rows + validation results (Zod `ImportPreview`). **Cleared** when the batch is APPLIED or EXPIRED (ARCHITECTURE §5.3) |
+| expires_at | timestamptz | yes | | PREVIEW + 24 h |
+| row_count, new_count, duplicate_count, invalid_count | integer | no | 0; CHECK ≥ 0 | |
+| totals | jsonb | yes | | Zod `ImportTotals` (sum per class) |
+| error_code | text | yes | | |
+| applied_at | timestamptz | yes | | |
+
+### 7.5 `finance_transactions` [std]
+No manual entry (PRD D4). Every row comes from an import batch and is read-only in the UI. Rows can only be re-classified when their category is re-mapped.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| import_batch_id | text | no | FK import_batches RESTRICT | Provenance |
+| occurred_on | date | no | | CSV `Date` |
+| direction | Direction | no | | CSV `Type` |
+| amount | numeric(12,2) | no | CHECK > 0 | |
+| source_category | text | no | | Name as imported (audit, re-mapping) |
+| category_id | text | no | FK finance_categories RESTRICT | Resolved through the alias |
+| class | FinanceClass | no | | Final class |
+| class_source | ClassSource | no | | `CATEGORY` rows are re-classified when their category's class changes |
+| payment_method | PaymentMethod | yes | CHECK (payment_method NOT IN ('CREDIT_CARD','CREDIT_CARD_PAYMENT') OR direction = 'EXPENSE') | v2 only |
+| savings_correction | SavingsCorrection | yes | CHECK (savings_correction IS NULL OR class = 'RECONCILIATION'); CHECK (savings_correction <> 'INCREASE' OR direction = 'INCOME'); CHECK (savings_correction NOT IN ('SPENT','TRANSFER') OR direction = 'EXPENSE') | FR-FIN-01a/01b/01e |
+| note | varchar(500) | yes | | S3 sensitive |
+| business_id | text | yes | FK businesses SET NULL | From a `#biz-<slug>` tag (FR-FIN-13) |
+| fingerprint | text | no | UNIQUE (user_id, fingerprint) | FR-FIN-05; duplicates are blocked by the database too |
+
+`updated_at` changes only on re-classification.
+
+### 7.6 Planner snapshots
+The Master Planner's backup format has `holdings`, `assets`, `liabilities`, `inflows`, `outflows` (the last four share one shape: `{id, name, amount, group}`), `goals`, `assumptions` and `profile`, and every item has a stable `id` (PRD A5). Snapshots are **immutable**: each sync or upload with new content adds a snapshot, and nothing is updated in place.
+
+#### `planner_snapshots` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| import_batch_id | text | no | FK import_batches RESTRICT; UNIQUE | |
+| content_hash | text | no | UNIQUE (user_id, content_hash) | An identical sync adds nothing (FR-FIN-06a) |
+| taken_at | timestamptz | no | | Sync/upload time |
+| total_assets, total_liabilities, liquid_assets | numeric(14,2) | no | CHECK ≥ 0 | Calculated once at import. A snapshot never changes, so these can't drift, and the net-worth trend reads only this table |
+| profile | jsonb | no | | Zod `PlannerProfile` (age, monthly income/expenses) |
+| assumptions | jsonb | no | | Zod `PlannerAssumptions` (class, expected return, short/medium/long weights) |
+
+#### `planner_holdings` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| snapshot_id | text | no | FK planner_snapshots CASCADE; UNIQUE (snapshot_id, external_id) | |
+| external_id | text | no | | Planner `id` |
+| name | text | no | | |
+| category | text | no | | e.g. "Mutual funds · Flexi cap" |
+| current_value, invested | numeric(14,2) | no | CHECK ≥ 0 | |
+| monthly_sip | numeric(12,2) | no | 0; CHECK ≥ 0 | |
+| is_liquid | boolean | no | | Worked out at import from the category by a rule in code (cash, deposits, mutual funds, debt funds, gold ETF, crypto = liquid; jewellery = not) |
+
+#### `planner_line_items` [std-ro]
+One table for the four sections that share the same shape.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| snapshot_id | text | no | FK planner_snapshots CASCADE; UNIQUE (snapshot_id, section, external_id) | |
+| section | PlannerSection | no | | ASSET / LIABILITY / INFLOW / OUTFLOW |
+| external_id | text | no | | Planner `id` (used by `plan_line_key`, `liability_key`) |
+| name | text | no | | |
+| group_name | text | no | | Planner `group` (e.g. Essential, Flexible, Loan, Home & property) |
+| amount | numeric(14,2) | no | CHECK ≥ 0 | Value / outstanding amount / monthly amount, depending on the section |
+
+#### `planner_goals` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| snapshot_id | text | no | FK planner_snapshots CASCADE; UNIQUE (snapshot_id, external_id) | |
+| external_id | text | no | | Used by `planner_goal_key` |
+| name, priority | text | no | | |
+| years | numeric(5,2) | no | CHECK ≥ 0 | Target date = `taken_at` + years |
+| current_amount, target_amount | numeric(14,2) | no | CHECK ≥ 0 | |
+| inflation_pct, step_up_pct | numeric(5,2) | no | CHECK ≥ 0 | |
+| monthly_sip | numeric(12,2) | no | CHECK ≥ 0 | |
+
+### 7.7 `liability_terms` [std]
+The planner records only the outstanding amount of each liability. The loan view's "months left" and the prepayment what-if (FR-FIN-10) need the EMI and interest rate, so the owner enters them once in PLOS.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| liability_key | text | no | UNIQUE (user_id, liability_key) | Planner liability `id` |
+| emi | numeric(12,2) | no | CHECK > 0 | |
+| annual_rate_pct | numeric(5,2) | yes | CHECK 0–60 | Needed for the interest saved by prepaying |
+
+Budgets, net worth, goal funding and loan views are **calculated**: from the latest snapshot plus `finance_transactions` plus `finance_categories` (plus `liability_terms`). There is no stored budget table; the v1 `Budget` and `FinanceAccount` tables are removed (§19).
+
+---
+
+## 8. Businesses, health and learning
+
+### 8.1 `businesses` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| name | text | no | | |
+| slug | text | no | UNIQUE (user_id, slug); CHECK slug ~ `^[a-z0-9-]{2,40}$` | Matches `#biz-<slug>` tags |
+| url | text | yes | | |
+| type | BusinessType | no | | |
+| stage | BusinessStage | no | `IDEA` | Stage changes go through approval when the AI proposes them (Tier 2) |
+| pitch | text | yes | | One line |
+| north_star_kpi_id | text | yes | FK business_kpis SET NULL | The KPI must belong to this business (service rule) |
+| revenue_target | numeric(12,2) | yes | CHECK ≥ 0 | Monthly |
+| status | BusinessStatus | no | `ACTIVE` | |
+| archived_at | timestamptz | yes | | |
+
+### 8.2 `business_checklist_items` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| business_id | text | no | FK businesses CASCADE | |
+| stage | BusinessStage | no | | Pre-filled from the default stage template in code |
+| text | text | no | | |
+| done_at | timestamptz | yes | | |
+| sort_order | smallint | no | 0 | |
+
+### 8.3 `business_kpis` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| business_id | text | no | FK businesses CASCADE; UNIQUE (business_id, name) | Max 5 active per business (service rule, FR-BIZ-03) |
+| name, unit | text | no | | |
+| target | numeric(14,2) | yes | CHECK ≥ 0 | |
+| sort_order | smallint | no | 0 | |
+| archived_at | timestamptz | yes | | |
+
+### 8.4 `kpi_entries` [std]
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| kpi_id | text | no | FK business_kpis CASCADE; UNIQUE (kpi_id, week_start) |
+| week_start | date | no | Monday (IST) |
+| value | numeric(14,2) | no | CHECK ≥ 0 |
+
+Business profit and loss is calculated from `finance_transactions` where `business_id` is set. The second-income tile is calculated from the same rows. Nothing about either is stored.
+
+### 8.5 `health_logs` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | UNIQUE (user_id, date, metric, source) | One value per metric, day and source; the check-in updates it in place |
+| metric | HealthMetric | no | | Mood and energy live in `daily_entries` |
+| value | numeric(8,2) | no | CHECK value ≥ 0 plus per-metric ranges: SLEEP_HOURS ≤ 24, STEPS ≤ 100000, WORKOUT_MIN ≤ 1440, WEIGHT_KG 20–300, WATER_L ≤ 15 | Plausibility (DESIGN §14.2) |
+| workout_type | text | yes | CHECK (workout_type IS NULL OR metric = 'WORKOUT_MIN') | |
+| source | DataSource | no | `MANUAL` | FR-HLT-08 |
+
+### 8.6 `medications` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| name | text | no | | S3 |
+| dose | text | no | | Free text as prescribed; **PLOS never calculates or suggests doses** |
+| times_min | smallint[] | no | CHECK cardinality ≥ 1; every value 0–1439 | Times of day |
+| days_of_week | smallint[] | no | `{}`; every value 1–7 | Empty = daily |
+| start_date | date | no | | |
+| end_date | date | yes | CHECK end_date ≥ start_date | |
+| active | boolean | no | true | |
+| notes | text | yes | | |
+
+### 8.7 `medication_doses` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| medication_id | text | no | FK medications CASCADE; UNIQUE (medication_id, scheduled_for) | |
+| scheduled_for | timestamptz | no | | |
+| status | DoseStatus | no | | TAKEN/SKIPPED when the owner records it; MISSED written by the tick 2 h after the scheduled time |
+| recorded_at | timestamptz | no | now() | |
+
+### 8.8 `checkups` [std]
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| type | text | no | e.g. "Blood work" |
+| interval_months | smallint | yes | CHECK 1–120 |
+| last_done_on | date | yes | |
+| next_due_on | date | yes | Calculated from last done + interval when both are set; can be edited |
+| notes | text | yes | |
+
+### 8.9 `learning_items` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| pillar_id | text | yes | FK pillars SET NULL | Learning or Career |
+| title | text | no | | |
+| type | LearningType | no | `COURSE` | |
+| status | LearningStatus | no | `ACTIVE` | |
+| provider, url, notes, level | text | yes | | |
+| progress | smallint | no | 0; CHECK 0–100 | |
+| total_units, done_units | integer | yes | CHECK done_units ≤ total_units | |
+| started_on, completed_on | date | yes | | |
+| exam_date | date | yes | CHECK (exam_date IS NULL OR type = 'CERTIFICATION') | FR-LRN-01 |
+| voucher_value | numeric(10,2) | yes | CHECK ≥ 0 | |
+| voucher_currency | char(3) | yes | CHECK IN ('INR','USD'); required when voucher_value is set | Vouchers can be in USD |
+| voucher_expires_on | date | yes | | |
+| archived_at | timestamptz | yes | | |
+
+---
+
+## 9. AI, memory, ranking and nudges
+
+### 9.1 `chat_sessions` [std]
+| Column | Type | Null | Constraint |
+|---|---|---|---|
+| title | text | no | `'New chat'` |
+| persona | text | no | `'coach'` (persona ids live in code) |
+| pinned | boolean | no | false |
+| archived_at | timestamptz | yes | |
+
+### 9.2 `chat_messages` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| session_id | text | no | FK chat_sessions CASCADE | |
+| role | ChatRole | no | | |
+| content | text | no | | S2/S3 depending on content |
+| error_code | text | yes | | Assistant failures |
+
+Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions` where `source_type = 'CHAT_MESSAGE'` and `source_id` is the message id. Neither is copied onto the message.
+
+### 9.3 `ai_memories` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| kind | MemoryKind | no | | |
+| pillar_id | text | yes | FK pillars SET NULL | |
+| content | text | no | | |
+| salience | smallint | no | 3; CHECK 1–5 | |
+| sensitivity | Sensitivity | no | `NORMAL` | Assigned by code rules; can only be raised (ARCHITECTURE §9.6) |
+| status | MemoryStatus | no | | ACTIVE / PENDING (needs approval) / REJECTED (**also the "never remember this" list**, FR-MEM-02) |
+| source_type | SourceType | no | | |
+| source_id | text | yes | | Provenance (FR-MEM-03) |
+| pinned | boolean | no | false | |
+| expires_at | timestamptz | yes | | CONTEXT memories: +90 days unless pinned |
+| last_used_at | timestamptz | yes | | |
+| use_count | integer | no | 0 | |
+
+Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row; "Never remember this" sets REJECTED.
+
+### 9.4 `ai_actions` [std]
+Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5). Tier-3 actions are never stored.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| type | text | no | | Action registry key, e.g. `task.create`, `goal.create`, `planning.replan`, `business.stage` |
+| tier | smallint | no | CHECK 0–2 | Assigned by code |
+| status | AiActionStatus | no | | |
+| payload | jsonb | no | | Zod schema per action type; for PENDING actions this is the proposal shown in Approvals |
+| reason | text | yes | | "Why this?" |
+| source_type | SourceType | no | | |
+| source_id | text | yes | | |
+| target_type, target_id | text | yes | | The entity created or changed |
+| undo_data | jsonb | yes | | Zod schema per type; only for Tier 1 |
+| undo_until | timestamptz | yes | CHECK (undo_until IS NULL OR tier = 1) | |
+| expires_at | timestamptz | yes | CHECK (status <> 'PENDING' OR expires_at IS NOT NULL) | PENDING + 7 days |
+| decided_by | DecidedBy | yes | | |
+| decided_at | timestamptz | yes | | |
+| error_code | text | yes | | When FAILED |
+
+### 9.5 `nudges` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| kind | text | no | | Detector name (registry) |
+| pillar_id | text | yes | FK pillars SET NULL | |
+| severity | Severity | no | `INFO` | |
+| source | NudgeSource | no | `SYSTEM` | |
+| title, body | text | no | | Neutral text; no money amounts or health values (they may appear in-app later, but titles stay neutral) |
+| link_url | text | yes | CHECK starts with `/` | Links inside the app only |
+| entity_type, entity_id | text | yes | | |
+| dedupe_key | text | no | Partial UNIQUE (user_id, dedupe_key) WHERE dismissed_at IS NULL AND acted_at IS NULL | `kind:entityId[:period]`; regenerating the nudge updates the open one |
+| dismissed_at, acted_at, expires_at | timestamptz | yes | | |
+
+### 9.6 `daily_rankings` [std]
+The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a derived cache, so it's stored as `jsonb`.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | UNIQUE (user_id, date) | |
+| items | jsonb | no | | Zod `RankedItems`: `[{candidateKey, kind, refId, pillarKey, score, reason, firstStep, reasonSource: RULE\|AI}]` |
+| computed_at | timestamptz | no | | |
+
+### 9.7 `ranking_feedback` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| candidate_key | text | no | | e.g. `task:<id>`, `goal-gap:<id>` |
+| kind | FeedbackKind | no | | |
+| until_date | date | no | | SNOOZE: the chosen date; NOT_RELEVANT: today + 14 |
+
+### 9.8 `ai_usage` [std-ro, user optional]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| user_id | text | yes | FK users SET NULL | |
+| feature | text | no | | Registry |
+| model | text | no | | |
+| tokens_in, tokens_out | integer | no | CHECK ≥ 0 | |
+| cost_estimate | numeric(10,4) | yes | | USD, as reported or estimated |
+| latency_ms | integer | no | | |
+| outcome | text | no | | `OK` or an error code (ARCHITECTURE §12.2) |
+
+No prompts or outputs are stored here.
+
+---
+
+## 10. Notifications and operations
+
+### 10.1 `notification_prefs` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| type | NotificationType | no | UNIQUE (user_id, type, channel) | |
+| channel | Channel | no | | |
+| enabled | boolean | no | | |
+| time_min | smallint | yes | CHECK 0–1439 | Scheduled types only (e.g. morning brief 390 = 6:30 AM) |
+
+Created with defaults during onboarding (PRD FR-NOT-01).
+
+### 10.2 `push_subscriptions` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| endpoint | text | no | UNIQUE | Push service URL |
+| p256dh, auth | text | no | | Subscription keys (S2: they allow sending pushes to the device) |
+| device_label | text | no | | e.g. "Android · Chrome" |
+| active | boolean | no | true | false after a 404/410 response |
+| failure_count | smallint | no | 0 | |
+| last_success_at | timestamptz | yes | | |
+
+### 10.3 `notification_logs` [std-ro]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| key | text | no | UNIQUE | `type:refId:slot:channel`; this is what stops duplicate sends (ARCHITECTURE §5.7) |
+| type | NotificationType | no | | |
+| channel | Channel | no | | |
+| ref_type, ref_id | text | yes | | |
+| status | DeliveryStatus | no | | |
+| attempts | smallint | no | 1; CHECK 1–3 | |
+| error_code | text | yes | | |
+| sent_at | timestamptz | yes | | |
+
+### 10.4 `job_runs` (user optional)
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| id | text | no | PK | |
+| key | text | no | UNIQUE | e.g. `morning:{userId}:{date}`, `tick:{timestamp}`, `backup:{date}` |
+| job | text | no | | Registry name, including `tick` and `backup` |
+| user_id | text | yes | FK users CASCADE | |
+| status | JobStatus | no | | |
+| attempts | smallint | no | 1; CHECK 1–3 | |
+| counts | jsonb | yes | | Zod `JobCounts` (no personal data) |
+| error_code | text | yes | | |
+| started_at | timestamptz | no | | |
+| finished_at | timestamptz | yes | | |
+
+"Last tick" and "last backup" (the PRD §8.6 alerts) are read from the latest `job_runs` row for `tick` and `backup`. No separate table is needed.
+
+### 10.5 `backlog_items` [std] (developer only, PRD D7)
+Same columns as v1: `title`, `description`, `area`, `status BacklogStatus`, `priority Priority`, `source BacklogSource`, `source_text`, `picked_at`, `shipped_at`.
+
+---
+
+## 11. Constraints and validation
+
+### 11.1 Layers of validation
+| Layer | Enforces |
+|---|---|
+| Zod (API boundary) | Shape, lengths, formats, enum values, cross-field rules shown to the user as field errors |
+| Database (this document) | Integrity that must hold whatever the code does: FKs, uniqueness (repeat-safety), `NOT NULL`, value ranges, cross-column `CHECK` rules |
+| Services | Rules spanning rows or tables: one owner at sign-up, "≤5 active KPIs", "north-star KPI belongs to the same business", ownership of referenced ids (§13), AI tiers |
+
+### 11.2 Database rules beyond FKs and NOT NULL
+Written as raw SQL in the migration that creates the table, because Prisma can't express them:
+- **Value-range CHECKs** listed in §5–§10: scores, mood/energy, minutes, progress, salience, amounts, health ranges.
+- **Cross-column CHECKs:**
+  - `goals` measure consistency
+  - `inbox_items` conversion
+  - `reviews` finalisation
+  - `tasks` undo needs an AI action
+  - `time_blocks` locked ⇒ not movable
+  - `finance_transactions` payment method / savings correction vs direction and class
+  - `finance_categories` goal key ⇒ SAVING_TRANSFER
+  - `learning_items` exam/voucher rules
+  - `ai_actions` undo/expiry rules
+- **Partial unique indexes:**
+  - `focuses` one ACTIVE per user
+  - `nudges` one open per dedupe key
+- `users.email` lower-case check.
+
+### 11.3 Foreign-key delete behaviour
+| Pattern | Rule |
+|---|---|
+| `user_id` → `users` | `CASCADE` everywhere (account deletion, PRD FR-DAT-02); `ai_usage.user_id` → `SET NULL` |
+| Child → parent it belongs to (subtasks, habit_logs, contact_logs, review_pillars, checklist items, KPIs, KPI entries, doses, chat messages, planner snapshot children, aliases) | `CASCADE` |
+| Optional link (pillar, project, goal, business, person, habit, task, template block, KPI, category on note rules) | `SET NULL` |
+| Audit links (`finance_transactions.import_batch_id`, `finance_transactions.category_id`, `planner_snapshots.import_batch_id`) | `RESTRICT`. History can't be orphaned; a category is archived, not deleted, once it has transactions |
+
+---
+
+## 12. Indexes (based on actual queries)
+
+Unique constraints listed in §5–§10 also serve as indexes and aren't repeated here. Every index starts with `user_id` where the query is per user.
+
+| Query (where it's used) | Index |
+|---|---|
+| Session lookup on every request | `sessions(token_hash)` UNIQUE |
+| Purge expired sessions / reset tokens / idempotency keys | `sessions(expires_at)`, `password_reset_tokens(expires_at)`, `idempotency_keys(created_at)` |
+| Board: open tasks by due date, overdue | `tasks(user_id, due_date) WHERE completed_at IS NULL` |
+| Board/Today: tasks planned for a date | `tasks(user_id, planned_for) WHERE completed_at IS NULL` |
+| Tasks "Done" view | `tasks(user_id, completed_at DESC) WHERE completed_at IS NOT NULL` |
+| Project / goal / business detail: linked tasks | `tasks(project_id)`, `tasks(goal_id)`, `tasks(business_id)` |
+| Subtasks of a task | `subtasks(task_id, sort_order)` |
+| Projects grouped by stage | `projects(user_id, stage)` |
+| Habit streaks for a day range | `habit_logs(user_id, date)` |
+| Inbox list | `inbox_items(user_id, state, created_at DESC)` |
+| Goals by pillar (active) | `goals(user_id, pillar_id) WHERE archived_at IS NULL` |
+| Planning day view | `time_blocks(user_id, date, start_min)` |
+| Template for a work mode | `template_blocks(user_id, work_mode, start_min)` |
+| Pillar score history | `review_pillars(user_id, pillar_id)` |
+| Last contact per person / out-of-touch detector | `contact_logs(user_id, person_id, contacted_on DESC)` |
+| Spending by month / category / class | `finance_transactions(user_id, occurred_on)`, `finance_transactions(user_id, category_id, occurred_on)` |
+| Business profit and loss / second income | `finance_transactions(user_id, business_id, occurred_on) WHERE business_id IS NOT NULL` |
+| Re-classify after a category re-map | `finance_transactions(category_id) WHERE class_source = 'CATEGORY'` |
+| Import history; expire previews | `import_batches(user_id, created_at DESC)`, `import_batches(expires_at) WHERE status = 'PREVIEW'` |
+| Latest planner snapshot; net-worth trend | `planner_snapshots(user_id, taken_at DESC)` |
+| Business checklist by stage | `business_checklist_items(business_id, stage, sort_order)` |
+| Health trends per metric | `health_logs(user_id, metric, date)` |
+| Doses due / missed detector | `medication_doses(user_id, scheduled_for)`; `medications(user_id) WHERE active` |
+| Checkups due | `checkups(user_id, next_due_on)` |
+| Learning by status | `learning_items(user_id, status)` |
+| Chat session list; messages in a session | `chat_sessions(user_id, updated_at DESC) WHERE archived_at IS NULL`; `chat_messages(session_id, created_at)` |
+| Memory retrieval for context | `ai_memories(user_id, status, pinned DESC, salience DESC, updated_at DESC)`; `ai_memories(user_id, pillar_id) WHERE status = 'ACTIVE'` |
+| Approvals inbox; expiry job | `ai_actions(user_id, expires_at) WHERE status = 'PENDING'` |
+| Action chips / "why" for a source | `ai_actions(user_id, source_type, source_id)` |
+| Open nudges (Board alerts) | `nudges(user_id, created_at DESC) WHERE dismissed_at IS NULL AND acted_at IS NULL` |
+| Active ranking feedback | `ranking_feedback(user_id, until_date)` |
+| AI usage view | `ai_usage(user_id, created_at DESC)` |
+| Push devices | `push_subscriptions(user_id) WHERE active` |
+| Diagnostics: last runs per job | `job_runs(job, started_at DESC)` |
+
+**Deliberately not indexed in MVP:** text search (`ILIKE` over a single user's small tables is fast enough), JSONB contents, and `key_dates` (all of one user's dates are loaded and the next occurrence is worked out in code). Add an index only when a measured query needs one (ARCHITECTURE §17).
+
+---
+
+## 13. Ownership and authorisation in the data layer
+- **One rule:** every user-owned row carries `user_id`; every repository query filters by the authenticated `user_id`; a row that exists but belongs to someone else is treated as not found (ARCHITECTURE §7.3).
+- **References between rows:** when a request links rows (e.g. `task.project_id`, `goal.business_kpi_id`, `time_block.task_id`), the service checks that **every** referenced id belongs to the same user before writing.
+  - Composite `(user_id, id)` foreign keys were considered and **rejected** for MVP: Prisma's `SET NULL` on composite keys would also null `user_id`.
+  - The integration test suite covers this rule instead (another user's ids → `NOT_FOUND`).
+- **Tables without a user:** `rate_limits` (keys contain hashes, not emails) and `job_runs` (`user_id` optional).
+- **Token and cron access:** use the same services with the token owner's `user_id`; the scheduler iterates users and passes each `user_id` explicitly.
+- **AI actions:** payloads hold ids only. Approving one re-checks ownership of every referenced id at that moment.
+
+---
+
+## 14. Row-level security
+The app connects as the database owner through Prisma and enforces access in code (§13). RLS here is a **second barrier** against Supabase's automatically generated APIs, not the main access control.
+
+| Control | Rule |
+|---|---|
+| RLS | `ENABLE ROW LEVEL SECURITY` on **every** table in `public`, with **no policies**. Roles that don't own the tables (`anon`, `authenticated`) can read and write nothing; the owner role used by Prisma isn't affected (RLS isn't forced) |
+| Privileges | `REVOKE ALL` on all tables and sequences in `public` from `anon` and `authenticated`, plus default privileges so future tables are also revoked |
+| Data API | Supabase Data API exposure of `public` turned off in project settings; the anon key isn't used by the app (ARCHITECTURE §6.4) |
+| Enforcement | The baseline migration contains the statements above, and every later migration that creates a table includes its `ENABLE ROW LEVEL SECURITY`. A CI check queries the catalogue and **fails if any `public` table has RLS disabled** or grants privileges to `anon`/`authenticated` |
+| Future (multi-user) | Per-user policies (`user_id = current_setting('app.user_id')`), set inside each Prisma transaction, would turn RLS into a real per-user barrier. Not needed for one owner |
+
+---
+
+## 15. Sensitive-data handling
+
+### 15.1 Classification
+| Class | Meaning | Tables / columns |
+|---|---|---|
+| **Secret** | Lets someone act as the owner | `users.password_hash`, `sessions.token_hash`, `password_reset_tokens.token_hash`, `api_tokens.secret_hash`, `push_subscriptions.p256dh/auth` |
+| **S3 sensitive** | Money and health | `finance_*`, `planner_*`, `liability_terms`, `health_logs`, `medications`, `medication_doses`, `checkups`, memories with `sensitivity = SENSITIVE`, AI payloads about money or health |
+| **S2 personal** | Private life and other people | `daily_entries`, `journals`, `people`, `contact_logs`, `key_dates`, `chat_messages`, `ai_memories` (PERSONAL), `reviews`, `pillars` status text, `visions` |
+| **S1 normal** | Everything else | Tasks, projects, habits, goals, learning, businesses, KPIs, settings, operational tables |
+
+### 15.2 Rules
+| Rule | Applies to |
+|---|---|
+| Hash, never store raw | Passwords (bcrypt), session and reset tokens (SHA-256), API token secrets (HMAC with `APP_SECRET`) |
+| Encryption | At rest by Supabase (disk-level AES-256); in transit by TLS (`sslmode=require`). No column-level encryption in MVP: the only reader is the app, so the key would sit next to the data and add little. Reconsider if PLOS becomes multi-user |
+| Minimum storage | Raw import files are never stored. `import_batches.preview` is cleared once the import is applied or expires. `rate_limits` keys use hashed emails. `sessions.user_agent` is cut short. No IP addresses are stored |
+| No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text |
+| Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
+| Export | `/data/export` includes S1–S3 data but **excludes** every Secret column and `push_subscriptions` |
+| Files | Vision images: private bucket, path `{userId}/vision/{id}`; removed with the row and on account deletion |
+| Test data | Seeds and fixtures contain only made-up data. Production data is never copied into development or test databases |
+
+---
+
+## 16. Data retention
+
+| Data | Rule | Done by |
+|---|---|---|
+| `import_batches.preview` | Cleared on APPLIED; batch set to EXPIRED and preview cleared 24 h after creation | Daily upkeep |
+| `sessions` | Deleted after `expires_at`; all of a user's sessions deleted on password reset | Daily upkeep / auth service |
+| `password_reset_tokens` | Deleted 24 h after expiry or use | Daily upkeep |
+| `idempotency_keys` | Deleted after 24 h | Daily upkeep |
+| `rate_limits` | Deleted once older than their window | Daily upkeep |
+| `nudges` | Deleted 14 days after expiry, dismissal or action | Daily upkeep |
+| `ai_actions` | PENDING → EXPIRED after 7 days; all rows deleted after 12 months | Daily upkeep |
+| `ai_memories` | CONTEXT memories expire after 90 days unless pinned; REJECTED kept (blocked list) | Daily upkeep |
+| `daily_rankings` | Kept 30 days | Daily upkeep |
+| `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
+| `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |
+| Everything else | Kept until the owner deletes it or the account | — |
+
+---
+
+## 17. Migration and seed strategy
+
+### 17.1 Migrations
+- **Fresh baseline (PRD D11):** v1 migrations are archived and replaced by `0001_baseline`, generated from the v2 Prisma schema, plus a hand-written SQL section for the CHECKs, partial indexes, RLS, and `REVOKE` / default privileges. No v1 data is migrated.
+- **One migration per change**, named `YYYYMMDDHHMM_<short_description>`, written in the same pull request as the code that needs it. `prisma db push` is never used against shared databases.
+- **Expand → contract** for every production change (ARCHITECTURE §6.2): add nullable/defaulted columns or new tables first; backfill in a separate step if needed; remove or tighten only in a later release.
+- **Order of application:** test database (CI) → staging (CI, before E2E smoke test) → production (CI job on merge to `main`).
+- **Checks in CI after migrating:**
+  1. `prisma migrate status` is clean.
+  2. Every `public` table has RLS enabled and no `anon`/`authenticated` privileges.
+  3. Every user-owned table has `user_id` NOT NULL with an FK to `users` and an index starting with `user_id`.
+  4. The Prisma schema and the database have no drift.
+- **Supabase scheduler objects** (`pg_cron` job, Vault secrets) are **not** in Prisma migrations; they hold environment-specific secrets. They're created by the runbook steps in ARCHITECTURE §16.4.
+
+### 17.2 Seeds and fixtures
+| Environment | What runs |
+|---|---|
+| Production | **No seed.** The first sign-up runs the same service functions as onboarding: it creates the 8 pillars, default notification preferences and default template blocks for each work mode |
+| Local development | `prisma/seed.ts`: one fake owner (`owner@example.test`, password from `.env.local`), the 8 pillars through the same service function, and a small fake dataset across every module (tasks, a planner snapshot from a fake backup, a fake Finance Clarity CSV import, a business with KPIs, health logs, people and key dates) |
+| Test | Each integration test file creates its own data through factories and is reset between files. E2E uses a fixed fake seed. Fixtures (`tests/fixtures`) contain fake CSV (v1 and v2, including invalid cases), fake planner JSON and fake Life-Board JSON |
+
+Seeds and fixtures **never** contain real names, amounts or dates from the owner's life (PRD principle 6).
+
+---
+
+## 18. Backup and recovery
+
+Follows ARCHITECTURE §16.5 (AD2: manual, encrypted backups run by the owner through CI).
+
+| Topic | Rule |
+|---|---|
+| Scope | `pg_dump --format=custom --schema=public` (all app tables and data) + the Storage bucket `plos-private`, encrypted together with age on the CI runner |
+| Not in the backup | `cron`/Vault objects and secrets (recreated from the runbook and the password manager). Vercel/GitHub configuration |
+| Recovery point (RPO) | Time since the last manual backup. The Board warns after 35 days (`job_runs` `backup`) |
+| Recovery time (RTO) target | ≤ 2 hours, following the runbook |
+| Restore steps | 1. Decrypt locally.<br>2. Create a new Supabase project (or a local Postgres).<br>3. `pg_restore` the dump.<br>4. `prisma migrate status` must show the dump's migration level; then `prisma migrate deploy` for any newer migrations.<br>5. Run the RLS / privileges CI check against it.<br>6. Re-upload Storage objects.<br>7. Point `DATABASE_URL`/`DIRECT_URL` at it.<br>8. Recreate the `pg_cron` job and Vault secrets.<br>9. Smoke check |
+| After a restore | Delete all `sessions` and `password_reset_tokens` (forces a fresh sign-in). Keep `api_tokens` if `APP_SECRET` is unchanged, otherwise re-create the planner token. Devices may need to re-enable push. Expire any leftover `PREVIEW` import batches |
+| Drill | One full restore into a scratch project before go-live and after any major schema change; record the date in `docs/RUNBOOK.md` |
+| Logical backup | The in-app JSON export (PRD FR-DAT-01) is a second, schema-independent copy; restore through `/data/restore` is all-or-nothing |
+| Point-in-time recovery | Not available (AD2). Accepted risk, recorded in PRD §9 |
+
+---
+
+## 19. Changes from the v1 schema
+
+The rebuild starts fresh (PRD D11), so this table is a guide for refactoring code, not a data migration.
+
+| v1 | v2 | Reason |
+|---|---|---|
+| `Account`, `VerificationToken` (NextAuth) | Removed; `password_reset_tokens` added | In-house auth (AD3) |
+| `Session` (NextAuth shape) | `sessions` with `token_hash` | Raw tokens never stored |
+| `User.workMode`, `User.aiProvider` | `users.work_mode_by_weekday` + `daily_entries.work_mode`; `ai_provider` kept but ignored | Per-day work mode; D5 |
+| `Project.status` | `projects.stage` (IDEA/FOCUS/LIVE/PARKED/ARCHIVED) | One lifecycle field instead of two that overlapped. Mapping: ACTIVE → FOCUS/LIVE, PAUSED → PARKED, ARCHIVED/ABANDONED → ARCHIVED |
+| `Task.todayFlag`, `Task.completed` | `planned_for`, `completed_at` | No stale flags; one source for "done" |
+| `SubTask.projectId` | Removed (subtasks belong to tasks only) | Project milestones cover the need |
+| `Habit.isRitual` + `ritualType` + `color` | `ritual_type` (nullable); colour removed (DESIGN tokens) | One field |
+| `HabitLog.completed` | Removed (row = done) | No ambiguous states |
+| `DailyPlan` | `daily_entries` | Merges the Life-Board journal, the One Thing, the work mode, mood and energy |
+| `Idea` | `inbox_items` | Merged with the Life-Board inbox/parked list |
+| `Goal.category` | `goals.pillar_id` + measure fields | Pillars |
+| `HealthLog` types MOOD | Moved to `daily_entries.mood` | Stored once |
+| `TimeBlockTemplate.slots` (JSON) | `template_blocks` rows | Real FKs to habits/projects |
+| `ChatMessage` provider/model/tokens, `actionsJson` | `ai_usage`; `ai_actions` | No duplicated usage data; actions are auditable |
+| `AiMemory` | + `pillar_id`, `sensitivity`, `status`, `source_type/id` | PRD §8.2 |
+| `Nudge.kind` enum | `text` + `dedupe_key` | New detectors don't need migrations |
+| `FinanceAccount`, `Budget` | Removed | Import-only finance (D4); budgets come from planner plan lines |
+| `FinanceCategory`, `FinanceTransaction` | Reshaped (`class`, aliases, fingerprint, payment method, savings correction, business) | PRD §7.9 |
+
+---
+
+## 20. Later releases (not created in MVP migrations)
+
+| Release | Tables / columns | Notes |
+|---|---|---|
+| R2 | `lab_reports` (file path, report date, status), `lab_results` (test, value, unit, reference low/high, confirmed) | S3; files in the private bucket |
+| R2 | Connector settings (GitHub repo per business, YouTube channel id) as nullable columns on `businesses`; KPI `auto_source` | Only when connectors are built |
+| Later | `finance_transactions` from Finance Clarity sync | Same table; new `ImportSource` value; token scope `IMPORT_FINANCE` already exists |
+| Later | Embedding column on `ai_memories` (pgvector) | Only if structured retrieval proves inadequate |
+| Later | `DEVICE` health logs | Enum value already exists; no schema change |
+| R3 | Bearer sessions for the Expo app | Reuse `sessions` with a `kind` column |

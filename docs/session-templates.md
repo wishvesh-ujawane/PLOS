@@ -1,3 +1,5 @@
+> **Superseded (6 Dec 2026, ADL #40).** Agent sessions now start from `AGENTS.md` and the root source-of-truth documents. Kept for history only.
+
 Type 1 — Build Session (most common)
 
 Use when: you're building a milestone

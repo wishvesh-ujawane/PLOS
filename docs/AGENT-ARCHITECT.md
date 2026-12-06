@@ -701,6 +701,79 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 **Status.** Deferred. Phase 3 slice 2. Specification frozen. Implementation not started; no agent file created. See [docs/MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md) for the full plan that Agent Builder will use to scaffold `Agent Mobile RN.agent.md` when Phase 3 slice 2 opens.
 
+### ADL #40 — PLOS v2 rebuild: project source-of-truth documents (2026-12-06)
+
+**Context.** The owner approved a rebuild of PLOS into a single AI-powered life system ("one board, one brain") that absorbs the Life-Board PWA and integrates Finance Clarity and the Master Financial Planner. Six documents were written and approved: `PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, plus `docs/IMPLEMENTATION-PLAN.md`.
+
+**Decision.** These root documents are the source of truth. Precedence for rules: PRD → DESIGN → ARCHITECTURE → DATABASE → API → AGENTS. `API.md` is authoritative for endpoint details; `DATABASE.md` for schema details. `.github/agents/*.agent.md` are subordinate. Existing code is not precedent.
+
+**Superseded earlier decisions** (where they conflict with the documents):
+- ADL #21, #28, #32, #34 (AI provider chain and per-user selection) → Portkey only, other adapters kept but off (D5).
+- ADL #27 (PWA shell without service worker) → minimal service worker for Web Push (D8).
+- ADL #33 (planner) → Planning is refactored, tested and rebuilt (D6).
+- ADL #36 (`RESET_SECRET` gate, direct reset) → emailed single-use reset tokens (ARCHITECTURE §7.1).
+- ADL #38 (Finance Tracker with manual entry, accounts, budgets) → import-first finance (D4; DATABASE §7).
+- ADL #39 (Expo mobile app) is kept, as release R3.
+
+**Consequences.** Every architectural change from now on updates the relevant document and gets an ADL entry in the same change.
+
+**Status.** Accepted.
+
+### ADL #41 — Product decisions D1–D14 (2026-12-06)
+
+| ID | Decision |
+|---|---|
+| D1 | Refactor `C:\PLOS` in place, module by module, with a bug-fix pass and tests for every module |
+| D2 | Upgrade the stack first (Node 24, Next.js 16, React 19, Tailwind 4, Prisma 7 stable) |
+| D3 | Sign-up closed once the owner account exists |
+| D4 | No manual transactions in PLOS; Finance Clarity sync is later work |
+| D5 | Portkey is the only active AI provider; other adapters stay in code, switched off |
+| D6 | Planning refactored, tested thoroughly and rebuilt in the MVP |
+| D7 | Backlog + Builder persona: developer only |
+| D8 | Notifications: in-app + email + Web Push |
+| D9 | Production domain `life.wishveshujawane.in` |
+| D10 | No AI budget cap; usage tracked |
+| D11 | Start fresh; no v1 data migrated |
+| D12 | AI risk tiers as written in PRD §8.4 |
+| D13 | Lab report extraction in R2 |
+| D14 | Old Life-Board retired after feature match and verified import |
+
+**Status.** Accepted. Details: `PRD.md` §17–§18.
+
+### ADL #42 — Architecture decisions AD1–AD4 (2026-12-06)
+
+| ID | Decision |
+|---|---|
+| AD1 | 5-minute scheduler = Supabase `pg_cron` + `pg_net` calling `/api/cron/tick` (secret in Supabase Vault) |
+| AD2 | Backups = manual, owner-triggered, age-encrypted `pg_dump` + Storage export through a GitHub Actions workflow |
+| AD3 | In-house session authentication replaces NextAuth (hashed opaque tokens, database sessions); must pass ARCHITECTURE §7.5 |
+| AD4 | Upload limits: CSV ≤ 4 MB, JSON ≤ 1 MB through the API; images straight to Storage via signed URLs |
+
+**Status.** Accepted. Details: `ARCHITECTURE.md` §18.
+
+### ADL #43 — Working agreements for the rebuild (2026-12-06)
+
+**Decision.**
+- **Branching:** all agent work is committed and pushed to `stage`, which was branched from `production-main` (it already held `main` + the module agents + the Finance module). The owner opens pull requests from `stage` into `main` by hand. Agents never push to `main` or `production-main`.
+- **Git identity:** only the personal account `wishvesh-ujawane` / `wishvesh.ujawane@gmail.com`, set at repo level. The remote URL names the account. The machine's global (corporate) git config is never used or changed.
+- **No Docker:** Docker must not be installed or required. Docker-based scripts and compose files are removed. GitHub Actions service containers are allowed in CI only.
+- **Test database (PD3):** no database on the development PC. Database-backed tests run only in CI (GitHub Actions Postgres service).
+- **Secrets:** the workspace MCP configuration takes tokens through VS Code password prompts, never stored in files.
+
+**Status.** Accepted. Details: `AGENTS.md` §2–§3.
+
+### ADL #44 — Proposed planning decisions PD1, PD2, PD4 (2026-12-06)
+
+| ID | Proposal | Status |
+|---|---|---|
+| PD1 | Migrations: `0001_baseline` = current v1 schema squashed + RLS/REVOKE on a fresh database; each module task reshapes its own tables to the v2 design; a final contract migration removes leftover v1 tables | **Proposed: awaiting owner approval** (would update DATABASE §17.1) |
+| PD2 | Build order: Do modules + Planning before the Board (the Board reads their data) | **Proposed: awaiting owner approval** (would update PRD §15.1) |
+| PD4 | Keep `main` auto-deploying to `plos.cloud101.in` during the rebuild (test data only); reset its database once in Phase 2 | **Proposed: awaiting owner approval** |
+
+**Status.** Proposed. See `docs/IMPLEMENTATION-PLAN.md`.
+
+---
+
 ---
 
 | File | Status |

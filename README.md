@@ -1,5 +1,7 @@
 # PLOS — Personal Life Operating System
 
+> **PLOS v2 rebuild in progress (Dec 2026).** The source of truth is now the root documents: [PRD.md](PRD.md), [DESIGN.md](DESIGN.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md), [API.md](API.md) and [AGENTS.md](AGENTS.md), with the plan in [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md). Where this README disagrees with them, they win. Setup instructions below are being rewritten in Phase 0.4 (no Docker).
+
 PLOS is a personal productivity & life-management web app: time-blocked daily planning, projects & tasks, habits, journaling, goals, health, learning, finance, ideas, relations, and periodic reviews — all in one workspace, with AI-assisted planning.
 
 **Status:** Phase 1 baseline shipped to Vercel. Authentication, planning, and core modules are live; AI re-plan is wired in.

@@ -1,0 +1,599 @@
+# API: PLOS v2
+
+| | |
+|---|---|
+| **Document** | How PLOS talks to its own clients and to external services: the contract for coding agents |
+| **Inputs** | `PRD.md` (requirements), `ARCHITECTURE.md` (§5 data flow, §7 auth, §8 API architecture, §9 AI, §12 errors), `DATABASE.md` (resources) |
+| **Precedence** | PRD → ARCHITECTURE → DATABASE → API for rules. **This file is authoritative for endpoint details** (paths, shapes, limits); ARCHITECTURE §8.3 is only a summary. An endpoint not listed here isn't built. A change to an endpoint updates this file in the same pull request |
+| **Scope** | MVP. Later-release APIs are listed in §14 only |
+
+---
+
+## 1. API surfaces
+
+| Surface | Base path | Caller | Auth | Versioned | CORS |
+|---|---|---|---|---|---|
+| **Internal API** | `/api/…` | PLOS web app (same origin) | Session cookie | No: it ships in the same deployment as its only client | None (same-origin only) |
+| **External API** | `/api/ext/v1/…` | Master Planner at `https://finance.wishveshujawane.in` | Personal access token | Yes (`v1`) | Only for the token's allowed origin |
+| **Job endpoints** | `/api/cron/…` | Supabase `pg_cron` (tick), GitHub Actions (backup record) | `CRON_SECRET` | No | None |
+| **Auth endpoints** | `/api/auth/…` | Login pages | Public, rate-limited | No | None |
+| **Status** | `/api/status` | Deploy smoke check | Public, rate-limited | No | None |
+
+Server Actions and GraphQL aren't used. Every change of data goes through the endpoints below (ARCHITECTURE §3.2).
+
+---
+
+## 2. Authentication and authorisation
+
+### 2.1 Caller types
+| Caller | Credential | Where it's checked | Notes |
+|---|---|---|---|
+| Owner | `plos_session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) | `requireUser()` in the route wrapper, on **every** internal endpoint not marked Public | Session = SHA-256 hash lookup in `sessions`; expired → 401 |
+| Master Planner | `Authorization: Bearer plos_pat_<tokenId>_<secret>` | `requireToken(scope)` | HMAC check of the secret; not revoked; scope present; `Origin` equals the token's `allowedOrigin`. **Cookies are ignored on token routes** |
+| Scheduler / CI | `Authorization: Bearer <CRON_SECRET>` | `requireCron()` | Constant-time comparison. **Cookies and tokens are ignored** |
+| Public | — | — | Only `/api/auth/*` and `/api/status` |
+
+### 2.2 Authorisation rules (server-side, always)
+1. **Identity comes only from the credential.** A `userId` in a path, query or body is never accepted.
+2. **Ownership:** every id in a path or body is looked up *together with* the caller's `userId`. Not owned or missing → `404 NOT_FOUND` (existence isn't revealed).
+3. **Linked ids** (e.g. `projectId` on a task) are checked for ownership before writing (DATABASE §13).
+4. **Origin check:** every cookie-authenticated request that isn't a `GET` must have `Origin` equal to `APP_URL`; otherwise `403 FORBIDDEN`.
+5. **AI permissions:** AI-initiated writes follow the tiers in ARCHITECTURE §9.5. Endpoints that *trigger* AI (chat, coach, re-plan, review draft, profile import) create **proposals** (`ai_actions`) or Tier 0/1 changes; they never perform Tier-2 changes directly.
+6. **Token scopes:** `IMPORT_PLANNER` is the only MVP scope. Each external route declares its scope.
+7. **Sign-up** is allowed only while the `users` table is empty (PRD D3).
+
+---
+
+## 3. Request and response conventions
+
+### 3.1 Format
+| Item | Rule |
+|---|---|
+| Protocol | HTTPS only (HSTS). JSON with UTF-8. `Content-Type: application/json`, except file uploads (`multipart/form-data`, field `file`) and chat streaming (`text/event-stream`) |
+| Field names | `camelCase` in JSON (database columns are `snake_case`, DATABASE §2) |
+| Money | Strings with 2 decimals: `"1250.50"`. INR unless a `currency` field is present (learning vouchers only) |
+| Calendar dates | `"YYYY-MM-DD"` (IST calendar day) |
+| Timestamps | ISO 8601 UTC: `"2026-12-06T15:30:00.000Z"` |
+| Times of day | Integer minutes from midnight (`390` = 6:30 AM) |
+| Months / weeks | `"YYYY-MM"`; a week is identified by its Monday (`weekStart`) |
+| IDs | Opaque strings (cuid). Pillars can also be addressed by `key` (`HEALTH`, …) where stated |
+| Enums | UPPER_CASE values from DATABASE §3 |
+| Nulls | Fields that can be empty are present with `null`, never left out |
+| Unknown fields | Rejected (`422 VALIDATION_FAILED`) |
+| Caching | `Cache-Control: no-store` on every API response |
+| Request id | Every response has an `X-Request-Id` header; error bodies repeat it |
+
+### 3.2 Envelope
+- **Success:** `{ "ok": true, "data": <resource | list | null>, "meta": { "nextCursor": "…" | null } }`. `meta` is present only on paginated lists.
+- **Error:** `{ "ok": false, "error": { "code": "VALIDATION_FAILED", "message": "Safe, plain-language text", "fields": { "amount": "Enter an amount above ₹0" }, "requestId": "…" } }`. `fields` is present only for validation errors; the keys are dotted paths (`items.3.amount`).
+
+### 3.3 Status codes
+| Status | Used for |
+|---|---|
+| `200` | Read, update, action with a result |
+| `201` | Resource created (`data` = the created resource) |
+| `202` | Accepted; work continues in the background (tick, AI draft regeneration) |
+| `204` | Not used: every response has the JSON envelope (`data: null`) |
+| `4xx/5xx` | §5 |
+
+### 3.4 Resource representation
+- A resource's JSON is its DATABASE.md columns in `camelCase`, **excluding**:
+  - `userId`;
+  - every **Secret** column (DATABASE §15.1);
+  - internal columns: `fingerprint`, `contentHash`, `preview` (exposed only through the import preview endpoint), `undoData`, `secretHash`, `tokenHash`, `p256dh`, `auth`.
+- **Derived fields** added by the API are listed with their endpoint (e.g. `isOverdue`, `aiBadge`).
+- Images are never public. Resources with a stored file return `imageUrl` as a signed URL valid for 1 hour.
+
+### 3.5 Updates and concurrency
+- `PATCH` = partial update: only the fields sent are changed. `PUT` = full replace or upsert for a resource identified by a natural key (e.g. a date).
+- **Autosaved documents** (`daily-entries`, `journal`, pillar status, review pillars) accept an optional `expectedUpdatedAt`. If the stored `updatedAt` is different → `409 CONFLICT` ("This changed elsewhere. Reload"). Edits from two devices therefore never overwrite each other silently.
+
+### 3.6 Repeat-safe requests (idempotency)
+- Every `POST` that **creates** something accepts an optional `Idempotency-Key` header (any string up to 100 characters; the client uses a UUID per user action).
+  - The same key with the same body within 24 h → the original response is returned again.
+  - The same key with a different body → `409 CONFLICT`.
+  - The key is stored in `idempotency_keys`.
+- Imports, planner sync and jobs are repeat-safe by design (fingerprints, content hashes, `job_runs` keys) and don't need the header.
+
+---
+
+## 4. Validation
+
+| Rule | Detail |
+|---|---|
+| Where | Every handler parses path params, query and body with the module's Zod schema (`features/<module>/schemas.ts`) **before** calling a service. Services validate again for rules that span rows (ownership, ≤5 KPIs, …) |
+| Strings | Trimmed. Limits: titles/names ≤200; short text ≤500 (transaction note limit); long text (notes, journal text, now/target/next) ≤10,000; chat message ≤4,000 |
+| Numbers | Finite. Money ≥ 0 with at most 2 decimals; scores 1–10; mood/energy 1–5; minutes 0–1440; health values within DATABASE §8.5 ranges |
+| Dates | Real calendar dates; ranges are checked so that `from ≤ to` and they span ≤ 366 days unless stated |
+| Arrays | Bounded (e.g. `ids` ≤ 100, `leadDays` ≤ 5 values) |
+| Files | CSV ≤ 4 MB (`text/csv`, UTF-8); planner JSON ≤ 1 MB; Life-Board JSON ≤ 1 MB; PLOS export ≤ 4 MB; images ≤ 5 MB (`image/jpeg`, `image/png`, `image/webp`) through signed upload only. The type is checked from the content, not just the extension |
+| Enums | Must match DATABASE §3 |
+
+---
+
+## 5. Error conventions
+
+| Code | HTTP | When | Client behaviour (DESIGN §10) |
+|---|---|---|---|
+| `UNAUTHENTICATED` | 401 | No, invalid or expired session / token / cron secret | Pages → `/login?reason=expired`; planner shows "Reconnect PLOS" |
+| `FORBIDDEN` | 403 | Origin check failed; sign-up closed; token scope or origin mismatch; token revoked | Inline notice |
+| `NOT_FOUND` | 404 | Missing or not owned | "This item doesn't exist or was deleted" |
+| `VALIDATION_FAILED` | 422 | Input invalid (`fields` set) | Field errors + summary |
+| `CONFLICT` | 409 | Unique clash, stale `expectedUpdatedAt`, idempotency body mismatch, active focus exists | "This changed elsewhere. Reload" or a specific message |
+| `RATE_LIMITED` | 429 | Over a limit (§11); a `Retry-After` header is set | "Try again in N minutes" |
+| `PAYLOAD_TOO_LARGE` | 413 | Over the size limits in §4 | Inline file error |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Wrong content type | Inline file error |
+| `IMPORT_INVALID_FORMAT` | 422 | Unrecognised header row or JSON shape | "This isn't a Finance Clarity CSV export / Planner backup" |
+| `IMPORT_INVALID_ROWS` | 422 | One or more rows invalid (details in the preview) | Error list in the wizard |
+| `IMPORT_UNMAPPED` | 422 | Confirm attempted with unmapped categories | Mapping step |
+| `IMPORT_EXPIRED` | 422 | Preview older than 24 h or already applied | "Upload the file again" |
+| `IMPORT_SAMPLE_DATA` | 422 | Planner data still has `sampleData: true` | "This is the planner's sample data. Enter your own numbers first" |
+| `AI_UNAVAILABLE` | 503 | Provider/gateway down | Rule-based fallback + "AI is paused" banner |
+| `AI_TIMEOUT` | 504 | AI call timed out | Same |
+| `AI_INVALID_OUTPUT` | 502 | Output failed validation twice | Same |
+| `STORAGE_FAILED` | 502 | Signing or Storage error | Inline retry |
+| `INTERNAL` | 500 | Anything unexpected | Region error state + Retry |
+
+**Rules:**
+- `message` is always safe to show to the user. It never contains stack traces, SQL, provider responses, money amounts, health values, names or file contents.
+- Validation messages say how to fix the problem ("Enter an amount above ₹0").
+- **AI endpoints never fail the whole request when only the AI part fails.** They return `200` with the rule-based result and `"aiStatus": "FALLBACK"`. The `AI_*` codes are returned only by endpoints whose *only* purpose is AI output (chat, coach, re-plan).
+
+---
+
+## 6. Pagination, filtering and sorting
+
+| Item | Rule |
+|---|---|
+| Style | Cursor pagination on every list that can grow without limit (tasks, transactions, imports, chat messages, memories, approvals, reviews, notifications) |
+| Parameters | `?limit=` (default 50, max 100) and `?cursor=` (opaque; from `meta.nextCursor`) |
+| End of list | `meta.nextCursor = null` |
+| Ordering | Fixed per endpoint (stated below), always with `id` as the final tie-breaker so pages are stable. An optional `sort` parameter is accepted only where listed |
+| Filters | Explicit query parameters per endpoint. No generic filter language. Unknown parameters → `422` |
+| Small lists | Pillars, visions, habits, people, key dates, businesses, KPIs, categories, templates, push devices and tokens are returned whole, without pagination (bounded per user) |
+
+---
+
+## 7. Internal endpoints
+
+All endpoints in this section need an **owner session** unless marked **Public**. `:id` values are always checked for ownership (§2.2). Request and response fields refer to DATABASE.md resources (§3.4).
+
+### 7.1 Auth (Public, rate-limited §11)
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `POST /api/auth/sign-up` | Create the owner account (only while there are 0 users) | `{ email, password, firstName?, lastName? }` | `201 { user }` + session cookie; `403 FORBIDDEN` once an owner exists |
+| `POST /api/auth/sign-in` | Start a session | `{ email, password, callbackUrl? }` | `200 { user, redirectTo }` + cookie. `redirectTo` is a **same-site path only** (no open redirect). Wrong credentials → `401` with a generic message |
+| `POST /api/auth/sign-out` | End the current session | — | `200 { data: null }`, cookie cleared |
+| `POST /api/auth/forgot` | Send a reset email | `{ email }` | Always `200 { data: null }` (no account discovery) |
+| `POST /api/auth/reset` | Set a new password with a reset token | `{ token, password }` | `200 { user }` + a new session; all other sessions deleted. Bad/expired/used token → `422` |
+
+### 7.2 Account and settings
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/me` | Current user + settings | — | `{ user }` (profile, theme, quiet hours, `aiLearnFromJournal`, `secondIncomeTarget`, `workModeByWeekday`, `onboardedAt`) |
+| `PATCH /api/me` | Update profile/settings | Any of the fields above (except `onboardedAt`) | `{ user }` |
+| `POST /api/me/password` | Change password | `{ currentPassword, newPassword }` | `200`; other sessions deleted |
+| `POST /api/onboarding/complete` | Mark onboarding done | — | `{ user }` |
+| `GET /api/diagnostics` | Owner diagnostics (ARCHITECTURE §14) | — | `{ lastTickAt, lastBackupAt, jobFailures: [{ job, errorCode, at }], aiUsageThisMonth: { calls, tokensIn, tokensOut, costEstimate } }` |
+| `GET /api/ai-usage` | AI usage by feature | `?month=YYYY-MM` | `{ rows: [{ feature, calls, tokensIn, tokensOut, costEstimate }] }` |
+
+### 7.3 Board and pillars
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], nowNextBlocks: TimeBlock[≤2], approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK" }` |
+| `GET /api/pillars` | All 8 pillars | — | `Pillar[]` (with `score`, `nowText`, `targetText`, `nextText`) |
+| `GET /api/pillars/:key` | Pillar detail | `:key` = `PillarKey` | `{ pillar, scoreHistory: [{ weekStart, score }], signals: Signal[], goals, habits (+ streak), openTasks (≤20), memories (≤10) }` |
+| `PATCH /api/pillars/:id` | Rename / icon / status text | `{ name?, icon?, nowText?, targetText?, nextText?, expectedUpdatedAt? }` | `Pillar` |
+| `POST /api/pillars/reorder` | Change the order | `{ ids: string[8] }` | `Pillar[]` |
+
+**Derived shapes:**
+- `RankedItem` = `{ candidateKey, kind, refId, title, pillarKey, reason, firstStep, effortMin, reasonSource: "RULE"|"AI", dueDate?, aiBadge? }`
+- `PillarCard` = `{ key, name, icon, score, scoreDelta, headlineSignal, nextText }`
+- `Signal` = `{ code, text, severity, link }`
+
+### 7.4 Focus, visions and uploads
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/focus` | Active focus | — | `Focus \| null` with `dayNumber` |
+| `POST /api/focus` | Start a 90-day focus | `{ text, why?, startDate }` | `201 Focus`; `409` if one is active (close it first) |
+| `PATCH /api/focus/:id` | Edit / complete / abandon | `{ text?, why?, status? }` | `Focus` |
+| `GET /api/visions` | Vision board | — | `Vision[]` (with signed `imageUrl`) |
+| `POST /api/visions` | Add a vision | `{ title, icon?, imagePath?, targetDate? }` | `201 Vision` |
+| `PATCH /api/visions/:id` · `DELETE /api/visions/:id` | Edit / remove (deleting also removes the image) | Partial fields | `Vision` / `null` |
+| `POST /api/visions/reorder` | Change the order | `{ ids }` | `Vision[]` |
+| `POST /api/uploads/sign` | Get a signed upload URL | `{ kind: "VISION_IMAGE", contentType, sizeBytes }` | `{ uploadUrl, path, expiresAt }` (60 s). The client uploads straight to Storage, then sends `path` in `POST/PATCH /visions` |
+
+### 7.5 Tasks and ranking feedback
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/tasks` | Task views | `?view=TODAY\|WEEK\|OVERDUE\|INBOX\|ALL\|DONE&pillarId&projectId&goalId&businessId&source&cursor&limit`. Order: DONE by `completedAt` desc; others by due date, then priority, then `sortOrder` | `Task[]` + `meta.nextCursor`; each task has `isOverdue`, `aiBadge` (`{ actionId, undoUntil }` or null), `subtaskCounts` |
+| `POST /api/tasks` | Create | `{ title, notes?, priority?, dueDate?, plannedFor?, estimateMin?, repeatRule?, pillarId?, projectId?, goalId?, businessId?, personId? }` | `201 Task` |
+| `GET /api/tasks/:id` | Detail | — | `Task` + `subtasks` |
+| `PATCH /api/tasks/:id` | Edit | Partial create fields + `sortOrder?` | `Task` |
+| `DELETE /api/tasks/:id` | Delete | — | `null` |
+| `POST /api/tasks/:id/complete` | Done (completes a linked time block; creates the next repeat) | — | `{ task, nextTask: Task \| null }` |
+| `POST /api/tasks/:id/uncomplete` | Undo done | — | `Task` |
+| `POST /api/tasks/reorder` | Reorder within a view | `{ ids }` | `{ data: null }` |
+| `POST /api/tasks/:id/subtasks` · `PATCH /api/subtasks/:id` · `DELETE /api/subtasks/:id` | Subtasks | `{ title, completed?, sortOrder? }` | `Subtask` / `null` |
+| `POST /api/ranking/feedback` | Snooze / not relevant (Board) | `{ candidateKey, kind: "SNOOZE"\|"NOT_RELEVANT", untilDate? }` (`untilDate` required for SNOOZE) | `201 { id }`; Board re-ranks |
+| `DELETE /api/ranking/feedback/:id` | Undo snooze / not relevant | — | `null` |
+
+### 7.6 Projects, goals, habits and inbox
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/projects` | List | `?stage&pillarId&businessId` (ordered FOCUS first, then by `updatedAt` desc) | `Project[]` + `focusCount` |
+| `POST /api/projects` · `GET/PATCH/DELETE /api/projects/:id` | CRUD | `{ title, description?, notes?, type?, stage?, pillarId?, businessId?, milestones?, emoji? }` | `Project` (detail adds `tasks` ≤50) |
+| `GET /api/goals` | List | `?pillarId&includeArchived=false` | `Goal[]` with `status: ON_TRACK\|AT_RISK\|OFF_TRACK\|null`, `progress` |
+| `POST /api/goals` · `GET/PATCH/DELETE /api/goals/:id` | CRUD (`archived: true` in PATCH archives the goal) | `{ title, description?, pillarId?, horizon?, targetDate?, measure, unit?, targetValue?, currentValue?, progress?, plannerGoalKey?, businessKpiId?, habitId?, healthMetric?, milestones?, archived? }`. The reference must match `measure` | `Goal` |
+| `GET /api/habits` | Habits with streaks | `?includeArchived=false` | `Habit[]` + `streak`, `doneToday` |
+| `POST /api/habits` · `PATCH/DELETE /api/habits/:id` | CRUD | `{ title, description?, pillarId?, workModes?, ritualType?, sortOrder?, archived? }` | `Habit` |
+| `GET /api/habits/logs` | Logs for a range | `?from&to` (≤ 92 days) | `[{ habitId, date }]` |
+| `PUT /api/habits/:id/logs/:date` · `DELETE …` | Mark done / undone | `{ note? }` | `HabitLog` / `null` |
+| `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]` |
+| `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }` | `InboxItem` |
+| `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }` |
+
+### 7.7 Daily entries and journal
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/daily-entries` | Recent-days strip | `?from&to` (≤ 31 days) | `DailyEntry[]` (summary fields) |
+| `GET /api/daily-entries/:date` | One day | — | `DailyEntry \| null` |
+| `PUT /api/daily-entries/:date` | Autosave (creates the row on first save) | `{ oneThing?, oneThingDone?, did?, offTrack?, mood?, energy?, expectedUpdatedAt? }` | `DailyEntry` |
+| `GET /api/journal/:date` · `PUT /api/journal/:date` | Rich-text journal | `{ contentJson, expectedUpdatedAt? }` (Tiptap JSON, ≤ 200 KB) | `Journal` |
+
+Saving a journal entry triggers memory extraction in the background **only** when `aiLearnFromJournal` is on.
+
+### 7.8 Planning
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/planning/days/:date` | Day plan; creates blocks from the template **once** (FR-PLN-03) | — | `{ date, workMode, blocks: TimeBlock[] (with overlap flags), unscheduledTasks: Task[≤20] }` |
+| `PUT /api/planning/days/:date/work-mode` | Override today's work mode | `{ workMode }` | Day plan (blocks are re-created only if none have been edited; otherwise `409` with "Reset the day first") |
+| `POST /api/planning/days/:date/reset` | Re-create the day from its template | — | Day plan |
+| `POST /api/planning/days/:date/blocks` | Add a block | `{ startMin, endMin, title, kind, movable?, locked?, taskId?, habitId?, projectId?, notes? }` | `201 TimeBlock` |
+| `PATCH /api/planning/blocks/:id` · `DELETE …` | Move / resize / edit / delete | Partial block fields | `TimeBlock` / `null` |
+| `POST /api/planning/blocks/:id/complete` | Done (also completes a linked task) | — | `TimeBlock` |
+| `POST /api/planning/days/:date/schedule-task` | Put a task in a slot | `{ taskId, startMin, endMin }` | `201 TimeBlock` |
+| `POST /api/planning/days/:date/replan` | AI re-plan proposal | `{ scope: "DAY" }` | `{ proposalId, changes: [{ changeId, blockId?, before, after, reason }], aiStatus }`. `409` if unresolved overlaps exist. AI down → `aiStatus: "FALLBACK"` with the rule-based fill proposal |
+| `POST /api/planning/days/:date/fill` | Rule-based fill of free slots with Today tasks | — | Same proposal shape (stored as an `ai_actions` row of type `planning.fill`) |
+| `POST /api/planning/proposals/:proposalId/apply` | Apply the selected changes | `{ changeIds: string[] }` | Day plan; the proposal is set to APPROVED (or REJECTED if `changeIds` is empty) |
+| `GET /api/planning/templates` | Template blocks | `?workMode` | `TemplateBlock[]` |
+| `POST /api/planning/templates/:workMode/blocks` · `PATCH/DELETE /api/planning/template-blocks/:id` | Edit the routine | Block fields (`startMin`, `endMin`, `title`, `kind`, `movable`, `locked`, `habitId?`, `projectId?`) | `TemplateBlock` |
+
+### 7.9 Reviews
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/reviews` | History | `?cursor&limit` (`weekStart` desc) | `Review[]` (summary) |
+| `POST /api/reviews` | Start this week's review (or return the existing draft) | `{ weekStart }` | `201/200 Review` with `weekStats` (rule-based numbers per pillar). The AI draft is generated in the background if missing; `aiDraftStatus: PENDING\|READY\|FAILED` |
+| `GET /api/reviews/:id` | Review + pillars + AI draft + proposed tasks (`ai_actions`) | — | `Review` |
+| `POST /api/reviews/:id/draft` | Regenerate the AI draft | — | `202 { aiDraftStatus: "PENDING" }` |
+| `PUT /api/reviews/:id/pillars/:pillarId` | Save one pillar step | `{ score?, nowText?, targetText?, nextText?, summary?, expectedUpdatedAt? }` | `ReviewPillar` |
+| `PATCH /api/reviews/:id` | Next week's focus pillars | `{ focusPillars: PillarKey[] }` | `Review` |
+| `POST /api/reviews/:id/finalise` | Finalise (copies scores and status text to `pillars`) | — | `Review` (status FINAL); `409` if already final |
+
+---
+
+### 7.10 Finance (read and configure; no manual transactions, PRD D4)
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/finance/overview` | Overview tab | `?month=YYYY-MM` (default the current month) | `{ freshness: { lastCsvImportAt, lastPlannerSnapshotAt }, netWorth, liquidAssets, monthSpend, monthPlanned, emergencyFund: { current, target }, savingsCorrections: { increase, spent, transfer }, goalFunding: GoalFunding[], loans: LoanSummary[] }` |
+| `GET /api/finance/transactions` | Transactions (read-only) | `?from&to&categoryId&class&businessId&paymentMethod&direction&cursor&limit` (`occurredOn` desc, then `id`) | `Transaction[]` + cursor |
+| `GET /api/finance/budgets` | Budget vs actual per planned line | `?month=YYYY-MM` | `[{ planLineKey, name, planned, actual, difference, categoryIds }]` |
+| `GET /api/finance/net-worth` | Trend across snapshots | `?from&to` | `[{ takenAt, totalAssets, totalLiabilities, netWorth, liquidAssets }]` |
+| `GET /api/finance/holdings` | Latest snapshot details | — | `{ snapshot: { id, takenAt }, holdings, assets, liabilities, inflows, outflows, goals }` |
+| `GET /api/finance/loans` | Loan view | — | `[{ liabilityKey, name, outstanding, emi \| null, annualRatePct \| null, monthsLeft \| null }]` |
+| `PUT /api/finance/loans/:liabilityKey/terms` · `DELETE …` | Enter EMI/rate (FR-FIN-10) | `{ emi, annualRatePct? }` | Loan row |
+| `POST /api/finance/loans/:liabilityKey/prepay-preview` | Prepayment what-if (calculated, nothing saved) | `{ amount }` | `{ newEndDate, monthsSaved, interestSaved \| null }` |
+| `GET /api/finance/categories` · `POST` · `PATCH /:id` | Categories (a class change re-classifies rows with `classSource = CATEGORY`) | `{ name, class, planLineKey?, plannerGoalKey?, archived? }` | `Category` (PATCH returns `reclassifiedCount`) |
+| `GET /api/finance/aliases` · `POST` · `DELETE /:id` | Source-name mappings | `{ sourceName, categoryId }` (POST updates an existing alias for that name) | `Alias` |
+| `GET /api/finance/note-rules` · `POST` · `PATCH/DELETE /:id` | v1 note rules | `{ pattern, class, categoryId?, priority? }` | `NoteRule` |
+
+### 7.11 Imports (Finance Clarity CSV, planner file, Life-Board, PLOS restore)
+All imports follow **preview → (map) → confirm** and are all-or-nothing (ARCHITECTURE §5.3). Previews expire after 24 h.
+
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `POST /api/imports/finance-clarity` | Upload + preview a CSV | `multipart/form-data`, `file` (≤ 4 MB) | `201 ImportPreview` |
+| `POST /api/imports/planner` | Upload + preview a planner backup (fallback to direct sync) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (`status: "UNCHANGED"` when identical to the latest snapshot) |
+| `POST /api/imports/lifeboard` | Upload + preview a Life-Board backup (onboarding) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (counts per area: pillars, journal days, visions, projects, inbox, reviews) |
+| `GET /api/imports/:id` | Current preview | — | `ImportPreview` |
+| `PATCH /api/imports/:id/mappings` | Map source categories (CSV only) | `{ mappings: [{ sourceName, categoryId } \| { sourceName, newCategory: { name, class } }] }` | Recomputed `ImportPreview`; aliases saved |
+| `POST /api/imports/:id/confirm` | Apply | — | `{ batchId, status: "APPLIED", newCount, duplicateCount, totals }`. `IMPORT_INVALID_ROWS` / `IMPORT_UNMAPPED` / `IMPORT_EXPIRED` → nothing written |
+| `DELETE /api/imports/:id` | Discard a preview | — | `null` |
+| `GET /api/imports` | History | `?source&cursor&limit` (`createdAt` desc) | `ImportBatch[]` (no preview data) |
+
+`ImportPreview` = `{ id, source, formatVersion, status, expiresAt, counts: { rows, new, duplicate, invalid }, invalidRows: [{ row, column, reason }] (≤200), autoClassified: [{ rule, count }], unmappedSources: [{ sourceName, rowCount, isUnknownCategory }], totals: { SPEND, INCOME, SAVING_TRANSFER, DEBT_PAYMENT, RECONCILIATION }, sample: Row[≤20], notices: string[] }` (e.g. the `card-purchase` alias notice).
+
+### 7.12 Businesses
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/businesses` | List with summary | — | `Business[]` + `{ stage, northStar: { value, target }, profitLast30, lastActivityAt }`; plus `secondIncome: { last30Days, target }` |
+| `POST /api/businesses` · `GET/PATCH/DELETE /api/businesses/:id` | CRUD (`archived` in PATCH). Detail adds checklist, KPIs with recent entries, profit and loss by month, linked projects/tasks | `{ name, slug, url?, type, pitch?, northStarKpiId?, revenueTarget?, status? }` | `Business` |
+| `POST /api/businesses/:id/stage` | Move stage (owner action) | `{ stage }` | `Business` |
+| `POST /api/businesses/:id/checklist` · `PATCH/DELETE /api/checklist-items/:id` | Checklist | `{ stage, text, done?, sortOrder? }` | `ChecklistItem` |
+| `POST /api/businesses/:id/kpis` · `PATCH/DELETE /api/kpis/:id` | KPIs (≤5 active, else `409`) | `{ name, unit, target?, sortOrder?, archived? }` | `Kpi` |
+| `PUT /api/kpis/:id/entries/:weekStart` · `GET /api/kpis/:id/entries?from&to` | Weekly values | `{ value }` | `KpiEntry` / `KpiEntry[]` |
+| `POST /api/businesses/:id/next-steps` | AI business coach | — | `{ proposals: Approval[≤3], aiStatus }`. Proposals are `ai_actions` (type `task.create`, linked to the business); accepted through §7.16 |
+
+### 7.13 Health
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/health/check-in/:date` · `PUT …` | Evening check-in (one transaction: `health_logs` + mood/energy on `daily_entries`) | `{ sleepHours?, steps?, workoutMin?, workoutType?, weightKg?, waterL?, mood?, energy? }` | `CheckIn` |
+| `GET /api/health/trends` | Trends | `?metric&days=7\|30\|90` | `{ points: [{ date, value }], average, streak? }` |
+| `GET /api/medications` · `POST` · `PATCH/DELETE /:id` | Medicines | `{ name, dose, timesMin[], daysOfWeek[], startDate, endDate?, active?, notes? }` | `Medication` |
+| `GET /api/medications/doses` | Today's doses | `?date` | `[{ medicationId, name, scheduledFor, status \| null }]` |
+| `PUT /api/medications/:id/doses` | Record a dose | `{ scheduledFor, status: "TAKEN"\|"SKIPPED" }` | `Dose` |
+| `GET /api/checkups` · `POST` · `PATCH/DELETE /:id` | Checkups | `{ type, intervalMonths?, lastDoneOn?, nextDueOn?, notes? }` | `Checkup` |
+| `POST /api/checkups/:id/done` | Mark done; moves `nextDueOn` forward | `{ doneOn }` | `Checkup` |
+| `POST /api/health/coach` | AI health coach suggestions (wellness only; guardrails ARCHITECTURE §9.8) | — | `{ proposals: Approval[≤3], aiStatus }` |
+
+### 7.14 Relationships and learning
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/people` · `POST` · `GET/PATCH/DELETE /api/people/:id` | People (detail adds key dates and contact history ≤50) | `{ name, relationship?, city?, notes?, contactEveryDays?, archived? }` | `Person` + `lastContactOn`, `dueToReachOut` |
+| `POST /api/people/:id/contacts` · `DELETE /api/contacts/:id` | Log contact | `{ contactedOn, note? }` | `ContactLog` |
+| `GET /api/key-dates` · `POST` · `PATCH/DELETE /:id` | Key dates | `{ title, date, repeatsYearly?, personId?, leadDays? }` | `KeyDate` + `nextOccurrence` |
+| `GET /api/key-dates/upcoming` | Upcoming | `?days=14\|30` | `[{ keyDate, nextOccurrence, daysAway }]` |
+| `GET /api/learning` · `POST` · `PATCH/DELETE /api/learning/:id` | Learning items | `?status&pillarId` / `{ title, type, status?, pillarId?, provider?, url?, notes?, level?, progress?, totalUnits?, doneUnits?, startedOn?, completedOn?, examDate?, voucherValue?, voucherCurrency?, voucherExpiresOn? }` | `LearningItem` |
+
+### 7.15 Chat
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/chat/sessions` · `POST` · `PATCH/DELETE /api/chat/sessions/:id` | Sessions | `{ title?, persona?, pinned?, archived? }` | `ChatSession` |
+| `GET /api/chat/sessions/:id/messages` | History | `?cursor&limit` (`createdAt` desc) | `ChatMessage[]` + `actions` (chips from `ai_actions`) |
+| `POST /api/chat/sessions/:id/messages` | Send a message; streamed reply | `{ content }` (≤ 4,000 characters); `Idempotency-Key` recommended | `text/event-stream` (below) |
+| `POST /api/chat/messages/:id/retry` | Regenerate a failed assistant reply (no duplicate user message) | — | `text/event-stream` |
+
+**Stream events** (SSE, each `data:` is JSON):
+
+| Event | Payload |
+|---|---|
+| `message` | `{ userMessageId, assistantMessageId }` (first event) |
+| `token` | `{ text }` (repeated) |
+| `tool` | `{ name }` (name only, shows "Looking up spending…"; no arguments or results) |
+| `actions` | `{ actions: [{ id, type, tier, status, title, link }] }` |
+| `done` | `{ finishReason }` |
+| `error` | `{ code, message }`, then the stream closes. The user message is kept |
+
+Rate limit (§11) is applied before the model is called.
+
+### 7.16 Approvals, AI actions and memories
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/approvals` | Approvals inbox: pending `ai_actions` + pending memories | `?type=TASK\|GOAL\|MEMORY\|MONEY\|HEALTH\|PEOPLE\|PLANNING&cursor&limit` (`expiresAt` asc) | `Approval[]` = `{ id, kind: "ACTION"\|"MEMORY", type, title, proposal, reason, source: { type, id, link }, expiresAt }` |
+| `GET /api/ai-actions/:id` | "Why this?" | — | `{ id, type, tier, status, reason, source, target, createdAt, undoUntil }` |
+| `POST /api/ai-actions/:id/approve` | Approve (optionally edited). The payload is re-validated and ownership re-checked | `{ editedPayload? }` | `{ action, target }` |
+| `POST /api/ai-actions/:id/reject` | Reject | — | `{ action }` |
+| `POST /api/ai-actions/:id/undo` | Undo a Tier-1 action within its window | — | `{ action }`; `409` if the window has passed or the owner edited the target |
+| `POST /api/ai-actions/bulk` | Bulk decision | `{ ids (≤50), decision: "APPROVE"\|"REJECT" }` | `{ results: [{ id, ok, errorCode? }] }` (each item handled separately) |
+| `GET /api/memories` | Search / filter | `?q&pillarId&kind&status&sourceType&cursor&limit` (pinned, then `updatedAt` desc) | `Memory[]` |
+| `POST /api/memories` | Add a memory by hand | `{ content, kind, pillarId?, salience?, pinned? }` | `201 Memory` (source MANUAL, ACTIVE) |
+| `PATCH /api/memories/:id` · `DELETE /api/memories/:id` | Edit / pin / delete | `{ content?, kind?, pillarId?, salience?, pinned? }` | `Memory` / `null` |
+| `POST /api/memories/:id/approve` · `POST /api/memories/:id/reject` | Decide a pending memory; `reject` also means "Never remember this" | — | `Memory` |
+
+### 7.17 Notifications, push and tokens
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/notifications/prefs` · `PUT` | Preferences (whole set) | `{ prefs: [{ type, channel, enabled, timeMin? }] }` | Prefs |
+| `GET /api/push/subscriptions` | Devices | — | `[{ id, deviceLabel, active, lastSuccessAt }]` |
+| `POST /api/push/subscriptions` | Register this browser after permission is granted | `{ endpoint, keys: { p256dh, auth }, deviceLabel }` | `201 { id }` (same endpoint → updated) |
+| `DELETE /api/push/subscriptions/:id` | Remove a device | — | `null` |
+| `POST /api/notifications/test` | Send a test | `{ channel, subscriptionId? }` | `{ status }` |
+| `GET /api/tokens` | Personal access tokens | — | `[{ id, name, scopes, allowedOrigin, lastUsedAt, revokedAt, createdAt }]` |
+| `POST /api/tokens` | Create a token | `{ name, scopes: ["IMPORT_PLANNER"], allowedOrigin }` (`https://` origin required for `IMPORT_PLANNER`) | `201 { token: { …metadata }, secret: "plos_pat_<id>_<secret>" }`. **The secret is returned once only** and never logged |
+| `POST /api/tokens/:id/revoke` | Revoke | — | Token metadata |
+
+### 7.18 Data rights
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/data/export` | Download everything | — | `application/json` attachment `plos-export-YYYY-MM-DD.json` (schema-versioned). Excludes Secret columns and push subscriptions (DATABASE §15.2) |
+| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (≤ 4 MB) + `confirmation: "RESTORE"` | `{ restoredCounts }`; sessions other than the current one are deleted |
+| `POST /api/account/delete` | Delete the account and all data (incl. Storage files) | `{ password, confirmation: "DELETE" }` | `{ data: null }`, cookie cleared |
+
+### 7.19 Onboarding helpers
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `POST /api/onboarding/profile` | Turn a profile markdown file into proposals (memories, people, key dates, goals, routine) | `{ markdown }` (≤ 50 KB) | `{ proposals: Approval[], aiStatus }`. Everything waits for approval (FR-ONB-03) |
+
+Life-Board import uses §7.11. First-run pillars, notification defaults and template blocks are created by `POST /api/auth/sign-up` (DATABASE §17.2).
+
+### 7.20 Status (Public)
+| Method & path | Purpose | Response |
+|---|---|---|
+| `GET /api/status` | Deploy smoke check | `{ ok: true, version, db: "up" }` or `503`. **No personal or configuration data** |
+
+---
+
+## 8. External API (v1)
+
+### 8.1 `POST /api/ext/v1/ingest/planner`
+Direct sync from the Master Planner (PRD FR-FIN-06a; ARCHITECTURE §5.4).
+
+| Item | Contract |
+|---|---|
+| Caller | Master Planner SPA at `https://finance.wishveshujawane.in` ("Sync to PLOS" in *Privacy & backup*) |
+| Auth | `Authorization: Bearer plos_pat_<tokenId>_<secret>` with scope `IMPORT_PLANNER`; the request `Origin` must equal the token's `allowedOrigin` |
+| Request | `Content-Type: application/json`, ≤ 1 MB. Body = the planner's backup object exactly as exported: `{ sampleData, profile: { age, monthlyIncome, monthlyExpenses }, holdings: [{ id, name, category, value, invested, sip, note? }], assets \| liabilities \| inflows \| outflows: [{ id, name, amount, group }], goals: [{ id, name, priority, years, current, target, inflation, stepUp, sip }], assumptions: [{ className, expectedReturn, shortWeight, mediumWeight, longWeight }] }` |
+| Validation | The same Zod schema as the file-upload path. All numbers must be finite and ≥ 0. Item `id`s must be unique within each section. `sampleData: true` → `422 IMPORT_SAMPLE_DATA` |
+| Behaviour | Content hash equal to the latest snapshot → nothing is written. Otherwise, in one transaction: `import_batches` (source `PLANNER_SYNC`) + `planner_snapshots` and its children. Then background re-calculation (goal measures, budgets, detectors). The token's `lastUsedAt` is updated |
+| Success | `200 { ok: true, data: { status: "CREATED" \| "UNCHANGED", snapshotId, takenAt } }` |
+| Errors | `401` (bad/missing token), `403` (revoked, wrong scope, wrong origin), `413`, `415`, `422` (`VALIDATION_FAILED` with field paths, `IMPORT_SAMPLE_DATA`), `429`, `500` |
+| Repeat safety | Built in (content hash). The planner may retry safely |
+
+### 8.2 CORS for the external API
+| Request | Response |
+|---|---|
+| `OPTIONS /api/ext/v1/ingest/planner` from an origin that is the `allowedOrigin` of an active `IMPORT_PLANNER` token | `204` with `Access-Control-Allow-Origin: <that origin>`, `Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: Authorization, Content-Type`, `Access-Control-Max-Age: 600`, `Vary: Origin` |
+| Preflight from any other origin | `403`, no CORS headers |
+| Actual `POST` | Same `Access-Control-Allow-Origin` (no credentials; cookies aren't used) |
+
+### 8.3 Planner-side contract (change in the `master-financial-planner` repo)
+- **Settings** (stored in the planner's local storage): PLOS URL (`https://…`) and the token. The token is shown masked after saving and is never put in a URL or log.
+- **Sync:** sends `POST` with a 15 s timeout.
+  - On a network error or a `5xx`: one automatic retry after 2 s; then show "Couldn't reach PLOS. Your planner data is safe. Try again later."
+  - No automatic retry on a `4xx`.
+  - `401`/`403` → "Reconnect PLOS: the token is invalid or revoked."
+  - `422` → show `error.message`.
+- **Display:** the last sync time and result (`CREATED` → "Synced. Snapshot saved."; `UNCHANGED` → "Already up to date.").
+- **Domain cutover** (PRD §13.1): update the PLOS URL in planner settings. The token doesn't need to change.
+
+---
+
+## 9. Job endpoints and inbound verification
+
+PLOS receives **no third-party webhooks** in MVP: no Resend or push-service delivery callbacks. Email and push failures are detected from the synchronous send responses (§10). The only inbound machine calls are below. Each is verified with a shared secret.
+
+| Endpoint | Caller | Verification | Behaviour | Response |
+|---|---|---|---|---|
+| `POST /api/cron/tick` | Supabase `pg_cron` + `pg_net`, every 5 min (ARCHITECTURE §16.4) | `Authorization: Bearer <CRON_SECRET>`, constant-time comparison; body ignored | Replies immediately, then runs due jobs in `after()`: briefs, prompts, review drafts, notification dispatch, upkeep, retries. Every job claims a unique `job_runs.key`, so repeated or overlapping ticks are harmless. Records a `tick` job run | `202 { data: { accepted: true } }`; `401` on a bad secret |
+| `POST /api/cron/backup-recorded` | GitHub Actions `backup.yml` after a successful encrypted backup (ARCHITECTURE §16.5) | `Authorization: Bearer <CRON_SECRET>` (stored as the GitHub secret `CRON_SECRET_PROD`) | Inserts a `job_runs` row `backup:{date}` (repeat-safe) with `counts: { sizeBytes }` | `200 { data: { recorded: true } }` |
+
+**Rules for both:**
+- Never return personal data.
+- Never accept a session cookie or an access token.
+- A missing `CRON_SECRET` on the server → `500` and a log line (fail closed).
+- The secret is rotated per ARCHITECTURE §11.3.
+
+---
+
+## 10. Outbound integrations
+
+All outbound calls are made **only from the server**. Credentials never reach the browser (only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` are public).
+
+### 10.1 Perficient Portkey (AI)
+| Item | Contract |
+|---|---|
+| Call | OpenAI-compatible `POST {PORTKEY_BASE_URL}/chat/completions` through the `openai` SDK (streaming for chat) |
+| Headers | `x-portkey-api-key`; `x-portkey-trace-id = requestId`; `x-portkey-metadata = { "feature": "<feature>" }` (**no personal data**); `x-portkey-config` when `PORTKEY_CONFIG_ID` is set; Portkey's do-not-track setting on every call |
+| Body | `model` from `AI_MODEL_SMALL`/`AI_MODEL_LARGE` by feature; minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn) |
+| Timeouts | Small 20 s; large 60 s; chat stream up to 120 s |
+| Retries | The SDK doesn't retry (`maxRetries: 0`); Portkey's config handles retries and fallbacks. PLOS retries **once** only after invalid structured output (with the validation error) |
+| Error mapping | Timeout → `AI_TIMEOUT`; 429 or 5xx after Portkey → `AI_UNAVAILABLE`; invalid output twice → `AI_INVALID_OUTPUT`. Every outcome is written to `ai_usage` |
+| Fallback | Rule-based result + `aiStatus: "FALLBACK"` (§5) |
+
+### 10.2 Resend (email)
+| Item | Contract |
+|---|---|
+| Call | `POST https://api.resend.com/emails` through the `resend` SDK |
+| Use | Password reset, notification emails, push fallback |
+| Content | To: the owner's email only. Subject and body neutral: no money amounts, health values or other people's details; deep links to `APP_URL`. Plain text + minimal HTML template |
+| Repeat safety | `Idempotency-Key` header = `notification_logs.key` (password reset: reset token id) |
+| Timeout / retries | 10 s. Up to 3 attempts across ticks (tracked in `notification_logs.attempts`). `4xx` other than 429 → no retry, logged as `FAILED` |
+| Local/test | Not sent; captured in memory or written to the console |
+
+### 10.3 Web Push (VAPID)
+| Item | Contract |
+|---|---|
+| Call | `web-push` library → each active subscription's `endpoint` (FCM, Mozilla, Apple) |
+| Keys | `VAPID_PUBLIC_KEY` (public, also as `NEXT_PUBLIC_VAPID_PUBLIC_KEY`), `VAPID_PRIVATE_KEY` (server only), `VAPID_SUBJECT` (`mailto:`) |
+| Payload | Encrypted; ≤ 2 KB JSON `{ title, body, url }`. Neutral text; `url` is a path inside the app |
+| Options | `TTL` 4 h (medicine reminders 1 h); `urgency: high` for medicine reminders, `normal` otherwise; `topic` = notification type (newer replaces older on the device) |
+| Responses | `201` → SENT. `404/410` → subscription set inactive. `413` → payload bug, logged. `429/5xx` → retried on the next tick (≤3 attempts). If push fails or there's no active device → email fallback (FR-NOT-05) |
+
+### 10.4 Supabase Storage
+| Item | Contract |
+|---|---|
+| Calls | `createSignedUploadUrl` (60 s) for `POST /api/uploads/sign`; `createSignedUrl` (1 h) when returning `imageUrl`; `remove` when a vision is deleted or the account is deleted |
+| Auth | `SUPABASE_SERVICE_ROLE_KEY`, server only |
+| Paths | `{userId}/vision/{visionId}` in bucket `STORAGE_BUCKET` (private) |
+| Checks | Content type and size are checked when signing; the object's existence is checked before saving `imagePath` |
+| Failure | `STORAGE_FAILED`; the vision is saved without an image only if the client chooses to |
+
+### 10.5 Supabase Postgres
+Accessed only through Prisma (ARCHITECTURE §6). Connection failures map to `INTERNAL` with a safe message; nothing is half-written (transactions).
+
+---
+
+## 11. Rate limiting
+
+Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hashed where they contain an email address. An exceeded limit returns `429 RATE_LIMITED` with `Retry-After` (seconds).
+
+| Scope | Endpoint(s) | Limit |
+|---|---|---|
+| Per (email, IP) | `POST /api/auth/sign-in` (failures only) | 5 / 15 min |
+| Per IP | `POST /api/auth/sign-in`, `sign-up`, `reset` | 20 / 15 min |
+| Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
+| Per user | `POST /api/me/password` | 5 / hour |
+| Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
+| Per user | Other AI-triggering endpoints: `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile` | 20 / hour (combined) |
+| Per user | `POST /api/imports/*` (uploads) | 30 / hour |
+| Per token | `POST /api/ext/v1/ingest/planner` | 30 / hour |
+| Per user | `POST /api/uploads/sign` | 60 / hour |
+| Per user | `GET /api/data/export` · `POST /api/data/restore` · `POST /api/account/delete` | 5 / hour · 3 / day · 3 / day |
+| Per user | `POST /api/notifications/test` | 5 / hour |
+| Per IP | `GET /api/status` | 60 / min |
+| Per user | All other internal endpoints | 600 / min (abuse guard only) |
+
+`/api/cron/*` isn't rate-limited (secret-protected, repeat-safe).
+
+---
+
+## 12. Environment variables required by the API
+
+Validated at startup (`lib/env.ts`); a missing required value stops the app from starting (ARCHITECTURE §11.2). **Only the two `NEXT_PUBLIC_*` values reach the browser.**
+
+| Variable | Used by | Exposure |
+|---|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | All endpoints (Prisma); migrations | Server |
+| `APP_URL` | Origin check (§2.2), email links, sign-in `redirectTo` check | Server |
+| `NEXT_PUBLIC_APP_URL` | Client-side links | **Public** |
+| `APP_SECRET` | HMAC of access-token secrets (§2.1) | Server |
+| `CRON_SECRET` | `/api/cron/*` verification (§9) | Server (also in Supabase Vault and as the GitHub secret `CRON_SECRET_PROD`) |
+| `AI_PROVIDER` | AI gateway (`portkey` \| `fake`) | Server |
+| `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` (optional) | §10.1 | Server |
+| `AI_MODEL_SMALL`, `AI_MODEL_LARGE` | §10.1 | Server |
+| `RESEND_API_KEY`, `EMAIL_FROM` | §10.2 | Server |
+| `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY` | §10.3 | Server |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browser push subscription | **Public** (public key by design) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | §10.4 | Server |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL` (+ model vars) | Kept-but-unused adapters (PRD D5) | Server, optional |
+
+---
+
+## 13. Data privacy and failure handling
+
+### 13.1 Privacy rules for every endpoint
+| Rule | Detail |
+|---|---|
+| Least data | Responses include only the fields the screen needs (§3.4 exclusions). Lists return summaries; details load on demand |
+| No secrets in responses | Password/session/reset/token hashes, push keys and service credentials are never returned. A new token's secret is returned once, at creation |
+| No caching | `Cache-Control: no-store` on all API responses; the service worker never caches API responses (MVP) |
+| Logging | One structured line per request: `requestId`, route template, method, status, duration, `userId`, error code. **Never** bodies, query strings, amounts, notes, health values, names, emails, tokens or file contents (ARCHITECTURE §13) |
+| Third parties | Portkey: minimised context, do-not-track, no personal data in metadata. Resend/push: neutral text only. Storage: private, signed URLs |
+| Uploads | Raw CSV/JSON files are parsed in memory and discarded; only hashes and parsed rows (preview, cleared after use) are kept |
+| Exports | Owner-only, rate-limited, Secret columns excluded |
+| Errors | Safe messages only (§5) |
+
+### 13.2 Failure handling
+| Failure | Server behaviour | Client behaviour |
+|---|---|---|
+| Validation | `422` with `fields`; nothing written | Field errors (DESIGN §9.3) |
+| Database error mid-write | Transaction rolled back → `500 INTERNAL` | Region error + Retry; instant updates rolled back |
+| AI down / slow / invalid | Rule-based fallback, `aiStatus: "FALLBACK"`; AI-only endpoints return `AI_*` | "AI is paused" banner; chat keeps the user's message and offers Retry |
+| Import problem | Nothing applied; the preview explains row-level errors | Import wizard error states |
+| Planner sync network failure | No partial snapshot (one transaction) | One retry, then a message in the planner (§8.3) |
+| Email/push failure | `notification_logs` FAILED; retried on the next tick ≤3; push → email fallback | — |
+| Storage failure | `STORAGE_FAILED`; no dangling `imagePath` | Inline retry |
+| Tick missed / overlapping | Next tick catches up; `job_runs` keys stop duplicates; alert after 30 min without a tick | Board alert |
+| Duplicate client submit | `Idempotency-Key` returns the original response | — |
+| Concurrent edit | `409 CONFLICT` with `expectedUpdatedAt` | "Changed elsewhere. Reload" |
+
+### 13.3 Client retry policy
+| Request | Policy |
+|---|---|
+| `GET` | Up to 2 automatic retries with backoff (0.5 s, 2 s) on network errors and `5xx`; never on `4xx` |
+| Mutations | No automatic retry; the user retries. Creates send `Idempotency-Key`, so a manual retry is safe |
+| Chat stream | No automatic retry; "Retry" calls `POST /api/chat/messages/:id/retry` |
+| `401` | Redirect to sign-in (pages); keep unsaved form input in memory until navigation |
+
+---
+
+## 14. Later-release APIs (not built in MVP)
+
+| Release | API | Notes |
+|---|---|---|
+| R2 | `POST /api/ext/v1/ingest/finance-clarity` (scope `IMPORT_FINANCE`) | Same pattern as §8.1; needs Finance Clarity's PRD to change (PRD FR-FIN-14) |
+| R2 | Read-only MCP server endpoints under `/api/ext/v1/read/*` (scope `READ_ALL`) | For Copilot in VS Code |
+| R2 | PWA share target `POST /share-target` (CSV from the Android share menu → import preview) | Uses the existing import endpoints |
+| R2 | Lab reports: upload sign (`LAB_REPORT`), `POST /api/health/labs` (AI extraction → confirm) | DATABASE §20 |
+| R2 | GitHub / YouTube connectors (outbound, read-only keys) | Business KPIs |
+| R3 | Bearer-session login for the Expo app under `/api/ext/v1/auth/*` | Reuses `sessions` |

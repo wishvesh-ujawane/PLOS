@@ -1,0 +1,792 @@
+# DESIGN: PLOS v2
+
+| | |
+|---|---|
+| **Document** | Design system and UX source of truth |
+| **Product scope** | Defined in `PRD.md`. If they conflict, PRD wins on *what* is built; DESIGN wins on *how it looks and behaves* |
+| **Replaces** | PLOS v1 visuals (generic dark theme with a blue primary and a red "finance" colour). The Life-Board's look is carried forward and formalised here |
+| **Labels** | **MUST** = required · **SHOULD** = default unless there is a written reason · **[DD#]** = design decision needing owner approval |
+
+---
+
+## 1. Visual direction
+
+**"A calm paper notebook that thinks."**
+
+PLOS should feel like a well-kept personal notebook on warm paper: quiet, legible, organised. It should not feel like a dashboard showing off. The intelligence shows in *what* is surfaced, not in visual effects.
+
+| Do | Don't |
+|---|---|
+| Warm off-white paper background, ink-dark text, one deep teal accent | Pure-white/pure-black canvases, neon accents, purple-blue gradients |
+| Flat surfaces separated by thin lines | Glassmorphism, glows, heavy drop shadows, blurred backdrops |
+| Plain, specific language ("3 tasks overdue") | Hype copy ("Supercharge your life!"), emoji in system text |
+| Numbers and words carry meaning | Decorative illustrations, mascots, hero banners, stock imagery |
+| AI shown as a quiet "AI" label and a dashed border | Sparkle icons, shimmering "magic" effects, chat bubbles everywhere |
+| Density that fits a daily-use tool | Oversized cards with one number each |
+| Colour used for meaning (state, pillar marker) | Colour used for decoration |
+
+The only imagery in the product is what the owner adds (vision board images, user-picked emoji on visions and projects).
+
+---
+
+## 2. Design principles
+
+1. **Answer "what now?" first.** Every screen leads with the decision or action, then the detail. Summary first, evidence on demand.
+2. **One accent, one meaning.** Teal means "primary action / on track". Rust means "needs attention". Red means "destructive / error". No other colours carry state.
+3. **Show the source.** Any number, score or AI suggestion can be expanded to show where it came from.
+4. **Proposed is visibly different from confirmed.** Anything the AI created or proposed looks different until you accept it (§3.5).
+5. **Calm by default.** No unprompted animation, no badges without a count, no red unless something is truly wrong.
+6. **Thumb-first, keyboard-complete.** Every daily action works one-handed on a phone and fully by keyboard on desktop.
+7. **Same thing, same look.** A task row, pillar chip or money value looks identical everywhere. Don't style one-offs; extend the system instead.
+
+---
+
+## 3. Colour
+
+### 3.1 Core tokens
+All colours are used **only through tokens**. Light and dark themes are both required.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `bg` | `#F4F1EA` | `#161B1F` | Page canvas (paper) |
+| `surface` | `#FFFFFF` | `#1F262B` | Cards, sheets, dialogs, inputs on the canvas |
+| `surface-sunken` | `#EEEAE1` | `#12171A` | Inputs inside cards, table header rows, code-like blocks |
+| `ink` | `#24303A` | `#E6EAED` | Primary text, icons |
+| `ink-muted` | `#5F6B74` | `#94A1AB` | Secondary text, hints, metadata, placeholders |
+| `line` | `#E2DDD2` | `#313A41` | Dividers, card borders (decorative) |
+| `line-strong` | `#8A9095` | `#6B7680` | Borders of interactive controls (inputs, checkboxes, outline buttons) |
+| `accent` | `#2A7262` | `#5CBFA8` | Primary buttons, links, focus ring, selected state, "on track", progress fills |
+| `accent-soft` | `#E3F1ED` | `#1D3A34` | Selected backgrounds, success notices |
+| `on-accent` | `#FFFFFF` | `#10201C` | Text/icons on `accent` |
+| `attention` | `#A34A20` | `#E89A6C` | Alerts, "at risk", overdue, over budget |
+| `attention-soft` | `#FBEEE6` | `#3A2A20` | Alert card and notice backgrounds |
+| `danger` | `#B3261E` | `#F28B82` | Errors, destructive actions, failed states |
+| `danger-soft` | `#FCEAE8` | `#3B1F1D` | Error notice backgrounds |
+| `overlay` | `#24303A` at 40% | `#000000` at 60% | Backdrop behind dialogs and sheets |
+
+Notes:
+- `accent`, `attention` and `ink-muted` are slightly darkened from the Life-Board originals so that text meets WCAG AA on both `bg` and the soft backgrounds.
+- `line` is decorative only. Any boundary a user must see to operate a control uses `line-strong` (≥3:1, WCAG 1.4.11).
+
+### 3.2 Semantic usage rules
+| Meaning | Token(s) | Always paired with |
+|---|---|---|
+| Primary action, selection, on track, done | `accent` / `accent-soft` | A label, check icon or word ("On track") |
+| Needs attention, at risk, overdue, over budget | `attention` / `attention-soft` | A word or icon (e.g. "Overdue", "₹4,200 over") |
+| Error, destructive, failed | `danger` / `danger-soft` | An error icon + message |
+| Neutral / info | `ink`, `ink-muted`, `surface-sunken` | — |
+
+- **MUST:** colour is never the only signal (WCAG 1.4.1). Pair it with text, an icon, a sign (+/−) or a pattern.
+- **MUST:** there is no separate "success green" or "info blue". Success uses `accent`; info uses neutral ink.
+- **MUST NOT:** money going down is not automatically "bad". Use `attention` only when a rule says so (budget exceeded, goal behind plan).
+
+### 3.3 Pillar colours
+Pillar colours are **markers**, never fills or body text.
+
+| Pillar | Icon (lucide) | Light | Dark |
+|---|---|---|---|
+| Health | `heart-pulse` | `#3F7D4E` | `#7CC48F` |
+| Finance | `wallet` | `#8C6D1F` | `#D6B35A` |
+| Career | `briefcase` | `#33608F` | `#8FB3E0` |
+| Business / Side income | `store` | `#6A4FA0` | `#B7A1E6` |
+| Relationships / Family | `users` | `#A1405E` | `#E38DA6` |
+| Learning | `book-open` | `#1D6E8A` | `#79C3DC` |
+| Mind / Self | `leaf` | `#55636E` | `#A7B4BE` |
+| Home | `house` | `#7A5534` | `#D1A47C` |
+
+Rules:
+- **Allowed uses:**
+  - 8 px dot before a pillar name
+  - 3 px left rule on a pillar card
+  - Icon tint
+  - Chart series for that pillar
+- **Not allowed:** background fills over 10% tint, text colour, buttons.
+- A pillar is always shown as **icon + name** (or icon + accessible name). The colour alone never identifies a pillar.
+- If the owner renames a pillar, it keeps its colour and icon. The owner may change the icon (from the lucide set) but not the colour **[DD3]**.
+
+### 3.4 Data visualisation colours
+- **Single series:** `accent`.
+- **Comparing actual vs plan:** actual = `accent` solid; plan/target = `ink-muted` dashed line.
+- **Exceeding a limit:** the part above the limit turns `attention`.
+- **Multiple pillars:** pillar colours (§3.3).
+- **Multiple non-pillar series:** at most 3 series, using `accent`, `ink`, `ink-muted` with different line styles (solid, dashed, dotted).
+- **No** gradients, 3D, area fills over 15% opacity, or pie charts with more than 4 slices.
+
+### 3.5 AI and proposal styling
+| State | Visual rule |
+|---|---|
+| **AI-created (Tier 1, undo available)** | Normal row + `AI` badge (§8.5). The badge opens a menu: "Why this?" / "Undo". After the undo window it becomes a plain row |
+| **Proposed (Tier 2, needs approval)** | 1 px **dashed** `line-strong` border, `surface` background, `AI` badge, the reason line visible, actions Approve / Edit / Reject |
+| **AI writing in progress** | Text placeholder lines (skeleton) labelled "Drafting…"; no shimmer or sparkle |
+| **AI unavailable** | Neutral notice: "AI is paused. Showing rule-based suggestions." |
+
+---
+
+## 4. Typography
+
+### 4.1 Typeface
+- **System UI stack:** Segoe UI (Windows), Roboto (Android), SF Pro (Apple), then `system-ui`, then sans-serif.
+  - Native, fast, no web-font loading, and it matches the Life-Board **[DD2]**.
+- **Numbers:** tabular figures (`tnum`) wherever numbers are compared or aligned (money, KPIs, scores, tables, timers).
+- **No** second display font, no italics for emphasis (use weight 600), no all-caps paragraphs.
+
+### 4.2 Type scale
+| Token | Size / line height | Weight | Use |
+|---|---|---|---|
+| `display` | 28 / 34 | 600 | One per screen at most: Board greeting date, big numbers in a stat hero |
+| `title` | 22 / 28 | 600 | Page titles (h1) |
+| `heading` | 18 / 24 | 600 | Section titles (h2), dialog titles |
+| `subheading` | 16 / 22 | 600 | Card titles (h3), One Thing text |
+| `body` | 15 / 22 | 400 | Default text, table cells |
+| `body-strong` | 15 / 22 | 600 | Inline emphasis, row titles |
+| `small` | 13 / 18 | 400 | Hints, metadata, helper text, timestamps |
+| `label` | 13 / 18 | 600 | Form field labels |
+| `eyebrow` | 12 / 16 | 600, uppercase, +0.04em letter spacing | Small section labels above a value (e.g. "TODAY", "NET WORTH") |
+
+Rules:
+- **Mobile (<700 px):** form inputs render at **16 px** to stop the browser zooming in when a field is focused. Body text stays 15.
+- Only weights 400 and 600.
+- Maximum line length 72 characters for reading text (journal, AI explanations, reviews).
+- Headings in sentence case ("Do now", not "Do Now").
+
+### 4.3 Writing style (microcopy)
+- **Tone:** direct, professional, no flattery, no exclamation marks. Talk to "you". Use verbs on buttons ("Import file", not "Submit").
+- **Length:** a reason line is at most 15 words. An empty state is at most 2 sentences + 1 action.
+- **Errors** say: what happened → whether data is safe → what to do. Example: "Couldn't import the file. Nothing was changed. Check that it's a Finance Clarity CSV and try again."
+- **AI wording:** say "Suggested" or "Proposed", never "I think" or "Magic". The AI never praises the user.
+- **Numbers:**
+  - Money uses Indian grouping: `₹1,85,000`.
+  - In compact contexts (charts, tiles): `₹1.85 L`, `₹1.2 Cr`.
+  - Always show the `₹` sign; no decimals unless the value is under ₹100.
+- **Signs:** differences show a sign and a word: "+₹3,200 under plan", "₹4,200 over".
+- **Dates:**
+  - `6 Dec`; with weekday `Sat, 6 Dec`; with year only when it isn't the current year.
+  - Relative within 7 days: "Today", "Tomorrow", "In 3 days", "2 days ago".
+- **Time:** 12-hour, `6:30 AM`. Time zone is never shown (always IST).
+- **Percentages:** whole numbers ("92%").
+
+---
+
+## 5. Iconography
+- One icon set: **lucide**, 1.75 px stroke, sizes **16** (inline, in rows) and **20** (navigation, buttons with icons only).
+- An icon on its own (icon button) MUST have an accessible name and a tooltip on desktop.
+- Icons support a label; they don't replace one, except for universally understood actions (close, more, back, search) in tight spaces.
+- **Reserved icons** (each must mean the same thing everywhere):
+
+| Icon | Meaning |
+|---|---|
+| `circle` / `circle-check` | Task not done / done |
+| `alert-triangle` | Needs attention |
+| `x-circle` | Error |
+| `undo-2` | Undo |
+| `clock` | Snooze / time |
+| `info` | "Why this?" / source |
+| `inbox` | Capture inbox |
+| `check-check` | Approvals |
+| `plus` | Create / capture |
+
+- **Emoji** appear only where the owner picked them (vision cards, projects). Never in system text.
+
+---
+
+## 6. Spacing, layout and elevation
+
+### 6.1 Spacing scale (4 px base)
+| Token | px | Typical use |
+|---|---|---|
+| `space-1` | 4 | Icon-to-text gap in small items |
+| `space-2` | 8 | Gap between items in a row, chip padding |
+| `space-3` | 12 | Gap between stacked fields, list row vertical padding |
+| `space-4` | 16 | Card padding (mobile), gap between cards |
+| `space-5` | 24 | Card padding (desktop), gap between sections |
+| `space-6` | 32 | Gap between major page regions |
+| `space-7` | 48 | Page bottom padding, empty-state vertical padding |
+
+**MUST:** use only these values. Spacing inside a component is always smaller than the spacing around it.
+
+### 6.2 Size, radius, borders, elevation
+| Token | Value | Use |
+|---|---|---|
+| `control-h` | 40 px desktop / 44 px mobile | Buttons, inputs, selects, segmented controls |
+| `control-h-sm` | 32 px (desktop only) | Dense table actions, chips with actions |
+| `row-h` | ≥48 px | List rows (tasks, transactions, people) |
+| `radius-sm` | 6 px | Chips, badges, checkboxes |
+| `radius-md` | 8 px | Buttons, inputs, menus |
+| `radius-lg` | 12 px | Cards, dialogs, sheets (top corners only on sheets) |
+| `radius-full` | 999 px | Count badges, avatars, toggles |
+| `border` | 1 px | All borders. Accent rules on cards are 3 px (pillar) or 5 px (alert / focus card) on the left edge |
+| `elevation-0` | No shadow | Everything in the page flow |
+| `elevation-1` | Soft shadow (y 4, blur 16, ink at 12% light / black at 40% dark) | **Only** floating layers: menus, popovers, toasts, dialogs, sheets, the command palette |
+
+### 6.3 Layout grid and breakpoints
+| Name | Width | Columns | Page side padding | Navigation |
+|---|---|---|---|---|
+| `mobile` | <700 px | 4 | 12 px | Bottom tab bar |
+| `tablet` | 700–1023 px | 8 | 16 px | Collapsed sidebar (icons, 64 px) |
+| `desktop` | 1024–1279 px | 12 | 24 px | Sidebar 240 px |
+| `wide` | ≥1280 px | 12 | 24 px | Sidebar 240 px |
+
+- **Content max width:** 1120 px (the Life-Board's width) for standard pages; 720 px for reading/writing pages (journal, review step, settings forms); full width (minus sidebar) for chat and data tables.
+- **Card grids:** cards flow into as many columns as fit, each at least 300 px wide (pillar cards, businesses), or 240 px for visions.
+- **Gutters:** 16 px (mobile, tablet), 24 px (desktop).
+
+### 6.4 Layers (z-order, lowest to highest)
+Page → sticky headers / bottom tab bar → capture button → popover/menu → sheet/dialog (+ overlay) → toast → command palette.
+
+**MUST:** sticky elements never hide the focused element (WCAG 2.4.11). Scroll positions account for the sticky header height.
+
+---
+
+## 7. Navigation
+
+### 7.1 Information architecture
+Follows PRD §10. Groups and order are fixed:
+
+| Group | Items |
+|---|---|
+| — | **Board** (home) |
+| Pillars | 8 pillars (icon + name), in the owner's order |
+| Do | Tasks · Planning · Projects · Habits · Inbox |
+| Life | Finance · Businesses · Health · Relations · Learning |
+| Reflect | Journal · Reviews |
+| AI | Chat · Approvals (count badge) |
+| — | Settings (bottom of the sidebar) |
+
+### 7.2 Desktop and tablet
+- **Sidebar:**
+  - 240 px (desktop); collapses to 64 px icons on tablet or when the user collapses it (the choice is remembered).
+  - Groups have `eyebrow` labels.
+  - Active item: `accent-soft` background + `accent` text + 3 px left rule.
+  - On the Pillars group, each pillar uses its marker dot.
+- **Top bar** (56 px, sticky):
+  - Page title (h1) on the left.
+  - On the right: search / command palette trigger ("Search or jump… Ctrl K"), Approvals icon with count, Capture button (secondary, `plus` "Capture").
+  - The date appears on the Board only.
+- **Breadcrumbs:** only on detail pages, one level ("Businesses / Interview Prep"). Never deeper.
+
+### 7.3 Mobile
+- **Bottom tab bar** (fixed, 56 px + safe-area inset): **Board · Today · Capture · Chat · More**.
+  - Capture is the centre item: an `accent` circle, 48 px, `plus` icon. It opens the Capture sheet.
+  - Active tab: `accent` icon + label; others `ink-muted`. Labels are always visible.
+- **More** opens a sheet listing all other destinations, using the groups from §7.1.
+- **Top app bar** (48 px): title, back arrow on detail pages, one context action at most (e.g. filter). Approvals count shows on the Board and in More.
+- The bottom bar hides while the on-screen keyboard is open and on full-screen flows (import wizard, onboarding, review).
+
+### 7.4 Command palette
+- **Opens with:** Ctrl/⌘ K, or the top-bar search.
+- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories).
+- Results show their icon and pillar dot. Fully usable by keyboard (arrow keys, Enter, Esc).
+
+### 7.5 Keyboard shortcuts (desktop)
+Shortcuts are listed in the palette (type "?").
+
+| Key | Action |
+|---|---|
+| `Ctrl/⌘ K` | Command palette |
+| `C` | Capture |
+| `N` | New item in the current page context |
+| `G` then `B` / `T` / `P` / `F` / `C` | Go to Board / Tasks / Planning / Finance / Chat |
+| `X` | Toggle selected task done |
+| `Esc` | Close the topmost layer |
+
+**MUST:** single-letter shortcuts are disabled while typing in a field and can be switched off in Settings (WCAG 2.1.4).
+
+### 7.6 Tabs and sub-navigation
+- **Page-level tabs** (Finance, Health, Settings sections): underline style, text + count where useful. On mobile they scroll horizontally, with the active tab scrolled into view. Each tab has its own URL.
+- **Segmented control:** for switching *views of the same data* (Today / Week / Overdue; 7d / 30d). At most 4 segments.
+
+---
+
+## 8. Reusable components
+
+Each component lists its parts (anatomy), variants, rules and states. Every component supports: default, hover (pointer devices only), focus-visible, active/pressed, disabled (where it applies), loading (where it applies), and both themes.
+
+### 8.1 Button
+| Variant | Look | Use |
+|---|---|---|
+| Primary | `accent` fill, `on-accent` text | The single main action in a view or dialog. **At most one per visible region** |
+| Secondary | `surface` fill, `line-strong` border, `ink` text | Other actions |
+| Ghost | No border, `ink` text, `surface-sunken` on hover | Low-emphasis actions in rows and toolbars |
+| Destructive | `danger` fill, white text | Confirming deletion inside a confirmation dialog only |
+| Destructive ghost | `danger` text, no fill | Delete options in menus |
+| Icon | Ghost, square, `control-h`, icon 20 | Toolbars, row menus; requires an accessible name |
+
+- **Text:** verb first, sentence case, max 3 words.
+- **Loading:** spinner replaces the icon (or appears before the text), the text stays, the button is disabled, and its width doesn't change.
+- **Disabled** buttons are rare. Prefer enabled buttons that show validation errors. When disabled, a hint below explains why.
+
+### 8.2 Card
+- **Anatomy:** optional eyebrow → title (h3) + optional header action (ghost or icon button) → body → optional footer (meta on the left, actions on the right).
+- **Look:** `surface`, 1 px `line`, `radius-lg`, padding `space-4` (mobile) / `space-5` (desktop), no shadow.
+- **Accent variants:**
+  - **Alert card:** 5 px left rule `attention`; when the list is empty, the rule switches to `accent` and the title to "Nothing needs your attention".
+  - **Focus card:** 5 px left rule `accent` (One Thing, 90-day Focus).
+  - **Pillar card:** 3 px left rule in the pillar colour.
+- An entire card is clickable only when it has a single destination. Then the title is the link and the whole card is the target. Cards never nest inside cards.
+
+### 8.3 List row (base for task, transaction, person, memory, approval rows)
+- **Anatomy:** leading control (checkbox / icon / avatar) → main text (`body-strong`) + secondary line (`small`, `ink-muted`) → trailing meta (date, amount, pillar chip) → trailing actions (icon button or "more" menu).
+- **Height:** at least `row-h`. Separated by 1 px `line` top border (no zebra striping).
+- **Behaviour:**
+  - Tapping the main area opens details (a sheet on mobile, a side panel or dialog on desktop).
+  - Tapping the leading control does its own action (e.g. complete). The two tap areas never overlap.
+  - Long text wraps to 2 lines max, then is cut off with "…"; the full text is available in the details.
+
+### 8.4 Task row (extends List row)
+- **Leading:** round checkbox (24 px visual, 44 px tap area).
+- **Secondary line, in order:** due label (in `attention` if overdue, with the word "Overdue"), pillar dot + pillar name, project/business name, estimate ("30 min").
+- **Trailing:** priority shown only for P1/P2 as text chips; P3/P4 show nothing.
+- **Completed:** checkbox fills `accent` with a check; title `ink-muted` + strikethrough. The row stays in place for 2 s (undo window) and then moves to Done.
+- **AI badge** before the title when the task is AI-created (§3.5).
+
+### 8.5 Badges and chips
+| Type | Look | Rules |
+|---|---|---|
+| Count badge | `radius-full`, 18 px high, `attention` fill, `surface` text | Only shows a number > 0; no dot-only badges |
+| Status chip | `radius-sm`, `small` text, soft background matching the meaning (`accent-soft` / `attention-soft` / `danger-soft` / `surface-sunken`) | Text always present: "On track", "At risk", "Overdue", "Paused" |
+| Pillar chip | `surface-sunken` background, pillar dot + name | Used in rows and filters |
+| `AI` badge | `radius-sm`, 1 px dashed `line-strong`, `eyebrow` text "AI" in `ink-muted` | Clickable: "Why this?" / "Undo" (during the undo window) |
+| Filter chip | Outline; selected = `accent-soft` + `accent` text + check icon | Multi-select filters |
+
+### 8.6 Action item (Do now / Today)
+- **Anatomy:** checkbox → title → reason line (`small`, max 15 words, `info` icon opens the source) → meta: pillar chip, effort ("~20 min") → actions: Done (checkbox), Snooze (`clock`), Not relevant (in the overflow menu).
+- **Do now** items show a 1-based rank number (`eyebrow`) before the title. Today items don't.
+- **Snooze** opens a small menu: "Later today", "Tomorrow", "Next week", "Pick a date".
+
+### 8.7 One Thing
+- A Focus card containing: `eyebrow` "ONE THING TODAY", the text in `subheading` (editable inline), a large checkbox, and a status line ("Set at 7:12 AM", or "Suggested: …" with Accept / Change when it's empty).
+- When done: the card shows "Done at 5:40 PM" with an `accent` check, and the evening close-out prompt appears beneath.
+
+### 8.8 Pillar card
+- **Anatomy:** pillar icon + name (h3) → score "7/10" (`display`-sized number on desktop, `heading` on mobile) + change since last week ("+1 since last week" / "−2 since last week", with an arrow icon) → one headline signal (status chip or `small` text) → "Next: …" line → link "Open {pillar}".
+- **No score yet:** shows "Not rated", with "Rate in weekly review" as the link.
+- The cards form a grid; their order follows the pillar order in Settings.
+
+### 8.9 Stat and money value
+- **Stat:** `eyebrow` label → value (`heading` or `display`, tabular) → comparison line (`small`): signed difference + word + period ("₹4,200 over plan this month").
+- **Money:**
+  - Right-aligned in tables; `₹` always shown.
+  - Negative values shown with a minus sign "−₹2,500" (never red-only, never in brackets).
+  - Compact form (`₹1.85 L`) only where space is short; the full value appears in a tooltip/accessible name.
+
+### 8.10 Progress
+| Type | Look | Use |
+|---|---|---|
+| Linear bar | 8 px, `line` track, `accent` fill, `radius-full`; `attention` fill when behind plan | Goals, budgets, 90-day focus, imports |
+| Target marker | 2 px `ink-muted` vertical tick on the bar | Expected progress ("where you should be") |
+| Score scale | 10 segments, filled up to the score | Pillar scores (read-only) |
+| Ring | **Not used** | — |
+
+Every progress bar has a text value next to or below it ("62% · ₹62,000 of ₹1,00,000").
+
+### 8.11 Charts
+- **Types allowed:** line (trends), bar (monthly comparisons), stacked bar (only for actual vs plan by category), sparkline (inline, 120 × 28 px, no axes).
+- Axis labels `small` `ink-muted`; at most 5 grid lines in `line`; no chart titles inside the chart (the card title is the chart title).
+- Every chart has: a one-sentence text summary above it ("Spending was ₹12,000 over plan in November"), and a "Show as table" toggle.
+- Tooltips on hover/tap show exact values; on touch, a tap pins the tooltip and a tap outside closes it.
+
+### 8.12 Tables
+- Used only on desktop/tablet and only for lists you compare (transactions, holdings, KPI history, import preview). On mobile, tables become List rows.
+- **Header:** `surface-sunken`, `label` text, sticky while scrolling. Numbers right-aligned, text left-aligned.
+- Sorting is shown by an arrow icon + `aria-sort`. Pagination of 50 rows with "Showing 1–50 of 312".
+
+### 8.13 Notices and banners
+| Type | Look | Use |
+|---|---|---|
+| Inline notice | `radius-md`, soft background (`attention-soft` / `accent-soft` / `danger-soft` / `surface-sunken`), icon + text + optional action | Inside a card or form ("Last import was 9 days ago. Import now") |
+| Page banner | Full width below the top bar, same colours, can be dismissed unless it's a blocking state | Offline, AI paused, session issues, stale data |
+
+At most one page banner at a time. Priority: Offline > Session > AI paused > Stale data.
+
+### 8.14 Toast
+- Bottom centre (mobile, above the tab bar) / bottom left (desktop). `surface`, `elevation-1`, max 1 line + an optional action.
+- Lasts 6 s, longer while focused or hovered. Toasts with an action (e.g. **Undo**) last 10 s.
+- **Used for:** confirming an action that happened in the background, and undo.
+- **Not used for:** errors that need attention (use inline errors) or anything the user must read later.
+- Announced to screen readers (polite live region).
+
+### 8.15 Dialog and sheet
+| Container | When |
+|---|---|
+| **Dialog** (desktop/tablet, centred, max 560 px) | Short focused tasks: create/edit an item, confirm a destructive action |
+| **Bottom sheet** (mobile) | The same tasks on mobile; drag handle; can be dragged to full height; closes on swipe down, Esc or backdrop tap (unless there are unsaved changes) |
+| **Side panel** (desktop, right, 420 px) | Viewing/editing item details while keeping the list visible (task, transaction, person) |
+| **Full-screen flow** | Multi-step: onboarding, import wizard, weekly review |
+
+- **Dialog anatomy:** title (h2) → body → footer (secondary action on the left, primary on the right; on mobile they stack full width with the primary on top).
+- **Unsaved changes:** closing asks "Discard changes?" with "Keep editing" (default focus) / "Discard".
+- **Destructive confirmation:** names the item ("Delete 'Plot loan prepayment'?"); the destructive button text repeats the verb ("Delete").
+
+### 8.16 Menus and popovers
+- An overflow menu (`more-horizontal` icon) holds secondary row actions. Destructive items come last, separated by a divider.
+- Menus have a minimum item height of 40 px (44 px on mobile), and support arrow keys + type-ahead.
+
+### 8.17 Skeleton
+- Blocks in `surface-sunken`, matching the real layout's shapes (title line, 2 text lines, row heights).
+- Static by default; a subtle opacity pulse (1.2 s) only when reduced motion is off.
+
+### 8.18 Empty state
+- Inside the card or region it belongs to (never a full-page illustration).
+- **Anatomy:** `subheading` sentence saying what goes here → `small` explanation (≤1 sentence) → one primary or secondary button.
+- Text comes from PRD §14.2.
+
+### 8.19 Error state (region)
+- **Anatomy:** `x-circle` icon in `danger` → message (what happened, whether data is safe, what to do) → "Try again" (secondary) → optional "Details" (error code only, for support).
+- Other regions of the page keep working; one failed card never blanks the page.
+
+### 8.20 Stepper (multi-step flows)
+- **Top:** "Step 2 of 4 · Map categories" with a linear progress bar.
+- **Footer:** Back (secondary) · Continue (primary). The last step's primary button uses the real action name ("Import 214 rows").
+- Leaving mid-flow asks for confirmation if data would be lost. Steps already done can be reopened from the step list on desktop.
+
+### 8.21 Chat
+- **Messages:**
+  - User messages: aligned right, `accent-soft` background.
+  - Assistant messages: aligned left, no background, full reading width (max 72 characters).
+- **Action chips** below an assistant message: "Saved task: …" (accent-soft, link to item, Undo), "Needs approval: …" (dashed, link to Approvals).
+- **Composer:** multi-line input (grows up to 6 lines), Send (primary icon button), persona switcher on the left. Enter sends on desktop; Shift+Enter adds a new line. On mobile, Enter adds a new line.
+- **Streaming:** text appears progressively; a "Stop" button replaces Send while the reply is being written.
+
+### 8.22 Approval card
+- Dashed border (§3.5). **Anatomy:** type eyebrow ("NEW GOAL", "MEMORY", "SPENDING TASK") → proposal text (editable via Edit) → "Why:" reason line → "From:" source link → expiry ("Expires in 5 days") → actions **Approve** (primary) · **Edit** (secondary) · **Reject** (ghost).
+- **Bulk:** select several items → Approve selected / Reject selected (desktop and mobile).
+
+### 8.23 Vision card
+- Image area (16:10 on desktop; 104 px square on the left on mobile) or the user's emoji on a neutral `surface-sunken` background. Then title, target date, countdown ("In 76 days", in `attention` when ≤7 days or past).
+- No gradients over images; title text never sits on top of an image.
+
+### 8.24 Checklist (business stages, onboarding)
+- Checkbox rows with the text and a done date. Progress "4 of 7" in the header.
+- A completed checklist shows a notice with the next-stage action ("All done. Move to Launch?").
+
+### 8.25 Day navigator
+- Earlier · date (opens a date picker) · Later, plus a "Today" button when you aren't on today. A 7-day strip of small squares (34 px, Life-Board style): filled `accent` = done, `attention-soft` with a rust border = missed, outline = no entry. Each square has an accessible label ("Tue 2 Dec: done").
+
+### 8.26 Time block (Planning)
+- **Anatomy:** a block in the day timeline, as tall as its duration (minimum 32 px so the text fits; 15 minutes = 16 px on desktop, 20 px on mobile). It shows title, time range (`small`), type icon, and a link to its task, habit or project.
+- **Look:**
+  - `surface` with a 3 px left rule in a **neutral type colour**: `ink-muted` for routine types (meal, commute, sleep, break, admin), `accent` for focus types (deep work, learning, exercise). If the block is linked to a pillar task, it shows that pillar's dot.
+  - Done blocks: `ink-muted` text + check icon.
+  - Locked blocks: `lock` icon; they can't be dragged.
+- **Overlaps:** overlapping blocks sit side by side in the same time column with an `attention` outline and the chip "Overlap".
+- **Proposed (AI re-plan):** shown as before/after. The original is a faded outline, the proposed block uses the dashed proposal style (§3.5), and each change has a checkbox for accepting it on its own.
+- **Moving without dragging:** every block's menu has "Move earlier 15 min / Move later 15 min / Change time…" (WCAG 2.5.7).
+- **Current time:** a 2 px `accent` horizontal line with a dot, labelled "Now" for screen readers.
+
+### 8.27 Push permission prompt
+- Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
+- **Before the browser's own permission dialog**, an inline notice explains: "Allow notifications on this device to get reminders. You can turn them off anytime." Then **Allow** (primary) and **Not now** (ghost).
+- **If permission is denied:** an inline notice with "Notifications are blocked on this device. Reminders will go to your email." plus a "How to turn them on" link (browser-specific steps).
+- **Device list** in Settings: device label, status chip ("Active" / "Blocked" / "Failing"), "Send test", "Remove".
+
+---
+
+## 9. Forms
+
+### 9.1 Field anatomy
+Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below the label) → control → error message or helper text (below the control).
+
+- **MUST:** every control has a visible label. Placeholders are examples only ("e.g. Finish login screen"), never the label.
+- **Optional fields** are marked "(optional)" after the label. Required fields aren't marked (most fields are required).
+- **Width** matches the expected content (amount fields ~200 px, date ~180 px; text full width up to 560 px).
+
+### 9.2 Controls
+| Control | Rules |
+|---|---|
+| Text / textarea | `surface-sunken` background inside cards or `surface` on the canvas; `line-strong` border; textarea grows with content up to 8 lines, then scrolls |
+| Money | `₹` prefix inside the field; numeric keyboard on mobile; accepts digits and commas; formats to Indian grouping when you leave the field; no negative input unless the field allows it |
+| Number with unit | Unit as a suffix inside the field ("kg", "hrs", "min") |
+| Date | The platform's native date picker; shows the formatted date (§4.3) beside or inside the field |
+| Select | Native select for ≤10 options; a searchable combobox for more (categories, people, projects) |
+| Checkbox | 20 px square (24 px tap area minimum, 44 px on mobile); label clickable |
+| Switch | Only for settings that take effect immediately (notifications, "Let AI learn from journal") |
+| Radio / segmented | ≤5 mutually exclusive options visible at once; segmented for 2–4 short options |
+| Score (1–10) | 10 tappable segments or a slider with the value shown next to it and arrow-key support; label explains the scale ("1 = struggling, 10 = thriving") |
+| Mood / energy (1–5) | 5 labelled buttons ("1 Low" … "5 High"); no emoji-only options |
+| File drop | Dashed `line-strong` area + "Choose file" button; shows accepted types and size limit; on mobile only the button |
+
+### 9.3 Validation and errors
+- Validate when you leave a field (after the first edit) and when you submit. Don't validate while you're typing, except to clear an error once it's fixed.
+- **Inline error:** `danger` text with an `x-circle` icon below the field; the field border changes to `danger`. The message says how to fix it ("Enter an amount above ₹0").
+- **On submit with errors:** focus moves to an error summary at the top of the form ("2 fields need attention" with links to each field). For short forms (≤3 fields), focus moves to the first invalid field.
+- **Server errors:** shown as an inline notice at the top of the form. The user's input is never cleared.
+
+### 9.4 Saving patterns
+| Pattern | Where | Feedback |
+|---|---|---|
+| **Autosave** | Daily entry, journal, One Thing, pillar now/target/next, notes | Status text "Saved 7:42 PM" / "Saving…" / "Couldn't save. Retry" near the title; saves after you pause typing and when you leave the field |
+| **Explicit save** | Dialogs and sheets (create/edit), settings forms with several fields | Primary button "Save" / "Create task"; closes with a toast if it was opened from a list |
+| **Instant action** | Checkboxes, switches, snooze, approve/reject | Updates immediately with an undo toast where it can be undone |
+
+### 9.5 Import wizard (special form)
+**Steps:** Choose file → Preview → Map categories → Confirm.
+
+- **Preview:**
+  - A format chip ("Finance Clarity CSV · v2").
+  - Summary stats (rows, new, duplicates, invalid, totals by class).
+  - An "Auto-classified" list: one line per rule with its row count, e.g. "Card bill payments → Debt payment: 3".
+  - A sample table.
+  - **Invalid rows:** shown first as an error list (row number, column, reason). The step's primary action becomes "Choose another file"; nothing can be imported until the file is fixed.
+- **Mapping:**
+  - Each source category with its row count, a target category combobox and a class segmented control.
+  - Unmapped items are listed first and marked with `attention`.
+  - `Unknown` shows the chip "Deleted in Finance Clarity".
+  - Rows already classified automatically show their class as read-only, with the rule name.
+- **Confirm button:** disabled until everything is mapped, with a hint "Map 3 categories to continue" (this is the documented exception to §8.1).
+
+---
+
+## 10. Loading, empty and error states
+
+### 10.1 Loading
+| Situation | Pattern |
+|---|---|
+| Page navigation | 2 px `accent` top progress bar; the previous page stays until the new layout is ready |
+| First load of a region | Skeleton (§8.17) matching the layout; show it only after 150 ms to avoid flicker; keep it for at least 300 ms once shown |
+| Refreshing data already on screen | Keep the content; a small spinner next to the region title; no skeleton |
+| Button action | Button loading state (§8.1) |
+| AI generation | "Drafting…" skeleton lines inside the AI region; the rest of the page is usable; a "Stop" option for anything taking more than 3 s |
+| Long job (import of more than 1,000 rows) | Stepper with a progress bar and row count; you can't navigate away until it's done (all-or-nothing) |
+
+### 10.2 Empty
+- Use the empty-state component (§8.18) with the PRD §14.2 text.
+- **First-run Board:** a single Focus card "Let's set up your board" → Start setup. Other sections are hidden, not shown empty.
+- **Filtered list with no results:** "No tasks match these filters." + "Clear filters". This is distinct from a truly empty list.
+
+### 10.3 Error
+| Scope | Pattern |
+|---|---|
+| Field | Inline error (§9.3) |
+| Form submit | Inline notice at the top of the form; input kept |
+| Region / card | Region error state (§8.19); other regions keep working |
+| Page (cannot load at all) | Centred in the content area: message + Try again + "Go to Board" |
+| Not found | "This {item} doesn't exist or was deleted." + link back to the list |
+| Session expired | Redirect to sign-in with a banner explaining why; return to the same page afterwards |
+| Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible |
+| AI unavailable | Page banner (once per session; it can be dismissed); AI regions show rule-based content with the label "Rule-based" |
+
+Error text never includes raw server messages, stack traces, money amounts, health values or file contents. The optional "Details" section shows only an error code and a time.
+
+### 10.4 Success
+- **Small actions:** the state changes in place (check fills, row moves) + an undo toast if the action can be undone.
+- **Completed flows** (import, review, onboarding): a summary screen ("Imported 214 transactions. 12 duplicates skipped.") with the next logical action ("View budget"). No confetti or celebration animations.
+
+---
+
+## 11. Interactions and motion
+
+### 11.1 Interaction rules
+- **Instant updates:** ticking items, snoozing, approving or rejecting, and reordering update the screen immediately; if the server fails, the change is rolled back and the error is shown inline.
+- **Undo over confirm:** reversible actions (complete, snooze, archive, reject a proposal, undo an AI-created item) happen immediately with an Undo toast. Use a confirmation dialog **only** for actions that can't be undone (delete permanently, delete account, discard an import).
+- **Reorder:** drag handle on desktop **and** "Move up / Move down" in the row menu (WCAG 2.5.7). On mobile, long-press to drag + the same menu options.
+- **Swipe** gestures on mobile rows are optional shortcuts (swipe right = done, swipe left = snooze), and the same actions are always available as buttons. Swiping never deletes.
+- **Hover** only reveals extras (e.g. row actions on desktop). Nothing essential is hover-only; on touch, row actions show in the overflow menu.
+- **Tooltips:** for icon-only buttons and truncated values only. They appear after 500 ms on hover or immediately on keyboard focus, close with Esc, and never contain interactive content.
+
+### 11.2 Motion
+| Token | Duration | Easing | Use |
+|---|---|---|---|
+| `motion-fast` | 120 ms | ease-out | Checkbox tick, button press, chip toggle |
+| `motion-base` | 200 ms | ease-out (enter) / ease-in (exit) | Menus, popovers, toasts, row collapse |
+| `motion-slow` | 280 ms | standard ease-in-out | Sheets, dialogs, side panels |
+
+- **Only these properties animate:** opacity, transform (translate and scale ≥0.98) and height (rows collapsing).
+- **Not allowed:** bounce, overshoot, parallax, auto-playing animation, looping decoration, animated gradients, number count-ups.
+- **Reduced motion** (when "prefers-reduced-motion" is on): every transition becomes an instant change or a ≤100 ms fade; skeletons don't pulse; smooth scrolling is turned off.
+
+### 11.3 Focus management
+- When a dialog or sheet opens, focus moves to its first field (or its title if there are no fields). Focus stays inside it while open and returns to the control that opened it when it closes.
+- When a row is completed or removed, focus moves to the next row (or the previous one if it was the last).
+- On route change, focus moves to the page's h1.
+
+---
+
+## 12. Responsive behaviour
+
+| Element | Mobile (<700) | Tablet (700–1023) | Desktop (≥1024) |
+|---|---|---|---|
+| Navigation | Bottom tab bar + More sheet | 64 px icon sidebar | 240 px sidebar |
+| Page header | 48 px app bar, title cut off with "…" | 56 px top bar | 56 px top bar + palette trigger |
+| Board | Single column in PRD order | 2 columns (main + side) | 2 columns: main 2/3, side 1/3 |
+| Pillar grid | 1 column (compact cards) or a 2-column mini grid | 2 columns | 4 columns (2 rows of 4) |
+| Lists vs tables | List rows | Tables where defined | Tables where defined |
+| Item details | Bottom sheet (full height for editing) | Side panel | Side panel |
+| Create/edit | Full-height sheet | Dialog | Dialog |
+| Charts | Full width, 200 px tall, fewer labels | 240 px tall | 280 px tall |
+| Capture | Centre tab button → sheet | Top-bar button → popover | Top-bar button / `C` → popover |
+| Chat | Full screen; session list in a sheet | 2 panes | 2 panes (sessions 280 px + conversation) |
+| Planning | Full-width timeline; unscheduled tasks in a sheet | Timeline + side list | Timeline (2/3) + side list (1/3) |
+
+Rules:
+- **MUST:** content reflows to a 320 px width without horizontal scrolling (WCAG 1.4.10), except data tables, which scroll inside their own container with a sticky first column.
+- **MUST:** respect safe-area insets (notches, gesture bar) for fixed bars and sheets.
+- **MUST:** no feature is desktop-only. Bulk actions on mobile use a "Select" mode.
+- Touch targets are at least 44 × 44 px on mobile, and at least 24 × 24 px with spacing on desktop (WCAG 2.5.8).
+
+---
+
+## 13. Accessibility (WCAG 2.2 AA)
+
+| Area | Requirement |
+|---|---|
+| Contrast | Text ≥4.5:1 (≥3:1 for 18 px+ / 14 px+ bold); control borders, focus rings and chart lines ≥3:1. All token pairs in §3 are checked in both themes; any new pair must be checked before use |
+| Colour | Never the only signal (§3.2) |
+| Focus | Visible focus ring on every interactive element: 2 px `accent` outline, 2 px offset; never removed. Focused items are never hidden by sticky bars (2.4.11) |
+| Keyboard | Every action can be done by keyboard; logical tab order; no keyboard traps; Esc closes layers; skip link "Skip to content" as the first focusable element |
+| Structure | One h1 per page; headings in order; landmarks (`nav`, `main`, `aside`, `header`); lists marked up as lists; tables with header cells and captions |
+| Names | Icon-only buttons, the AI badge, score segments, day squares and chart points have accessible names that include their value ("Health score 7 out of 10, up 1") |
+| Live regions | Toasts and autosave status: polite. Errors after submit: focus the summary. AI drafting: polite "Drafting…" then "Draft ready" |
+| Forms | Visible labels linked to controls; errors linked to their fields; hints linked; correct autocomplete types on auth fields; paste and password managers allowed (3.3.8) |
+| Re-entering data | Don't ask for information the user already gave in the same flow (3.3.7). Onboarding reuses imported data |
+| Dragging | A non-drag alternative for every drag action (2.5.7) |
+| Target size | §12 |
+| Motion | Reduced motion honoured (§11.2); nothing flashes more than 3 times per second |
+| Zoom | Usable at 200% zoom and with text spacing increased (1.4.12) without loss of content |
+| Charts | Text summary + "Show as table" (§8.11) |
+| Time limits | Undo windows and approval expiry are informational and don't block; toasts with an action stay while focused |
+| Language | Page language `en-IN`; money and dates use the Indian format (§4.3) |
+| Testing | Automated accessibility checks (axe) on every page in CI; a manual keyboard + screen reader (NVDA on Windows, TalkBack on Android) pass for J1, J2, J4, J5 and J7 before release |
+
+---
+
+## 14. Page-level layout guidance
+
+Order is top to bottom on mobile; desktop placement is noted in brackets.
+
+### 14.1 Board (`/board`)
+**Desktop:** a main column (2/3) and a side column (1/3). Header: `display` date "Sat, 6 Dec" + `small` "Day 34 of 90".
+
+| Order | Block | Component | Column |
+|---|---|---|---|
+| 1 | Alerts | Alert card (§8.2), max 5 items + "Show all (N)" | Main |
+| 2 | One Thing | §8.7 | Main |
+| 3 | Do now (≤3) | Action items (§8.6) | Main |
+| 4 | Today (≤5) | "Now / Next" time-block line (from Planning) + action items + "All tasks" link | Main |
+| 5 | Approvals | Count + top 3 compact approval rows + "Review all" | Side |
+| 6 | Key dates (14 days) | List rows with countdown | Side |
+| 7 | 90-day Focus | Focus card with progress bar and why | Side |
+| 8 | Pillars | Pillar card grid (§8.8) | Full width |
+| 9 | Vision | Vision cards (§8.23) | Full width |
+
+- **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
+- Sections with no content are **hidden** on the Board (except One Thing and Pillars). The Board never shows empty-state cards for optional sections.
+
+### 14.2 Pillar detail (`/pillars/[slug]`)
+- **Header:** icon + name, score with change, "Rate" (opens the weekly review if it's due).
+- **Body:**
+  - Now / Target / Next (autosaving text fields)
+  - Signals (status chips with sources)
+  - Score history (sparkline + table toggle)
+  - Goals
+  - Habits (with streak squares)
+  - Open tasks
+  - Related memories (collapsed by default)
+- **Desktop:** 2 columns: left = Now/Target/Next + goals + tasks; right = signals + score history + habits + memories.
+
+### 14.3 Lists: Tasks, Projects, Goals, Habits, Inbox
+- **Header:** title + primary "New …" button.
+- **Below the header:** segmented view control (Tasks: Today / Week / Overdue / Inbox / All / Done) + filter chips (pillar, source) + sort.
+- **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
+- **Details:** side panel (desktop) / sheet (mobile).
+- **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
+
+### 14.4 Journal (`/journal`)
+- **Reading width (720 px).**
+- **Order:** day navigator (§8.25) → Daily entry card (One Thing + done, What I did, What pulled me off track, Mood, Energy; autosave) → Journal card (rich text, autosave) → recent days list.
+
+### 14.4a Planning (`/planning`)
+- **Header:** title + day navigator (§8.25) + work-mode segmented control (WFH / WFO / Sat / Sun) + "Re-plan with AI" (secondary) + "New block" (primary).
+- **Desktop:** two columns:
+  - Left (2/3): the day timeline (§8.26), from 6:00 AM to midnight, scrolled to the current time on open.
+  - Right (1/3): an "Unscheduled today" task list. Tasks can be dragged into free slots or moved with "Schedule" in each row's menu.
+- **Mobile:** the timeline is full width. The unscheduled tasks sit in a sheet opened by a "Tasks (N)" button; tapping a free slot offers "Add block / Schedule a task".
+- **Re-plan review:** a full-height sheet (mobile) or side panel (desktop) showing the before/after comparison, a checkbox per change, and "Apply selected" (primary) / "Discard" (ghost). If the AI is unavailable, the panel offers "Fill free slots with Today tasks" (rule-based) instead.
+- **Templates:** edited in Settings → Profile & routine, using the same timeline component for a single generic day per work mode.
+
+### 14.5 Finance (`/finance`)
+- **Tabs:** Overview · Transactions · Budgets · Investments & loans · Imports.
+- **Overview:**
+  - Data freshness line at the top ("CSV imported 2 days ago · Planner synced 12 days ago", plus Import). If the planner sync is older than 30 days, the line uses `attention` and links to Settings → Connections.
+  - Stat row: net worth, liquid assets, this month's spending vs plan, emergency fund vs target.
+  - Budget vs actual bar chart.
+  - Goal funding list (progress bars with target markers).
+  - Loans list.
+- **Transactions:** read-only table (desktop) / list (mobile) with filters (month, category, class, business); class shown as a status chip; rows link to the import batch.
+- **Budgets:** one row per planned line: planned, actual, difference, progress bar.
+- **Investments & loans:** holdings table (value, invested, return %, monthly SIP), liabilities table, net-worth trend chart.
+- **Import** (`/finance/import`) is a full-screen stepper (§9.5).
+
+### 14.6 Businesses
+- **List:** cards (grid) with name, stage chip, north-star KPI vs target (sparkline), last 30 days' profit, last activity date. Second-income stat at the top.
+- **Detail:**
+  - Header: name, URL, status, stage stepper (7 stages, current one highlighted).
+  - Two columns (desktop):
+    - Left: AI next steps (3 action items with Accept → task), stage checklist, linked tasks.
+    - Right: KPIs (chart per KPI + "Enter this week's numbers" form), profit and loss by month, linked projects.
+
+### 14.7 Health (`/health`)
+- **Top:** "Today's check-in" card (one-screen form, or a summary with Edit once done).
+- **Below:**
+  - Trends: tabs per metric, 7d/30d segmented control, line chart + averages.
+  - Medicines: list with today's doses as checkable rows.
+  - Checkups: list with next-due dates.
+  - Coach suggestions: action items.
+- The wellness disclaimer is a permanent `small` line under the coach section: "General wellness guidance, not medical advice."
+
+### 14.8 Relations (`/relations`)
+- **Top:** Upcoming key dates (next 30 days).
+- **Body:** People list (name, relationship, last contact, "Due to reach out" chip) with "Log contact" as an inline action.
+- **Person detail:** key dates, notes, contact history.
+
+### 14.9 Learning (`/learning`)
+Segmented: Active / Certifications / Completed. Certification rows show exam date and voucher expiry, and the countdown turns `attention` per the PRD thresholds.
+
+### 14.10 Weekly review (`/reviews`)
+- **Full-screen stepper:**
+  1. Overview (week stats)
+  2. Pillars one per screen (8 steps; a progress bar shows "Pillar 3 of 8")
+  3. Next week's focus
+  4. Proposed tasks (approval cards)
+  5. Summary
+- **Each pillar step:** AI draft (with sources) at the top in a dashed "Proposed" container, then the score control, Now/Target/Next fields (pre-filled from last week) and a Skip option.
+- **History:** a list of past reviews, opening a read-only view.
+
+### 14.11 Approvals (`/approvals`)
+Filter chips by type (task, goal, memory, money, health, people) → approval cards (§8.22) sorted by expiry (soonest first) → bulk select bar when items are selected.
+
+### 14.12 Chat (`/chat`)
+Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters.
+
+### 14.13 Settings (`/settings`)
+- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI usage · Imports & mappings · Data · Account.
+- Forms at reading width (720 px).
+- **Connections:**
+  - List of personal access tokens: name, scopes as chips, allowed origin, last used, Revoke (destructive ghost).
+  - "Create token": a dialog (name, scope, allowed origin). The token is shown **once**, with Copy and a notice that it won't be shown again.
+  - Planner sync status: last sync time + result chip.
+- **AI usage:** read-only table of usage by feature and month (no budget controls).
+- **Memory:** a searchable list with filter chips; each row shows its source link and actions Pin / Edit / Delete / "Never remember this".
+- **Danger zone** (Account): separated by a divider at the end; uses Destructive ghost buttons that open typed-confirmation dialogs.
+
+### 14.14 Onboarding (`/onboarding`) and Auth
+- **Onboarding:** a full-screen stepper without the app navigation. One task per step. Each import step can be skipped ("Do this later"). It ends on the Board.
+- **Auth:** a centred card (max 400 px) on `bg`, product name as text (no illustration), email + password fields, primary Sign in, "Forgot password?" link. The reason banner appears above the card when the user was redirected.
+
+---
+
+## 15. Design decisions requiring approval
+
+| ID | Decision | Recommendation |
+|---|---|---|
+| DD1 | Theme default | Follow the system light/dark setting, with a manual override in Settings (Light / Dark / System) |
+| DD2 | Typeface | System UI stack (no web font) for speed and continuity with the Life-Board |
+| DD3 | Pillar colours fixed by the system (owner can't change them) | Fixed, so accessibility and distinct hues are guaranteed |
+| DD4 | Mobile swipe gestures on rows | Include, as shortcuts only (right = done, left = snooze) |
+| DD5 | Capture as the centre tab on mobile | Yes; it's the most frequent action after checking the Board |
+
+---
+
+## 16. Governance
+- New UI needs are solved with existing tokens and components first. A new component or token needs: a rule for when to use it, both themes, all states, and accessibility notes. Add it to this file in the same change.
+- **Not allowed:** colours, sizes, spacing, radii, shadows or durations written directly into a component instead of using a token.
+- Each release is checked against §13 (accessibility) and §10 (states) for every new or changed screen.

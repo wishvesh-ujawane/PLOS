@@ -1,3 +1,5 @@
+> **Partly superseded (6 Dec 2026, ADL #40/#43).** Agents now commit and push only to `stage`; the owner opens pull requests from `stage` into `main`. `production-main` remains Vercel's production branch until the owner decides otherwise (see `AGENTS.md` ?3.2). Docker, NextAuth and `db push` instructions here are obsolete; follow the root documents (`ARCHITECTURE.md`, `AGENTS.md`).
+
 # PLOS — Deployment & Commit Playbook
 
 > **Authoritative source of truth** for how code moves from your laptop → GitHub → Vercel → `plos.cloud101.in`.
