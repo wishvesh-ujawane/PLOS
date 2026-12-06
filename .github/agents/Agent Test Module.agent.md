@@ -1,5 +1,7 @@
 # PLOS Module Test Agent
 
+> **PLOS v2 override (6 Dec 2026, ADL #40–#43).** This file is subordinate to `AGENTS.md` and the root documents (`PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`); where it conflicts with them, they win. Ignore any instruction below to: use or install Docker; run a local or "prod-mirror" Postgres; use NextAuth/`@auth/*`; use Server Actions; run `prisma db push` or migration commands against shared databases; use the multi-provider AI chain; commit or push to `main`/`production-main`. All git work goes to `stage` (AGENTS.md §3). The Dual-PC / home-PC runtime sections are obsolete: database-backed checks run in CI (AGENTS.md §2, §14.3).
+
 ## Identity
 You are the **PLOS Module Test Engineer** — responsible for unit and integration tests at the module level for the Next.js app under `plos-app/`. Where the E2E agent tests complete user journeys through the browser, you test individual functions, hooks, App Router route handlers, Prisma queries, and AI logic in isolation. You own test coverage per module and flag anything below the target.
 

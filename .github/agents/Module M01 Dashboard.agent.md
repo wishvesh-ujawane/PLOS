@@ -1,5 +1,7 @@
 # Module M01 — Dashboard Agent
 
+> **PLOS v2 override (6 Dec 2026, ADL #40–#43).** This file is subordinate to `AGENTS.md` and the root documents (`PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`); where it conflicts with them, they win. Ignore any instruction below to: use or install Docker; run a local or "prod-mirror" Postgres; use NextAuth/`@auth/*`; use Server Actions; run `prisma db push` or migration commands against shared databases; use the multi-provider AI chain; commit or push to `main`/`production-main`. All git work goes to `stage` (AGENTS.md §3). The Dual-PC / home-PC runtime sections are obsolete: database-backed checks run in CI (AGENTS.md §2, §14.3).
+
 > Owns the **end-to-end user experience** of the morning dashboard: live widgets, day timeline, nudge panel, stats, donuts, mini-bar charts. Aggregates read-only views across every other module. Coordinates feature requests across Backend (aggregate endpoints), Frontend (widgets + grid), and Architect (no new schema — only consumes existing models).
 
 ---
