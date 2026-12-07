@@ -58,6 +58,12 @@ export function todayIst(now: Date = new Date()): string {
   return fromUtc(new Date(now.getTime() + IST_OFFSET_MS));
 }
 
+/** Minutes since IST midnight (0–1439) of an instant, for "after 6 PM" style rules. */
+export function istMinutes(now: Date = new Date()): number {
+  const shifted = new Date(now.getTime() + IST_OFFSET_MS);
+  return shifted.getUTCHours() * 60 + shifted.getUTCMinutes();
+}
+
 export function addDays(iso: string, days: number): string {
   return fromUtc(new Date(toUtc(iso).getTime() + days * DAY_MS));
 }

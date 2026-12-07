@@ -10,6 +10,7 @@ import {
   fromDbDate,
   isIsoDate,
   istDayRange,
+  istMinutes,
   monthEnd,
   monthStart,
   toDbDate,
@@ -25,6 +26,14 @@ describe("todayIst", () => {
 
   it("handles the IST new year before UTC", () => {
     expect(todayIst(new Date("2026-12-31T19:00:00Z"))).toBe("2027-01-01");
+  });
+});
+
+describe("istMinutes", () => {
+  it("is minutes since IST midnight", () => {
+    expect(istMinutes(new Date("2026-12-05T18:30:00Z"))).toBe(0);
+    expect(istMinutes(new Date("2026-12-05T12:30:00Z"))).toBe(18 * 60);
+    expect(istMinutes(new Date("2026-12-05T18:29:00Z"))).toBe(1439);
   });
 });
 

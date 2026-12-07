@@ -28,7 +28,7 @@
  */
 import { test, expect } from "../e2e/fixtures";
 import { prismaTest } from "../e2e/helpers/db";
-import type { APIRequestContext, Page } from "@playwright/test";
+import { request as apiRequest, type APIRequestContext, type Page } from "@playwright/test";
 
 // ─── Helpers (chat-spec local) ──────────────────────────────────────────────
 
@@ -330,11 +330,16 @@ test.describe("M12.A — Session CRUD", () => {
 });
 
 test.describe("M12.B — Send validation + auth", () => {
-  test("unauthenticated POST /api/ai/chat → 401", async ({ request }) => {
-    const res = await request.post("/api/ai/chat", {
+  test("unauthenticated POST /api/ai/chat → 401", async ({ baseURL }) => {
+    const anon = await apiRequest.newContext({
+      baseURL,
+      storageState: { cookies: [], origins: [] },
+    });
+    const res = await anon.post("/api/ai/chat", {
       data: { content: "hi" },
     });
     expect(res.status()).toBe(401);
+    await anon.dispose();
   });
 
   // Zod errors → 422 via toErrorResponse().
@@ -777,7 +782,7 @@ test.describe("M12.G — Tenant isolation on session endpoints", () => {
     await wipeChatData(e2eUserId);
     const stranger = await prismaTest().user.create({
       data: {
-        email: `m12-strangerG-${Date.now()}@test.local`,
+        email: `m12-strangerg-${Date.now()}@test.local`,
         passwordHash: "x",
       },
       select: { id: true },

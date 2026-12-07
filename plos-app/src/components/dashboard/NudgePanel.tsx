@@ -1,40 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
 import Link from "next/link";
-import {
-  AlertTriangle,
-  Bell,
-  Flame,
-  Sparkles,
-  Target,
-  Sunrise,
-  CalendarDays,
-  X,
-} from "lucide-react";
+import { AlertTriangle, Bell, Flame, Sparkles, Target, CalendarDays, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import {
-  useNudges,
-  useGenerateNudges,
-  useDismissNudge,
-  useActOnNudge,
-  type Nudge,
-} from "@/hooks/useNudges";
+import { useNudges, useDismissNudge, useActOnNudge, type Nudge } from "@/hooks/useNudges";
 
-const LAST_GEN_KEY = "plos.nudges.lastGenDate";
-
-function todayKey(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-}
-
-const ICON_BY_KIND: Record<Nudge["kind"], React.ComponentType<{ className?: string }>> = {
-  STALE_GOAL: Target,
-  BROKEN_STREAK: Flame,
-  OVERDUE_TASKS: AlertTriangle,
-  EMPTY_PLAN: CalendarDays,
-  MORNING_BRIEF: Sunrise,
+const ICON_BY_KIND: Record<string, React.ComponentType<{ className?: string }>> = {
+  stale_goal: Target,
+  broken_streak: Flame,
+  overdue_tasks: AlertTriangle,
+  empty_plan: CalendarDays,
 };
 
 const SEVERITY_STYLES: Record<Nudge["severity"], string> = {
@@ -51,21 +27,8 @@ const SEVERITY_ICON_COLOR: Record<Nudge["severity"], string> = {
 
 export function NudgePanel() {
   const { data: nudges, isLoading } = useNudges();
-  const genMut = useGenerateNudges();
   const dismissMut = useDismissNudge();
   const actMut = useActOnNudge();
-
-  // Self-healing: fire one generate per browser per day. Server is idempotent
-  // (dedupes on (kind, entityId)) so this is cheap if cron already ran.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const today = todayKey();
-    const last = window.localStorage.getItem(LAST_GEN_KEY);
-    if (last === today) return;
-    window.localStorage.setItem(LAST_GEN_KEY, today);
-    genMut.mutate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   if (isLoading || !nudges || nudges.length === 0) return null;
 

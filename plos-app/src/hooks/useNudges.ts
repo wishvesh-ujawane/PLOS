@@ -1,14 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/fetcher";
-import type { NudgeKind, NudgeSeverity, NudgeSource } from "@/lib/validations/nudge";
+import { apiFetch, queryKeys } from "@/lib/query";
 
+/** Mirrors `NudgeDto` (src/server/nudges/service.ts). */
 export interface Nudge {
   id: string;
-  kind: NudgeKind;
-  severity: NudgeSeverity;
-  source: NudgeSource;
+  kind: string;
+  pillarId: string | null;
+  severity: "INFO" | "WARN" | "ALERT";
+  source: "SYSTEM" | "AI";
   title: string;
   body: string;
   linkUrl: string | null;
@@ -18,53 +19,38 @@ export interface Nudge {
   actedAt: string | null;
   expiresAt: string | null;
   createdAt: string;
-  updatedAt: string;
 }
 
-export interface GenerateResult {
-  created: number;
-  skipped: number;
-  total: number;
-}
+const NUDGES_KEY = queryKeys.list("nudges");
 
 export function useNudges() {
   return useQuery({
-    queryKey: ["nudges"],
-    queryFn: () => api<Nudge[]>("/api/ai/nudges"),
-  });
-}
-
-export function useGenerateNudges() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => api<GenerateResult>("/api/ai/nudges/generate", { method: "POST" }),
-    onSuccess: (res) => {
-      if (res.created > 0) qc.invalidateQueries({ queryKey: ["nudges"] });
-    },
+    queryKey: NUDGES_KEY,
+    queryFn: () => apiFetch<Nudge[]>("/api/nudges"),
   });
 }
 
 export function useDismissNudge() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<Nudge>(`/api/ai/nudges/${id}/dismiss`, { method: "POST" }),
+    mutationFn: (id: string) => apiFetch<Nudge>(`/api/nudges/${id}/dismiss`, { method: "POST" }),
     onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: ["nudges"] });
-      const prev = qc.getQueryData<Nudge[]>(["nudges"]);
-      qc.setQueryData<Nudge[]>(["nudges"], (cur) => (cur ?? []).filter((n) => n.id !== id));
+      await qc.cancelQueries({ queryKey: NUDGES_KEY });
+      const prev = qc.getQueryData<Nudge[]>(NUDGES_KEY);
+      qc.setQueryData<Nudge[]>(NUDGES_KEY, (cur) => (cur ?? []).filter((n) => n.id !== id));
       return { prev };
     },
     onError: (_err, _id, ctx) => {
-      if (ctx?.prev) qc.setQueryData(["nudges"], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(NUDGES_KEY, ctx.prev);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: ["nudges"] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: NUDGES_KEY }),
   });
 }
 
 export function useActOnNudge() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<Nudge>(`/api/ai/nudges/${id}/act`, { method: "POST" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["nudges"] }),
+    mutationFn: (id: string) => apiFetch<Nudge>(`/api/nudges/${id}/act`, { method: "POST" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: NUDGES_KEY }),
   });
 }

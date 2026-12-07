@@ -185,11 +185,15 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `GET /api/pillars/:key` | Pillar detail | `:key` = `PillarKey` | `{ pillar, scoreHistory: [{ weekStart, score }], signals: Signal[], goals, habits (+ streak), openTasks (≤20), memories (≤10) }` |
 | `PATCH /api/pillars/:id` | Rename / icon / status text | `{ name?, icon?, nowText?, targetText?, nextText?, expectedUpdatedAt? }` | `Pillar` |
 | `POST /api/pillars/reorder` | Change the order | `{ ids: string[8] }` | `Pillar[]` |
+| `GET /api/nudges` | Open, unexpired nudges (the Board's "See all" alerts) | `?limit` (≤50; severity desc, then newest) | `Nudge[]` + `meta.total` |
+| `POST /api/nudges/:id/dismiss` | Hide a nudge; its dedupe key isn't recreated. Repeat-safe | — | `Nudge` |
+| `POST /api/nudges/:id/act` | The owner followed the nudge's link. Repeat-safe | — | `Nudge` |
 
 **Derived shapes:**
 - `RankedItem` = `{ candidateKey, kind, refId, title, pillarKey, reason, firstStep, effortMin, reasonSource: "RULE"|"AI", dueDate?, aiBadge? }`
 - `PillarCard` = `{ key, name, icon, score, scoreDelta, headlineSignal, nextText }`
 - `Signal` = `{ code, text, severity, link }`
+- `Nudge` = `{ id, kind, pillarId, severity, source, title, body, linkUrl, entityType, entityId, dismissedAt, actedAt, expiresAt, createdAt }`
 
 ### 7.4 Focus, visions and uploads
 | Method & path | Purpose | Request | Response |

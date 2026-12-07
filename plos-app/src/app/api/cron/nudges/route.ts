@@ -12,7 +12,7 @@ import { constantTimeEqual } from "@/lib/ids";
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { generateNudges } from "@/lib/ai/nudges";
+import { runNudgeDetectors } from "@/server/nudges/service";
 
 const ACTIVITY_DAYS = 14; // only nudge users active in the last N days
 
@@ -41,9 +41,9 @@ export async function POST(req: NextRequest) {
 
   for (const u of users) {
     try {
-      const r = await generateNudges(u.id);
+      const r = await runNudgeDetectors(u.id);
       totalCreated += r.created;
-      totalSkipped += r.skipped;
+      totalSkipped += r.updated;
     } catch (err) {
       userErrors++;
       console.error(`[cron/nudges] user ${u.id} failed:`, err);

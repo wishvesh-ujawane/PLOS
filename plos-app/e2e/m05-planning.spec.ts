@@ -141,8 +141,11 @@ test.describe("M5 — Daily Planning", () => {
 
   /* ── Auth ─────────────────────────────────────────────────────────── */
 
-  test("unauthenticated GET /api/planning/day returns 401", async () => {
-    const anon: APIRequestContext = await apiRequest.newContext();
+  test("unauthenticated GET /api/planning/day returns 401", async ({ baseURL }) => {
+    const anon: APIRequestContext = await apiRequest.newContext({
+      baseURL,
+      storageState: { cookies: [], origins: [] },
+    });
     const res = await anon.get(`/api/planning/day?date=${todayIsoIst()}`);
     expect(res.status()).toBe(401);
     await anon.dispose();
