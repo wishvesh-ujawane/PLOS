@@ -5,10 +5,13 @@
  * only from these tokens. Theme follows the system; `<html data-theme="light|dark">`
  * overrides it (DESIGN DD1).
  *
- * Compatibility (until Phase 4 rebuilds the components): v1 shadcn names stay
- * usable but resolve to DESIGN values. `primary` = DESIGN `accent` (teal);
- * v1 `accent` = a hover surface (`surface-sunken`); `destructive` = `danger`;
- * `plos-*` = pillar colours.
+ * Compatibility: v1 shadcn names stay usable until each module is rebuilt, and
+ * resolve to DESIGN values (`primary` = `accent`, `destructive` = `danger`,
+ * `plos-*` = pillar colours). New code uses only the DESIGN names.
+ *
+ * Layers (DESIGN §6.4), lowest to highest: page; z-10 sticky bars and tab bar;
+ * z-20 capture button; z-30 popovers, menus and tooltips; z-40 sheets and
+ * dialogs (+ overlay); z-50 toasts; z-60 command palette.
  */
 
 @custom-variant dark {
@@ -123,6 +126,7 @@
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
   --color-attention: var(--attention);
@@ -153,8 +157,6 @@
   --color-secondary-foreground: var(--ink);
   --color-muted: var(--surface-sunken);
   --color-muted-foreground: var(--ink-muted);
-  --color-accent: var(--surface-sunken);
-  --color-accent-foreground: var(--ink);
   --color-destructive: var(--danger);
   --color-destructive-foreground: var(--on-danger);
   --color-border: var(--line);
@@ -179,6 +181,65 @@
 
   /* Elevation (DESIGN §6.2): floating layers only */
   --shadow-float: 0 4px 16px var(--shadow-color);
+
+  /* Breakpoints (DESIGN §6.3): mobile < 700 ≤ tablet < 1024 ≤ desktop < 1280 ≤ wide */
+  --breakpoint-tablet: 700px;
+  --breakpoint-desktop: 1024px;
+  --breakpoint-wide: 1280px;
+
+  /* Type scale (DESIGN §4.2); only weights 400 and 600 */
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+  --text-title: 22px;
+  --text-title--line-height: 28px;
+  --text-heading: 18px;
+  --text-heading--line-height: 24px;
+  --text-subheading: 16px;
+  --text-subheading--line-height: 22px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 16px;
+  --text-eyebrow--letter-spacing: 0.04em;
+
+  /* Motion (DESIGN §11.2) */
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Motion keyframes for overlays; durations come from DESIGN §11.2. */
+@keyframes plos-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes plos-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes plos-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes plos-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes plos-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 @utility container {

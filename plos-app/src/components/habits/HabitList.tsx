@@ -101,7 +101,7 @@ function HabitRow({ habit, onEdit }: { habit: HabitItem; onEdit: (h: HabitItem) 
         <button
           type="button"
           onClick={onArchive}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
           aria-label={habit.archivedAt ? "Restore" : "Archive"}
         >
           <Archive className="h-3.5 w-3.5" />
@@ -109,7 +109,7 @@ function HabitRow({ habit, onEdit }: { habit: HabitItem; onEdit: (h: HabitItem) 
         <button
           type="button"
           onClick={() => onEdit(habit)}
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
           aria-label="Edit"
         >
           <Pencil className="h-3.5 w-3.5" />

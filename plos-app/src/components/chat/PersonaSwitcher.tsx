@@ -75,8 +75,8 @@ export function PersonaSwitcher({ activeId, onChange, locked }: PersonaSwitcherP
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-md border border-border bg-card/60 px-2 py-1 text-xs transition-colors hover:bg-accent",
-          open && "bg-accent",
+          "inline-flex items-center gap-1.5 rounded-md border border-border bg-card/60 px-2 py-1 text-xs transition-colors hover:bg-surface-sunken",
+          open && "bg-surface-sunken",
         )}
       >
         <PersonaIcon persona={persona} className="h-3.5 w-3.5 text-primary" />
@@ -103,7 +103,7 @@ export function PersonaSwitcher({ activeId, onChange, locked }: PersonaSwitcherP
                 }}
                 className={cn(
                   "flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors",
-                  active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
+                  active ? "bg-surface-sunken text-ink" : "hover:bg-surface-sunken/60",
                 )}
               >
                 <div

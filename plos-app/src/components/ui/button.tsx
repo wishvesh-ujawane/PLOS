@@ -2,36 +2,64 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+/**
+ * Button (DESIGN §8.1). One primary per visible region; verb-first labels.
+ * v1 variant names (`default`, `outline`, `secondary`, size `lg`) are aliases
+ * until every module is rebuilt.
+ */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
+  [
+    "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-body font-semibold",
+    "transition-[background-color,color,transform] duration-[120ms] ease-enter active:scale-[0.98]",
+    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+    "disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress",
+    "[&_svg]:size-4 [&_svg]:shrink-0",
+  ],
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        outline: "border border-input bg-transparent hover:bg-accent hover:text-accent-foreground",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
+        primary: "bg-accent text-on-accent hover:bg-accent/90",
+        secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-sunken",
+        ghost: "text-ink hover:bg-surface-sunken",
+        destructive: "bg-danger text-on-danger hover:bg-danger/90",
+        "destructive-ghost": "text-danger hover:bg-danger-soft",
+        // v1 aliases
+        default: "bg-accent text-on-accent hover:bg-accent/90",
+        outline: "border border-line-strong bg-surface text-ink hover:bg-surface-sunken",
       },
       size: {
-        default: "h-9 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-10 px-6",
-        icon: "h-9 w-9",
+        default: "h-11 px-4 tablet:h-10",
+        sm: "h-11 px-3 text-small tablet:h-8",
+        icon: "size-11 tablet:size-10 [&_svg]:size-5",
+        "icon-sm": "size-11 tablet:size-8",
+        lg: "h-11 px-6 tablet:h-10",
       },
     },
-    defaultVariants: { variant: "default", size: "default" },
+    defaultVariants: { variant: "primary", size: "default" },
   },
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {}
+  extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+  /** Shows a spinner, keeps the label and width, and disables the button. */
+  loading?: boolean;
+}
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, ...props }, ref) => (
-    <button ref={ref} className={cn(buttonVariants({ variant, size, className }))} {...props} />
+  ({ className, variant, size, loading = false, disabled, children, ...props }, ref) => (
+    <button
+      ref={ref}
+      className={cn(buttonVariants({ variant, size }), className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      {...props}
+    >
+      {loading ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
+      {children}
+    </button>
   ),
 );
 Button.displayName = "Button";

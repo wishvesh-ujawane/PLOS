@@ -174,8 +174,8 @@ function ChoiceRow({
       onClick={onSelect}
       className={cn(
         "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
-        enabled ? "hover:bg-accent cursor-pointer" : "cursor-not-allowed opacity-50",
-        selected && enabled ? "border-primary bg-accent" : "border-input",
+        enabled ? "hover:bg-surface-sunken cursor-pointer" : "cursor-not-allowed opacity-50",
+        selected && enabled ? "border-primary bg-surface-sunken" : "border-input",
       )}
     >
       <span

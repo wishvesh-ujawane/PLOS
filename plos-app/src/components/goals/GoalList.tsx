@@ -124,7 +124,7 @@ export function GoalList() {
 function EmptyState({ onCreate }: { onCreate: () => void }) {
   return (
     <Card className="flex flex-col items-center gap-3 py-12 text-center">
-      <div className="grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-foreground">
+      <div className="grid h-12 w-12 place-items-center rounded-full bg-surface-sunken text-ink">
         <Target className="h-5 w-5" />
       </div>
       <div>

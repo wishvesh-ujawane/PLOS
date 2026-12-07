@@ -227,7 +227,7 @@ function IdeaCard({ idea, onTagClick }: { idea: IdeaItem; onTagClick: (t: string
               key={t}
               type="button"
               onClick={() => onTagClick(t)}
-              className="text-[11px] rounded-md bg-accent px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
+              className="text-[11px] rounded-md bg-surface-sunken px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
             >
               #{t}
             </button>

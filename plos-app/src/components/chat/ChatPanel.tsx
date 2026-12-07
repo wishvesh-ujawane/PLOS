@@ -147,7 +147,7 @@ function ChatSidebar({
             type="button"
             onClick={onCloseMobile}
             aria-label="Close conversations"
-            className="rounded p-1.5 hover:bg-accent md:hidden"
+            className="rounded p-1.5 hover:bg-surface-sunken md:hidden"
           >
             <X className="h-4 w-4" />
           </button>
@@ -290,7 +290,7 @@ function SessionRow({
     <div
       className={cn(
         "group relative flex items-center gap-1 rounded-md pl-2 pr-1 py-1.5 text-sm transition-colors",
-        active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60 text-foreground/85",
+        active ? "bg-surface-sunken text-ink" : "hover:bg-surface-sunken/60 text-foreground/85",
       )}
     >
       {editing ? (
@@ -391,7 +391,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors",
-        destructive ? "text-destructive hover:bg-destructive/10" : "hover:bg-accent",
+        destructive ? "text-destructive hover:bg-destructive/10" : "hover:bg-surface-sunken",
       )}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -580,7 +580,9 @@ function MessageBubble({
             disabled={!canRetry}
             className={cn(
               "inline-flex w-fit items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors",
-              canRetry ? "hover:bg-accent hover:text-foreground" : "cursor-not-allowed opacity-40",
+              canRetry
+                ? "hover:bg-surface-sunken hover:text-foreground"
+                : "cursor-not-allowed opacity-40",
             )}
             title={canRetry ? "Regenerate this reply" : "Wait for the current reply to finish"}
           >
@@ -623,7 +625,7 @@ function IntroCard({ personaId, onPick }: { personaId: PersonaId; onPick: (s: st
           <button
             key={s}
             onClick={() => onPick(s)}
-            className="rounded-lg border border-border bg-card/40 px-3 py-2 text-left text-sm hover:bg-accent"
+            className="rounded-lg border border-border bg-card/40 px-3 py-2 text-left text-sm hover:bg-surface-sunken"
           >
             {s}
           </button>
@@ -972,7 +974,7 @@ export function ChatPanel() {
             type="button"
             onClick={() => setSidebarOpen(true)}
             aria-label="Open conversations"
-            className="-ml-1 rounded p-1.5 hover:bg-accent md:hidden"
+            className="-ml-1 rounded p-1.5 hover:bg-surface-sunken md:hidden"
           >
             <Menu className="h-4 w-4" />
           </button>

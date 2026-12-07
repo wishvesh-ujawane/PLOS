@@ -177,7 +177,7 @@ function FilterChip({
         "rounded-full border px-3 py-1 text-xs transition-colors",
         active
           ? "bg-foreground text-background border-foreground"
-          : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+          : "bg-card text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
       )}
     >
       {label}

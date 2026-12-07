@@ -165,6 +165,7 @@ jobs:
       APP_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       CRON_SECRET: ci-placeholder-cron-secret
+      ENABLE_DESIGN_PAGE: "1"
     steps:
       - uses: actions/checkout@v4
 

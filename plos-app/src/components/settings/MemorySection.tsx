@@ -67,7 +67,7 @@ function SalienceBar({
             role="radio"
             aria-checked={i === value}
             onClick={() => onChange?.(i)}
-            className="rounded p-0.5 hover:bg-accent"
+            className="rounded p-0.5 hover:bg-surface-sunken"
             title={`Set salience to ${i}`}
           >
             <Star
@@ -262,7 +262,7 @@ function MemoryRow({ memory }: { memory: AiMemory }) {
           </button>
           <button
             onClick={cancelEdit}
-            className="rounded p-1.5 hover:bg-accent"
+            className="rounded p-1.5 hover:bg-surface-sunken"
             title="Cancel (Esc)"
           >
             <X className="h-3.5 w-3.5" />
@@ -270,12 +270,16 @@ function MemoryRow({ memory }: { memory: AiMemory }) {
         </div>
       ) : (
         <div className="flex shrink-0 items-center gap-0.5">
-          <button onClick={startEdit} className="rounded p-1.5 hover:bg-accent" title="Edit">
+          <button
+            onClick={startEdit}
+            className="rounded p-1.5 hover:bg-surface-sunken"
+            title="Edit"
+          >
             <Pencil className="h-3.5 w-3.5" />
           </button>
           <button
             onClick={() => updateMut.mutate({ id: memory.id, pinned: !memory.pinned })}
-            className="rounded p-1.5 hover:bg-accent"
+            className="rounded p-1.5 hover:bg-surface-sunken"
             title={memory.pinned ? "Unpin" : "Pin"}
           >
             {memory.pinned ? (
@@ -320,7 +324,7 @@ function FilterChip({
         "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] transition-colors",
         active
           ? "border-primary bg-primary text-primary-foreground"
-          : "border-border bg-card/40 text-foreground/80 hover:bg-accent",
+          : "border-border bg-card/40 text-foreground/80 hover:bg-surface-sunken",
       )}
     >
       <span>{label}</span>
@@ -410,7 +414,7 @@ export function MemorySection() {
             {query && (
               <button
                 onClick={() => setQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-accent"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-surface-sunken"
                 title="Clear search"
               >
                 <X className="h-3.5 w-3.5" />

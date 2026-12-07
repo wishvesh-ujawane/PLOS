@@ -7,8 +7,11 @@
 // Prisma 7: Rust-free client generated into src/ (not committed). Connection
 // URLs live in prisma.config.ts; the app connects through src/lib/prisma-client.ts.
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // CommonJS output: package.json has no "type": "module", and Playwright and
+  // tsx load TypeScript as CommonJS (no import.meta).
+  moduleFormat = "cjs"
 }
 
 datasource db {

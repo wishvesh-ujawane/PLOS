@@ -15,6 +15,8 @@ const serverSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   VERCEL: optionalText,
   VERCEL_GIT_COMMIT_SHA: optionalText,
+  /** Shows the `/_design` component page in a production build (CI E2E only). */
+  ENABLE_DESIGN_PAGE: z.enum(["0", "1"]).optional(),
 
   // Database
   DATABASE_URL: z.string().url(),

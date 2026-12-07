@@ -115,8 +115,8 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
                       className={cn(
                         "group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm transition-colors",
                         active
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                          ? "bg-surface-sunken text-ink"
+                          : "text-muted-foreground hover:bg-surface-sunken/60 hover:text-foreground",
                       )}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
@@ -142,7 +142,7 @@ function NavBody({ onNavigate }: { onNavigate?: () => void }) {
         <Link
           href="/settings"
           onClick={onNavigate}
-          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+          className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm text-muted-foreground hover:bg-surface-sunken/60 hover:text-foreground"
         >
           <Settings className="h-4 w-4" />
           Settings
@@ -213,7 +213,7 @@ export function MobileSidebar() {
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
           aria-label="Close navigation"
         >
           <X className="h-4 w-4" />

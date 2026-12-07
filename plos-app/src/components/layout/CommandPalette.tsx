@@ -66,7 +66,7 @@ export function CommandPalette() {
                     setOpen(false);
                     router.push(n.href);
                   }}
-                  className="cursor-pointer rounded px-2 py-1.5 text-sm aria-selected:bg-accent"
+                  className="cursor-pointer rounded px-2 py-1.5 text-sm aria-selected:bg-surface-sunken"
                 >
                   {n.label}
                 </Command.Item>

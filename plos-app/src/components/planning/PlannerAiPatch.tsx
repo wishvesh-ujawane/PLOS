@@ -120,7 +120,7 @@ export function PlannerAiPatch({ date, className }: Props) {
               setLastReply(null);
               setLastRejections([]);
             }}
-            className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+            className="absolute right-1.5 top-1.5 rounded p-0.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
             aria-label="Dismiss AI reply"
           >
             <X className="h-3 w-3" />

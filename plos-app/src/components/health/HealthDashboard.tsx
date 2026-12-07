@@ -142,7 +142,12 @@ function StatCard({ def, data, onAdd }: { def: StatDef; data: HealthSummary; onA
     <Card className="group relative flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className={cn("grid h-8 w-8 place-items-center rounded-md bg-accent", def.color)}>
+          <div
+            className={cn(
+              "grid h-8 w-8 place-items-center rounded-md bg-surface-sunken",
+              def.color,
+            )}
+          >
             <Icon className="h-4 w-4" />
           </div>
           <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">

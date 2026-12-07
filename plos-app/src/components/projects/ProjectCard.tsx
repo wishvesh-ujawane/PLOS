@@ -60,7 +60,7 @@ export function ProjectCard({ project, onEdit }: Props) {
         <button
           type="button"
           onClick={onEdit}
-          className="rounded-md p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-accent hover:text-foreground"
+          className="rounded-md p-1 text-muted-foreground opacity-0 transition group-hover:opacity-100 hover:bg-surface-sunken hover:text-foreground"
           aria-label="Edit project"
         >
           <MoreHorizontal className="h-4 w-4" />

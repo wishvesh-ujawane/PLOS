@@ -31,7 +31,7 @@ export function WorkModeSelector({ value, auto, onChange }: Props) {
               "rounded-md px-3 py-1 text-xs font-medium transition",
               active
                 ? "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
             )}
           >
             {m.label}

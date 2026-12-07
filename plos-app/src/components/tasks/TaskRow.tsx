@@ -53,7 +53,7 @@ export function TaskRow({ task, onEdit }: Props) {
   return (
     <div
       className={cn(
-        "group flex items-start gap-2 rounded-md border border-transparent px-2 py-2 transition hover:border-input hover:bg-accent/30",
+        "group flex items-start gap-2 rounded-md border border-transparent px-2 py-2 transition hover:border-input hover:bg-surface-sunken/30",
         task.completed && "opacity-60",
       )}
     >
@@ -112,7 +112,7 @@ export function TaskRow({ task, onEdit }: Props) {
           onClick={toggleToday}
           aria-label={task.todayFlag ? "Remove from today" : "Add to today"}
           className={cn(
-            "rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground",
+            "rounded-md p-1.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
             task.todayFlag && "text-amber-400 opacity-100",
           )}
         >
@@ -122,7 +122,7 @@ export function TaskRow({ task, onEdit }: Props) {
           type="button"
           onClick={() => onEdit(task)}
           aria-label="Edit task"
-          className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="rounded-md p-1.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
         >
           <Pencil className="h-3.5 w-3.5" />
         </button>

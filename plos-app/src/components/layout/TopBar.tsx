@@ -39,7 +39,7 @@ export function TopBar({ initialWorkMode }: { initialWorkMode: WorkMode }) {
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="md:hidden grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="md:hidden grid h-8 w-8 place-items-center rounded-md text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
           aria-label="Open navigation"
         >
           <Menu className="h-4 w-4" />

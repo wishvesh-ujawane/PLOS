@@ -1,7 +1,48 @@
-"use client";
-
 import { cn } from "@/lib/utils";
 
+/**
+ * Skeleton (DESIGN §8.17): `surface-sunken` blocks matching the real layout.
+ * Pulses only when reduced motion is off. Loading timing (show after 150 ms,
+ * keep ≥300 ms) is handled by `useDelayedLoading` in `@/lib/query`.
+ */
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-md bg-muted/50", className)} />;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        "rounded-md bg-surface-sunken motion-safe:animate-[plos-pulse_1.2s_ease-in-out_infinite]",
+        className,
+      )}
+    />
+  );
+}
+
+/** A title line plus text lines, e.g. for a card or list row. */
+export function SkeletonText({ lines = 2, className }: { lines?: number; className?: string }) {
+  return (
+    <div aria-hidden="true" className={cn("space-y-2", className)}>
+      <Skeleton className="h-5 w-2/5" />
+      {Array.from({ length: lines }, (_, i) => (
+        <Skeleton key={i} className={cn("h-4", i === lines - 1 ? "w-3/5" : "w-full")} />
+      ))}
+    </div>
+  );
+}
+
+/** Region placeholder with an accessible "Loading" status. */
+export function SkeletonRegion({
+  label = "Loading",
+  lines = 2,
+  className,
+}: {
+  label?: string;
+  lines?: number;
+  className?: string;
+}) {
+  return (
+    <div role="status" className={className}>
+      <span className="sr-only">{label}</span>
+      <SkeletonText lines={lines} />
+    </div>
+  );
 }

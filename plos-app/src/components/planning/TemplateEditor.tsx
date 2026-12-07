@@ -123,7 +123,7 @@ export function TemplateEditor({ workMode }: Props) {
               <button
                 type="button"
                 onClick={() => remove(idx)}
-                className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="rounded p-1.5 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
                 aria-label="Remove slot"
               >
                 <Trash2 className="h-4 w-4" />

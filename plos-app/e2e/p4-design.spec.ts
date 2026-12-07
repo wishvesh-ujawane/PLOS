@@ -1,0 +1,105 @@
+/**
+ * Phase 4 — design system page (IMPLEMENTATION-PLAN 4.1–4.2). Checks axe in
+ * both themes and the overlay behaviour DESIGN §8.15–§8.16 and §11.3 require:
+ * focus moves in, stays trapped, Esc closes, focus returns to the opener.
+ */
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+async function expectMainAxeClean(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .include("main")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  const blocking = results.violations.filter(
+    (v) => v.impact === "serious" || v.impact === "critical",
+  );
+  expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+}
+
+test.describe("Design system page @mobile", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/_design");
+    await expect(page.getByRole("heading", { level: 1, name: "Design system" })).toBeVisible();
+  });
+
+  for (const theme of ["Light", "Dark"] as const) {
+    test(`has no serious accessibility violations in the ${theme.toLowerCase()} theme`, async ({
+      page,
+    }) => {
+      await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: theme }).click();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme.toLowerCase());
+      await expectMainAxeClean(page);
+    });
+  }
+
+  test("dialog: focus starts on the first field, is trapped, Esc closes and focus returns", async ({
+    page,
+  }) => {
+    const opener = page.getByRole("button", { name: "Open dialog" });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: "New task" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Title")).toBeFocused();
+
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    }
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  test("dialog with unsaved changes asks before discarding", async ({ page }) => {
+    await page.getByRole("button", { name: "Open dialog" }).click();
+    await page.getByRole("dialog", { name: "New task" }).getByLabel("Title").fill("Draft");
+    await page.keyboard.press("Escape");
+
+    const confirm = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await confirm.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page.getByRole("dialog", { name: "New task" })).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
+    await expect(page.getByRole("dialog", { name: "New task" })).toBeHidden();
+  });
+
+  test("destructive confirmation focuses the safe choice", async ({ page }) => {
+    await page.getByRole("button", { name: "Delete item" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Delete 'Plot loan prepayment'?" });
+    await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Delete item" })).toBeFocused();
+  });
+
+  test("menu works with the keyboard and returns focus", async ({ page }) => {
+    const trigger = page.getByRole("button", { name: "Open menu" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press("ArrowDown");
+    await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
+  test("side panel and sheet close with Esc and return focus", async ({ page }) => {
+    for (const [button, title] of [
+      ["Open side panel", "Task details"],
+      ["Open sheet", "Capture"],
+    ] as const) {
+      const opener = page.getByRole("button", { name: button });
+      await opener.click();
+      await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog", { name: title })).toBeHidden();
+      await expect(opener).toBeFocused();
+    }
+  });
+});

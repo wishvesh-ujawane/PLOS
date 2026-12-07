@@ -175,8 +175,8 @@ export function JournalView() {
                   type="button"
                   onClick={() => setDate(day)}
                   className={
-                    "flex w-full items-start gap-2 rounded-md p-2 text-left text-xs transition hover:bg-accent " +
-                    (day === date ? "bg-accent" : "")
+                    "flex w-full items-start gap-2 rounded-md p-2 text-left text-xs transition hover:bg-surface-sunken " +
+                    (day === date ? "bg-surface-sunken" : "")
                   }
                 >
                   {r.mood && <span className="text-base leading-none">{r.mood}</span>}

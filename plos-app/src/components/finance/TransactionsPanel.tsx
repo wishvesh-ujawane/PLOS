@@ -254,7 +254,7 @@ function TxCard({
     <button
       type="button"
       onClick={() => onEdit(tx)}
-      className="block w-full rounded-md border border-input bg-card/40 p-3 text-left transition hover:bg-accent/40"
+      className="block w-full rounded-md border border-input bg-card/40 p-3 text-left transition hover:bg-surface-sunken/40"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-2">
@@ -318,7 +318,7 @@ function TxRow({
     }
   }
   return (
-    <tr className="hover:bg-accent/30">
+    <tr className="hover:bg-surface-sunken/30">
       <td className="whitespace-nowrap px-3 py-2 text-xs text-muted-foreground">
         {formatDateTime(tx.occurredAt)}
       </td>

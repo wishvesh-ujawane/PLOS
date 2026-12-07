@@ -73,7 +73,7 @@ export function SubTaskList({ projectId, subtasks }: Props) {
           {subtasks.map((st) => (
             <li
               key={st.id}
-              className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50"
+              className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-surface-sunken/50"
             >
               <button
                 type="button"
