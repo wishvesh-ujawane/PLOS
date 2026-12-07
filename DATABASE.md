@@ -1000,7 +1000,8 @@ The app connects as the database owner through Prisma and enforces access in cod
 ## 17. Migration and seed strategy
 
 ### 17.1 Migrations
-- **Fresh baseline (PRD D11):** v1 migrations are archived and replaced by `0001_baseline`, generated from the v2 Prisma schema, plus a hand-written SQL section for the CHECKs, partial indexes, RLS, and `REVOKE` / default privileges. No v1 data is migrated.
+- **Fresh baseline (PRD D11, PD1):** v1 migrations are archived in `prisma/migrations-v1-archive` and replaced by `0001_baseline`: the v1 schema squashed into one migration, plus a hand-written SQL section that enables RLS on every table and applies the `REVOKE` / default privileges (§14). It runs on fresh databases only (CI, stage); no v1 data is migrated.
+- **Reshaping per module (PD1):** each module task adds a migration that reshapes that module's tables to the v2 design in this document, with its CHECKs and partial indexes (drop + create is allowed; there's no data). A final contract migration in Phase 14 removes leftover v1 tables, after which the schema equals this document exactly.
 - **One migration per change**, named `YYYYMMDDHHMM_<short_description>`, written in the same pull request as the code that needs it. `prisma db push` is never used against shared databases.
 - **Expand → contract** for every production change (ARCHITECTURE §6.2): add nullable/defaulted columns or new tables first; backfill in a separate step if needed; remove or tighten only in a later release.
 - **Order of application:** test database (CI) → staging (CI, before E2E smoke test) → production (CI job on merge to `main`).

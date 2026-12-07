@@ -27,6 +27,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Phase 2.4 (PD1, ADL #45): the migrations folder now starts with the v2
+# `0001_baseline`, which must never be applied to the v1 production database.
+# Production moves to Supabase at go-live (RUNBOOK); until then only -Status runs.
+if (-not $Status) {
+    throw 'migrate-hosted.ps1 is frozen since the v2 baseline (IMPLEMENTATION-PLAN 2.4). Only -Status is allowed. See docs/RUNBOOK.md.'
+}
+
 # Locate plos-app root regardless of where the script is run from.
 # $PSScriptRoot = <repo>\plos-app\scripts\db  → going up 2 levels lands in <repo>\plos-app.
 $appRoot  = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)

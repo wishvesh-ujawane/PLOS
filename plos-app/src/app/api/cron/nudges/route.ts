@@ -1,3 +1,5 @@
+import { env } from "@/lib/env";
+import { constantTimeEqual } from "@/lib/ids";
 /**
  * Batch nudge generator for all users.
  *
@@ -16,14 +18,14 @@ const ACTIVITY_DAYS = 14; // only nudge users active in the last N days
 
 export async function POST(req: NextRequest) {
   const secretHeader = req.headers.get("x-cron-secret");
-  const expected = process.env.CRON_SECRET;
+  const expected = env.CRON_SECRET;
   if (!expected) {
     return NextResponse.json(
       { error: "CRON_SECRET is not configured on the server" },
       { status: 500 },
     );
   }
-  if (secretHeader !== expected) {
+  if (!secretHeader || !constantTimeEqual(secretHeader, expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

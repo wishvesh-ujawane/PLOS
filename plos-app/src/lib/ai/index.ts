@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * AI provider chain. Tries providers in order, falling back on failure.
  *
@@ -109,8 +110,8 @@ function humanizeProviderError(providerId: AiProviderId, err: unknown): string {
 }
 
 function resolveChain(userPreference?: AiProviderId | null): AiProvider[] {
-  const primary = (process.env.DEFAULT_AI_PROVIDER || "ollama") as AiProviderId;
-  const explicit = (process.env.AI_FALLBACK_CHAIN || "")
+  const primary = (env.DEFAULT_AI_PROVIDER || "ollama") as AiProviderId;
+  const explicit = (env.AI_FALLBACK_CHAIN || "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean) as AiProviderId[];

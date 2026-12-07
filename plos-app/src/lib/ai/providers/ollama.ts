@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * Ollama provider — talks to a local Ollama daemon (default
  * http://localhost:11434). Lightweight: uses native fetch, no SDK.
@@ -29,12 +30,12 @@ import type {
   AiStreamChunk,
 } from "../types";
 
-const DEFAULT_MODEL = process.env.OLLAMA_MODEL || "llama3.1:8b";
-const DEFAULT_KEEP_ALIVE = process.env.OLLAMA_KEEP_ALIVE || "30m";
-const DEFAULT_NUM_CTX = Number(process.env.OLLAMA_NUM_CTX) || 4096;
+const DEFAULT_MODEL = env.OLLAMA_MODEL || "llama3.1:8b";
+const DEFAULT_KEEP_ALIVE = env.OLLAMA_KEEP_ALIVE || "30m";
+const DEFAULT_NUM_CTX = Number(env.OLLAMA_NUM_CTX) || 4096;
 
 function getBaseUrl(): string {
-  const raw = process.env.OLLAMA_BASE_URL || "http://localhost:11434";
+  const raw = env.OLLAMA_BASE_URL || "http://localhost:11434";
   return raw.replace(/\/+$/, "");
 }
 
@@ -92,8 +93,8 @@ export const ollamaProvider: AiProvider = {
     // explicit OLLAMA_BASE_URL points at a publicly-reachable daemon (which
     // is never set on Vercel today and is intentionally forbidden by the
     // Master Orchestrator guardrails).
-    if (process.env.VERCEL) {
-      return Boolean(process.env.OLLAMA_BASE_URL);
+    if (env.VERCEL) {
+      return Boolean(env.OLLAMA_BASE_URL);
     }
     // Local dev: Ollama defaults to localhost and needs no API key — treat
     // as always available and surface unreachability at call time.
@@ -101,7 +102,7 @@ export const ollamaProvider: AiProvider = {
   },
 
   defaultModel() {
-    return process.env.OLLAMA_MODEL || DEFAULT_MODEL;
+    return env.OLLAMA_MODEL || DEFAULT_MODEL;
   },
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {

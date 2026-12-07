@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * OpenAI provider — talks to the standard /v1/chat/completions REST endpoint.
  *
@@ -19,10 +20,10 @@ import type {
   AiStreamChunk,
 } from "../types";
 
-const DEFAULT_MODEL = process.env.OPENAI_MODEL || "gpt-4o-mini";
+const DEFAULT_MODEL = env.OPENAI_MODEL || "gpt-4o-mini";
 
 function getBaseUrl(): string {
-  return (process.env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+  return (env.OPENAI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
 }
 
 function toOpenAiMessages(req: AiCompletionRequest) {
@@ -84,15 +85,15 @@ export const openaiProvider: AiProvider = {
   id: "openai",
 
   available() {
-    return Boolean(process.env.OPENAI_API_KEY);
+    return Boolean(env.OPENAI_API_KEY);
   },
 
   defaultModel() {
-    return process.env.OPENAI_MODEL || DEFAULT_MODEL;
+    return env.OPENAI_MODEL || DEFAULT_MODEL;
   },
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const messages = toOpenAiMessages(req);
@@ -125,7 +126,7 @@ export const openaiProvider: AiProvider = {
   async *completeStream(
     req: AiCompletionRequest & { signal?: AbortSignal },
   ): AsyncIterable<AiStreamChunk> {
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = env.OPENAI_API_KEY;
     if (!apiKey) throw new Error("OPENAI_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const messages = toOpenAiMessages(req);

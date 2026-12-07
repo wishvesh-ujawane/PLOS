@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -31,7 +32,7 @@ function fail(status: number, code: string, message: string) {
 }
 
 export async function POST(req: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
+  if (env.NODE_ENV === "production") {
     return fail(404, "not_found", "Endpoint disabled in production");
   }
 

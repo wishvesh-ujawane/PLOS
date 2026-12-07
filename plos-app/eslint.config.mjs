@@ -18,7 +18,29 @@ const eslintConfig = defineConfig([
       "react/no-danger": "error",
       // AGENTS.md §5.1: no console debugging in commits.
       "no-console": ["error", { allow: ["warn", "error"] }],
+      // AGENTS.md §11 / ARCHITECTURE §11.2: environment only through src/lib/env*.ts.
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "process",
+          property: "env",
+          message: "Read environment variables through @/lib/env (server) or @/lib/env-public.",
+        },
+      ],
     },
+  },
+  {
+    // The env modules themselves, plus build/test tooling outside the app.
+    files: [
+      "src/lib/env.ts",
+      "src/lib/env-public.ts",
+      "*.config.*",
+      "prisma/**",
+      "e2e/**",
+      "tests/**",
+      "scripts/**",
+    ],
+    rules: { "no-restricted-properties": "off" },
   },
   {
     // Command-line maintenance scripts and seeds report progress on stdout.

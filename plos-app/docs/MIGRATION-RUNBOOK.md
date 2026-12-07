@@ -191,7 +191,7 @@ npm run test:e2e
 
 The first run will:
 1. Read `.env.test` (DATABASE_URL → `plos_test`)
-2. Run `prisma db push --force-reset` (wipes `plos_test`)
+2. Run `prisma migrate reset --force --skip-seed --skip-generate` (wipes `plos_test` and applies the migrations)
 3. Seed the canonical E2E user (`plos-e2e@test.local`)
 4. Start `npm run dev` if not already running
 5. Execute all 12 module specs (M0–M11)

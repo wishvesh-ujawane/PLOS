@@ -103,10 +103,18 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 | 2.4 | **Fresh baseline migration (PD1).** Archive the v1 migrations; `0001_baseline` = the current schema squashed + RLS on every table + `REVOKE` for `anon`/`authenticated` + default privileges; reset the CI test database and the Supabase **stage** database (D11). Production is **not** touched (PD4) | `prisma/migrations/0001_baseline/*` | `prisma migrate deploy` works on an empty database; the database matches the schema |
 | 2.5 | **Schema guard checks in CI** (DATABASE §17.1): migrate status clean; RLS enabled + no `anon`/`authenticated` grants; every user-owned table has `user_id` + index; no drift | `tests/integration/schema-guards.test.ts`, CI | CI fails if a table without RLS is added (verified with a temporary failing case) |
 | 2.6 | **Rate limits + repeat-safe requests:** `rate_limits` and `idempotency_keys` tables; wrapper support (API §3.6, §11) | Migration, `src/server/auth/rate-limit.ts`, `src/lib/http.ts` | Integration tests: a limit is hit → 429 + `Retry-After`; the same key returns the stored response; a different body → 409 |
-| 2.7 | **Route auth sweep test:** lists every route handler and checks no session → 401 (except Public), non-GET with a foreign Origin → 403 | `tests/integration/auth-sweep.test.ts` | The sweep runs in CI and covers new routes automatically |
+| 2.7 | **Route auth sweep test:** lists every route handler and checks no session → 401 (except Public), non-GET with a foreign Origin → 403 | `tests/unit/auth-sweep.test.ts` | The sweep runs in CI and covers new routes automatically |
 
 **Dependencies:** Phase 1. **Database changes:** baseline, `rate_limits`, `idempotency_keys`. **API changes:** none visible.
 **Phase done when:** every later handler can be written as "wrapper + service" and the schema guards protect every later migration.
+
+**Phase 2 outcome notes (7 Dec 2026):**
+- **Wrapper:** `defineRoute` in `src/lib/http.ts` (auth `session`/`cron`/`public`, origin check, Zod params/query/body, envelope, `X-Request-Id`, `no-store`, rate limits, `Idempotency-Key`). v1 routes keep `withApi`/`requireUserId` until their module pass; `toErrorEnvelope` also maps the v1 `HttpError`.
+- **CSRF:** `src/proxy.ts` now also runs on `/api/*` and returns `403` for non-GET requests whose `Origin` isn't the app (exempt: `/api/cron/`, `/api/ext/`). The shared check lives in `src/lib/origin.ts`.
+- **Migrations:** v1 migrations archived in `prisma/migrations-v1-archive`. `0001_baseline` + `202612071139_platform_rate_limits_idempotency`. CI applies them with `prisma migrate deploy`, checks status and drift, and emulates Supabase's `anon`/`authenticated` default grants so the REVOKEs are tested. The **Migrate stage database** job runs once `DIRECT_URL_STAGING` exists (B6). `scripts/db/migrate-hosted.ps1` is frozen (status only).
+- **Verification without Docker:** migrations, status, drift and the integration suite were also run locally against a throw-away in-process PGlite server (outside the repo); the schema guards failed on a temporary table without RLS and a temporary `anon` grant, then passed after cleanup.
+- **Auth sweep** runs in the **unit** project (no database needed: `auth()` is mocked and database access before auth fails the test): `tests/unit/auth-sweep.test.ts`. Public allow-list: v1 auth routes, `dev/*` and `ping` until Phase 3.
+- **Display helpers:** `src/lib/dates.ts` and `src/lib/money.ts` (client-safe). `todayIsoIst`/`addDaysIso` in `utils.ts` now delegate to `dates.ts`; module passes switch callers over.
 
 ---
 

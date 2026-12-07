@@ -284,7 +284,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 | Migrations, seeds, Prisma Studio | `DIRECT_URL` → direct connection (port 5432) | Used only by the Prisma CLI in CI or by the owner locally |
 
 ### 6.2 Schema and migrations
-- **Fresh baseline** (D11): a new `migrations/0001_baseline` generated from the v2 schema. `prisma db push` is **not** used against shared databases any more.
+- **Fresh baseline** (D11, PD1): a new `migrations/0001_baseline` that squashes the v1 schema and adds RLS and the `REVOKE`s; each module pass then migrates its tables to the v2 design (DATABASE §17.1). `prisma db push` is **not** used against shared databases any more.
 - Every schema change is a reviewed migration. Production changes are **backward-compatible ("expand → contract")**: add new columns/tables first, deploy code that uses them, and remove old ones in a later migration. This lets a migration run before or after the matching deploy without breaking anything.
 - **Naming:** models in PascalCase, tables mapped to snake_case plural; every user-owned model has `userId` (indexed, cascade on user delete), `createdAt` and `updatedAt`.
 - **Types:**

@@ -69,11 +69,16 @@ Implements ADL #45 (owner decisions, 6 Dec 2026). **Owner-run.** Agents never ch
    Keep them only in the password manager and Vercel. Never in a file in the repo or on the corporate PC.
 
 ### 2.3 Load the schema into the stage database
-The v1 migration history can't build a database from empty (it started from `db push`; see IMPLEMENTATION-PLAN PD1). Until the Phase 2.4 baseline exists, load the **current** schema once with generated SQL. No database connection from the corporate PC is needed:
-1. On any PC with the repo: `cd plos-app` → `npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > stage-schema.sql`.
-2. Supabase (`plos-stage`) → **SQL Editor** → paste the contents of `stage-schema.sql` → **Run**.
-3. Delete `stage-schema.sql` (don't commit it).
-4. Phase 2.4 later **resets** the stage database and applies the v2 baseline migration through CI. From then on, the stage schema changes only through CI migrations (`DIRECT_URL_STAGING`).
+Since Phase 2.4 the schema comes only from the migrations in `plos-app/prisma/migrations` (`0001_baseline` + later ones), applied by the CI job **Migrate stage database** on every push to `stage`. No database connection from the corporate PC is needed.
+1. **Only if the stage database already has tables** (e.g. loaded earlier with generated SQL): Supabase (`plos-stage`) → **SQL Editor** → run, after checking the project name in the header:
+   `DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role; GRANT ALL ON SCHEMA public TO postgres;`
+   Stage holds test data only (PRD D11); this deletes all of it.
+2. Supabase → **Connect** → copy the **Session pooler** string (host `aws-0-ap-south-1.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`). The direct host is IPv6-only and GitHub runners can't reach it.
+3. GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `DIRECT_URL_STAGING`, value = the Session pooler string with the database password filled in.
+4. Push to `stage` (or Actions → latest CI run on `stage` → **Re-run all jobs**). The **Migrate stage database** job runs `prisma migrate deploy`; until the secret exists it only prints a skip message.
+5. Check: Supabase → Table Editor → `_prisma_migrations` lists every migration folder, and no table shows the "RLS disabled" warning.
+
+Never run `prisma db push`, `migrate reset` or `scripts/db/migrate-hosted.ps1` against stage or production.
 
 ### 2.4 Configure the stage website on Vercel
 1. Vercel → Project → **Settings → Environment Variables**. For each variable below choose **Preview**, then **"Select a custom Preview branch" → `stage`**:
@@ -99,4 +104,4 @@ The v1 migration history can't build a database from empty (it started from `db 
 2. Create a test account on stage and add a test task.
 3. Supabase `plos-stage` → Table Editor → the user and task rows exist there.
 4. Production (`plos.cloud101.in`) shows none of that data and runs the same commit as before.
-5. For CI later (Phase 1.7/2): add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL). No production secret is ever added to GitHub until go-live.
+5. CI: the **Migrate stage database** job succeeded after the last push (§2.3). No production secret is ever added to GitHub until go-live.

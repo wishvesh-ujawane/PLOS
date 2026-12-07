@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * Anthropic (Claude) provider — talks to /v1/messages REST endpoint.
  *
@@ -19,7 +20,7 @@ import type {
   AiStreamChunk,
 } from "../types";
 
-const DEFAULT_MODEL = process.env.ANTHROPIC_MODEL || "claude-3-5-haiku-latest";
+const DEFAULT_MODEL = env.ANTHROPIC_MODEL || "claude-3-5-haiku-latest";
 const ANTHROPIC_VERSION = "2023-06-01";
 const BASE_URL = "https://api.anthropic.com/v1";
 
@@ -94,15 +95,15 @@ export const anthropicProvider: AiProvider = {
   id: "anthropic",
 
   available() {
-    return Boolean(process.env.ANTHROPIC_API_KEY);
+    return Boolean(env.ANTHROPIC_API_KEY);
   },
 
   defaultModel() {
-    return process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
+    return env.ANTHROPIC_MODEL || DEFAULT_MODEL;
   },
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const apiKey = env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const messages = toAnthropicMessages(req);
@@ -142,7 +143,7 @@ export const anthropicProvider: AiProvider = {
   async *completeStream(
     req: AiCompletionRequest & { signal?: AbortSignal },
   ): AsyncIterable<AiStreamChunk> {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const apiKey = env.ANTHROPIC_API_KEY;
     if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const messages = toAnthropicMessages(req);

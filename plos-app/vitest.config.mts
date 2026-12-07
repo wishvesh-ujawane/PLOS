@@ -1,7 +1,18 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const alias = { "@": fileURLToPath(new URL("./src", import.meta.url)) };
+const alias = {
+  "@": fileURLToPath(new URL("./src", import.meta.url)),
+  // `server-only` throws outside a React Server Components build.
+  "server-only": fileURLToPath(new URL("./tests/support/empty-module.ts", import.meta.url)),
+};
+
+// `src/lib/env.ts` validates on import. Fake values only; unit tests never connect.
+const placeholderEnv = {
+  DATABASE_URL: "postgresql://unit:unit@localhost:5432/unit",
+  NEXTAUTH_SECRET: "unit-test-placeholder-secret",
+  CRON_SECRET: "unit-test-cron-secret",
+};
 
 /**
  * Two projects (ARCHITECTURE §15, AGENTS.md §14):
@@ -16,7 +27,8 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["src/**/*.test.ts"],
+          include: ["src/**/*.test.ts", "tests/unit/**/*.test.ts"],
+          env: placeholderEnv,
         },
       },
       {
@@ -27,6 +39,7 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30_000,
+          env: { NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET ?? placeholderEnv.NEXTAUTH_SECRET },
         },
       },
     ],

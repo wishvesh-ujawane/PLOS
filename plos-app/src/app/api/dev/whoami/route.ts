@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -11,7 +12,7 @@ import { SESSION_COOKIE_NAME, readSessionCookie } from "@/lib/auth-cookie";
  * Returns 404 in production.
  */
 export async function GET(req: NextRequest) {
-  if (process.env.NODE_ENV === "production") {
+  if (env.NODE_ENV === "production") {
     return new NextResponse("Not found", { status: 404 });
   }
 
@@ -41,8 +42,8 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     {
-      nextAuthUrl: process.env.NEXTAUTH_URL,
-      nodeEnv: process.env.NODE_ENV,
+      nextAuthUrl: env.NEXTAUTH_URL,
+      nodeEnv: env.NODE_ENV,
       requestUrl: req.url,
       xForwardedProto: req.headers.get("x-forwarded-proto"),
       sessionCookieName: SESSION_COOKIE_NAME,

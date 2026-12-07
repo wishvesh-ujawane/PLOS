@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
@@ -16,7 +17,7 @@ function isHttpsRequest(req: NextRequest): boolean {
   } catch {
     /* ignore */
   }
-  return process.env.NODE_ENV === "production";
+  return env.NODE_ENV === "production";
 }
 
 /**

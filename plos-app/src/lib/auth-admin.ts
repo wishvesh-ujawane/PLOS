@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * Admin secret gate for sensitive auth endpoints (ADL #36, 2026-06-19).
  *
@@ -18,9 +19,9 @@ import type { NextRequest } from "next/server";
 import { HttpError } from "./api";
 
 export function requireAdminResetSecret(req: NextRequest): void {
-  if (process.env.NODE_ENV !== "production") return;
+  if (env.NODE_ENV !== "production") return;
 
-  const expected = process.env.RESET_SECRET;
+  const expected = env.RESET_SECRET;
   if (!expected || expected.length < 16) {
     // Deploy mis-config — refuse to operate on its own user table.
     throw new HttpError(
@@ -56,5 +57,5 @@ function timingSafeEqual(a: string, b: string): boolean {
 
 /** True iff the deploy is hosted-production (used for UI gating). */
 export function isHostedProduction(): boolean {
-  return process.env.NODE_ENV === "production";
+  return env.NODE_ENV === "production";
 }

@@ -3,7 +3,8 @@
  *
  * Responsibilities:
  *   1. Verify DATABASE_URL points at the local test DB (safety check).
- *   2. Run `prisma db push --force-reset` to give every run a clean schema.
+ *   2. Run `prisma migrate reset` so every run starts from the real migrations
+ *      (baseline + RLS, DATABASE §17.1) on an empty database.
  *   3. Insert / re-create the canonical E2E user.
  *
  * Individual specs use helpers in e2e/helpers/db.ts to wipe + reseed
@@ -31,9 +32,8 @@ export default async function globalSetup() {
     throw new Error(`[E2E setup] DATABASE_URL must not reference supabase.co`);
   }
 
-  // Bring schema to current Prisma schema (force-reset wipes any leftover data)
-  // Already wrapped in dotenv via npm script, so DATABASE_URL is in env.
-  execSync("npx prisma db push --force-reset --skip-generate --accept-data-loss", {
+  // Drop everything and apply the migrations (DATABASE_URL comes from the npm script's dotenv).
+  execSync("npx prisma migrate reset --force --skip-seed --skip-generate", {
     stdio: "inherit",
   });
 

@@ -261,6 +261,37 @@ model User {
   financeCategories   FinanceCategory[]
   financeTransactions FinanceTransaction[]
   budgets             Budget[]
+
+  idempotencyKeys IdempotencyKey[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Platform (DATABASE §5.5–5.6). v2 naming: snake_case tables and columns.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Fixed-window counters. Keys hold hashes, never raw emails or IPs (DATABASE §15.2).
+model RateLimit {
+  key         String   @id
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@map("rate_limits")
+}
+
+/// Stored responses for `Idempotency-Key` replays (API §3.6). Purged after 24 h.
+model IdempotencyKey {
+  userId         String   @map("user_id")
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status") @db.SmallInt
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────

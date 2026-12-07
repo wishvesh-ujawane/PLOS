@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { addDays, todayIst } from "@/lib/dates";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -27,21 +28,12 @@ export function toUtcDate(d: Date = new Date()): Date {
  * that returns UTC and drifts 5h30m every evening for IST users.
  */
 export function todayIsoIst(d: Date = new Date()): string {
-  // en-CA gives YYYY-MM-DD; the formatter resolves the IST calendar date.
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: PLOS_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
+  return todayIst(d);
 }
 
 /** Shifts a YYYY-MM-DD by N calendar days, returning YYYY-MM-DD. */
 export function addDaysIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + days);
-  return dt.toISOString().slice(0, 10);
+  return addDays(iso, days);
 }
 
 /**

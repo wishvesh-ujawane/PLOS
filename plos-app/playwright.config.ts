@@ -27,6 +27,8 @@ export default defineConfig({
 
   use: {
     baseURL: BASE_URL,
+    // API requests from `request` fixtures must look same-origin to pass the CSRF guard.
+    extraHTTPHeaders: { Origin: new URL(BASE_URL).origin },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

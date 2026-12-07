@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * GET   /api/user/ai-provider  →  { aiProvider, available }
  *   - aiProvider: the user's saved override ("ollama" | "gemini" | ... | null)
@@ -16,15 +17,14 @@ import { requireUserId, toErrorResponse } from "@/lib/api";
 import { aiProviderUpdateSchema } from "@/lib/validations/user";
 
 // Single source of truth for "is this provider key present on the server?".
-// Reads process.env directly so toggling `.env.local` is picked up without
-// touching the registry. Mirrors the `available()` checks inside each
-// provider adapter in src/lib/ai/providers/*.
+// Reads the validated server env (`@/lib/env`). Mirrors the `available()`
+// checks inside each provider adapter in src/lib/ai/providers/*.
 function availabilityMap() {
   return {
     ollama: true, // ollama is always considered available; errors surface at call time
-    gemini: Boolean(process.env.GEMINI_API_KEY),
-    openai: Boolean(process.env.OPENAI_API_KEY),
-    anthropic: Boolean(process.env.ANTHROPIC_API_KEY),
+    gemini: Boolean(env.GEMINI_API_KEY),
+    openai: Boolean(env.OPENAI_API_KEY),
+    anthropic: Boolean(env.ANTHROPIC_API_KEY),
     groq: false, // adapter not wired
   };
 }

@@ -1,3 +1,4 @@
+import { env } from "@/lib/env";
 /**
  * Google Gemini provider — talks to the Generative Language REST API.
  *
@@ -19,7 +20,7 @@ import type {
   AiStreamChunk,
 } from "../types";
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const DEFAULT_MODEL = env.GEMINI_MODEL || "gemini-2.0-flash";
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
 interface GeminiPart {
@@ -116,15 +117,15 @@ export const geminiProvider: AiProvider = {
   id: "gemini",
 
   available() {
-    return Boolean(process.env.GEMINI_API_KEY);
+    return Boolean(env.GEMINI_API_KEY);
   },
 
   defaultModel() {
-    return process.env.GEMINI_MODEL || DEFAULT_MODEL;
+    return env.GEMINI_MODEL || DEFAULT_MODEL;
   },
 
   async complete(req: AiCompletionRequest): Promise<AiCompletionResponse> {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const body = buildBody(req, modelName);
@@ -150,7 +151,7 @@ export const geminiProvider: AiProvider = {
   async *completeStream(
     req: AiCompletionRequest & { signal?: AbortSignal },
   ): AsyncIterable<AiStreamChunk> {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = env.GEMINI_API_KEY;
     if (!apiKey) throw new Error("GEMINI_API_KEY is not set.");
     const modelName = req.model || this.defaultModel();
     const body = buildBody(req, modelName);

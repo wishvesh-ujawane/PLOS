@@ -26,7 +26,7 @@
     "db:dev:studio": "dotenv -e .env.local -- prisma studio",
     "db:dev:seed": "dotenv -e .env.local -- tsx prisma/seed.ts",
     "db:dev:reset": "dotenv -e .env.local -- prisma migrate reset --force",
-    "db:test:setup": "dotenv -e .env.test -- prisma db push --force-reset --skip-generate",
+    "db:test:setup": "dotenv -e .env.test -- prisma migrate reset --force --skip-seed --skip-generate",
     "db:test:seed": "dotenv -e .env.test -- tsx prisma/seed.ts",
     "db:test:reset": "dotenv -e .env.test -- prisma migrate reset --force --skip-seed",
     "test:e2e": "dotenv -e .env.test -- playwright test",
