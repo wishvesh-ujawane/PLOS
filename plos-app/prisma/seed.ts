@@ -16,6 +16,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import bcrypt from "bcryptjs";
 import { createPrismaClient } from "@/lib/prisma-client";
+import { ensureDefaultPillars } from "@/server/pillars/defaults";
 
 const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
 
@@ -95,6 +96,7 @@ async function main() {
     },
   });
   console.log(`   ✓ user      ${user.email}`);
+  await ensureDefaultPillars(prisma, user.id);
 
   await wipeDemoUserData(user.id);
 

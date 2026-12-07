@@ -179,6 +179,24 @@ enum FinanceTransactionKind {
   TRANSFER
 }
 
+enum PillarKey {
+  HEALTH
+  FINANCE
+  CAREER
+  BUSINESS
+  RELATIONSHIPS
+  LEARNING
+  MIND
+  HOME
+}
+
+/// Personal access token scopes (DATABASE §3). Only IMPORT_PLANNER is used in the MVP.
+enum TokenScope {
+  IMPORT_PLANNER
+  IMPORT_FINANCE
+  READ_ALL
+}
+
 enum ThemePref {
   SYSTEM
   LIGHT
@@ -238,6 +256,8 @@ model User {
   budgets             Budget[]
 
   idempotencyKeys IdempotencyKey[]
+  pillars         Pillar[]
+  apiTokens       ApiToken[]
 
   @@map("users")
 }
@@ -797,4 +817,52 @@ model Budget {
 
   @@unique([userId, categoryId, monthStart])
   @@index([userId, monthStart])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Core model (Phase 5). v2 naming: snake_case tables and columns.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The 8 life pillars (DATABASE §6.1). CHECK (raw SQL): score 1–10.
+model Pillar {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  key             PillarKey
+  name            String
+  /// lucide icon name, e.g. "heart-pulse".
+  icon            String
+  sortOrder       Int       @map("sort_order") @db.SmallInt
+  score           Int?      @db.SmallInt
+  nowText         String?   @map("now_text")
+  targetText      String?   @map("target_text")
+  nextText        String?   @map("next_text")
+  statusUpdatedAt DateTime? @map("status_updated_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([userId, sortOrder])
+  @@map("pillars")
+}
+
+/// Personal access tokens (DATABASE §5.4). Only an HMAC of the secret is stored.
+/// CHECKs (raw SQL): at least one scope; allowed_origin starts with https://.
+model ApiToken {
+  id            String       @id @default(cuid())
+  userId        String       @map("user_id")
+  name          String
+  secretHash    String       @map("secret_hash")
+  scopes        TokenScope[]
+  allowedOrigin String?      @map("allowed_origin")
+  lastUsedAt    DateTime?    @map("last_used_at") @db.Timestamptz(3)
+  revokedAt     DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("api_tokens")
 }

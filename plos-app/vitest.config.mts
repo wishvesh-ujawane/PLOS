@@ -38,6 +38,8 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30_000,
+          // Fake value for HMAC-ing token secrets; CI never uses a real one.
+          env: { APP_SECRET: process.env.APP_SECRET ?? "integration-placeholder-app-secret-32+" },
         },
       },
     ],

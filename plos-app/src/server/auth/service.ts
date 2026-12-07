@@ -11,6 +11,7 @@ import type {
   SignUpInput,
 } from "@/lib/validations/auth";
 import { sendEmail } from "@/server/notifications/email";
+import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import { publicUserSelect, toPublicUser, type PublicUser } from "@/server/user/public-user";
 import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from "./password";
 import { consumeRateLimit, rateLimitKey, releaseRateLimit, type RateLimitRule } from "./rate-limit";
@@ -90,7 +91,7 @@ export async function signUp(input: SignUpInput, client: ClientInfo): Promise<Au
   const user = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SIGN_UP_LOCK})`;
     if ((await tx.user.count()) > 0) throw new AppError("FORBIDDEN", ALREADY_SET_UP);
-    return tx.user.create({
+    const created = await tx.user.create({
       data: {
         email: input.email,
         passwordHash,
@@ -99,6 +100,9 @@ export async function signUp(input: SignUpInput, client: ClientInfo): Promise<Au
       },
       select: publicUserSelect,
     });
+    // First-run data (DATABASE ?17.2): the 8 pillars.
+    await ensureDefaultPillars(tx, created.id);
+    return created;
   });
 
   const session = await createSession(user.id, client.userAgent);

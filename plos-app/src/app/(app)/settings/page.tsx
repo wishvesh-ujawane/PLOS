@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { api } from "@/lib/fetcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -38,6 +39,20 @@ export default function SettingsPage() {
           <Button variant="outline" onClick={handleSignOut}>
             Sign out
           </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Connections</CardTitle>
+          <CardDescription>Access tokens for the Master Planner sync.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/settings/connections"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Manage connections
+          </Link>
         </CardContent>
       </Card>
       <Card>

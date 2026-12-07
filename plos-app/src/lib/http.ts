@@ -12,6 +12,8 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit, type RateLimitRule } from "@/server/auth/rate-limit";
 import { clientInfo, type ClientInfo } from "@/server/auth/require";
+import { requireToken } from "@/server/auth/tokens";
+import type { TokenScope } from "@/generated/prisma/client";
 import {
   clearedSessionCookie,
   isHttps,
@@ -27,7 +29,7 @@ import {
  * validates input with Zod, calls the handler and returns the API envelope.
  */
 
-export type AuthMode = "session" | "cron" | "public";
+export type AuthMode = "session" | "cron" | "token" | "public";
 
 export interface RouteContext<P, Q, B> {
   req: NextRequest;
@@ -49,6 +51,8 @@ export interface RouteContext<P, Q, B> {
 
 export interface RouteOptions<P, Q, B> {
   auth: AuthMode;
+  /** Required scope for `auth: "token"` routes (personal access tokens). */
+  scope?: TokenScope;
   params?: ZodType<P>;
   query?: ZodType<Q>;
   body?: ZodType<B>;
@@ -222,12 +226,16 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         }
         userId = session.user.id;
         if (session.renewed && token) cookies.push(sessionCookie(token, session.expiresAt, secure));
+      } else if (options.auth === "token") {
+        if (!options.scope) throw new AppError("INTERNAL");
+        userId = (await requireToken(req, options.scope)).userId;
       } else if (options.auth === "cron") {
         if (!isAuthorizedCron(req, env.CRON_SECRET)) throw new AppError("UNAUTHENTICATED");
       }
 
       // 2. Same-origin check for cookie-based state changes
-      if (options.auth !== "cron" && !SAFE_METHODS.has(req.method)) {
+      // Cron and token routes authenticate with a bearer secret, not a cookie.
+      if (options.auth !== "cron" && options.auth !== "token" && !SAFE_METHODS.has(req.method)) {
         if (!isSameOrigin(req, env.APP_URL)) {
           throw new AppError("FORBIDDEN", "This request didn't come from PLOS.");
         }
