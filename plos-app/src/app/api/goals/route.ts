@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { goalCreateSchema, GoalCategoryEnum, GoalHorizonEnum } from "@/lib/validations/goal";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 export async function GET(req: NextRequest) {
   try {

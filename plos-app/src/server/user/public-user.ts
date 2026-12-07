@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma, ThemePref } from "@prisma/client";
+import type { Prisma, ThemePref } from "@/generated/prisma/client";
 import { toMoneyString } from "@/lib/money";
 
 /** Columns returned to the owner (API §7.2). Never the password hash. */

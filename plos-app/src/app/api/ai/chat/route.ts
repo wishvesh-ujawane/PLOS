@@ -37,7 +37,7 @@ import { buildUserContext, markMemoriesUsed } from "@/lib/ai/context";
 import { extractActions } from "@/lib/ai/intent";
 import { applyAction, type SavedAs } from "@/lib/ai/actions";
 import type { AiMessage } from "@/lib/ai/types";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { PLOS_TIMEZONE, todayIsoIst } from "@/lib/utils";
 
 export const runtime = "nodejs";

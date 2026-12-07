@@ -13,10 +13,11 @@
  *
  * Login: demo@plos.local / demo1234
  */
-import { PrismaClient, type Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import bcrypt from "bcryptjs";
+import { createPrismaClient } from "@/lib/prisma-client";
 
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
 
 const DEMO_EMAIL = "demo@plos.local";
 const DEMO_PASSWORD = "demo1234";

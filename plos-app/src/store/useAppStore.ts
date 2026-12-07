@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 
 interface AppState {
   // UI

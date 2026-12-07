@@ -15,7 +15,7 @@
  *    nudges with zero AI providers configured.
  */
 import { prisma } from "@/lib/db";
-import type { NudgeKind, NudgeSeverity, NudgeSource } from "@prisma/client";
+import type { NudgeKind, NudgeSeverity, NudgeSource } from "@/generated/prisma/client";
 import { complete, AiUnavailableError } from "./index";
 
 export interface NudgeDraft {

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { generateDaySchema, type TemplateSlot } from "@/lib/validations/timeBlock";
 import { DEFAULT_TEMPLATES, autoWorkMode } from "@/lib/planning/timeBlocks";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 
 /**
  * POST /api/time-blocks/generate

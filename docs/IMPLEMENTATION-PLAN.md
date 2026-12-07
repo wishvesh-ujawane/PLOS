@@ -134,7 +134,7 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 **Dependencies:** Phase 2. **Tests:** **all 20 cases in ARCHITECTURE §7.5** (integration + E2E) + the auth sweep.
 **Phase done when:** the §7.5 checklist is fully green, NextAuth is gone, and a security review of the auth module is recorded (AGENTS §11).
 
-**Phase 3 outcome notes (7 Dec 2026; tasks 3.1–3.6, Prisma 7 follows as its own commit):**
+**Phase 3 outcome notes (7 Dec 2026; tasks 3.1–3.6, then 3.7 in its own commit):**
 - **Schema:** migration `202612071200_auth_identity` renames `User` → `users` in place (v1 foreign keys and stage rows survive), drops `name`/`image`/`emailVerified` and the NextAuth tables, adds the v2 settings columns with their CHECKs, `sessions` and `password_reset_tokens` (RLS on). v1 `work_mode` stays until Phase 7.
 - **Sign-up lock:** a transaction-level Postgres advisory lock plus a recount (DATABASE §5.1 updated); concurrent sign-ups run one after another.
 - **Removed:** `next-auth`, `@auth/prisma-adapter`, `/api/dev/*`, `/api/user/me` (→ `/api/me`), v1 `register`/`forgot-password`/`reset-password`, `scripts/auth/admin-reset.ps1`, `NEXTAUTH_*`, `AUTH_TRUST_HOST`, `RESET_SECRET`. v1 routes keep `requireUserId()`, now backed by the session module.
@@ -152,6 +152,15 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 | – | Hardening | First unknown-email sign-in ran bcrypt twice | Dummy hash computed at module load |
 
   Checked and sound: token generation and hashing, cookie flags, session renewal/expiry, single-owner sign-up, reset-token claim, CSRF on every non-GET API request, CSP, log redaction. Note: IP-based limits trust `x-real-ip`/`x-forwarded-for`, which is safe only behind Vercel.
+- **Task 3.7, Prisma 7.10.1:**
+  - The generator is now `prisma-client`. It writes to `src/generated/prisma`, which isn't committed; Vercel's `postinstall` and CI run `prisma generate`. Imports use `@/generated/prisma/client`.
+  - Every client comes from `src/lib/prisma-client.ts`: the `pg` adapter, a pool of `connection_limit` connections (default 3) and a 5 s connect timeout.
+  - `pgbouncer`/`connection_limit` are stripped before the URL reaches `pg`. `sslmode=require` keeps Prisma 6's meaning: encrypted, certificate not checked.
+  - Hardening option: set `sslmode=verify-full` plus `NODE_EXTRA_CA_CERTS` pointing to Supabase's CA to also check the certificate.
+  - URLs moved to `prisma.config.ts`; migrations use `DIRECT_URL`.
+  - CLI changes: drift check uses `--from-config-datasource --to-schema`; `migrate reset` takes only `--force`.
+  - Verified: migrations, status, drift, 42 integration tests and a production-build smoke test (sign-up, Decimal money, tasks) on PGlite.
+  - Prisma 7 is still ESM-first, but the generated client works without `"type": "module"` in `package.json`; no change made there.
 
 ---
 

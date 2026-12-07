@@ -6,7 +6,7 @@ import type { TemplateSlot } from "@/lib/validations/timeBlock";
 import { DEFAULT_TEMPLATES, autoWorkMode } from "@/lib/planning/timeBlocks";
 import { mergeDay } from "@/lib/planning/merge";
 import { plannerPatch, PlannerPatchError } from "@/lib/ai/plannerPatch";
-import type { Prisma, WorkMode } from "@prisma/client";
+import type { Prisma, WorkMode } from "@/generated/prisma/client";
 
 /**
  * POST /api/ai/planner-patch

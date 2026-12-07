@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { templateUpsertSchema, WorkModeEnum } from "@/lib/validations/timeBlock";
 import { DEFAULT_TEMPLATES } from "@/lib/planning/timeBlocks";
-import type { Prisma, WorkMode } from "@prisma/client";
+import type { Prisma, WorkMode } from "@/generated/prisma/client";
 
 // Reads the session cookie via requireUserId() — inherently dynamic.
 export const dynamic = "force-dynamic";

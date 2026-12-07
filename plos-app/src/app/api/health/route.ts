@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { healthLogCreateSchema, HealthTypeEnum } from "@/lib/validations/health";
-import type { Prisma, HealthType } from "@prisma/client";
+import type { Prisma, HealthType } from "@/generated/prisma/client";
 
 function dayKey(d: Date) {
   return d.toISOString().slice(0, 10);

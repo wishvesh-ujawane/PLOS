@@ -15,7 +15,7 @@ import type {
   Priority,
   ProjectType,
   WorkMode,
-} from "@prisma/client";
+} from "@/generated/prisma/client";
 
 const VALID_BACKLOG_AREAS = new Set([
   "dashboard",

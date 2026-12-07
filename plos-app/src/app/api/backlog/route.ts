@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { backlogCreateSchema } from "@/lib/validations/backlog";
-import type { Prisma, BacklogStatus, BacklogSource, Priority } from "@prisma/client";
+import type { Prisma, BacklogStatus, BacklogSource, Priority } from "@/generated/prisma/client";
 
 const VALID_STATUS = new Set(["NEW", "PICKED", "IN_PROGRESS", "SHIPPED", "REJECTED"]);
 

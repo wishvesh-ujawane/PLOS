@@ -1,5 +1,5 @@
 import type { BlockKind, TemplateSlot } from "@/lib/validations/timeBlock";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 
 /* -------------------------------------------------------------------------- */
 /* Defaults — sensible starter templates if user hasn't built their own       */

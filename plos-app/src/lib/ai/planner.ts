@@ -30,7 +30,7 @@ import {
   type PlanProposalBlock,
 } from "@/lib/validations/planner";
 import type { TemplateSlot } from "@/lib/validations/timeBlock";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 import { z } from "zod";
 
 const MAX_PROPOSED_BLOCKS = 24;

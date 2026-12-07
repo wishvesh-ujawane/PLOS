@@ -4,14 +4,15 @@
 // Later phases extend with: Persona/ChatSession/ChatMessage, AiUsage, AiCache,
 // Health, Finance, Goals, Ideas, Relations, Learning, Reviews.
 
+// Prisma 7: Rust-free client generated into src/ (not committed). Connection
+// URLs live in prisma.config.ts; the app connects through src/lib/prisma-client.ts.
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 // ─── Enums ────────────────────────────────────────────────────────────────────

@@ -23,7 +23,7 @@ import {
 } from "@/lib/validations/planning";
 import type { MergedBlock } from "@/lib/planning/merge";
 import { minToHHMM } from "@/lib/planning/timeBlocks";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 
 export class PlannerPatchError extends Error {
   constructor(

@@ -1,11 +1,11 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "@/lib/prisma-client";
 import { afterAll, describe, expect, it } from "vitest";
 
 /**
  * CI-only smoke test (PD3): proves the integration project reaches the
  * GitHub Actions Postgres service with the current schema applied.
  */
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
 
 afterAll(async () => {
   await prisma.$disconnect();

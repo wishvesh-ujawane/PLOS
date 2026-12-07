@@ -1,11 +1,11 @@
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "@/lib/prisma-client";
 import { afterAll, describe, expect, it } from "vitest";
 
 /**
  * Schema guards (DATABASE §14 and §17.1, IMPLEMENTATION-PLAN 2.5). Run in CI after
  * `prisma migrate deploy`; migration status and drift are separate CI steps.
  */
-const prisma = new PrismaClient();
+const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
 afterAll(() => prisma.$disconnect());
 
 /** Tables that are not user-owned (DATABASE §13) or are reshaped later (PD1). */

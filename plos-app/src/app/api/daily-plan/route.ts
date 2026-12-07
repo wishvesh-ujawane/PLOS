@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { dailyPlanUpsertSchema } from "@/lib/validations/dailyPlan";
 

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { HttpError, requireUserId, toErrorResponse } from "@/lib/api";
 import { backlogUpdateSchema } from "@/lib/validations/backlog";
-import type { BacklogStatus, Priority } from "@prisma/client";
+import type { BacklogStatus, Priority } from "@/generated/prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
 

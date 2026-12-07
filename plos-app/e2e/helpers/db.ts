@@ -4,7 +4,8 @@
  *
  * Use these in test.beforeEach to keep specs independent.
  */
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
+import { createPrismaClient } from "@/lib/prisma-client";
 
 let _prisma: PrismaClient | null = null;
 
@@ -14,7 +15,7 @@ export function prismaTest(): PrismaClient {
   if (!/\/plos_test(\b|$|\?)/i.test(url)) {
     throw new Error(`[prismaTest] DATABASE_URL must end in /plos_test. Got: ${url}`);
   }
-  _prisma = new PrismaClient();
+  _prisma = createPrismaClient(url);
   return _prisma;
 }
 

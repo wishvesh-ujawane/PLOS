@@ -14,7 +14,7 @@ import { execSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { createPrismaClient } from "@/lib/prisma-client";
 import bcrypt from "bcryptjs";
 import { BASE_URL, STATE_FILE } from "./helpers/paths";
 
@@ -36,11 +36,11 @@ export default async function globalSetup() {
   }
 
   // Drop everything and apply the migrations (DATABASE_URL comes from the npm script's dotenv).
-  execSync("npx prisma migrate reset --force --skip-seed --skip-generate", {
+  execSync("npx prisma migrate reset --force", {
     stdio: "inherit",
   });
 
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient(url);
   try {
     const passwordHash = await bcrypt.hash(E2E_PASSWORD, 12);
     const user = await prisma.user.upsert({

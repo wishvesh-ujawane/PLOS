@@ -5,7 +5,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { Button } from "@/components/ui/button";
 import { cn, formatDateWithWeekday } from "@/lib/utils";
 import { Command, Menu } from "lucide-react";
-import type { WorkMode } from "@prisma/client";
+import type { WorkMode } from "@/generated/prisma/client";
 
 const MODES: WorkMode[] = ["WFH", "WFO", "SATURDAY", "SUNDAY"];
 

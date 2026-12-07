@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
 import { taskCreateSchema, PriorityEnum, TaskViewEnum } from "@/lib/validations/task";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 function startOfDay(d = new Date()) {
   const x = new Date(d);
