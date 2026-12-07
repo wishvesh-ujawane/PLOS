@@ -1,12 +1,16 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { addDays, fromDbDate, istDayRange, toDbDate, todayIst } from "@/lib/dates";
+import { nextOccurrence, reachOutStatus } from "@/lib/relations";
+import { lastContactDays } from "@/server/relations/service";
 import {
   STALE_GOAL_DAYS,
   STALE_GOAL_LIMIT,
   STREAK_CHECK_FROM_MINUTES,
   brokenStreakRule,
   emptyPlanRule,
+  keyDateRule,
+  outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
   type DetectorContext,
@@ -103,4 +107,80 @@ const emptyPlan: Detector = {
   },
 };
 
-export const DETECTORS: readonly Detector[] = [staleGoal, brokenStreak, overdueTasks, emptyPlan];
+async function relationshipsPillarId(userId: string): Promise<string | null> {
+  const pillar = await prisma.pillar.findFirst({
+    where: { userId, key: "RELATIONSHIPS" },
+    select: { id: true },
+  });
+  return pillar?.id ?? null;
+}
+
+const keyDate: Detector = {
+  kind: "key_date",
+  async run(ctx) {
+    const [rows, pillarId] = await Promise.all([
+      prisma.keyDate.findMany({
+        where: { userId: ctx.userId },
+        select: {
+          id: true,
+          title: true,
+          personId: true,
+          date: true,
+          repeatsYearly: true,
+          leadDays: true,
+        },
+      }),
+      relationshipsPillarId(ctx.userId),
+    ]);
+    return keyDateRule(
+      rows.map((k) => ({
+        ...k,
+        nextOccurrence: nextOccurrence(fromDbDate(k.date), k.repeatsYearly, ctx.today),
+      })),
+      ctx,
+      pillarId,
+    );
+  },
+};
+
+const outOfTouch: Detector = {
+  kind: "out_of_touch",
+  async run(ctx) {
+    const [people, last, pillarId] = await Promise.all([
+      prisma.person.findMany({
+        where: { userId: ctx.userId, archivedAt: null, contactEveryDays: { not: null } },
+        select: { id: true, name: true, contactEveryDays: true, createdAt: true },
+      }),
+      lastContactDays(ctx.userId),
+      relationshipsPillarId(ctx.userId),
+    ]);
+    return outOfTouchRule(
+      people.map((p) => {
+        const lastContactOn = last.get(p.id) ?? null;
+        const { daysSince } = reachOutStatus(
+          { contactEveryDays: p.contactEveryDays, archived: false, addedOn: todayIst(p.createdAt) },
+          lastContactOn,
+          ctx.today,
+        );
+        return {
+          id: p.id,
+          name: p.name,
+          contactEveryDays: p.contactEveryDays as number,
+          daysSince,
+          hasContact: lastContactOn !== null,
+        };
+      }),
+      ctx,
+      pillarId,
+    );
+  },
+};
+
+export const DETECTORS: readonly Detector[] = [
+  staleGoal,
+  brokenStreak,
+  overdueTasks,
+  emptyPlan,
+  keyDate,
+  outOfTouch,
+];

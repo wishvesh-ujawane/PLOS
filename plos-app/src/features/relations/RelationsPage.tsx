@@ -1,0 +1,172 @@
+"use client";
+
+import * as React from "react";
+import { Plus } from "lucide-react";
+import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { StatusChip } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ListRow } from "@/components/ui/list-row";
+import { EmptyState } from "@/components/ui/states";
+import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
+import { KeyDateFormDialog, LogContactDialog, PersonFormDialog } from "./RelationsDialogs";
+import { usePeople, useUpcomingKeyDates, type Person } from "./use-relations";
+
+export function lastContactText(lastContactOn: string | null, today = todayIst()): string {
+  return lastContactOn
+    ? `Last contact ${formatRelativeDay(lastContactOn, today).toLowerCase()}`
+    : "No contact logged";
+}
+
+/**
+ * Relations (DESIGN §14.8, PRD §7.12): upcoming key dates (next 30 days), then
+ * people with their last contact, a "Due to reach out" chip and Log contact.
+ */
+export function RelationsPage() {
+  const [archived, setArchived] = React.useState(false);
+  const people = usePeople(archived);
+  const activePeople = usePeople(false);
+  const upcoming = useUpcomingKeyDates(30);
+  const [addingPerson, setAddingPerson] = React.useState(false);
+  const [addingDate, setAddingDate] = React.useState(false);
+  const [logging, setLogging] = React.useState<Person | null>(null);
+  const today = todayIst();
+  const names = new Map((activePeople.data ?? []).map((p) => [p.id, p.name]));
+
+  return (
+    <div className="mx-auto max-w-[720px] space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-title font-semibold">Relations</h1>
+          <p className="mt-1 text-body text-ink-muted">
+            The people who matter, their key dates and when you were last in touch.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => setAddingDate(true)}>
+            <Plus aria-hidden="true" />
+            Key date
+          </Button>
+          <Button onClick={() => setAddingPerson(true)}>
+            <Plus aria-hidden="true" />
+            Person
+          </Button>
+        </div>
+      </div>
+
+      <Card as="section" aria-labelledby="upcoming-dates">
+        <CardHeader>
+          <CardTitle as="h2" id="upcoming-dates">
+            Coming up
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <QueryRegion
+            query={upcoming}
+            loadingLabel="Loading key dates"
+            isEmpty={(list) => list.length === 0}
+            empty={<p className="text-body text-ink-muted">No key dates in the next 30 days.</p>}
+          >
+            {(list) => (
+              <ul aria-label="Upcoming key dates">
+                {list.map((u) => (
+                  <ListRow
+                    key={u.keyDate.id}
+                    title={u.keyDate.title}
+                    href={u.keyDate.personId ? `/relations/${u.keyDate.personId}` : undefined}
+                    secondary={
+                      <>
+                        <span>{formatDay(u.nextOccurrence, { weekday: true, today })}</span>
+                        {u.keyDate.personId && names.get(u.keyDate.personId) ? (
+                          <span>{names.get(u.keyDate.personId)}</span>
+                        ) : null}
+                      </>
+                    }
+                    meta={
+                      <StatusChip tone={u.daysAway <= 7 ? "attention" : "neutral"}>
+                        {formatRelativeDay(u.nextOccurrence, today)}
+                      </StatusChip>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </QueryRegion>
+        </CardContent>
+      </Card>
+
+      <Card as="section" aria-labelledby="people-list">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle as="h2" id="people-list">
+            {archived ? "Archived people" : "People"}
+          </CardTitle>
+          <Button variant="ghost" size="sm" onClick={() => setArchived((v) => !v)}>
+            {archived ? "Show active" : "Show archived"}
+          </Button>
+        </CardHeader>
+        <CardContent>
+          <QueryRegion
+            query={people}
+            loadingLabel="Loading people"
+            isEmpty={(list) => list.length === 0}
+            empty={
+              archived ? (
+                <p className="text-body text-ink-muted">No archived people.</p>
+              ) : (
+                <EmptyState
+                  title="No people yet."
+                  description="Add the people who matter and their key dates."
+                  action={<Button onClick={() => setAddingPerson(true)}>Add person</Button>}
+                />
+              )
+            }
+          >
+            {(list) => (
+              <ul aria-label={archived ? "Archived people" : "People"}>
+                {list.map((p) => (
+                  <ListRow
+                    key={p.id}
+                    title={p.name}
+                    href={`/relations/${p.id}`}
+                    muted={archived}
+                    secondary={
+                      <>
+                        {p.relationship ? <span>{p.relationship}</span> : null}
+                        <span>{lastContactText(p.lastContactOn, today)}</span>
+                      </>
+                    }
+                    meta={
+                      p.dueToReachOut ? (
+                        <StatusChip tone="attention">Due to reach out</StatusChip>
+                      ) : undefined
+                    }
+                    actions={
+                      archived ? undefined : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          aria-label={`Log contact with ${p.name}`}
+                          onClick={() => setLogging(p)}
+                        >
+                          Log contact
+                        </Button>
+                      )
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </QueryRegion>
+        </CardContent>
+      </Card>
+
+      <PersonFormDialog open={addingPerson} onOpenChange={setAddingPerson} />
+      <KeyDateFormDialog
+        open={addingDate}
+        onOpenChange={setAddingDate}
+        people={activePeople.data ?? []}
+      />
+      <LogContactDialog person={logging} onOpenChange={(open) => !open && setLogging(null)} />
+    </div>
+  );
+}

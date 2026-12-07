@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   brokenStreakRule,
   emptyPlanRule,
+  keyDateRule,
+  keyDateStage,
+  outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
   streakEndingYesterday,
@@ -112,5 +115,81 @@ describe("emptyPlanRule", () => {
   it("is satisfied by either priorities or blocks", () => {
     expect(emptyPlanRule({ priorityCount: 1, blockCount: 0 }, ctx())).toEqual([]);
     expect(emptyPlanRule({ priorityCount: 0, blockCount: 2 }, ctx())).toEqual([]);
+  });
+});
+
+describe("keyDateRule", () => {
+  const row = (nextOccurrence: string | null, leadDays = [14, 7, 1]) => [
+    { id: "k1", title: "Asha's birthday", personId: "p1", nextOccurrence, leadDays },
+  ];
+
+  it("picks the smallest lead time that covers the date", () => {
+    expect(keyDateStage(20, [14, 7, 1])).toBeNull();
+    expect(keyDateStage(14, [14, 7, 1])).toBe(14);
+    expect(keyDateStage(8, [14, 7, 1])).toBe(14);
+    expect(keyDateStage(7, [14, 7, 1])).toBe(7);
+    expect(keyDateStage(0, [14, 7, 1])).toBe(1);
+    expect(keyDateStage(0, [])).toBeNull();
+    expect(keyDateStage(-1, [14])).toBeNull();
+  });
+
+  it("creates one nudge per stage, expiring at the end of the day itself", () => {
+    const [draft] = keyDateRule(row("2026-12-20"), ctx(), "pil-rel");
+    expect(draft).toMatchObject({
+      kind: "key_date",
+      dedupeKey: "key_date:k1:2026-12-20:14",
+      severity: "INFO",
+      title: "A key date is coming up",
+      linkUrl: "/relations/p1",
+      pillarId: "pil-rel",
+      expiresAt: new Date("2026-12-20T18:30:00Z"),
+    });
+    expect(draft.body).toContain("in 8 days");
+    expect(keyDateRule(row("2026-12-13"), ctx())[0]).toMatchObject({
+      dedupeKey: "key_date:k1:2026-12-13:1",
+      severity: "WARN",
+    });
+    expect(keyDateRule(row("2026-12-12"), ctx())[0].title).toBe("A key date is today");
+  });
+
+  it("stays quiet outside the lead times or for a passed one-off date", () => {
+    expect(keyDateRule(row("2027-01-10"), ctx())).toEqual([]);
+    expect(keyDateRule(row(null), ctx())).toEqual([]);
+  });
+
+  it("keeps names out of the title", () => {
+    expect(keyDateRule(row("2026-12-13"), ctx())[0].title).not.toContain("Asha");
+  });
+});
+
+describe("outOfTouchRule", () => {
+  const person = (id: string, daysSince: number, contactEveryDays = 7, hasContact = true) => ({
+    id,
+    name: `Person ${id}`,
+    contactEveryDays,
+    daysSince,
+    hasContact,
+  });
+
+  it("flags people past their target, most overdue first, at most 5", () => {
+    const people = [
+      person("a", 6),
+      person("b", 7),
+      person("c", 30, 10),
+      ...["d", "e", "f", "g"].map((id) => person(id, 8)),
+    ];
+    const drafts = outOfTouchRule(people, ctx());
+    expect(drafts).toHaveLength(5);
+    expect(drafts[0]).toMatchObject({
+      dedupeKey: "out_of_touch:c:2026-12-07",
+      linkUrl: "/relations/c",
+      entityType: "person",
+    });
+    expect(drafts.map((d) => d.entityId)).not.toContain("a");
+    expect(drafts[0].title).not.toContain("Person");
+  });
+
+  it("words the body for someone never contacted", () => {
+    expect(outOfTouchRule([person("a", 9, 7, false)], ctx())[0].body).toContain("haven't logged");
   });
 });

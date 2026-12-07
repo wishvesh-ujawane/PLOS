@@ -222,6 +222,27 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 **Dependencies:** Phases 2–4. **Database changes:** `pillars`, `ai_actions`, `nudges`, `job_runs`, `people`, `contact_logs`, `key_dates`, `api_tokens`. **API changes:** as listed (API §7.3 pillars, §7.14, §7.16, §7.17 tokens, §9 tick).
 **Phase done when:** these tables exist with RLS, their endpoints match API.md, and the tick runs locally when triggered by hand.
 
+**Phase 5 outcome notes (7 Dec 2026; commits 5a, 5b, 5.3, 5.4, 5.5):**
+- **Partial indexes** are declared in `schema.prisma` with Prisma's `partialIndexes` preview feature (not raw SQL), so the CI drift check covers them. CHECKs stay raw SQL. An array default (`key_dates.lead_days`) is written as `dbgenerated(...)` in the exact text Postgres stores, otherwise drift reports it.
+- **Approvals (5.2):** only `task.create` is registered so far; each module adds its action types. Approving re-validates the payload, re-checks ownership and re-assesses the tier. Approvals is now in navigation with a count badge.
+- **Nudges (5.3, 5.5):**
+  - Detectors: stale goal, broken streak (from 6 PM IST), overdue tasks, empty plan, key date (one nudge per reminder stage, default 14/7/1 days) and out of touch (weekly while overdue).
+  - The runner refreshes an open key, never recreates a dismissed or acted-on key, expires open nudges whose condition has gone, and isolates a failing detector.
+  - New endpoints `GET /api/nudges` and `POST /api/nudges/:id/dismiss|act` (API §7.3). The v1 `/api/ai/nudges/*`, its client-side "generate" call and the AI re-wording were removed; AI wording returns with Phase 10. The morning brief becomes a job in Phase 10.
+- **Jobs (5.4):**
+  - `POST /api/cron/tick` replaces v1 `/api/cron/nudges` and the Windows `scripts/cron/*`.
+  - Jobs so far: `upkeep` (daily from 3 AM IST: DATABASE §16 retention for the tables that exist) and `nudges` (hourly per user).
+  - A failed run, or one stuck RUNNING for more than 10 min, is retried by later ticks while its key is still due (3 attempts at most).
+  - Stage has no scheduler: trigger the tick by hand (RUNBOOK §2.6).
+- **Relations (5.5):**
+  - `/relations` (upcoming 30 days, people, Log contact) and `/relations/[id]` (key dates, notes, contact history).
+  - Deleting a person deletes their contact history and unlinks their key dates.
+  - A contact can't be logged in the future. `GET /api/people?archived=true` lists archived people.
+- **E2E fixes:** v1 specs m05/m12 relied on behaviour changed in Phase 3 (the shared `request` fixture now carries the session; emails must be lower-case) and were corrected. The full suite is green.
+- **Verified locally** (PGlite + production build):
+  - 292 unit, 90 integration and 107 E2E tests pass (20 skipped by layout).
+  - No schema drift.
+
 ---
 
 ## Phase 6: "Do" modules (refactor and bug-fix pass, one module per pull request)

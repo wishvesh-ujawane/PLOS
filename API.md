@@ -333,8 +333,8 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 ### 7.14 Relationships and learning
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/people` · `POST` · `GET/PATCH/DELETE /api/people/:id` | People (detail adds key dates and contact history ≤50) | `{ name, relationship?, city?, notes?, contactEveryDays?, archived? }` | `Person` + `lastContactOn`, `dueToReachOut` |
-| `POST /api/people/:id/contacts` · `DELETE /api/contacts/:id` | Log contact | `{ contactedOn, note? }` | `ContactLog` |
+| `GET /api/people` · `POST` · `GET/PATCH/DELETE /api/people/:id` | People (detail adds key dates and contact history ≤50). The list returns active people by name; `?archived=true` returns archived ones. `DELETE` removes their contact history; their key dates stay, unlinked | `{ name, relationship?, city?, notes?, contactEveryDays?, archived? }` | `Person` + `lastContactOn`, `dueToReachOut` |
+| `POST /api/people/:id/contacts` · `DELETE /api/contacts/:id` | Log contact (`contactedOn` ≤ today) | `{ contactedOn, note? }` | `ContactLog` |
 | `GET /api/key-dates` · `POST` · `PATCH/DELETE /:id` | Key dates | `{ title, date, repeatsYearly?, personId?, leadDays? }` | `KeyDate` + `nextOccurrence` |
 | `GET /api/key-dates/upcoming` | Upcoming | `?days=14\|30` | `[{ keyDate, nextOccurrence, daysAway }]` |
 | `GET /api/learning` · `POST` · `PATCH/DELETE /api/learning/:id` | Learning items | `?status&pillarId` / `{ title, type, status?, pillarId?, provider?, url?, notes?, level?, progress?, totalUnits?, doneUnits?, startedOn?, completedOn?, examDate?, voucherValue?, voucherCurrency?, voucherExpiresOn? }` | `LearningItem` |

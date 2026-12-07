@@ -1,5 +1,5 @@
 import type { Severity } from "@/generated/prisma/client";
-import { addDays, diffDays, istDayRange, weekStart } from "@/lib/dates";
+import { addDays, diffDays, formatDay, istDayRange, weekStart } from "@/lib/dates";
 
 /**
  * Pure nudge rules (PRD §8.6). Each takes rows loaded by its detector and
@@ -155,4 +155,92 @@ export function emptyPlanRule(plan: PlanState, ctx: DetectorContext): NudgeDraft
       expiresAt: endOfToday(ctx),
     },
   ];
+}
+
+export interface KeyDateRow {
+  id: string;
+  title: string;
+  personId: string | null;
+  /** From `nextOccurrence` (src/lib/relations.ts); null when a one-off date has passed. */
+  nextOccurrence: string | null;
+  leadDays: number[];
+}
+
+/** The reminder stage a date is in: the smallest lead time that covers it, or null. */
+export function keyDateStage(daysAway: number, leadDays: number[]): number | null {
+  const covering = leadDays.filter((lead) => daysAway <= lead);
+  return daysAway < 0 || covering.length === 0 ? null : Math.min(...covering);
+}
+
+function whenText(daysAway: number): string {
+  if (daysAway === 0) return "today";
+  if (daysAway === 1) return "tomorrow";
+  return `in ${daysAway} days`;
+}
+
+/**
+ * Key date approaching (PRD J8, §8.6): one nudge per reminder stage (by default
+ * 14, 7 and 1 days before), so dismissing the 14-day one still brings the 7-day one.
+ */
+export function keyDateRule(
+  rows: KeyDateRow[],
+  ctx: DetectorContext,
+  pillarId: string | null = null,
+): NudgeDraft[] {
+  return rows.flatMap((k) => {
+    if (!k.nextOccurrence) return [];
+    const daysAway = diffDays(ctx.today, k.nextOccurrence);
+    const stage = keyDateStage(daysAway, k.leadDays);
+    if (stage === null) return [];
+    const draft: NudgeDraft = {
+      kind: "key_date",
+      dedupeKey: `key_date:${k.id}:${k.nextOccurrence}:${stage}`,
+      severity: daysAway <= 1 ? "WARN" : "INFO",
+      title: daysAway === 0 ? "A key date is today" : "A key date is coming up",
+      body: `${k.title} is ${whenText(daysAway)} (${formatDay(k.nextOccurrence, { weekday: true, today: ctx.today })}). Plan a gift, a call or a visit.`,
+      linkUrl: k.personId ? `/relations/${k.personId}` : "/relations",
+      entityType: "key_date",
+      entityId: k.id,
+      pillarId,
+      expiresAt: istDayRange(k.nextOccurrence).end,
+    };
+    return [draft];
+  });
+}
+
+export const OUT_OF_TOUCH_LIMIT = 5;
+
+export interface PersonReachRow {
+  id: string;
+  name: string;
+  contactEveryDays: number;
+  daysSince: number;
+  hasContact: boolean;
+}
+
+/** Out of touch (PRD FR-REL-05): people past their target frequency, most overdue first, at most 5. */
+export function outOfTouchRule(
+  people: PersonReachRow[],
+  ctx: DetectorContext,
+  pillarId: string | null = null,
+): NudgeDraft[] {
+  const week = weekStart(ctx.today);
+  return people
+    .filter((p) => p.daysSince >= p.contactEveryDays)
+    .sort((a, b) => b.daysSince / b.contactEveryDays - a.daysSince / a.contactEveryDays)
+    .slice(0, OUT_OF_TOUCH_LIMIT)
+    .map((p) => ({
+      kind: "out_of_touch",
+      dedupeKey: `out_of_touch:${p.id}:${week}`,
+      severity: "INFO",
+      title: "Time to catch up with someone",
+      body: p.hasContact
+        ? `It's been ${plural(p.daysSince, "day")} since you were in touch with ${p.name}. You aim for every ${plural(p.contactEveryDays, "day")}.`
+        : `You haven't logged being in touch with ${p.name} yet. You aim for every ${plural(p.contactEveryDays, "day")}.`,
+      linkUrl: `/relations/${p.id}`,
+      entityType: "person",
+      entityId: p.id,
+      pillarId,
+      expiresAt: defaultExpiry(ctx),
+    }));
 }

@@ -287,6 +287,9 @@ model User {
   apiTokens       ApiToken[]
   aiActions       AiAction[]
   jobRuns         JobRun[]
+  people          Person[]
+  contactLogs     ContactLog[]
+  keyDates        KeyDate[]
 
   @@map("users")
 }
@@ -922,6 +925,70 @@ model JobRun {
   @@index([job, startedAt(sort: Desc)])
   @@index([userId])
   @@map("job_runs")
+}
+
+/// People who matter (DATABASE §6.4, S2 personal). The last contact date is
+/// max(contact_logs.contacted_on); it isn't stored here.
+/// CHECK (raw SQL): contact_every_days > 0.
+model Person {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  name             String
+  /// e.g. "Wife", "Sister".
+  relationship     String?
+  city             String?
+  notes            String?
+  /// Target contact frequency in days.
+  contactEveryDays Int?      @map("contact_every_days") @db.SmallInt
+  archivedAt       DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactLogs ContactLog[]
+  keyDates    KeyDate[]
+
+  @@index([userId])
+  @@map("people")
+}
+
+/// "Was in touch" log (DATABASE §6.5), append-only.
+model ContactLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  personId    String   @map("person_id")
+  contactedOn DateTime @map("contacted_on") @db.Date
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([userId, personId, contactedOn(sort: Desc)])
+  @@index([personId])
+  @@map("contact_logs")
+}
+
+/// Birthdays, anniversaries and other dates (DATABASE §6.6). For yearly dates
+/// the year is the first occurrence; 29 Feb falls on 28 Feb in other years.
+/// CHECK (raw SQL): lead_days not null, at most 5 values, each 0–60.
+model KeyDate {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  personId      String?  @map("person_id")
+  title         String
+  date          DateTime @db.Date
+  repeatsYearly Boolean  @default(true) @map("repeats_yearly")
+  leadDays      Int[]    @default(dbgenerated("ARRAY[(14)::smallint, (7)::smallint, (1)::smallint]")) @map("lead_days") @db.SmallInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person? @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([personId])
+  @@map("key_dates")
 }
 
 /// Every AI write and approval request (DATABASE §9.4, ARCHITECTURE §9.5). Tier 3 is never stored.

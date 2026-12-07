@@ -300,7 +300,7 @@ The last contact date is `max(contacted_on)` per person (indexed). It isn't copi
 | title | text | no | | e.g. "Ekansh's birthday" |
 | date | date | no | | For yearly dates the year is the first occurrence; month and day drive the reminder |
 | repeats_yearly | boolean | no | true | A yearly 29 Feb date falls on 28 Feb in non-leap years |
-| lead_days | smallint[] | no | `{14,7,1}`; CHECK every value 0–60 | |
+| lead_days | smallint[] | no | `{14,7,1}`; CHECK not null, ≤5 values, each 0–60 | Prisma can't mark a list NOT NULL, so the CHECK enforces it; the default is declared with `dbgenerated` |
 
 ### 6.7 `projects` [std]
 | Column | Type | Null | Constraint | Notes |
