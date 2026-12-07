@@ -18,7 +18,7 @@ PLOS is a personal productivity & life-management web app: time-blocked daily pl
 | ---------------- | ------------------------------------------------------------------------------- |
 | Framework        | Next.js 14.2 (App Router) + TypeScript                                          |
 | Styling          | Tailwind CSS + custom design tokens, lucide-react icons                         |
-| Auth             | NextAuth v5 (database sessions, Prisma adapter) + custom email/password routes  |
+| Auth             | In-house sessions (hashed 256-bit cookie token, ARCHITECTURE §7)                 |
 | Password hashing | bcryptjs                                                                        |
 | Database         | PostgreSQL via Supabase (pooler + direct URL); Prisma 6 ORM                     |
 | State / data     | TanStack Query, Zustand, React Hook Form + Zod                                  |
@@ -31,17 +31,14 @@ PLOS is a personal productivity & life-management web app: time-blocked daily pl
 
 ## Implemented modules
 
-### Authentication
-- Email/password **sign in** and **sign up** (first name, last name, email, password) on a single tabbed `/login` page.
-- **Forgot password** (`/forgot`) generates a 30-minute single-use reset token; **reset password** (`/reset`) updates the hash, invalidates all existing sessions, and issues a fresh one.
-- **Sign out** from Settings clears the cookie and deletes the DB session.
-- Removed the magic-link mechanism end-to-end; Google sign-in deferred to a later phase.
-- Session strategy is **database** (no JWT). NextAuth has zero providers — auth flows are handled by our own routes, and `auth()` only reads sessions via the Prisma adapter. (This avoids the `UnsupportedStrategy` error NextAuth v5 throws when pairing Credentials with a database strategy.)
-- Session cookie name is pinned to `plos.session-token` across all environments so reads and writes always agree (Codespaces HTTPS dev, Vercel prod, local HTTP dev).
-- HTTPS detection uses `x-forwarded-proto` → request protocol → `NODE_ENV` fallback, so the `Secure` flag is set correctly behind Vercel/Codespace proxies.
-- Middleware checks cookie presence only (fast, Edge-safe); the app layout does the authoritative DB lookup via `auth()` and redirects to `/login?reason=...` with a structured reason banner on failure.
+### Authentication (v2, ARCHITECTURE §7)
+- Single owner: `/login` shows "Create account" only while there are no users; after that sign-up returns `FORBIDDEN`.
+- Passwords: at least 12 characters, a short common-password list, bcrypt cost 12.
+- Sessions: a 256-bit random token in the `plos_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS). Only its SHA-256 is stored; 30 days, renewed when under 15 days remain.
+- Forgot password emails a single-use, 30-minute link through Resend; a reset ends every session. Rate limits are stored in the `rate_limits` table.
+- The proxy blocks cross-origin `POST`/`PATCH`/`DELETE` to `/api/*`, redirects signed-out page visits to `/login`, and sets a nonce-based Content-Security-Policy. `(app)/layout.tsx` does the real session check.
 
-Key files: [plos-app/src/lib/auth.ts](plos-app/src/lib/auth.ts), [plos-app/src/lib/auth.config.ts](plos-app/src/lib/auth.config.ts), [plos-app/src/lib/auth-cookie.ts](plos-app/src/lib/auth-cookie.ts), [plos-app/src/middleware.ts](plos-app/src/middleware.ts).
+Key files: [plos-app/src/server/auth/](plos-app/src/server/auth/), [plos-app/src/lib/http.ts](plos-app/src/lib/http.ts), [plos-app/src/proxy.ts](plos-app/src/proxy.ts).
 
 ### Planning (time-blocked day)
 - WorkMode-aware day templates (WFH / WFO / Saturday / Sunday) seed a default schedule per day.
@@ -68,17 +65,13 @@ Key files: [plos-app/src/lib/auth.ts](plos-app/src/lib/auth.ts), [plos-app/src/l
 ### Design system
 - Sidebar regrouped by domain, shared `PageHeader`, color tokens, readable `Select` (explicit fg/bg + caret), global top loader, skeleton states, hydration-safe date formatting (`en-US` locale pinned).
 
-### Developer tools
-- `/api/dev/whoami` — dev-only diagnostic endpoint returning cookie presence, DB session lookup, and `auth()` result. Returns 404 in production.
-
 ---
 
 ## Data model (Prisma)
 
 Phase 1 schema in [plos-app/prisma/schema.prisma](plos-app/prisma/schema.prisma):
 
-- **Auth**: `Account`, `Session`, `VerificationToken`
-- **User** (+ `firstName`, `lastName`, `passwordHash`, `workMode`)
+- **Identity**: `users`, `sessions`, `password_reset_tokens` (DATABASE §5); platform: `rate_limits`, `idempotency_keys`
 - **Projects → Tasks → SubTasks**
 - **Habits → HabitLogs**
 - **Journal**, **DailyPlan**
@@ -104,7 +97,6 @@ npm run build
 
 - Behind the corporate proxy, set `$env:NODE_USE_ENV_PROXY = "1"` before commands that make Node network calls (e.g. `next build` fetching fonts, Playwright browser installs).
 - Environment variable **names** are listed in `plos-app/.env.example` (no values). Never point a local `.env*` file at staging or production.
-- Until Phase 3 replaces it, v1 still uses NextAuth variables (`NEXTAUTH_URL`, `NEXTAUTH_SECRET`).
 
 The `postinstall` hook runs `prisma generate` so Vercel always builds against a fresh client.
 
@@ -121,10 +113,10 @@ The `postinstall` hook runs `prisma generate` so Vercel always builds against a 
 
 ## Codespaces
 
-In the Codespace `.env.local` use the forwarded HTTPS URL for `NEXTAUTH_URL`, e.g.:
+In the Codespace `.env.local` use the forwarded HTTPS URL for `APP_URL`, e.g.:
 
 ```
-NEXTAUTH_URL=https://<codespace-name>-3000.app.github.dev
+APP_URL=https://<codespace-name>-3000.app.github.dev
 ```
 
 **Stop the Codespace from https://github.com/codespaces (… menu → Stop)** when not in use — closing the browser tab does not stop billing.
@@ -147,9 +139,10 @@ PLOS/
    │  │  │                  finance, relations, reviews, chat, settings
    │  │  └─ api/            auth, tasks, projects, habits, journal, ideas,
    │  │                     goals, health, learning, time-blocks,
-   │  │                     daily-plan, subtasks, user, dev
-   │  ├─ lib/               auth.ts, auth.config.ts, auth-cookie.ts, db.ts, …
-   │  └─ middleware.ts
+   │  │                     daily-plan, subtasks, user, me, status
+   │  ├─ lib/               http.ts, env.ts, db.ts, dates.ts, money.ts, …
+   │  ├─ server/            auth, user, notifications (server-only services)
+   │  └─ proxy.ts
    └─ package.json
 ```
 
@@ -157,8 +150,6 @@ PLOS/
 
 ## Roadmap (next)
 
-- Google sign-in (OAuth via NextAuth).
 - AI persona / chat sessions, AI usage & cache tables.
 - Finance, Relations, Reviews modules.
-- Email-based password reset delivery (currently returns reset URL inline for dev).
 - E2E tests + CI.

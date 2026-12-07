@@ -86,16 +86,19 @@ Never run `prisma db push`, `migrate reset` or `scripts/db/migrate-hosted.ps1` a
 | Variable | Value |
 |---|---|
 | `DATABASE_URL`, `DIRECT_URL` | From step 2.2 (stage project) |
-| `NEXTAUTH_URL`, `NEXT_PUBLIC_APP_URL` | The stage URL from step 2.4.3 (`https://…`, no trailing slash). `APP_URL` replaces these in Phase 2/3 |
-| `NEXTAUTH_SECRET`, `CRON_SECRET` | **New** random values (e.g. `openssl rand -base64 32`). Never reuse production values |
+| `APP_URL`, `NEXT_PUBLIC_APP_URL` | The stage URL from step 2.4.3 (`https://…`, no trailing slash). Used in reset-email links and the CSRF check |
+| `CRON_SECRET` | A **new** random value (e.g. `openssl rand -base64 32`). Never reuse production values |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Needed for password-reset emails on stage; without them the link is never sent |
 | AI provider variables | Only when an AI feature needs testing; Portkey values from Phase 10 |
+
+Since Phase 3 the stage site no longer uses `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `AUTH_TRUST_HOST` or `RESET_SECRET`; delete them from the stage Preview variables. The first visit to an empty stage database shows **Create account** (the single owner).
 
 2. **Check the generic Preview variables** (Preview, all branches): they must **not** contain any production database URL or production secret. Remove any that do, so throw-away branch previews have no database.
 3. **Stable stage URL.** Either:
    - **Built-in:** Vercel's branch URL `https://<project>-git-stage-<team>.vercel.app` (shown on any `stage` deployment) is stable across pushes; or
    - **Custom (recommended):** Settings → **Domains** → Add e.g. `stage.wishveshujawane.in` → set **Git Branch** = `stage` → add the CNAME record Vercel shows at your DNS provider.
 
-   Use the chosen URL in `NEXTAUTH_URL` / `NEXT_PUBLIC_APP_URL`.
+   Use the chosen URL in `APP_URL` / `NEXT_PUBLIC_APP_URL`.
 4. **Deployment Protection:** keep Vercel Authentication on for previews, so only you can open the stage site. Later phases that need machine access to stage (planner sync tests, cron calls) use Vercel's *Protection Bypass for Automation* secret; it's added when needed.
 5. Redeploy: push any commit to `stage` (or Vercel → Deployments → latest `stage` → Redeploy).
 

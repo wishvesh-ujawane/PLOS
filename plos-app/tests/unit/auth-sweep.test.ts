@@ -12,11 +12,10 @@ import { proxy } from "@/proxy";
  * cross-origin state changes on every API path.
  */
 
-vi.mock("@/lib/auth", () => ({
-  auth: vi.fn(async () => null),
-  handlers: { GET: vi.fn(), POST: vi.fn() },
-  signIn: vi.fn(),
-  signOut: vi.fn(),
+// Outside Next.js there is no request scope: v1 handlers read an empty cookie store.
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined, set: () => undefined }),
+  headers: async () => new Headers(),
 }));
 
 // Any database access before the auth check is a bug: fail loudly instead of connecting.
@@ -33,20 +32,17 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const ORIGIN = "http://localhost:3000";
 
 /**
- * Routes that are public by design (API §1). Dev and v1 auth routes are removed
- * or replaced in Phase 3; the cron route authenticates with its secret instead.
+ * Routes that are public by design (API §2.1: `/api/auth/*` and `/api/status`;
+ * `ping` is the v1 health check). The cron route authenticates with its secret.
  */
 const PUBLIC_ROUTES = new Set([
-  "auth/[...nextauth]",
-  "auth/forgot-password",
-  "auth/register",
-  "auth/reset-password",
+  "auth/forgot",
+  "auth/reset",
   "auth/sign-in",
   "auth/sign-out",
-  "dev/credentials",
-  "dev/login",
-  "dev/whoami",
+  "auth/sign-up",
   "ping",
+  "status",
 ]);
 
 function findRoutes(dir: string, prefix = ""): string[] {

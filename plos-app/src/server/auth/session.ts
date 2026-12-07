@@ -1,0 +1,148 @@
+import "server-only";
+import type { NextRequest } from "next/server";
+import { prisma } from "@/lib/db";
+import { randomToken, sha256Hex } from "@/lib/ids";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
+
+/** Session lifetime rules (ARCHITECTURE §7.1, DATABASE §5.2). */
+const DAY_MS = 24 * 60 * 60 * 1000;
+export const SESSION_TTL_MS = 30 * DAY_MS;
+export const SESSION_RENEW_BELOW_MS = 15 * DAY_MS;
+const LAST_SEEN_INTERVAL_MS = 10 * 60 * 1000;
+const USER_AGENT_MAX = 200;
+
+const sessionUserSelect = {
+  id: true,
+  email: true,
+  firstName: true,
+  lastName: true,
+} as const;
+
+export interface SessionUser {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+}
+
+export interface ResolvedSession {
+  sessionId: string;
+  user: SessionUser;
+  expiresAt: Date;
+  /** Set when the expiry was extended; the cookie must be re-issued with this date. */
+  renewed: boolean;
+}
+
+export interface SessionCookie {
+  name: string;
+  value: string;
+  httpOnly: true;
+  secure: boolean;
+  sameSite: "lax";
+  path: "/";
+  expires: Date;
+  maxAge?: number;
+}
+
+export interface NewSession {
+  sessionId: string;
+  token: string;
+  expiresAt: Date;
+}
+
+export async function createSession(
+  userId: string,
+  userAgent: string | null,
+  now = new Date(),
+): Promise<NewSession> {
+  const token = randomToken(32);
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+  const row = await prisma.session.create({
+    data: {
+      userId,
+      tokenHash: sha256Hex(token),
+      expiresAt,
+      lastSeenAt: now,
+      userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX) : null,
+    },
+    select: { id: true },
+  });
+  return { sessionId: row.id, token, expiresAt };
+}
+
+/**
+ * Looks a cookie token up by its hash. Expired sessions are deleted and return
+ * `null`. With `renew`, a session with under 15 days left is extended to 30.
+ */
+export async function resolveSession(
+  token: string | undefined | null,
+  options: { renew: boolean; now?: Date },
+): Promise<ResolvedSession | null> {
+  if (!token || token.length > 128) return null;
+  const now = options.now ?? new Date();
+  const row = await prisma.session.findUnique({
+    where: { tokenHash: sha256Hex(token) },
+    select: { id: true, expiresAt: true, lastSeenAt: true, user: { select: sessionUserSelect } },
+  });
+  if (!row) return null;
+
+  if (row.expiresAt.getTime() <= now.getTime()) {
+    await prisma.session.deleteMany({ where: { id: row.id } });
+    return null;
+  }
+
+  let expiresAt = row.expiresAt;
+  let renewed = false;
+  if (options.renew) {
+    const needsRenewal = row.expiresAt.getTime() - now.getTime() < SESSION_RENEW_BELOW_MS;
+    const stale = now.getTime() - row.lastSeenAt.getTime() >= LAST_SEEN_INTERVAL_MS;
+    if (needsRenewal || stale) {
+      if (needsRenewal) {
+        expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+        renewed = true;
+      }
+      await prisma.session.update({
+        where: { id: row.id },
+        data: { lastSeenAt: now, ...(renewed ? { expiresAt } : {}) },
+      });
+    }
+  }
+
+  return { sessionId: row.id, user: row.user, expiresAt, renewed };
+}
+
+export async function deleteSessionByToken(token: string | undefined | null): Promise<void> {
+  if (!token) return;
+  await prisma.session.deleteMany({ where: { tokenHash: sha256Hex(token) } });
+}
+
+/** Deletes every session of a user, optionally keeping the current one. */
+export async function deleteUserSessions(userId: string, exceptSessionId?: string): Promise<void> {
+  await prisma.session.deleteMany({
+    where: { userId, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
+  });
+}
+
+/** True when the browser reached us over HTTPS (Vercel sets `x-forwarded-proto`). */
+export function isHttps(req: Pick<NextRequest, "headers" | "nextUrl">): boolean {
+  const proto = req.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0]?.trim().toLowerCase() === "https";
+  return req.nextUrl.protocol === "https:";
+}
+
+/** Cookie flags per ARCHITECTURE §7.1: HttpOnly, SameSite=Lax, Path=/, Secure over HTTPS. */
+export function sessionCookie(token: string, expiresAt: Date, secure: boolean): SessionCookie {
+  return {
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    secure,
+    sameSite: "lax",
+    path: "/",
+    expires: expiresAt,
+  };
+}
+
+export function clearedSessionCookie(secure: boolean): SessionCookie {
+  return { ...sessionCookie("", new Date(0), secure), maxAge: 0 };
+}

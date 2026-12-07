@@ -81,13 +81,12 @@ async function main() {
   console.log(`   DB: ${process.env.DATABASE_URL?.replace(/:[^@]+@/, ":***@") ?? "(unset)"}`);
 
   // 1. Demo user (upsert) ─────────────────────────────────────────────────────
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 12);
   const user = await prisma.user.upsert({
     where: { email: DEMO_EMAIL },
-    update: { passwordHash, name: "Demo User", firstName: "Demo", lastName: "User" },
+    update: { passwordHash, firstName: "Demo", lastName: "User" },
     create: {
       email: DEMO_EMAIL,
-      name: "Demo User",
       firstName: "Demo",
       lastName: "User",
       passwordHash,

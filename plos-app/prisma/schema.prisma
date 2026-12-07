@@ -175,68 +175,39 @@ enum FinanceTransactionKind {
   TRANSFER
 }
 
-// ─── NextAuth tables ──────────────────────────────────────────────────────────
-
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@unique([provider, providerAccountId])
-  @@index([userId])
+enum ThemePref {
+  SYSTEM
+  LIGHT
+  DARK
 }
 
-model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+// ─── Identity and access (DATABASE §5.1–5.3) ──────────────────────────────────
 
-  @@index([userId])
-}
-
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
-
-  @@unique([identifier, token])
-}
-
-// ─── Core: User ───────────────────────────────────────────────────────────────
-
+/// The owner. CHECKs (raw SQL): email is lower-case; quiet hours 0–1440; target ≥ 0.
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  firstName     String?
-  lastName      String?
-  passwordHash  String?
-  image         String?
-  emailVerified DateTime?
-  workMode      WorkMode  @default(WFH)
-  // ADL #34 (2026-06-19): per-user AI provider override. NULL = use the
-  // server-default chain (DEFAULT_AI_PROVIDER + AI_FALLBACK_CHAIN). Set
-  // to one of: "ollama" | "gemini" | "openai" | "anthropic" | "groq".
-  // Validated in src/lib/validations/user.ts; written from Settings UI.
-  aiProvider    String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  firstName          String?   @map("first_name")
+  lastName           String?   @map("last_name")
+  timeZone           String    @default("Asia/Kolkata") @map("time_zone")
+  theme              ThemePref @default(SYSTEM)
+  quietStartMin      Int       @default(1350) @map("quiet_start_min") @db.SmallInt
+  quietEndMin        Int       @default(390) @map("quiet_end_min") @db.SmallInt
+  aiLearnFromJournal Boolean   @default(false) @map("ai_learn_from_journal")
+  secondIncomeTarget Decimal?  @map("second_income_target") @db.Decimal(12, 2)
+  /// Zod `WeekdayWorkModes`: ISO weekday (1 = Monday) to work mode.
+  workModeByWeekday  Json      @default("{\"1\":\"WFO\",\"2\":\"WFO\",\"3\":\"WFO\",\"4\":\"WFO\",\"5\":\"WFO\",\"6\":\"SATURDAY\",\"7\":\"SUNDAY\"}") @map("work_mode_by_weekday")
+  /// Kept but ignored (PRD D5); the v1 provider selector reads it until Phase 10.
+  aiProvider         String?   @map("ai_provider")
+  onboardedAt        DateTime? @map("onboarded_at") @db.Timestamptz(3)
+  /// v1 single work mode; replaced by `workModeByWeekday` in the Planning rebuild (Phase 7).
+  workMode           WorkMode  @default(WFH) @map("work_mode")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  accounts Account[]
-  sessions Session[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
 
   projects           Project[]
   tasks              Task[]
@@ -263,6 +234,41 @@ model User {
   budgets             Budget[]
 
   idempotencyKeys IdempotencyKey[]
+
+  @@map("users")
+}
+
+/// Only the SHA-256 of the 256-bit cookie token is stored (ARCHITECTURE §7.1).
+model Session {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Single-use, 30-minute reset tokens; only the SHA-256 is stored.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

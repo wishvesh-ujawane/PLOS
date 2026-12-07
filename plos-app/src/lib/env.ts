@@ -14,6 +14,7 @@ const optionalText = z.string().trim().min(1).optional();
 const serverSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   VERCEL: optionalText,
+  VERCEL_GIT_COMMIT_SHA: optionalText,
 
   // Database
   DATABASE_URL: z.string().url(),
@@ -23,11 +24,6 @@ const serverSchema = z.object({
   APP_URL: z.string().url().optional(),
   APP_SECRET: z.string().min(32).optional(),
   CRON_SECRET: z.string().min(16).optional(),
-
-  // v1 authentication (NextAuth) until Phase 3
-  NEXTAUTH_SECRET: z.string().min(16),
-  NEXTAUTH_URL: z.string().url().optional(),
-  RESET_SECRET: optionalText,
 
   // Email
   RESEND_API_KEY: optionalText,

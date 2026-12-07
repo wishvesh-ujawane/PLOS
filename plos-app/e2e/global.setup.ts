@@ -11,12 +11,15 @@
  * BETWEEN tests so they remain independent.
  */
 import { execSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { BASE_URL, STATE_FILE } from "./helpers/paths";
 
 const E2E_EMAIL = process.env.E2E_TEST_EMAIL ?? "plos-e2e@test.local";
 const E2E_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "e2e-test-password-123";
-const E2E_NAME = process.env.E2E_TEST_NAME ?? "E2E Test User";
 
 export default async function globalSetup() {
   const url = process.env.DATABASE_URL ?? "";
@@ -39,19 +42,43 @@ export default async function globalSetup() {
 
   const prisma = new PrismaClient();
   try {
-    const passwordHash = await bcrypt.hash(E2E_PASSWORD, 10);
-    await prisma.user.upsert({
+    const passwordHash = await bcrypt.hash(E2E_PASSWORD, 12);
+    const user = await prisma.user.upsert({
       where: { email: E2E_EMAIL },
-      update: { passwordHash, name: E2E_NAME, emailVerified: new Date() },
-      create: {
-        email: E2E_EMAIL,
-        firstName: "E2E",
-        lastName: "User",
-        name: E2E_NAME,
-        passwordHash,
-        emailVerified: new Date(),
+      update: { passwordHash },
+      create: { email: E2E_EMAIL, firstName: "E2E", lastName: "User", passwordHash },
+    });
+
+    // One shared session for every spec, created directly in the test database
+    // (same format as the session module: only the token's SHA-256 is stored).
+    const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await prisma.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: createHash("sha256").update(token).digest("hex"),
+        expiresAt,
       },
     });
+    mkdirSync(path.dirname(STATE_FILE), { recursive: true });
+    writeFileSync(
+      STATE_FILE,
+      JSON.stringify({
+        cookies: [
+          {
+            name: "plos_session",
+            value: token,
+            domain: new URL(BASE_URL).hostname,
+            path: "/",
+            expires: Math.floor(expiresAt.getTime() / 1000),
+            httpOnly: true,
+            secure: false,
+            sameSite: "Lax",
+          },
+        ],
+        origins: [],
+      }),
+    );
     console.log(`[E2E setup] Seeded user ${E2E_EMAIL}`);
   } finally {
     await prisma.$disconnect();

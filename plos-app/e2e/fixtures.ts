@@ -7,12 +7,11 @@
  *                   directly without driving the UI.
  *
  * Both fixtures share a single `e2eSession` setup that wipes the test
- * user's data and signs in once per test, so combining them in the same
- * test does not double-login or double-wipe.
+ * user's data once per test. Both are signed in through the shared
+ * `storageState`, so no spec signs in per test.
  */
 import { test as base, expect } from "@playwright/test";
 import type { APIRequestContext, Page } from "@playwright/test";
-import { loginAsE2EUser } from "./helpers/auth";
 import { getE2EUserId, wipeUserData } from "./helpers/db";
 
 type Fixtures = {
@@ -27,11 +26,10 @@ export const test = base.extend<Fixtures>({
     const id = await getE2EUserId();
     await use(id);
   },
-  // Shared setup: wipe + login. Runs once per test (Playwright memoises
-  // fixtures), so authedPage + authedRequest in the same test share it.
-  e2eSession: async ({ context, request, e2eUserId }, use) => {
+  // Shared setup: wipe the E2E user's data. The session cookie comes from the
+  // `storageState` written by the global setup (playwright.config.ts).
+  e2eSession: async ({ e2eUserId }, use) => {
     await wipeUserData(e2eUserId);
-    await loginAsE2EUser(context, request);
     await use();
   },
   authedPage: async ({ page, e2eSession }, use) => {

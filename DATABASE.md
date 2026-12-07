@@ -194,7 +194,7 @@ erDiagram
 | onboarded_at | timestamptz | yes | | Set when the onboarding wizard finishes |
 | created_at, updated_at | timestamptz | no | | |
 
-The "single owner" rule (sign-up only while there are 0 users) is enforced by the auth service inside a serialisable transaction (ARCHITECTURE §7.5 #3), not by a database constraint. The table stays multi-user-ready.
+The "single owner" rule (sign-up only while there are 0 users) is enforced by the auth service inside a transaction that first takes a Postgres advisory lock, so concurrent sign-ups run one after another (ARCHITECTURE §7.5 #3). It isn't a database constraint, so the table stays multi-user-ready.
 
 ### 5.2 `sessions` [std-ro + last_seen]
 | Column | Type | Null | Constraint | Notes |

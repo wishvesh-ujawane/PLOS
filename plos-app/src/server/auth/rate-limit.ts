@@ -51,16 +51,11 @@ export async function consumeRateLimit(rule: RateLimitRule, now = new Date()): P
 }
 
 /**
- * Throws `RATE_LIMITED` if the limit is already reached, without counting a hit.
- * Pairs with `consumeRateLimit` for "failures only" limits such as sign-in.
+ * Gives back one counted hit (never below zero). Used for "failures only"
+ * limits: the attempt is counted up front, so concurrent requests can't all
+ * pass a read-only check, and released again when it succeeds.
  */
-export async function assertUnderRateLimit(rule: RateLimitRule, now = new Date()): Promise<void> {
-  const row = await prisma.rateLimit.findUnique({ where: { key: rule.key } });
-  if (!row) return;
-  const expired = row.windowStart.getTime() <= now.getTime() - rule.windowSeconds * 1000;
-  if (!expired && row.count >= rule.limit) {
-    throw new AppError("RATE_LIMITED", undefined, {
-      retryAfterSeconds: retryAfter(row.windowStart, rule.windowSeconds, now),
-    });
-  }
+export async function releaseRateLimit(rule: RateLimitRule): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE rate_limits SET count = GREATEST(count - 1, 0) WHERE key = ${rule.key}`;
 }

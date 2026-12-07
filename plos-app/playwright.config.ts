@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { BASE_URL, STATE_FILE } from "./e2e/helpers/paths";
 
 /**
  * PLOS E2E configuration — owned by AGENT-TEST-E2E.
@@ -9,8 +10,6 @@ import { defineConfig, devices } from "@playwright/test";
  * So inside the test process, DATABASE_URL points at `plos_test`
  * (localhost:5432) and the seed user is plos-e2e@test.local.
  */
-const PORT = Number(process.env.PORT ?? 3000);
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -29,6 +28,8 @@ export default defineConfig({
     baseURL: BASE_URL,
     // API requests from `request` fixtures must look same-origin to pass the CSRF guard.
     extraHTTPHeaders: { Origin: new URL(BASE_URL).origin },
+    // Signed in as the E2E user; auth specs opt out with an empty state.
+    storageState: STATE_FILE,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",

@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getRouteSession } from "@/server/auth/require";
 import { NextResponse } from "next/server";
 
 export class HttpError extends Error {
@@ -10,10 +10,13 @@ export class HttpError extends Error {
   }
 }
 
-/** Returns the current user id or throws HttpError(401). */
+/**
+ * v1 helper: the current user id or HttpError(401). Uses the in-house session
+ * (ARCHITECTURE §7.2); new routes use `defineRoute({ auth: "session" })` instead.
+ */
 export async function requireUserId(): Promise<string> {
-  const session = await auth();
-  if (!session?.user?.id) throw new HttpError(401, "Unauthorized");
+  const session = await getRouteSession();
+  if (!session) throw new HttpError(401, "Unauthorized");
   return session.user.id;
 }
 

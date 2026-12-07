@@ -62,7 +62,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   const [user, goals, tasks, projects, habits, habitLogs, journal, memories] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { name: true, firstName: true, email: true, workMode: true },
+      select: { firstName: true, email: true, workMode: true },
     }),
     prisma.goal.findMany({
       where: { userId, archivedAt: null, completedAt: null },
@@ -123,8 +123,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   lines.push("=== PERSONAL CONTEXT (real-time snapshot — use it to personalise replies) ===");
 
   // User
-  const displayName =
-    user?.firstName?.trim() || user?.name?.trim() || user?.email?.split("@")[0] || "the user";
+  const displayName = user?.firstName?.trim() || user?.email?.split("@")[0] || "the user";
   lines.push(`User: ${displayName}${user?.workMode ? ` (mode: ${user.workMode})` : ""}`);
   lines.push(`Today (IST): ${fmtDate(todayIst())}`);
 

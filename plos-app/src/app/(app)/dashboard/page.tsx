@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { getPageSession } from "@/server/auth/require";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { NudgePanel } from "@/components/dashboard/NudgePanel";
 import { DashboardDayTimeline } from "@/components/dashboard/DashboardDayTimeline";
@@ -6,7 +6,7 @@ import { DailyPlanPanel } from "@/components/daily/DailyPlanPanel";
 import { formatDateWithWeekday } from "@/lib/utils";
 
 export default async function DashboardPage() {
-  const session = await auth();
+  const session = await getPageSession();
   const hour = new Date().getHours();
   const greeting =
     hour < 5
@@ -21,7 +21,7 @@ export default async function DashboardPage() {
 
   // "Monday, 15th June 2026" — IST-aware ordinal date.
   const dateLabel = formatDateWithWeekday(new Date());
-  const firstName = session?.user?.name?.split(" ")[0];
+  const firstName = session?.user.firstName ?? undefined;
 
   // Two-column dashboard:
   //   - lg+ : main content (col-span-2) | sticky day-rail (col-span-1)

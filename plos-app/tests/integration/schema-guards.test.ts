@@ -11,8 +11,7 @@ afterAll(() => prisma.$disconnect());
 /** Tables that are not user-owned (DATABASE §13) or are reshaped later (PD1). */
 const NOT_USER_OWNED = new Set([
   "_prisma_migrations",
-  "User",
-  "VerificationToken",
+  "users",
   "rate_limits",
   // v1 child table; gains user_id when the Projects module is rebuilt (DATABASE §2).
   "SubTask",

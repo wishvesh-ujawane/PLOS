@@ -2,13 +2,16 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { HttpError } from "@/lib/api";
-import { auth } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { defineRoute, isAuthorizedCron, toErrorEnvelope, withMeta } from "@/lib/http";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit } from "@/server/auth/rate-limit";
+import { resolveSession } from "@/server/auth/session";
 
-vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  resolveSession: vi.fn(),
+}));
 vi.mock("@/server/auth/rate-limit", () => ({ consumeRateLimit: vi.fn() }));
 vi.mock("@/server/auth/idempotency", () => ({
   replayIdempotent: vi.fn(async () => null),
@@ -16,8 +19,13 @@ vi.mock("@/server/auth/idempotency", () => ({
 }));
 
 const ORIGIN = "http://localhost:3000";
-const signedIn = () =>
-  vi.mocked(auth).mockResolvedValue({ user: { id: "user-1" }, expires: "" } as never);
+const session = (renewed = false) => ({
+  sessionId: "session-1",
+  user: { id: "user-1", email: "owner@example.test", firstName: null, lastName: null },
+  expiresAt: new Date("2027-01-05T00:00:00Z"),
+  renewed,
+});
+const signedIn = (renewed = false) => vi.mocked(resolveSession).mockResolvedValue(session(renewed));
 
 function request(method: string, init: { body?: unknown; headers?: Record<string, string> } = {}) {
   return new NextRequest(`${ORIGIN}/api/things?limit=5`, {
@@ -54,12 +62,35 @@ describe("defineRoute", () => {
   });
 
   it("rejects missing sessions with 401 before reading the body", async () => {
-    vi.mocked(auth).mockResolvedValue(null as never);
+    vi.mocked(resolveSession).mockResolvedValue(null);
     const res = await create(request("POST", { body: { title: "x" } }));
     expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.ok).toBe(false);
     expect(json.error.code).toBe("UNAUTHENTICATED");
+  });
+
+  it("clears an invalid session cookie on 401", async () => {
+    vi.mocked(resolveSession).mockResolvedValue(null);
+    const res = await create(
+      request("POST", { body: { title: "x" }, headers: { cookie: "plos_session=stale" } }),
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("set-cookie")).toMatch(/plos_session=;.*Max-Age=0/i);
+  });
+
+  it("re-issues the cookie when the session was renewed", async () => {
+    signedIn(true);
+    const res = await create(
+      request("POST", { body: { title: "x" }, headers: { cookie: "plos_session=tok" } }),
+    );
+    expect(res.status).toBe(201);
+    const cookie = res.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/plos_session=tok/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect(cookie).toMatch(/Path=\//);
+    expect(cookie).not.toMatch(/Secure/i);
   });
 
   it("rejects cross-origin and origin-less state changes with 403", async () => {

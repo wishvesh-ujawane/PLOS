@@ -1,15 +1,25 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
-import { HttpError, requireUserId } from "@/lib/api";
+import { HttpError } from "@/lib/api";
 import { env } from "@/lib/env";
 import { AppError, DEFAULT_MESSAGES, ERROR_STATUS, type ErrorCode } from "@/lib/errors";
 import { constantTimeEqual, newRequestId } from "@/lib/ids";
 import { logger } from "@/lib/logger";
 import { SAFE_METHODS, isSameOrigin } from "@/lib/origin";
-import { consumeRateLimit, type RateLimitRule } from "@/server/auth/rate-limit";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { consumeRateLimit, type RateLimitRule } from "@/server/auth/rate-limit";
+import { clientInfo, type ClientInfo } from "@/server/auth/require";
+import {
+  clearedSessionCookie,
+  isHttps,
+  resolveSession,
+  sessionCookie,
+  type ResolvedSession,
+  type SessionCookie,
+} from "@/server/auth/session";
 
 /**
  * Route-handler wrapper (ARCHITECTURE §8.2, API §2–§5). Every new handler is
@@ -24,6 +34,14 @@ export interface RouteContext<P, Q, B> {
   requestId: string;
   /** Authenticated owner id (`session` routes only; `null` otherwise). */
   userId: string | null;
+  /** The resolved session (`session` routes only). */
+  session: ResolvedSession | null;
+  /** Caller IP and user agent, for rate limits and device labels. */
+  client: ClientInfo;
+  /** Whether cookies set on this response must be `Secure` (request came over HTTPS). */
+  secure: boolean;
+  /** Sets a cookie on the response (success responses only). */
+  setCookie: (cookie: SessionCookie) => void;
   params: P;
   query: Q;
   body: B;
@@ -57,6 +75,26 @@ export function withMeta<T>(data: T, meta: Record<string, unknown>) {
 type SegmentContext = { params?: Promise<Record<string, string | string[]>> };
 
 export { isSameOrigin };
+
+/**
+ * Runs `task` after the response is sent (Next.js `after()`). Outside a request
+ * scope (route handlers called directly in tests) it runs immediately. Failures
+ * are logged by name only.
+ */
+export function runAfterResponse(task: () => Promise<void>): Promise<void> {
+  const safe = () =>
+    task().catch((err: unknown) => {
+      logger.error("after_response_failed", {
+        outcome: err instanceof Error ? err.name : typeof err,
+      });
+    });
+  try {
+    after(safe);
+    return Promise.resolve();
+  } catch {
+    return safe();
+  }
+}
 
 /** Verifies `Authorization: Bearer <CRON_SECRET>` (constant time, fail closed). */
 export function isAuthorizedCron(req: Request, secret: string | undefined): boolean {
@@ -136,9 +174,14 @@ export function toErrorEnvelope(
   };
 }
 
-function finalize(res: NextResponse, requestId: string): NextResponse {
+function finalize(
+  res: NextResponse,
+  requestId: string,
+  cookies: readonly SessionCookie[] = [],
+): NextResponse {
   res.headers.set("X-Request-Id", requestId);
   res.headers.set("Cache-Control", "no-store");
+  for (const cookie of cookies) res.cookies.set(cookie);
   return res;
 }
 
@@ -160,14 +203,25 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
     const requestId = newRequestId();
     const started = Date.now();
     const route = req.nextUrl.pathname;
+    const secure = isHttps(req);
+    const cookies: SessionCookie[] = [];
+    const errorCookies: SessionCookie[] = [];
     let userId: string | null = null;
+    let session: ResolvedSession | null = null;
     let status = 500;
     let errorCode: string | undefined;
 
     try {
-      // 1. Authentication
+      // 1. Authentication (ARCHITECTURE ?7.2)
       if (options.auth === "session") {
-        userId = await requireUserId();
+        const token = req.cookies.get(SESSION_COOKIE)?.value;
+        session = await resolveSession(token, { renew: true });
+        if (!session) {
+          if (token) errorCookies.push(clearedSessionCookie(secure));
+          throw new AppError("UNAUTHENTICATED");
+        }
+        userId = session.user.id;
+        if (session.renewed && token) cookies.push(sessionCookie(token, session.expiresAt, secure));
       } else if (options.auth === "cron") {
         if (!isAuthorizedCron(req, env.CRON_SECRET)) throw new AppError("UNAUTHENTICATED");
       }
@@ -192,7 +246,11 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         const replay = await replayIdempotent(userId, idempotencyKey, rawBody);
         if (replay) {
           status = replay.status;
-          return finalize(NextResponse.json(replay.body, { status: replay.status }), requestId);
+          return finalize(
+            NextResponse.json(replay.body, { status: replay.status }),
+            requestId,
+            cookies,
+          );
         }
       }
 
@@ -207,7 +265,18 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       const body = (options.body ? options.body.parse(rawBody ?? {}) : undefined) as B;
 
       // 6. Handler
-      const result = await handler({ req, requestId, userId, params, query, body });
+      const result = await handler({
+        req,
+        requestId,
+        userId,
+        session,
+        client: clientInfo(req),
+        secure,
+        setCookie: (cookie) => cookies.push(cookie),
+        params,
+        query,
+        body,
+      });
       status = options.status ?? 200;
       const envelope =
         result instanceof WithMeta
@@ -217,7 +286,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       if (idempotencyKey && userId) {
         await storeIdempotent(userId, idempotencyKey, rawBody, status, envelope);
       }
-      return finalize(NextResponse.json(envelope, { status }), requestId);
+      return finalize(NextResponse.json(envelope, { status }), requestId, cookies);
     } catch (err) {
       const mapped = toErrorEnvelope(err, requestId);
       status = mapped.status;
@@ -235,7 +304,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       const res = NextResponse.json(mapped.body, { status: mapped.status });
       if (mapped.retryAfterSeconds)
         res.headers.set("Retry-After", String(mapped.retryAfterSeconds));
-      return finalize(res, requestId);
+      return finalize(res, requestId, errorCookies);
     } finally {
       logger.info("request", {
         requestId,

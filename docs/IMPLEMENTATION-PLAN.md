@@ -134,6 +134,25 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 **Dependencies:** Phase 2. **Tests:** **all 20 cases in ARCHITECTURE §7.5** (integration + E2E) + the auth sweep.
 **Phase done when:** the §7.5 checklist is fully green, NextAuth is gone, and a security review of the auth module is recorded (AGENTS §11).
 
+**Phase 3 outcome notes (7 Dec 2026; tasks 3.1–3.6, Prisma 7 follows as its own commit):**
+- **Schema:** migration `202612071200_auth_identity` renames `User` → `users` in place (v1 foreign keys and stage rows survive), drops `name`/`image`/`emailVerified` and the NextAuth tables, adds the v2 settings columns with their CHECKs, `sessions` and `password_reset_tokens` (RLS on). v1 `work_mode` stays until Phase 7.
+- **Sign-up lock:** a transaction-level Postgres advisory lock plus a recount (DATABASE §5.1 updated); concurrent sign-ups run one after another.
+- **Removed:** `next-auth`, `@auth/prisma-adapter`, `/api/dev/*`, `/api/user/me` (→ `/api/me`), v1 `register`/`forgot-password`/`reset-password`, `scripts/auth/admin-reset.ps1`, `NEXTAUTH_*`, `AUTH_TRUST_HOST`, `RESET_SECRET`. v1 routes keep `requireUserId()`, now backed by the session module.
+- **Browser:** per-request CSP nonce in `proxy.ts`; the root layout reads headers, so every page renders per request. Auth pages are in `src/features/auth/`.
+- **E2E:** the global setup creates one session in the test database and saves it as `storageState`, so specs don't sign in per test (and don't hit the sign-in limits). `m00-auth.spec.ts` is the v2 spec (#2, #4, #7, #9, #19, #20).
+- **Verification:** 198 unit tests (including the route sweep) and 42 integration tests covering every database case of the §7.5 checklist, run locally against the throw-away PGlite server; production build smoke-tested in a browser (sign-up with a weak then a valid password, v1 pages and APIs, sign-out, expired-session redirect, return to `callbackUrl`, all 13 scripts carrying the nonce).
+- **Security review (AGENTS §11), 7 Dec 2026.** Findings, all fixed before commit:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| 1 | Medium | Open redirect: `callbackUrl=/.//evil.com` normalised to `//evil.com` | `safeRedirectPath` re-checks the normalised path; payloads added to `redirect.test.ts` |
+| 2 | Medium | Concurrent sign-in guesses passed a read-only failure check | Attempt counted atomically before bcrypt, released on success; concurrency integration test |
+| 3 | Low | `/api/auth/forgot` was slower for the owner's email | Lookup, token and email run after the response (`after()`) |
+| – | Hardening | Reset link built from the Host header when `APP_URL` is unset | Production requires `APP_URL`; otherwise nothing is sent and an error is logged |
+| – | Hardening | First unknown-email sign-in ran bcrypt twice | Dummy hash computed at module load |
+
+  Checked and sound: token generation and hashing, cookie flags, session renewal/expiry, single-owner sign-up, reset-token claim, CSRF on every non-GET API request, CSP, log redaction. Note: IP-based limits trust `x-real-ip`/`x-forwarded-for`, which is safe only behind Vercel.
+
 ---
 
 ## Phase 4: App shell and design-system components

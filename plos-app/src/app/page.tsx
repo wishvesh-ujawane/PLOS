@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { HOME_PATH } from "@/lib/redirect";
+import { getPageSession } from "@/server/auth/require";
 
 export default async function RootPage() {
-  const session = await auth();
-  if (session?.user) redirect("/dashboard");
-  redirect("/login");
+  redirect((await getPageSession()) ? HOME_PATH : "/login");
 }

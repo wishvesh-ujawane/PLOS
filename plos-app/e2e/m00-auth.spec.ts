@@ -1,81 +1,88 @@
 /**
- * M0 — Authentication.
- *
- * Exercises the real /login form (sign in + sign up) and the cookie-based
- * session. Does NOT use the authedPage fixture — we are testing auth itself.
+ * M0 — Authentication (ARCHITECTURE §7.5, v2 spec). Covers the browser side of
+ * checklist cases #2, #4, #7, #9, #19 and #20; the rest are integration tests
+ * (tests/integration/auth.test.ts). These specs start signed out.
  */
 import { test, expect } from "@playwright/test";
-import { prismaTest } from "./helpers/db";
+import { E2E_EMAIL, loginViaForm } from "./helpers/auth";
+import { BASE_URL } from "./helpers/paths";
 
-test.describe("M0 — Auth", () => {
-  test("login page renders and shows sign-in form", async ({ page }) => {
+test.use({ storageState: { cookies: [], origins: [] } });
+
+test.describe("M0 — Auth @mobile", () => {
+  test("login form: labels, autocomplete, paste allowed, no sign-up once an owner exists", async ({
+    page,
+  }) => {
     await page.goto("/login");
-    await expect(page.getByText("Welcome to PLOS")).toBeVisible();
-    await expect(page.getByPlaceholder("you@example.com")).toBeVisible();
-    await expect(page.getByPlaceholder("Password")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Create account" })).toHaveCount(0);
+
+    const email = page.getByLabel("Email");
+    const password = page.getByLabel("Password", { exact: true });
+    await expect(email).toHaveAttribute("autocomplete", "username");
+    await expect(password).toHaveAttribute("autocomplete", "current-password");
+
+    const pasteBlocked = await password.evaluate((el) => {
+      const event = new ClipboardEvent("paste", { cancelable: true, bubbles: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(pasteBlocked).toBe(false);
   });
 
-  test("invalid credentials show error", async ({ page }) => {
+  test("wrong password shows the generic error", async ({ page }) => {
     await page.goto("/login");
-    await page.getByPlaceholder("you@example.com").fill("nobody@example.com");
-    await page.getByPlaceholder("Password").fill("wrong-password");
-    await page.getByRole("button", { name: "Sign in" }).last().click();
-    // Scope to the form's alert — Next.js renders a hidden #__next-route-announcer__
-    // role="alert" element and the toast also exposes role="alert", so a bare
-    // getByRole("alert") triggers strict-mode violations.
-    // 15s window: first cookie-auth POST after a cold dev server includes
-    // route compilation + bcrypt compare and can take 6-12s on Windows.
-    await expect(
-      page
-        .getByRole("alert")
-        .filter({ hasText: /invalid/i })
-        .first(),
-    ).toBeVisible({ timeout: 15_000 });
+    await page.getByLabel("Email").fill(E2E_EMAIL);
+    await page.getByLabel("Password", { exact: true }).fill("not-the-right-password");
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByText("Email or password is incorrect.")).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
-  test("valid E2E user can sign in and reach dashboard", async ({ page }) => {
-    await page.goto("/login");
-    await page
-      .getByPlaceholder("you@example.com")
-      .fill(process.env.E2E_TEST_EMAIL ?? "plos-e2e@test.local");
-    await page
-      .getByPlaceholder("Password")
-      .fill(process.env.E2E_TEST_PASSWORD ?? "e2e-test-password-123");
-    await page.getByRole("button", { name: "Sign in" }).last().click();
-    // 30s window: cold POST /api/auth/sign-in (route compile + bcrypt) plus
-    // first-render compile of /dashboard can run 15-25s on Windows after a
-    // fresh dev server boot. The default 10s budget caused intermittent
-    // failures when this test ran first or after teardown.
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
+  test("sign-in sets a secure session cookie and returns to the original page", async ({
+    page,
+    context,
+  }) => {
+    await page.goto("/tasks");
+    await expect(page).toHaveURL(/\/login\?reason=expired&callbackUrl=%2Ftasks/);
+    await expect(page.getByText("Your session ended. Sign in again to continue.")).toBeVisible();
+
+    await loginViaForm(page, /\/tasks$/);
+    const cookie = (await context.cookies()).find((c) => c.name === "plos_session");
+    expect(cookie).toBeDefined();
+    expect(cookie?.httpOnly).toBe(true);
+    expect(cookie?.sameSite).toBe("Lax");
+    expect(cookie?.path).toBe("/");
+    const days = ((cookie?.expires ?? 0) * 1000 - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29);
+    expect(days).toBeLessThanOrEqual(30);
   });
 
-  test("sign-up creates new user and lands on dashboard", async ({ page }) => {
-    const email = `e2e-newuser-${Date.now()}@test.local`;
-
-    await page.goto("/login");
-    await page.getByRole("button", { name: "Sign up" }).first().click();
-
-    await page.getByPlaceholder(/first/i).fill("New");
-    await page.getByPlaceholder(/last/i).fill("Tester");
-    await page.getByPlaceholder("you@example.com").fill(email);
-    await page
-      .getByPlaceholder(/password/i)
-      .first()
-      .fill("strongpassword123");
-    await page.getByRole("button", { name: "Create account" }).click();
-
-    // 30s for the same cold-compile reasons as the sign-in flow above.
-    await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
-
-    // Cleanup
-    await prismaTest()
-      .user.delete({ where: { email } })
-      .catch(() => {});
+  test("an off-site callbackUrl is ignored", async ({ page }) => {
+    await page.goto("/login?callbackUrl=https%3A%2F%2Fevil.example%2Fsteal");
+    await loginViaForm(page, /\/dashboard$/);
   });
 
-  test("unauthenticated visit to /dashboard redirects to /login", async ({ page, context }) => {
-    await context.clearCookies();
+  test("a made-up session cookie is sent back to sign-in", async ({ page, context }) => {
+    await context.addCookies([{ name: "plos_session", value: "made-up-token", url: BASE_URL }]);
     await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/login/, { timeout: 5_000 });
+    await expect(page).toHaveURL(/\/login\?reason=expired/);
+  });
+
+  test("sign-out ends the session everywhere it was used", async ({ page, context }) => {
+    await page.goto("/login");
+    await loginViaForm(page);
+    const token = (await context.cookies()).find((c) => c.name === "plos_session")?.value;
+    expect(token).toBeTruthy();
+
+    const out = await page.request.post("/api/auth/sign-out");
+    expect(out.status()).toBe(200);
+    expect((await context.cookies()).find((c) => c.name === "plos_session")).toBeUndefined();
+
+    const reused = await page.request.get("/api/me", {
+      headers: { cookie: `plos_session=${token}` },
+    });
+    expect(reused.status()).toBe(401);
   });
 });

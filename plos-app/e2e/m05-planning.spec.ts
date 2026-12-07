@@ -358,7 +358,7 @@ test.describe("M5 — Daily Planning", () => {
     const stranger = await p.user.create({
       data: {
         email: `stranger-${Date.now()}@e2e.local`,
-        name: "Stranger",
+        passwordHash: "not-a-real-hash",
       },
     });
     const strangersBlock = await p.timeBlock.create({

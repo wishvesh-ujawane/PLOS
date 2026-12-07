@@ -1,17 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
-import { clearSessionCookie, readSessionCookie } from "@/lib/auth-cookie";
+import { defineRoute } from "@/lib/http";
+import { SESSION_COOKIE } from "@/lib/session-cookie";
+import { signOut } from "@/server/auth/service";
+import { clearedSessionCookie } from "@/server/auth/session";
 
-export async function POST(req: NextRequest) {
-  const token = readSessionCookie(req);
-  if (token) {
-    try {
-      await prisma.session.deleteMany({ where: { sessionToken: token } });
-    } catch {
-      /* ignore — cookie will still be cleared */
-    }
-  }
-  const res = NextResponse.json({ ok: true });
-  clearSessionCookie(req, res);
-  return res;
-}
+/** POST /api/auth/sign-out — end the current session and clear the cookie (API §7.1). */
+export const POST = defineRoute({ auth: "public" }, async ({ req, secure, setCookie }) => {
+  await signOut(req.cookies.get(SESSION_COOKIE)?.value);
+  setCookie(clearedSessionCookie(secure));
+  return null;
+});

@@ -3,13 +3,40 @@ import { z } from "zod";
 export const workModeEnum = z.enum(["WFH", "WFO", "SATURDAY", "SUNDAY"]);
 export type WorkModeInput = z.infer<typeof workModeEnum>;
 
-export const userUpdateSchema = z.object({
-  firstName: z.string().trim().min(1).max(50).optional(),
-  lastName: z.string().trim().min(1).max(50).optional(),
-  name: z.string().trim().min(1).max(120).optional(),
-  image: z.string().url().nullable().optional(),
-});
-export type UserUpdateInput = z.infer<typeof userUpdateSchema>;
+/** ISO weekday (1 = Monday … 7 = Sunday) to work mode (DATABASE §5.1). */
+export const weekdayWorkModesSchema = z
+  .object({
+    "1": workModeEnum,
+    "2": workModeEnum,
+    "3": workModeEnum,
+    "4": workModeEnum,
+    "5": workModeEnum,
+    "6": workModeEnum,
+    "7": workModeEnum,
+  })
+  .strict();
+
+const minuteOfDay = z.number().int().min(0).max(1440);
+const optionalName = z.string().trim().max(50).nullable().optional();
+
+/** PATCH /api/me (API §7.2). Every field optional; unknown fields rejected. */
+export const meUpdateSchema = z
+  .object({
+    firstName: optionalName,
+    lastName: optionalName,
+    theme: z.enum(["SYSTEM", "LIGHT", "DARK"]).optional(),
+    quietStartMin: minuteOfDay.optional(),
+    quietEndMin: minuteOfDay.optional(),
+    aiLearnFromJournal: z.boolean().optional(),
+    secondIncomeTarget: z
+      .string()
+      .regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount like 25000 or 25000.50.")
+      .nullable()
+      .optional(),
+    workModeByWeekday: weekdayWorkModesSchema.optional(),
+  })
+  .strict();
+export type MeUpdateInput = z.infer<typeof meUpdateSchema>;
 
 export const workModeUpdateSchema = z.object({
   workMode: workModeEnum,

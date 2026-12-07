@@ -31,8 +31,6 @@ jobs:
       # Placeholders: the build never connects to a database.
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
-      NEXTAUTH_SECRET: ci-placeholder-secret-min-16-chars
-      NEXTAUTH_URL: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
 
@@ -70,7 +68,6 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
-      NEXTAUTH_SECRET: ci-placeholder-secret-min-16-chars
       EXPECT_SUPABASE_ROLES: "1"
     steps:
       - uses: actions/checkout@v4
@@ -165,10 +162,9 @@ jobs:
       CI: "true"
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
       DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
-      NEXTAUTH_SECRET: ci-placeholder-secret-min-16-chars
-      NEXTAUTH_URL: http://localhost:3000
-      AUTH_TRUST_HOST: "true"
+      APP_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
+      CRON_SECRET: ci-placeholder-cron-secret
     steps:
       - uses: actions/checkout@v4
 

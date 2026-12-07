@@ -1,35 +1,31 @@
 import { z } from "zod";
 
-export const registerSchema = z.object({
-  firstName: z.string().trim().min(1, "First name is required").max(50),
-  lastName: z.string().trim().min(1, "Last name is required").max(50),
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(200, "Password too long"),
-});
+/**
+ * Auth request bodies (API §7.1–7.2). Unknown fields are rejected (API §3.1).
+ * The password policy itself (length, common list) is checked by the auth
+ * service so the messages match ARCHITECTURE §7.1 exactly.
+ */
+const email = z.string().trim().toLowerCase().email("Enter a valid email address.").max(254);
+const password = z.string().min(1, "Enter your password.").max(200, "Use at most 72 characters.");
+const name = z.string().trim().min(1).max(50);
 
-export const signInSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z.string().min(1, "Password is required"),
-});
+export const signUpSchema = z
+  .object({ email, password, firstName: name.optional(), lastName: name.optional() })
+  .strict();
 
-/** Step 1 — verify the account exists */
-export const forgotPasswordSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-});
+export const signInSchema = z
+  .object({ email, password, callbackUrl: z.string().max(2000).optional() })
+  .strict();
 
-/** Step 2 — set new password directly (no token required) */
-export const resetPasswordSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email"),
-  password: z
-    .string()
-    .min(8, "Password must be at least 8 characters")
-    .max(200, "Password too long"),
-});
+export const forgotSchema = z.object({ email }).strict();
 
-export type RegisterInput = z.infer<typeof registerSchema>;
+export const resetSchema = z.object({ token: z.string().min(1).max(128), password }).strict();
+
+export const changePasswordSchema = z
+  .object({ currentPassword: password, newPassword: password })
+  .strict();
+
+export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
-export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
-export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+export type ResetInput = z.infer<typeof resetSchema>;
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

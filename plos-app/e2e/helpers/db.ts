@@ -47,7 +47,6 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.financeCategory.deleteMany({ where: { userId } });
   await p.financeAccount.deleteMany({ where: { userId } });
   // Sessions cleared so the cookie set in a previous test doesn't bleed.
-  await p.session.deleteMany({ where: { userId } });
 }
 
 /**

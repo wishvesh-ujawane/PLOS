@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
   async headers() {
     return [
       {
@@ -10,8 +11,7 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           // Block framing entirely (no embedding in iframes)
           { key: "X-Frame-Options", value: "DENY" },
-          // Modern framing protection
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // The full Content-Security-Policy (with a script nonce) is set per request in src/proxy.ts.
           // Minimal referrer info sent cross-origin
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // Disable unnecessary browser features

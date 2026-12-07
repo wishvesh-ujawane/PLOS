@@ -10,7 +10,6 @@ const alias = {
 // `src/lib/env.ts` validates on import. Fake values only; unit tests never connect.
 const placeholderEnv = {
   DATABASE_URL: "postgresql://unit:unit@localhost:5432/unit",
-  NEXTAUTH_SECRET: "unit-test-placeholder-secret",
   CRON_SECRET: "unit-test-cron-secret",
 };
 
@@ -39,7 +38,6 @@ export default defineConfig({
           include: ["tests/integration/**/*.test.ts"],
           fileParallelism: false,
           testTimeout: 30_000,
-          env: { NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET ?? placeholderEnv.NEXTAUTH_SECRET },
         },
       },
     ],

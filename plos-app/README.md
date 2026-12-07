@@ -89,9 +89,8 @@ a proper app (ADL #27 — PWA shell).
 1. Home PC: `npm run dev:lan` (or `npm run start` for the production build).
 2. Phone (same WiFi): open `http://YOUR_LAN_IP:3000` (e.g.
    `http://192.168.1.42:3000`).
-3. Sign in with your usual PLOS credentials. NextAuth accepts the LAN host
-   because `AUTH_TRUST_HOST=true` is set in `.env.local` (and
-   `trustHost: true` is hard-coded in `src/lib/auth.config.ts`).
+3. Sign in with your usual PLOS credentials. The LAN address works because the
+   CSRF check compares `Origin` with the request's own host (`src/lib/origin.ts`).
 4. **Install to home screen** (one-time per device):
    - **iOS Safari** → Share → "Add to Home Screen".
    - **Android Chrome** → ⋮ → "Install app" (or "Add to Home Screen").

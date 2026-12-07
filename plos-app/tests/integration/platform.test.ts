@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
-import { assertUnderRateLimit, consumeRateLimit, rateLimitKey } from "@/server/auth/rate-limit";
+import { consumeRateLimit, rateLimitKey, releaseRateLimit } from "@/server/auth/rate-limit";
 
 /** IMPLEMENTATION-PLAN 2.6: fixed-window limits and repeat-safe creates. */
 const USER_ID = "it-platform-user";
@@ -11,7 +11,7 @@ beforeAll(async () => {
   await prisma.user.upsert({
     where: { id: USER_ID },
     update: {},
-    create: { id: USER_ID, email: "platform@example.test" },
+    create: { id: USER_ID, email: "platform@example.test", passwordHash: "not-a-real-hash" },
   });
 });
 
@@ -62,12 +62,13 @@ describe("rate limits", () => {
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
   });
 
-  it("checks without counting for failure-only limits", async () => {
+  it("releases a counted hit without going below zero", async () => {
     const now = new Date();
-    await assertUnderRateLimit(rule, now);
-    expect(await prisma.rateLimit.count()).toBe(0);
-    for (let i = 0; i < 3; i++) await consumeRateLimit(rule, now);
-    expect((await rejection(assertUnderRateLimit(rule, now))).code).toBe("RATE_LIMITED");
+    await consumeRateLimit(rule, now);
+    await releaseRateLimit(rule);
+    await releaseRateLimit(rule);
+    const row = await prisma.rateLimit.findUniqueOrThrow({ where: { key: rule.key } });
+    expect(row.count).toBe(0);
   });
 
   it("never stores raw emails in keys", () => {

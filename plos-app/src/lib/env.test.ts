@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseServerEnv } from "./env";
 
-const valid = {
-  DATABASE_URL: "postgresql://u:p@localhost:5432/db",
-  NEXTAUTH_SECRET: "a-secret-of-sixteen+",
-};
+const valid = { DATABASE_URL: "postgresql://u:p@localhost:5432/db" };
 
 describe("parseServerEnv", () => {
   it("accepts the minimum configuration and applies defaults", () => {
@@ -19,8 +16,8 @@ describe("parseServerEnv", () => {
 
   it("lists the names of invalid variables without their values", () => {
     const attempt = () =>
-      parseServerEnv({ DATABASE_URL: "not-a-url", NEXTAUTH_SECRET: "short", CRON_SECRET: "tiny" });
-    expect(attempt).toThrow(/CRON_SECRET, DATABASE_URL, NEXTAUTH_SECRET/);
+      parseServerEnv({ DATABASE_URL: "not-a-url", APP_SECRET: "short", CRON_SECRET: "tiny" });
+    expect(attempt).toThrow(/APP_SECRET, CRON_SECRET, DATABASE_URL/);
     expect(attempt).not.toThrow(/not-a-url|short|tiny/);
   });
 });
