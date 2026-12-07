@@ -45,10 +45,7 @@ export async function PATCH(req: NextRequest) {
     if (data.image !== undefined) updateData.image = data.image;
 
     // If first/last changed but explicit `name` not supplied, recompose it.
-    if (
-      (data.firstName !== undefined || data.lastName !== undefined) &&
-      data.name === undefined
-    ) {
+    if ((data.firstName !== undefined || data.lastName !== undefined) && data.name === undefined) {
       const current = await prisma.user.findUnique({
         where: { id: userId },
         select: { firstName: true, lastName: true },

@@ -22,14 +22,10 @@ export default async function globalSetup() {
 
   // SAFETY: refuse to run against anything that isn't localhost/plos_test
   if (!/^postgres(ql)?:\/\/[^/]+@(localhost|127\.0\.0\.1):/i.test(url)) {
-    throw new Error(
-      `[E2E setup] DATABASE_URL must point at localhost. Got: ${url}`,
-    );
+    throw new Error(`[E2E setup] DATABASE_URL must point at localhost. Got: ${url}`);
   }
   if (!/\/plos_test(\b|$|\?)/i.test(url)) {
-    throw new Error(
-      `[E2E setup] DATABASE_URL must end in /plos_test. Got: ${url}`,
-    );
+    throw new Error(`[E2E setup] DATABASE_URL must end in /plos_test. Got: ${url}`);
   }
   if (/supabase\.co/i.test(url)) {
     throw new Error(`[E2E setup] DATABASE_URL must not reference supabase.co`);

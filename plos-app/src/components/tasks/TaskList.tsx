@@ -103,7 +103,8 @@ export function TaskList() {
 
       {!isLoading && tasks && tasks.length === 0 && (
         <div className="rounded-md border border-dashed border-input p-8 text-center text-sm text-muted-foreground">
-          Nothing here. Hit <span className="text-foreground">New task</span> to capture your first action.
+          Nothing here. Hit <span className="text-foreground">New task</span> to capture your first
+          action.
         </div>
       )}
 

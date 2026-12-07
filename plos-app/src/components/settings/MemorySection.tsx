@@ -33,7 +33,10 @@ import { cn } from "@/lib/utils";
 
 const KINDS: AiMemoryKind[] = ["FACT", "PREFERENCE", "CONTEXT", "GOAL"];
 
-const KIND_META: Record<AiMemoryKind, { label: string; variant: "default" | "secondary" | "outline" }> = {
+const KIND_META: Record<
+  AiMemoryKind,
+  { label: string; variant: "default" | "secondary" | "outline" }
+> = {
   FACT: { label: "fact", variant: "outline" },
   PREFERENCE: { label: "preference", variant: "secondary" },
   CONTEXT: { label: "context", variant: "outline" },
@@ -225,9 +228,7 @@ function MemoryRow({ memory }: { memory: AiMemory }) {
             onChange={editing ? setDraftSalience : undefined}
           />
           <span className="text-[10px]">· source: {memory.source.toLowerCase()}</span>
-          {memory.useCount > 0 && (
-            <span className="text-[10px]">· used {memory.useCount}×</span>
-          )}
+          {memory.useCount > 0 && <span className="text-[10px]">· used {memory.useCount}×</span>}
         </div>
         {editing ? (
           <Textarea
@@ -269,17 +270,11 @@ function MemoryRow({ memory }: { memory: AiMemory }) {
         </div>
       ) : (
         <div className="flex shrink-0 items-center gap-0.5">
-          <button
-            onClick={startEdit}
-            className="rounded p-1.5 hover:bg-accent"
-            title="Edit"
-          >
+          <button onClick={startEdit} className="rounded p-1.5 hover:bg-accent" title="Edit">
             <Pencil className="h-3.5 w-3.5" />
           </button>
           <button
-            onClick={() =>
-              updateMut.mutate({ id: memory.id, pinned: !memory.pinned })
-            }
+            onClick={() => updateMut.mutate({ id: memory.id, pinned: !memory.pinned })}
             className="rounded p-1.5 hover:bg-accent"
             title={memory.pinned ? "Unpin" : "Pin"}
           >
@@ -390,14 +385,17 @@ export function MemorySection() {
           AI Memory
         </CardTitle>
         <CardDescription>
-          Long-term facts the AI uses to personalise replies. The chat injects
-          the most salient + pinned memories into every turn. The AI can add to
-          this list via the chat (with the <code>remember</code> action); you
-          can add, edit, pin, and delete entries here.
+          Long-term facts the AI uses to personalise replies. The chat injects the most salient +
+          pinned memories into every turn. The AI can add to this list via the chat (with the{" "}
+          <code>remember</code> action); you can add, edit, pin, and delete entries here.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <CreateForm onCreated={() => { /* invalidated by mutation */ }} />
+        <CreateForm
+          onCreated={() => {
+            /* invalidated by mutation */
+          }}
+        />
 
         {/* Search + filter chips */}
         <div className="space-y-2">
@@ -464,8 +462,7 @@ export function MemorySection() {
                 </>
               ) : (
                 <>
-                  No memories yet. Tell the AI something about yourself in
-                  chat, or add one above.
+                  No memories yet. Tell the AI something about yourself in chat, or add one above.
                 </>
               )}
             </div>

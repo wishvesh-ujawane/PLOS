@@ -14,7 +14,14 @@ interface DialogProps {
   description?: string;
 }
 
-export function Dialog({ open, onOpenChange, children, className, title, description }: DialogProps) {
+export function Dialog({
+  open,
+  onOpenChange,
+  children,
+  className,
+  title,
+  description,
+}: DialogProps) {
   const [mounted, setMounted] = React.useState(false);
   React.useEffect(() => setMounted(true), []);
 

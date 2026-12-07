@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type { HabitCreateInput, HabitUpdateInput, HabitLogToggleInput, WorkMode } from "@/lib/validations/habit";
+import type {
+  HabitCreateInput,
+  HabitUpdateInput,
+  HabitLogToggleInput,
+  WorkMode,
+} from "@/lib/validations/habit";
 
 export type { WorkMode };
 

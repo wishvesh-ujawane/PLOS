@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
-import {
-  templateUpsertSchema,
-  WorkModeEnum,
-} from "@/lib/validations/timeBlock";
+import { templateUpsertSchema, WorkModeEnum } from "@/lib/validations/timeBlock";
 import { DEFAULT_TEMPLATES } from "@/lib/planning/timeBlocks";
 import type { Prisma, WorkMode } from "@prisma/client";
 
@@ -29,23 +26,26 @@ export async function GET(req: NextRequest) {
       const tpl = await prisma.timeBlockTemplate.findUnique({
         where: { userId_workMode: { userId, workMode: parsed.data } },
       });
-      return NextResponse.json(tpl ?? {
-        workMode: parsed.data,
-        slots: DEFAULT_TEMPLATES[parsed.data as WorkMode],
-        isDefault: true,
-        isStarter: true,
-      });
+      return NextResponse.json(
+        tpl ?? {
+          workMode: parsed.data,
+          slots: DEFAULT_TEMPLATES[parsed.data as WorkMode],
+          isDefault: true,
+          isStarter: true,
+        },
+      );
     }
 
     const rows = await prisma.timeBlockTemplate.findMany({ where: { userId } });
     const byMode = new Map(rows.map((r) => [r.workMode, r]));
-    const all = (["WFH", "WFO", "SATURDAY", "SUNDAY"] as WorkMode[]).map((m) =>
-      byMode.get(m) ?? {
-        workMode: m,
-        slots: DEFAULT_TEMPLATES[m],
-        isDefault: true,
-        isStarter: true,
-      },
+    const all = (["WFH", "WFO", "SATURDAY", "SUNDAY"] as WorkMode[]).map(
+      (m) =>
+        byMode.get(m) ?? {
+          workMode: m,
+          slots: DEFAULT_TEMPLATES[m],
+          isDefault: true,
+          isStarter: true,
+        },
     );
     return NextResponse.json(all);
   } catch (err) {
@@ -65,10 +65,16 @@ export async function PUT(req: NextRequest) {
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (s.endMin <= s.startMin) {
-        return NextResponse.json({ error: `Slot "${s.title}": end must be after start` }, { status: 422 });
+        return NextResponse.json(
+          { error: `Slot "${s.title}": end must be after start` },
+          { status: 422 },
+        );
       }
       if (i > 0 && s.startMin < slots[i - 1].endMin) {
-        return NextResponse.json({ error: `Slot "${s.title}" overlaps previous slot` }, { status: 422 });
+        return NextResponse.json(
+          { error: `Slot "${s.title}" overlaps previous slot` },
+          { status: 422 },
+        );
       }
     }
 

@@ -36,7 +36,8 @@ export async function POST(req: NextRequest) {
     const tpl = await prisma.timeBlockTemplate.findUnique({
       where: { userId_workMode: { userId, workMode } },
     });
-    const slots: TemplateSlot[] = (tpl?.slots as unknown as TemplateSlot[] | null) ?? DEFAULT_TEMPLATES[workMode];
+    const slots: TemplateSlot[] =
+      (tpl?.slots as unknown as TemplateSlot[] | null) ?? DEFAULT_TEMPLATES[workMode];
 
     const existing = await prisma.timeBlock.findMany({
       where: { userId, date },
@@ -66,8 +67,7 @@ export async function POST(req: NextRequest) {
       : [];
 
     const slotsToCreate = slots.filter(
-      (s) =>
-        !kept.some((k) => s.startMin < k.endMin && s.endMin > k.startMin),
+      (s) => !kept.some((k) => s.startMin < k.endMin && s.endMin > k.startMin),
     );
 
     if (slotsToCreate.length === 0) {

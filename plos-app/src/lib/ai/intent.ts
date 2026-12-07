@@ -36,9 +36,7 @@ export interface ExtractActionsOptions {
   temperature?: number;
 }
 
-export async function extractActions(
-  opts: ExtractActionsOptions,
-): Promise<AiAction[]> {
+export async function extractActions(opts: ExtractActionsOptions): Promise<AiAction[]> {
   // Pre-filter: skip the LLM entirely for pure-conversation turns.
   const combined = `${opts.userMessage}\n${opts.assistantReply}`;
   if (!ACTION_KEYWORDS_RE.test(combined)) return [];
@@ -56,12 +54,7 @@ export async function extractActions(
       }),
       new Promise<never>((_, reject) =>
         setTimeout(
-          () =>
-            reject(
-              new Error(
-                `intent extraction timed out after ${EXTRACTION_TIMEOUT_MS}ms`,
-              ),
-            ),
+          () => reject(new Error(`intent extraction timed out after ${EXTRACTION_TIMEOUT_MS}ms`)),
           EXTRACTION_TIMEOUT_MS,
         ),
       ),

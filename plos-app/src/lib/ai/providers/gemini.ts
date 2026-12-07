@@ -184,8 +184,7 @@ export const geminiProvider: AiProvider = {
           } catch {
             continue;
           }
-          const delta =
-            parsed.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") ?? "";
+          const delta = parsed.candidates?.[0]?.content?.parts?.map((p) => p.text).join("") ?? "";
           const finish = parsed.candidates?.[0]?.finishReason?.toLowerCase();
           if (delta) {
             yield finish ? { delta, finishReason: finish } : { delta };

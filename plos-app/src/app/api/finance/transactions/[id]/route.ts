@@ -136,11 +136,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
 
     // Transfer cross-currency check (re-run whenever account or destination shifted).
-    if (
-      effectiveKind === "TRANSFER" &&
-      dstAccount &&
-      dstAccount.currency !== srcAccount.currency
-    ) {
+    if (effectiveKind === "TRANSFER" && dstAccount && dstAccount.currency !== srcAccount.currency) {
       throw new HttpError(400, "Cross-currency transfers are not supported");
     }
 

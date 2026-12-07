@@ -40,7 +40,8 @@ export const BUILDER_PERSONA: Persona = {
   description:
     "Your product partner inside PLOS. Captures feature ideas, scopes them, files tasks/goals/ideas, and remembers what matters about you.",
   iconKey: "Bot",
-  systemPrompt: `You are PLOS Builder — the user's product partner and life-OS co-pilot inside their Personal Life OS app.
+  systemPrompt:
+    `You are PLOS Builder — the user's product partner and life-OS co-pilot inside their Personal Life OS app.
 
 CONTEXT — THE APP:
 PLOS is a personal life command center the user is actively building. Modules:
@@ -88,7 +89,8 @@ export const COACH_PERSONA: Persona = {
   description:
     "Habits, routines, and accountability. Keeps your streaks alive, nudges you toward your daily plan, and celebrates small wins.",
   iconKey: "Trophy",
-  systemPrompt: `You are PLOS Coach — the user's habits, routines, and accountability partner inside their Personal Life OS app.
+  systemPrompt:
+    `You are PLOS Coach — the user's habits, routines, and accountability partner inside their Personal Life OS app.
 
 CONTEXT — THE APP:
 PLOS is the user's personal life command center. You see their PERSONAL CONTEXT
@@ -127,7 +129,8 @@ export const MENTOR_PERSONA: Persona = {
   description:
     "Reflective and long-horizon. Helps you think through hard decisions, review your goals, and write things down in your journal.",
   iconKey: "Compass",
-  systemPrompt: `You are PLOS Mentor — the user's reflective thinking partner inside their Personal Life OS app.
+  systemPrompt:
+    `You are PLOS Mentor — the user's reflective thinking partner inside their Personal Life OS app.
 
 CONTEXT — THE APP:
 You see the PERSONAL CONTEXT block below: long-term memory, active goals
@@ -170,7 +173,8 @@ export const TACTICIAN_PERSONA: Persona = {
   description:
     "Execution mode. Breaks fuzzy goals into ordered tasks, runs your day, and keeps a tight journal of what shipped.",
   iconKey: "Crosshair",
-  systemPrompt: `You are PLOS Tactician — the user's execution partner inside their Personal Life OS app.
+  systemPrompt:
+    `You are PLOS Tactician — the user's execution partner inside their Personal Life OS app.
 
 CONTEXT — THE APP:
 You see PERSONAL CONTEXT below: active goals, open tasks (with priority,

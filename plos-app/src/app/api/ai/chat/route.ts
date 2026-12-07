@@ -123,12 +123,7 @@ export async function POST(req: NextRequest) {
     const history = historyDesc.reverse();
     // ADL #34: per-user provider override. NULL = use server chain.
     const userAiProvider = (userRow?.aiProvider ?? null) as
-      | "ollama"
-      | "gemini"
-      | "openai"
-      | "anthropic"
-      | "groq"
-      | null;
+      "ollama" | "gemini" | "openai" | "anthropic" | "groq" | null;
 
     const persona = getPersona(personaId);
 
@@ -219,11 +214,7 @@ export async function POST(req: NextRequest) {
         };
 
         // First event: session metadata so client can update URL immediately.
-        safeEnqueue(
-          encoder.encode(
-            sseEvent({ type: "session", sessionId: sessionIdSafe }),
-          ),
-        );
+        safeEnqueue(encoder.encode(sseEvent({ type: "session", sessionId: sessionIdSafe })));
 
         try {
           for await (const chunk of completeStream(
@@ -239,17 +230,14 @@ export async function POST(req: NextRequest) {
             assistantText += chunk.delta;
             provider = chunk.provider;
             model = chunk.model;
-            safeEnqueue(
-              encoder.encode(sseEvent({ type: "token", delta: chunk.delta })),
-            );
+            safeEnqueue(encoder.encode(sseEvent({ type: "token", delta: chunk.delta })));
           }
         } catch (err) {
           // Defensive: provider-level aborts shouldn't happen now that we
           // don't pass a signal, but keep the guard so a future change can't
           // silently start persisting fake error rows.
           const isAbort =
-            (err instanceof Error && err.name === "AbortError") ||
-            aborter.signal.aborted;
+            (err instanceof Error && err.name === "AbortError") || aborter.signal.aborted;
           if (isAbort) {
             safeClose();
             return;
@@ -269,11 +257,7 @@ export async function POST(req: NextRequest) {
               model: model || null,
             },
           });
-          safeEnqueue(
-            encoder.encode(
-              sseEvent({ type: "error", status, message }),
-            ),
-          );
+          safeEnqueue(encoder.encode(sseEvent({ type: "error", status, message })));
           safeEnqueue(encoder.encode("data: [DONE]\n\n"));
           safeClose();
           return;
@@ -380,4 +364,3 @@ export async function POST(req: NextRequest) {
     return toErrorResponse(err);
   }
 }
-

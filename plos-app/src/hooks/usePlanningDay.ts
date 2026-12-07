@@ -2,7 +2,11 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type { DayResponse, MergedBlockResponse, PlannerPatchAction } from "@/lib/validations/planning";
+import type {
+  DayResponse,
+  MergedBlockResponse,
+  PlannerPatchAction,
+} from "@/lib/validations/planning";
 
 export type PlanningDay = DayResponse;
 export type PlanningBlock = MergedBlockResponse;

@@ -208,9 +208,7 @@ export async function* completeStream(
   req: AiCompletionRequest & { signal?: AbortSignal },
   userPreference?: AiProviderId | null,
 ): AsyncIterable<AiStreamChunk & { provider: AiProviderId; model: string }> {
-  const chain = resolveChain(userPreference).filter(
-    (p) => typeof p.completeStream === "function",
-  );
+  const chain = resolveChain(userPreference).filter((p) => typeof p.completeStream === "function");
   if (chain.length === 0) {
     throw new AiUnavailableError(
       "No AI provider with streaming support is configured. Start Ollama on the home PC (`ollama serve`) and confirm OLLAMA_BASE_URL in .env.local.",
@@ -233,8 +231,7 @@ export async function* completeStream(
       // Client aborted (navigation, Stop, HMR). Re-throw verbatim so the
       // route can detect and skip the "providers failed" persistence path.
       const isAbort =
-        (err instanceof Error && err.name === "AbortError") ||
-        req.signal?.aborted === true;
+        (err instanceof Error && err.name === "AbortError") || req.signal?.aborted === true;
       if (isAbort) throw err;
 
       console.warn(

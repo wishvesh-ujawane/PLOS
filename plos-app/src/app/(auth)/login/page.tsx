@@ -5,13 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
 
 type ApiError = { ok: false; code: string; message: string };
@@ -224,10 +218,7 @@ function LoginInner() {
                 {busy ? "Signing in…" : "Sign in"}
               </Button>
               <div className="text-center text-xs">
-                <Link
-                  href="/forgot"
-                  className="text-muted-foreground hover:text-foreground"
-                >
+                <Link href="/forgot" className="text-muted-foreground hover:text-foreground">
                   Forgot password?
                 </Link>
               </div>

@@ -4,13 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 type Step = "email" | "password";
 
@@ -102,9 +96,7 @@ export function ForgotPasswordClient() {
           <>
             <CardHeader>
               <CardTitle className="text-base">Forgot password</CardTitle>
-              <CardDescription>
-                Enter the email address for your account.
-              </CardDescription>
+              <CardDescription>Enter the email address for your account.</CardDescription>
             </CardHeader>
             <CardContent>
               {emailError && (
@@ -180,7 +172,12 @@ export function ForgotPasswordClient() {
                 <div className="text-center text-xs">
                   <button
                     type="button"
-                    onClick={() => { setStep("email"); setPassword(""); setConfirm(""); setResetError(null); }}
+                    onClick={() => {
+                      setStep("email");
+                      setPassword("");
+                      setConfirm("");
+                      setResetError(null);
+                    }}
                     className="text-muted-foreground hover:text-foreground"
                   >
                     Use a different email

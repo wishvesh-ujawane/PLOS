@@ -28,10 +28,10 @@ export function useUpdateAiProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (aiProvider: AiProviderId | null) =>
-      api<{ ok: true; aiProvider: AiProviderId | null }>(
-        "/api/user/ai-provider",
-        { method: "PATCH", body: { aiProvider } },
-      ),
+      api<{ ok: true; aiProvider: AiProviderId | null }>("/api/user/ai-provider", {
+        method: "PATCH",
+        body: { aiProvider },
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

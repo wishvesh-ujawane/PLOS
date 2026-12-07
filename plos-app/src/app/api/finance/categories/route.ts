@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireUserId, toErrorResponse } from "@/lib/api";
-import {
-  FinanceCategoryKindEnum,
-  financeCategoryCreateSchema,
-} from "@/lib/validations/finance";
+import { FinanceCategoryKindEnum, financeCategoryCreateSchema } from "@/lib/validations/finance";
 
 export async function GET(req: NextRequest) {
   try {

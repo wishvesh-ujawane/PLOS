@@ -40,10 +40,7 @@ export async function GET(req: NextRequest) {
     switch (v) {
       case "TODAY":
         where.completed = false;
-        where.OR = [
-          { todayFlag: true },
-          { dueDate: { gte: today, lte: todayEnd } },
-        ];
+        where.OR = [{ todayFlag: true }, { dueDate: { gte: today, lte: todayEnd } }];
         break;
       case "WEEK":
         where.completed = false;

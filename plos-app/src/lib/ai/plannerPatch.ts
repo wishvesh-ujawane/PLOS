@@ -35,7 +35,8 @@ export class PlannerPatchError extends Error {
   }
 }
 
-const SYSTEM_PROMPT = `You are PLOS Planner Patch — a tiny scheduling helper inside the user's Personal Life OS.
+const SYSTEM_PROMPT =
+  `You are PLOS Planner Patch — a tiny scheduling helper inside the user's Personal Life OS.
 
 Your one job: turn the user's short request into AT MOST THREE small edits to today's plan, and reply with one JSON object.
 
@@ -139,12 +140,15 @@ function sanitizeActions(
   const rejections: string[] = [];
 
   // Mutable working copy of the day so successive actions see each other's effects.
-  const day = current.map((b) => ({ id: b.id, startMin: b.startMin, endMin: b.endMin, locked: b.locked }));
+  const day = current.map((b) => ({
+    id: b.id,
+    startMin: b.startMin,
+    endMin: b.endMin,
+    locked: b.locked,
+  }));
 
   function overlapsExisting(start: number, end: number, ignoreId?: string): boolean {
-    return day.some(
-      (b) => b.id !== ignoreId && start < b.endMin && end > b.startMin,
-    );
+    return day.some((b) => b.id !== ignoreId && start < b.endMin && end > b.startMin);
   }
 
   for (const a of actions) {
@@ -213,10 +217,7 @@ export async function plannerPatch(opts: PatchOptions): Promise<{
     lastRaw = first.text;
     envelope = parse(first.text);
   } catch (err) {
-    throw new PlannerPatchError(
-      err instanceof Error ? err.message : "AI provider failed",
-      err,
-    );
+    throw new PlannerPatchError(err instanceof Error ? err.message : "AI provider failed", err);
   }
 
   if (!envelope) {
@@ -241,16 +242,13 @@ export async function plannerPatch(opts: PatchOptions): Promise<{
       );
       envelope = parse(retry.text);
     } catch (err) {
-      throw new PlannerPatchError(
-        err instanceof Error ? err.message : "AI retry failed",
-        err,
-      );
+      throw new PlannerPatchError(err instanceof Error ? err.message : "AI retry failed", err);
     }
   }
 
   if (!envelope) {
     throw new PlannerPatchError(
-      "The local model couldn't produce a valid plan edit. Try rephrasing, e.g. \"block 15 min at 6pm to call mom\".",
+      'The local model couldn\'t produce a valid plan edit. Try rephrasing, e.g. "block 15 min at 6pm to call mom".',
     );
   }
 

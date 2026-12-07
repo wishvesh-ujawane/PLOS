@@ -159,7 +159,9 @@ export function HabitFormDialog({ open, onOpenChange, habit }: Props) {
             <Select
               id="h-ritual"
               value={form.ritualType}
-              onChange={(e) => setForm((f) => ({ ...f, ritualType: e.target.value as "morning" | "evening" | "" }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, ritualType: e.target.value as "morning" | "evening" | "" }))
+              }
             >
               <option value="">— Pick one —</option>
               <option value="morning">Morning</option>

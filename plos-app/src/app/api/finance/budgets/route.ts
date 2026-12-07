@@ -57,8 +57,7 @@ export async function GET(req: NextRequest) {
     const userId = await requireUserId();
     const { searchParams } = new URL(req.url);
     const monthParam = searchParams.get("month");
-    const month =
-      monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : istCurrentMonth();
+    const month = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : istCurrentMonth();
 
     const monthStart = utcMonthStartDate(month);
     const istStart = istMonthStart(month);

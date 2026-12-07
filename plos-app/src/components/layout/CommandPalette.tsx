@@ -55,7 +55,10 @@ export function CommandPalette() {
             <Command.Empty className="px-3 py-6 text-center text-xs text-muted-foreground">
               No matches. (Natural-language create lands in Phase 2.)
             </Command.Empty>
-            <Command.Group heading="Navigate" className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 py-1">
+            <Command.Group
+              heading="Navigate"
+              className="text-[10px] uppercase tracking-wider text-muted-foreground px-2 py-1"
+            >
               {NAV.map((n) => (
                 <Command.Item
                   key={n.href}

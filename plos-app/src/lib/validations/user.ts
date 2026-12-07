@@ -17,13 +17,7 @@ export const workModeUpdateSchema = z.object({
 export type WorkModeUpdateInput = z.infer<typeof workModeUpdateSchema>;
 
 // ADL #34 (2026-06-19): per-user AI provider override. `null` means "use server default".
-export const aiProviderEnum = z.enum([
-  "ollama",
-  "gemini",
-  "openai",
-  "anthropic",
-  "groq",
-]);
+export const aiProviderEnum = z.enum(["ollama", "gemini", "openai", "anthropic", "groq"]);
 export type AiProviderInput = z.infer<typeof aiProviderEnum>;
 
 export const aiProviderUpdateSchema = z.object({

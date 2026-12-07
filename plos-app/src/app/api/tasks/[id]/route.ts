@@ -6,7 +6,10 @@ import { taskUpdateSchema } from "@/lib/validations/task";
 type Params = { params: Promise<{ id: string }> };
 
 async function ensureOwned(userId: string, id: string) {
-  const t = await prisma.task.findUnique({ where: { id }, select: { userId: true, completed: true } });
+  const t = await prisma.task.findUnique({
+    where: { id },
+    select: { userId: true, completed: true },
+  });
   if (!t) throw new HttpError(404, "Task not found");
   if (t.userId !== userId) throw new HttpError(403, "Forbidden");
   return t;

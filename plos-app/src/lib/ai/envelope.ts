@@ -92,7 +92,10 @@ export const createProjectActionSchema = z.object({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(2000).optional().default(""),
   projectType: projectTypeEnum.optional().default("PERSONAL"),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional(),
   emoji: z.string().trim().max(8).optional(),
 });
 
@@ -157,7 +160,11 @@ export const setBudgetActionSchema = z.object({
   amount: z
     .string()
     .regex(/^\d+(\.\d{1,2})?$/, "Amount must be a positive number with up to 2 decimals"),
-  month: z.string().trim().regex(/^\d{4}-\d{2}$/).optional(),
+  month: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}$/)
+    .optional(),
 });
 
 export type FeatureRequestAction = z.infer<typeof featureRequestActionSchema>;
@@ -256,7 +263,7 @@ export function parseActionsOnly(raw: string): AiAction[] {
     const arr: unknown[] = Array.isArray(parsed)
       ? parsed
       : Array.isArray((parsed as { actions?: unknown[] })?.actions)
-        ? ((parsed as { actions: unknown[] }).actions)
+        ? (parsed as { actions: unknown[] }).actions
         : [];
     const out: AiAction[] = [];
     for (const item of arr) {

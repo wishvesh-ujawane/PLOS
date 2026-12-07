@@ -65,10 +65,7 @@ function overlaps(
   return a.startMin < b.endMin && a.endMin > b.startMin;
 }
 
-export function mergeDay(
-  slots: TemplateSlot[],
-  rows: DbBlockLike[],
-): MergedBlock[] {
+export function mergeDay(slots: TemplateSlot[], rows: DbBlockLike[]): MergedBlock[] {
   const out: MergedBlock[] = [];
 
   for (const slot of slots) {

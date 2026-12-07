@@ -175,7 +175,9 @@ export function HabitList() {
 
       {rituals.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Rituals</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Rituals
+          </h2>
           {rituals.map((h) => (
             <HabitRow key={h.id} habit={h} onEdit={openEdit} />
           ))}
@@ -184,7 +186,9 @@ export function HabitList() {
 
       {daily.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daily</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Daily
+          </h2>
           {daily.map((h) => (
             <HabitRow key={h.id} habit={h} onEdit={openEdit} />
           ))}

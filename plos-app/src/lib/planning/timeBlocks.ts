@@ -7,51 +7,51 @@ import type { WorkMode } from "@prisma/client";
 
 export const DEFAULT_TEMPLATES: Record<WorkMode, TemplateSlot[]> = {
   WFH: [
-    s("morning-ritual",  6 * 60,  7 * 60,      "Morning ritual",   "RITUAL",    false),
-    s("exercise",        7 * 60,  7 * 60 + 45, "Workout",          "EXERCISE",  true),
-    s("breakfast",       8 * 60,  8 * 60 + 30, "Breakfast",        "MEAL",      true),
-    s("deep-am",         9 * 60, 12 * 60,      "Deep work",        "DEEP_WORK", true),
-    s("lunch",          12 * 60, 13 * 60,      "Lunch",            "MEAL",      true),
-    s("focus-pm",       13 * 60, 15 * 60,      "Focus session",    "DEEP_WORK", true),
-    s("admin",          15 * 60, 16 * 60,      "Admin / email",    "ADMIN",     true),
-    s("deep-pm",        16 * 60, 18 * 60,      "Wrap-up work",     "DEEP_WORK", true),
-    s("break-pm",       18 * 60, 19 * 60,      "Walk / break",     "BREAK",     true),
-    s("dinner",         19 * 60, 20 * 60,      "Dinner",           "MEAL",      true),
-    s("personal",       20 * 60, 22 * 60,      "Personal time",    "PERSONAL",  true),
-    s("evening-ritual", 22 * 60, 22 * 60 + 30, "Evening ritual",   "RITUAL",    false),
+    s("morning-ritual", 6 * 60, 7 * 60, "Morning ritual", "RITUAL", false),
+    s("exercise", 7 * 60, 7 * 60 + 45, "Workout", "EXERCISE", true),
+    s("breakfast", 8 * 60, 8 * 60 + 30, "Breakfast", "MEAL", true),
+    s("deep-am", 9 * 60, 12 * 60, "Deep work", "DEEP_WORK", true),
+    s("lunch", 12 * 60, 13 * 60, "Lunch", "MEAL", true),
+    s("focus-pm", 13 * 60, 15 * 60, "Focus session", "DEEP_WORK", true),
+    s("admin", 15 * 60, 16 * 60, "Admin / email", "ADMIN", true),
+    s("deep-pm", 16 * 60, 18 * 60, "Wrap-up work", "DEEP_WORK", true),
+    s("break-pm", 18 * 60, 19 * 60, "Walk / break", "BREAK", true),
+    s("dinner", 19 * 60, 20 * 60, "Dinner", "MEAL", true),
+    s("personal", 20 * 60, 22 * 60, "Personal time", "PERSONAL", true),
+    s("evening-ritual", 22 * 60, 22 * 60 + 30, "Evening ritual", "RITUAL", false),
   ],
   WFO: [
-    s("morning-ritual",  6 * 60,  6 * 60 + 45, "Morning ritual",   "RITUAL",    false),
-    s("exercise",        6 * 60 + 45,  7 * 60 + 30, "Workout",     "EXERCISE",  true),
-    s("breakfast",       7 * 60 + 30,  8 * 60,      "Breakfast",   "MEAL",      true),
-    s("commute-am",      8 * 60,  9 * 60,      "Commute in",       "COMMUTE",   false),
-    s("focus-am",        9 * 60, 12 * 60,      "Office focus",     "DEEP_WORK", true),
-    s("lunch",          12 * 60, 13 * 60,      "Lunch",            "MEAL",      true),
-    s("meetings",       13 * 60, 15 * 60,      "Meetings",         "MEETING",   false),
-    s("focus-pm",       15 * 60, 17 * 60,      "Focus session",    "DEEP_WORK", true),
-    s("commute-pm",     17 * 60, 18 * 60,      "Commute home",     "COMMUTE",   false),
-    s("dinner",         19 * 60, 20 * 60,      "Dinner",           "MEAL",      true),
-    s("personal",       20 * 60, 22 * 60,      "Personal time",    "PERSONAL",  true),
-    s("evening-ritual", 22 * 60, 22 * 60 + 30, "Evening ritual",   "RITUAL",    false),
+    s("morning-ritual", 6 * 60, 6 * 60 + 45, "Morning ritual", "RITUAL", false),
+    s("exercise", 6 * 60 + 45, 7 * 60 + 30, "Workout", "EXERCISE", true),
+    s("breakfast", 7 * 60 + 30, 8 * 60, "Breakfast", "MEAL", true),
+    s("commute-am", 8 * 60, 9 * 60, "Commute in", "COMMUTE", false),
+    s("focus-am", 9 * 60, 12 * 60, "Office focus", "DEEP_WORK", true),
+    s("lunch", 12 * 60, 13 * 60, "Lunch", "MEAL", true),
+    s("meetings", 13 * 60, 15 * 60, "Meetings", "MEETING", false),
+    s("focus-pm", 15 * 60, 17 * 60, "Focus session", "DEEP_WORK", true),
+    s("commute-pm", 17 * 60, 18 * 60, "Commute home", "COMMUTE", false),
+    s("dinner", 19 * 60, 20 * 60, "Dinner", "MEAL", true),
+    s("personal", 20 * 60, 22 * 60, "Personal time", "PERSONAL", true),
+    s("evening-ritual", 22 * 60, 22 * 60 + 30, "Evening ritual", "RITUAL", false),
   ],
   SATURDAY: [
-    s("morning-ritual",  7 * 60,  8 * 60,      "Slow morning",     "RITUAL",    false),
-    s("exercise",        8 * 60,  9 * 60 + 30, "Long workout",     "EXERCISE",  true),
-    s("brunch",         10 * 60, 11 * 60,      "Brunch",           "MEAL",      true),
-    s("learning",       11 * 60, 13 * 60,      "Learning block",   "LEARNING",  true),
-    s("personal",       14 * 60, 18 * 60,      "Errands / family", "PERSONAL",  true),
-    s("dinner",         19 * 60, 20 * 60,      "Dinner",           "MEAL",      true),
-    s("personal-2",     20 * 60, 22 * 60,      "Free time",        "PERSONAL",  true),
+    s("morning-ritual", 7 * 60, 8 * 60, "Slow morning", "RITUAL", false),
+    s("exercise", 8 * 60, 9 * 60 + 30, "Long workout", "EXERCISE", true),
+    s("brunch", 10 * 60, 11 * 60, "Brunch", "MEAL", true),
+    s("learning", 11 * 60, 13 * 60, "Learning block", "LEARNING", true),
+    s("personal", 14 * 60, 18 * 60, "Errands / family", "PERSONAL", true),
+    s("dinner", 19 * 60, 20 * 60, "Dinner", "MEAL", true),
+    s("personal-2", 20 * 60, 22 * 60, "Free time", "PERSONAL", true),
   ],
   SUNDAY: [
-    s("morning-ritual",  7 * 60,  8 * 60,      "Slow morning",     "RITUAL",    false),
-    s("exercise",        8 * 60,  9 * 60,      "Light exercise",   "EXERCISE",  true),
-    s("brunch",          9 * 60, 10 * 60,      "Brunch",           "MEAL",      true),
-    s("weekly-review",  10 * 60, 11 * 60 + 30, "Weekly review",    "ADMIN",     true),
-    s("learning",       12 * 60, 14 * 60,      "Learning block",   "LEARNING",  true),
-    s("personal",       14 * 60, 18 * 60,      "Family / friends", "PERSONAL",  true),
-    s("dinner",         19 * 60, 20 * 60,      "Dinner",           "MEAL",      true),
-    s("plan-week",      20 * 60, 21 * 60,      "Plan the week",    "ADMIN",     true),
+    s("morning-ritual", 7 * 60, 8 * 60, "Slow morning", "RITUAL", false),
+    s("exercise", 8 * 60, 9 * 60, "Light exercise", "EXERCISE", true),
+    s("brunch", 9 * 60, 10 * 60, "Brunch", "MEAL", true),
+    s("weekly-review", 10 * 60, 11 * 60 + 30, "Weekly review", "ADMIN", true),
+    s("learning", 12 * 60, 14 * 60, "Learning block", "LEARNING", true),
+    s("personal", 14 * 60, 18 * 60, "Family / friends", "PERSONAL", true),
+    s("dinner", 19 * 60, 20 * 60, "Dinner", "MEAL", true),
+    s("plan-week", 20 * 60, 21 * 60, "Plan the week", "ADMIN", true),
   ],
 };
 
@@ -93,9 +93,9 @@ export interface BlockLike {
 }
 
 export interface ReplanResult<T extends BlockLike> {
-  kept: T[];                       // unchanged
+  kept: T[]; // unchanged
   shifted: Array<T & { newStart: number; newEnd: number }>;
-  dropped: T[];                    // didn't fit anywhere
+  dropped: T[]; // didn't fit anywhere
   busyBlock: { startMin: number; endMin: number };
 }
 

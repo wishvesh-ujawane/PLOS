@@ -27,7 +27,7 @@ export const decimalString = z
   .string()
   .regex(
     /^\d+(\.\d{1,2})?$/,
-    "Amount must be a positive number with up to 2 decimal places (e.g. \"1234.50\")",
+    'Amount must be a positive number with up to 2 decimal places (e.g. "1234.50")',
   );
 
 /** ISO 4217 currency code — 3 uppercase letters. Defaults to INR (ADL #38). */
@@ -38,7 +38,7 @@ export const currencyCode = z
 
 const hexColor = z
   .string()
-  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-digit hex (e.g. \"#64748b\")");
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Color must be a 6-digit hex (e.g. "#64748b")');
 
 // ─── FinanceAccount ──────────────────────────────────────────────────────────
 
@@ -132,11 +132,7 @@ function applyTransferRules(
   }
 
   // Rule 4: transferToAccountId !== accountId.
-  if (
-    data.accountId &&
-    data.transferToAccountId &&
-    data.accountId === data.transferToAccountId
-  ) {
+  if (data.accountId && data.transferToAccountId && data.accountId === data.transferToAccountId) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["transferToAccountId"],
@@ -157,15 +153,13 @@ const financeTransactionBase = z.object({
   transferToAccountId: z.string().cuid().nullable().optional(),
 });
 
-export const financeTransactionCreateSchema = financeTransactionBase.superRefine(
-  (data, ctx) => applyTransferRules(data, ctx, { requireTransferTarget: true }),
+export const financeTransactionCreateSchema = financeTransactionBase.superRefine((data, ctx) =>
+  applyTransferRules(data, ctx, { requireTransferTarget: true }),
 );
 
 export const financeTransactionUpdateSchema = financeTransactionBase
   .partial()
-  .superRefine((data, ctx) =>
-    applyTransferRules(data, ctx, { requireTransferTarget: false }),
-  );
+  .superRefine((data, ctx) => applyTransferRules(data, ctx, { requireTransferTarget: false }));
 
 export type FinanceTransactionCreateInput = z.input<typeof financeTransactionCreateSchema>;
 export type FinanceTransactionUpdateInput = z.input<typeof financeTransactionUpdateSchema>;

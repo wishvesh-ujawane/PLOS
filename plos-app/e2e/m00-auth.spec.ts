@@ -26,7 +26,10 @@ test.describe("M0 — Auth", () => {
     // 15s window: first cookie-auth POST after a cold dev server includes
     // route compilation + bcrypt compare and can take 6-12s on Windows.
     await expect(
-      page.getByRole("alert").filter({ hasText: /invalid/i }).first(),
+      page
+        .getByRole("alert")
+        .filter({ hasText: /invalid/i })
+        .first(),
     ).toBeVisible({ timeout: 15_000 });
   });
 
@@ -55,14 +58,19 @@ test.describe("M0 — Auth", () => {
     await page.getByPlaceholder(/first/i).fill("New");
     await page.getByPlaceholder(/last/i).fill("Tester");
     await page.getByPlaceholder("you@example.com").fill(email);
-    await page.getByPlaceholder(/password/i).first().fill("strongpassword123");
+    await page
+      .getByPlaceholder(/password/i)
+      .first()
+      .fill("strongpassword123");
     await page.getByRole("button", { name: "Create account" }).click();
 
     // 30s for the same cold-compile reasons as the sign-in flow above.
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
 
     // Cleanup
-    await prismaTest().user.delete({ where: { email } }).catch(() => {});
+    await prismaTest()
+      .user.delete({ where: { email } })
+      .catch(() => {});
   });
 
   test("unauthenticated visit to /dashboard redirects to /login", async ({ page, context }) => {

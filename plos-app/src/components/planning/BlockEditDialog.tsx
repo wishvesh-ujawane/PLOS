@@ -120,33 +120,59 @@ export function BlockEditDialog({ open, onOpenChange, date, block, defaultStartM
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={isEdit ? "Edit time block" : "New time block"}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEdit ? "Edit time block" : "New time block"}
+    >
       <div className="space-y-3">
         <div>
           <Label htmlFor="tb-title">Title</Label>
-          <Input id="tb-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Deep work — Phoenix refactor" />
+          <Input
+            id="tb-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Deep work — Phoenix refactor"
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label htmlFor="tb-start">Start</Label>
-            <Input id="tb-start" type="time" value={minToHHMM(startMin)} onChange={(e) => setStartMin(hhmmToMin(e.target.value))} />
+            <Input
+              id="tb-start"
+              type="time"
+              value={minToHHMM(startMin)}
+              onChange={(e) => setStartMin(hhmmToMin(e.target.value))}
+            />
           </div>
           <div>
             <Label htmlFor="tb-end">End</Label>
-            <Input id="tb-end" type="time" value={minToHHMM(endMin)} onChange={(e) => setEndMin(hhmmToMin(e.target.value))} />
+            <Input
+              id="tb-end"
+              type="time"
+              value={minToHHMM(endMin)}
+              onChange={(e) => setEndMin(hhmmToMin(e.target.value))}
+            />
           </div>
         </div>
         <div>
           <Label htmlFor="tb-kind">Kind</Label>
           <Select id="tb-kind" value={kind} onChange={(e) => setKind(e.target.value as BlockKind)}>
             {BLOCK_KINDS.map((k) => (
-              <option key={k} value={k}>{BLOCK_KIND_META[k].label}</option>
+              <option key={k} value={k}>
+                {BLOCK_KIND_META[k].label}
+              </option>
             ))}
           </Select>
         </div>
         <div>
           <Label htmlFor="tb-notes">Notes</Label>
-          <Textarea id="tb-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
+          <Textarea
+            id="tb-notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            rows={3}
+          />
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
           <label className="flex items-center gap-2">
@@ -159,7 +185,11 @@ export function BlockEditDialog({ open, onOpenChange, date, block, defaultStartM
           </label>
           {isEdit && (
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={completed} onChange={(e) => setCompleted(e.target.checked)} />
+              <input
+                type="checkbox"
+                checked={completed}
+                onChange={(e) => setCompleted(e.target.checked)}
+              />
               Completed
             </label>
           )}
@@ -173,8 +203,14 @@ export function BlockEditDialog({ open, onOpenChange, date, block, defaultStartM
             )}
           </div>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="button" onClick={handleSave} disabled={create.isPending || update.isPending}>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSave}
+              disabled={create.isPending || update.isPending}
+            >
               {isEdit ? "Save" : "Create"}
             </Button>
           </div>

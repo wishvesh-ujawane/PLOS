@@ -116,10 +116,9 @@ export async function POST(req: NextRequest) {
     })) as RawAccount;
 
     // Brand-new account: no transactions → balance == openingBalance.
-    return NextResponse.json(
-      serialize(created, new Prisma.Decimal(created.openingBalance)),
-      { status: 201 },
-    );
+    return NextResponse.json(serialize(created, new Prisma.Decimal(created.openingBalance)), {
+      status: 201,
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

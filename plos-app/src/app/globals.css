@@ -213,7 +213,9 @@
     font-size: 15px;
     line-height: 22px;
     -webkit-font-smoothing: antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
   }
 
   :focus-visible {

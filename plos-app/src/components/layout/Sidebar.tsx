@@ -199,10 +199,7 @@ export function MobileSidebar() {
       aria-hidden={!open}
     >
       {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60"
-        onClick={() => setOpen(false)}
-      />
+      <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
       {/* Panel */}
       <aside
         role="dialog"

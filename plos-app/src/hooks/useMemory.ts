@@ -2,10 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type {
-  MemoryCreateRequest,
-  MemoryUpdateRequest,
-} from "@/lib/validations/memory";
+import type { MemoryCreateRequest, MemoryUpdateRequest } from "@/lib/validations/memory";
 
 export type AiMemoryKind = "FACT" | "PREFERENCE" | "CONTEXT" | "GOAL";
 export type AiMemorySource = "CHAT" | "SYSTEM" | "MANUAL";
@@ -33,9 +30,7 @@ export function useMemories(opts: { kind?: AiMemoryKind; q?: string } = {}) {
   return useQuery({
     queryKey: ["ai-memory", opts],
     queryFn: () =>
-      api<{ memories: AiMemory[] }>(`/api/ai/memory${qs ? `?${qs}` : ""}`).then(
-        (r) => r.memories,
-      ),
+      api<{ memories: AiMemory[] }>(`/api/ai/memory${qs ? `?${qs}` : ""}`).then((r) => r.memories),
   });
 }
 
@@ -63,8 +58,7 @@ export function useUpdateMemory() {
 export function useDeleteMemory() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api<{ ok: true }>(`/api/ai/memory/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/ai/memory/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ai-memory"] }),
   });
 }

@@ -64,13 +64,17 @@ export function TaskRow({ task, onEdit }: Props) {
         aria-label={task.completed ? "Mark incomplete" : "Mark complete"}
         className={cn(
           "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
-          task.completed
-            ? "border-primary bg-primary"
-            : "border-input hover:border-primary",
+          task.completed ? "border-primary bg-primary" : "border-input hover:border-primary",
         )}
       >
         {task.completed && (
-          <svg viewBox="0 0 16 16" className="h-3 w-3 text-primary-foreground" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <svg
+            viewBox="0 0 16 16"
+            className="h-3 w-3 text-primary-foreground"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+          >
             <path d="M3 8.5l3 3 7-7" />
           </svg>
         )}

@@ -206,11 +206,7 @@ function BudgetRow({
               onChange={(e) => setDraft(e.target.value)}
               placeholder={budget ? "" : "Set budget…"}
             />
-            <Button
-              size="sm"
-              onClick={save}
-              disabled={upsertMut.isPending || !draft.trim()}
-            >
+            <Button size="sm" onClick={save} disabled={upsertMut.isPending || !draft.trim()}>
               {budget ? "Save" : "Set"}
             </Button>
             {editing && (

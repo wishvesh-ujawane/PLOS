@@ -9,13 +9,7 @@
  * to production users.
  */
 import Link from "next/link";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { isHostedProduction } from "@/lib/auth-admin";
 import { ForgotPasswordClient } from "./ForgotPasswordClient";
 
@@ -33,21 +27,18 @@ function ContactAdmin() {
         <CardHeader>
           <CardTitle className="text-base">Need a password reset?</CardTitle>
           <CardDescription>
-            This deploy disables self-service password reset for security.
-            Contact the administrator to have your password reset manually.
+            This deploy disables self-service password reset for security. Contact the administrator
+            to have your password reset manually.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           <p className="text-muted-foreground">
-            Email the site owner with the address on your account and a request
-            to reset. You will receive a temporary password to sign in with;
-            you can change it from the Settings page after logging in.
+            Email the site owner with the address on your account and a request to reset. You will
+            receive a temporary password to sign in with; you can change it from the Settings page
+            after logging in.
           </p>
           <div className="pt-2 text-center text-xs">
-            <Link
-              href="/login"
-              className="text-muted-foreground hover:text-foreground"
-            >
+            <Link href="/login" className="text-muted-foreground hover:text-foreground">
               Back to sign in
             </Link>
           </div>

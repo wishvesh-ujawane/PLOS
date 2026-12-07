@@ -22,7 +22,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const updateData: Record<string, unknown> = {};
     if (data.content !== undefined) updateData.content = data.content;
     if (data.tags !== undefined) updateData.tags = data.tags;
-    if (data.promotedToProjectId !== undefined) updateData.promotedToProjectId = data.promotedToProjectId;
+    if (data.promotedToProjectId !== undefined)
+      updateData.promotedToProjectId = data.promotedToProjectId;
     if (data.archived !== undefined) updateData.archivedAt = data.archived ? new Date() : null;
 
     const idea = await prisma.idea.update({ where: { id }, data: updateData });

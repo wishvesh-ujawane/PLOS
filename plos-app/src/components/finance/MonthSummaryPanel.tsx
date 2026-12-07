@@ -101,10 +101,8 @@ function StatCard({
   value: string;
   tone: "income" | "expense";
 }) {
-  const color =
-    tone === "income" ? "text-emerald-400" : "text-red-400";
-  const bg =
-    tone === "income" ? "bg-emerald-500/10" : "bg-red-500/10";
+  const color = tone === "income" ? "text-emerald-400" : "text-red-400";
+  const bg = tone === "income" ? "bg-emerald-500/10" : "bg-red-500/10";
   return (
     <Card>
       <CardContent className="flex items-center gap-3 p-4">

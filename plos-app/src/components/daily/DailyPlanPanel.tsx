@@ -110,16 +110,30 @@ export function DailyPlanPanel() {
             className="h-7 w-auto py-0 text-xs"
           >
             {WORK_MODES.map((m) => (
-              <option key={m} value={m}>{m}</option>
+              <option key={m} value={m}>
+                {m}
+              </option>
             ))}
           </Select>
         </div>
 
         <div className="space-y-2">
           <p className="text-xs uppercase tracking-wide text-muted-foreground">Top 3 priorities</p>
-          <Input value={p1} onChange={(e) => setP1(e.target.value)} placeholder="1. The most important thing" />
-          <Input value={p2} onChange={(e) => setP2(e.target.value)} placeholder="2. The second thing" />
-          <Input value={p3} onChange={(e) => setP3(e.target.value)} placeholder="3. The third thing" />
+          <Input
+            value={p1}
+            onChange={(e) => setP1(e.target.value)}
+            placeholder="1. The most important thing"
+          />
+          <Input
+            value={p2}
+            onChange={(e) => setP2(e.target.value)}
+            placeholder="2. The second thing"
+          />
+          <Input
+            value={p3}
+            onChange={(e) => setP3(e.target.value)}
+            placeholder="3. The third thing"
+          />
         </div>
 
         <div className="space-y-1.5">

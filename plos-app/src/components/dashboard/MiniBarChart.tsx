@@ -43,18 +43,12 @@ export function MiniBarChart({
   accent = "text-primary",
   className,
 }: MiniBarChartProps) {
-  const computedMax =
-    typeof max === "number" ? max : Math.max(1, ...data.map((d) => d.value));
+  const computedMax = typeof max === "number" ? max : Math.max(1, ...data.map((d) => d.value));
   const barWidthPct = data.length > 0 ? 100 / data.length : 0;
 
   return (
     <div className={cn("w-full", accent, className)}>
-      <div
-        className="flex items-end gap-1"
-        style={{ height }}
-        role="img"
-        aria-label="Bar chart"
-      >
+      <div className="flex items-end gap-1" style={{ height }} role="img" aria-label="Bar chart">
         {data.map((d, i) => {
           const ratio = d.value / computedMax;
           const h = Math.max(2, Math.round(ratio * height));
@@ -66,9 +60,7 @@ export function MiniBarChart({
               title={`${d.label}: ${d.value}`}
             >
               {d.caption ? (
-                <span className="text-[9px] font-medium text-muted-foreground">
-                  {d.caption}
-                </span>
+                <span className="text-[9px] font-medium text-muted-foreground">{d.caption}</span>
               ) : null}
               <div
                 className={cn(

@@ -42,7 +42,10 @@ export async function POST(req: NextRequest) {
     for (let i = 1; i < sortedAccepted.length; i++) {
       if (sortedAccepted[i].startMin < sortedAccepted[i - 1].endMin) {
         return toErrorResponse(
-          new HttpError(422, `Accepted blocks overlap: "${sortedAccepted[i - 1].title}" vs "${sortedAccepted[i].title}".`),
+          new HttpError(
+            422,
+            `Accepted blocks overlap: "${sortedAccepted[i - 1].title}" vs "${sortedAccepted[i].title}".`,
+          ),
         );
       }
     }
@@ -52,18 +55,12 @@ export async function POST(req: NextRequest) {
       where: {
         userId,
         date,
-        OR: [
-          { locked: true },
-          { source: "MANUAL" },
-          { source: "CALENDAR" },
-        ],
+        OR: [{ locked: true }, { source: "MANUAL" }, { source: "CALENDAR" }],
       },
       select: { id: true, startMin: true, endMin: true, title: true, source: true, locked: true },
     });
     for (const acc of sortedAccepted) {
-      const hit = currentImmovable.find(
-        (m) => acc.startMin < m.endMin && acc.endMin > m.startMin,
-      );
+      const hit = currentImmovable.find((m) => acc.startMin < m.endMin && acc.endMin > m.startMin);
       if (hit) {
         return toErrorResponse(
           new HttpError(

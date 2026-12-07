@@ -5,7 +5,12 @@ import { Check, Trash2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useCreateSubtask, useDeleteSubtask, useUpdateSubtask, type SubTask } from "@/hooks/useProjects";
+import {
+  useCreateSubtask,
+  useDeleteSubtask,
+  useUpdateSubtask,
+  type SubTask,
+} from "@/hooks/useProjects";
 import { cn } from "@/lib/utils";
 
 interface Props {

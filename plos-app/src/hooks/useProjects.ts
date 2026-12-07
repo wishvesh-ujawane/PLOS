@@ -2,7 +2,12 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type { ProjectCreateInput, ProjectUpdateInput, SubtaskCreateInput, SubtaskUpdateInput } from "@/lib/validations/project";
+import type {
+  ProjectCreateInput,
+  ProjectUpdateInput,
+  SubtaskCreateInput,
+  SubtaskUpdateInput,
+} from "@/lib/validations/project";
 
 export type ProjectStatus = "ACTIVE" | "PAUSED" | "ARCHIVED" | "ABANDONED";
 export type ProjectType = "OFFICIAL" | "PERSONAL";
@@ -34,7 +39,10 @@ export interface SubTask {
   taskId: string | null;
 }
 
-export interface ProjectDetail extends Omit<ProjectListItem, "progress" | "subtaskCount" | "subtaskDone" | "_count"> {
+export interface ProjectDetail extends Omit<
+  ProjectListItem,
+  "progress" | "subtaskCount" | "subtaskDone" | "_count"
+> {
   subtasks: SubTask[];
   tasks: Array<{ id: string; title: string; completed: boolean }>;
 }

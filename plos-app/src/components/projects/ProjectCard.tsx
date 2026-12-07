@@ -7,11 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select } from "@/components/ui/select";
 import { ProjectStatusBadge } from "./ProjectStatusBadge";
-import {
-  useUpdateProject,
-  type ProjectListItem,
-  type ProjectStatus,
-} from "@/hooks/useProjects";
+import { useUpdateProject, type ProjectListItem, type ProjectStatus } from "@/hooks/useProjects";
 import { formatDate } from "@/lib/utils";
 
 interface Props {
@@ -28,7 +24,10 @@ export function ProjectCard({ project, onEdit }: Props) {
     project.status === "ACTIVE" &&
     Date.now() - new Date(project.updatedAt).getTime() > STALL_DAYS * 86_400_000;
 
-  const typeColor = project.type === "OFFICIAL" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400";
+  const typeColor =
+    project.type === "OFFICIAL"
+      ? "bg-blue-500/15 text-blue-400"
+      : "bg-purple-500/15 text-purple-400";
 
   async function onStatusChange(next: ProjectStatus) {
     if (next === project.status) return;
@@ -52,7 +51,9 @@ export function ProjectCard({ project, onEdit }: Props) {
           <div className="min-w-0">
             <CardTitle className="truncate text-sm">{project.title}</CardTitle>
             {project.description && (
-              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{project.description}</p>
+              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                {project.description}
+              </p>
             )}
           </div>
         </Link>
@@ -68,7 +69,9 @@ export function ProjectCard({ project, onEdit }: Props) {
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <ProjectStatusBadge status={project.status} />
-          <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${typeColor}`}>
+          <span
+            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${typeColor}`}
+          >
             {project.type === "OFFICIAL" ? "Work" : "Personal"}
           </span>
           {stalled && <Badge variant="warning">Stalled {STALL_DAYS}d+</Badge>}

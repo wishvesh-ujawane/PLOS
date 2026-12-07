@@ -15,7 +15,10 @@ export async function POST(req: NextRequest, { params }: Params) {
     const userId = await requireUserId();
     const { id: habitId } = await params;
 
-    const habit = await prisma.habit.findUnique({ where: { id: habitId }, select: { userId: true } });
+    const habit = await prisma.habit.findUnique({
+      where: { id: habitId },
+      select: { userId: true },
+    });
     if (!habit) throw new HttpError(404, "Habit not found");
     if (habit.userId !== userId) throw new HttpError(403, "Forbidden");
 

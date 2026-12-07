@@ -23,7 +23,11 @@ export async function GET(req: NextRequest) {
 
     const goals = await prisma.goal.findMany({
       where,
-      orderBy: [{ completedAt: { sort: "asc", nulls: "first" } }, { targetDate: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+      orderBy: [
+        { completedAt: { sort: "asc", nulls: "first" } },
+        { targetDate: { sort: "asc", nulls: "last" } },
+        { createdAt: "desc" },
+      ],
     });
     return NextResponse.json(goals);
   } catch (err) {

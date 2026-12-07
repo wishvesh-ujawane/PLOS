@@ -18,9 +18,23 @@ import type {
 } from "@prisma/client";
 
 const VALID_BACKLOG_AREAS = new Set([
-  "dashboard", "tasks", "projects", "habits", "goals", "planning",
-  "journal", "ideas", "health", "learning", "finance", "relations",
-  "chat", "backlog", "settings", "ai", "other",
+  "dashboard",
+  "tasks",
+  "projects",
+  "habits",
+  "goals",
+  "planning",
+  "journal",
+  "ideas",
+  "health",
+  "learning",
+  "finance",
+  "relations",
+  "chat",
+  "backlog",
+  "settings",
+  "ai",
+  "other",
 ]);
 
 export type SavedAs =
@@ -35,8 +49,22 @@ export type SavedAs =
   | { kind: "habit_log"; id: string; title: string; date: string; completed: boolean }
   | { kind: "task_today"; id: string; title: string }
   | { kind: "task_done"; id: string; title: string }
-  | { kind: "expense"; id: string; amount: string; currency: string; account: string; category: string | null }
-  | { kind: "income"; id: string; amount: string; currency: string; account: string; category: string | null }
+  | {
+      kind: "expense";
+      id: string;
+      amount: string;
+      currency: string;
+      account: string;
+      category: string | null;
+    }
+  | {
+      kind: "income";
+      id: string;
+      amount: string;
+      currency: string;
+      account: string;
+      category: string | null;
+    }
   | { kind: "budget"; id: string; amount: string; category: string; month: string }
   | { kind: "error"; error: string };
 
@@ -88,9 +116,7 @@ function tiptapDocFromText(text: string) {
   }
   return {
     type: "doc",
-    content: [
-      { type: "paragraph", content: [{ type: "text", text: trimmed }] },
-    ],
+    content: [{ type: "paragraph", content: [{ type: "text", text: trimmed }] }],
   };
 }
 

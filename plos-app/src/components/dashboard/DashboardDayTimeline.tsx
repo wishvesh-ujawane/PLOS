@@ -121,9 +121,7 @@ export function DashboardDayTimeline() {
           <h2 className="inline-flex items-center gap-2 text-sm font-semibold">
             <Clock className="h-4 w-4 text-primary" /> Your day
           </h2>
-          <p className="truncate text-[11px] text-muted-foreground">
-            {dateLabel}
-          </p>
+          <p className="truncate text-[11px] text-muted-foreground">{dateLabel}</p>
           {data?.workMode && (
             <span className="mt-1 inline-block rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-primary">
               {data.workMode}
@@ -171,7 +169,8 @@ export function DashboardDayTimeline() {
                 "flex items-stretch gap-2 rounded-md border border-border/60 bg-card/30 p-1.5 transition hover:border-foreground/30",
                 meta.bg,
                 status.state === "past" && "opacity-50",
-                status.state === "now" && "ring-2 ring-primary/70 shadow-[0_0_0_4px] shadow-primary/10",
+                status.state === "now" &&
+                  "ring-2 ring-primary/70 shadow-[0_0_0_4px] shadow-primary/10",
                 status.state === "next" && "ring-1 ring-foreground/30",
               )}
             >
@@ -191,13 +190,9 @@ export function DashboardDayTimeline() {
                       Next
                     </span>
                   )}
-                  {b.source === "AI" && (
-                    <Sparkles className="h-3 w-3 text-foreground/40" />
-                  )}
+                  {b.source === "AI" && <Sparkles className="h-3 w-3 text-foreground/40" />}
                   {b.locked && <Lock className="h-3 w-3 text-foreground/40" />}
-                  {b.completed && (
-                    <CheckCircle2 className="h-3 w-3 text-foreground/40" />
-                  )}
+                  {b.completed && <CheckCircle2 className="h-3 w-3 text-foreground/40" />}
                 </div>
                 <p className="truncate text-xs font-medium">{b.title}</p>
               </div>

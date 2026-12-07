@@ -11,11 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ProjectStatusBadge } from "@/components/projects/ProjectStatusBadge";
 import { ProjectFormDialog } from "@/components/projects/ProjectFormDialog";
 import { SubTaskList } from "@/components/projects/SubTaskList";
-import {
-  useProject,
-  useDeleteProject,
-  type ProjectListItem,
-} from "@/hooks/useProjects";
+import { useProject, useDeleteProject, type ProjectListItem } from "@/hooks/useProjects";
 import { formatDate } from "@/lib/utils";
 
 export function ProjectDetail({ id }: { id: string }) {
@@ -71,7 +67,9 @@ export function ProjectDetail({ id }: { id: string }) {
   }
 
   const typeColor =
-    project.type === "OFFICIAL" ? "bg-blue-500/15 text-blue-400" : "bg-purple-500/15 text-purple-400";
+    project.type === "OFFICIAL"
+      ? "bg-blue-500/15 text-blue-400"
+      : "bg-purple-500/15 text-purple-400";
 
   return (
     <div className="space-y-5">
@@ -104,7 +102,9 @@ export function ProjectDetail({ id }: { id: string }) {
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <ProjectStatusBadge status={project.status} />
-          <span className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${typeColor}`}>
+          <span
+            className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ${typeColor}`}
+          >
             {project.type === "OFFICIAL" ? "Work" : "Personal"}
           </span>
           <span className="text-muted-foreground">Created {formatDate(project.createdAt)}</span>

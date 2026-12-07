@@ -148,9 +148,7 @@ function GoalCard({ goal, onEdit }: { goal: GoalItem; onEdit: () => void }) {
   const isDone = !!goal.completedAt;
 
   const daysLeft = goal.targetDate
-    ? Math.ceil(
-        (new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24),
-      )
+    ? Math.ceil((new Date(goal.targetDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     : null;
 
   async function toggleDone() {
@@ -194,13 +192,24 @@ function GoalCard({ goal, onEdit }: { goal: GoalItem; onEdit: () => void }) {
           </span>
         </div>
         <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={toggleDone} title={isDone ? "Reopen" : "Mark complete"}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            onClick={toggleDone}
+            title={isDone ? "Reopen" : "Mark complete"}
+          >
             <Check className="h-3.5 w-3.5" />
           </Button>
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={onDelete}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -226,10 +235,22 @@ function GoalCard({ goal, onEdit }: { goal: GoalItem; onEdit: () => void }) {
         </div>
         <div className="flex items-center justify-between pt-0.5">
           <div className="flex gap-1">
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => quickBump(-10)} disabled={goal.progress === 0}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={() => quickBump(-10)}
+              disabled={goal.progress === 0}
+            >
               −10
             </Button>
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => quickBump(10)} disabled={goal.progress === 100}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={() => quickBump(10)}
+              disabled={goal.progress === 100}
+            >
               +10
             </Button>
           </div>

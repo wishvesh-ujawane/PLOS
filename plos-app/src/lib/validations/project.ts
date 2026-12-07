@@ -10,7 +10,11 @@ export const projectCreateSchema = z.object({
   status: ProjectStatusEnum.optional().default("ACTIVE"),
   milestones: z.array(z.string().trim().min(1)).max(20).optional().default([]),
   notes: z.string().max(10_000).optional().or(z.literal("")),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional()
+    .or(z.literal("")),
   emoji: z.string().max(8).optional().or(z.literal("")),
 });
 

@@ -14,7 +14,11 @@ test.describe("M2 — Tasks", () => {
     await expect(authedPage.getByRole("heading", { name: "Tasks" })).toBeVisible();
   });
 
-  test("can create a task via API and see it on the page", async ({ authedPage, authedRequest, e2eUserId }) => {
+  test("can create a task via API and see it on the page", async ({
+    authedPage,
+    authedRequest,
+    e2eUserId,
+  }) => {
     // The Tasks page defaults to the TODAY view, which only matches tasks that
     // either have todayFlag=true OR a dueDate of today. We set todayFlag so the
     // newly created task is visible without flipping tabs.

@@ -34,10 +34,7 @@ export function requireAdminResetSecret(req: NextRequest): void {
   const presented = match?.[1]?.trim() ?? "";
 
   if (!presented || !timingSafeEqual(presented, expected)) {
-    throw new HttpError(
-      401,
-      "Password reset requires an admin bearer token in this environment.",
-    );
+    throw new HttpError(401, "Password reset requires an admin bearer token in this environment.");
   }
 }
 

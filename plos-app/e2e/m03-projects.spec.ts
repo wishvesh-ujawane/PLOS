@@ -10,7 +10,11 @@ test.describe("M3 — Projects", () => {
     await expect(authedPage.getByRole("heading", { name: "Projects" })).toBeVisible();
   });
 
-  test("can create a project via API and see it on the page", async ({ authedPage, authedRequest, e2eUserId }) => {
+  test("can create a project via API and see it on the page", async ({
+    authedPage,
+    authedRequest,
+    e2eUserId,
+  }) => {
     const res = await authedRequest.post("/api/projects", {
       data: { title: "E2E Project Alpha", type: "PERSONAL" },
     });

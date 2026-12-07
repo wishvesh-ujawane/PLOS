@@ -108,9 +108,7 @@ export function DayTimeline<T extends TimelineBlock>({
           // the LLM's `reason` in notes as "AI: …" at accept time. Extract it
           // here so the timeline can show it as a caption + hover tooltip.
           const aiReason =
-            b.source === "AI" && b.notes?.startsWith("AI: ")
-              ? b.notes.slice(4).trim()
-              : null;
+            b.source === "AI" && b.notes?.startsWith("AI: ") ? b.notes.slice(4).trim() : null;
           const tooltip = aiReason
             ? `${b.title}\nWhy: ${aiReason}`
             : b.notes

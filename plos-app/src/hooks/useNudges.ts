@@ -37,8 +37,7 @@ export function useNudges() {
 export function useGenerateNudges() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      api<GenerateResult>("/api/ai/nudges/generate", { method: "POST" }),
+    mutationFn: () => api<GenerateResult>("/api/ai/nudges/generate", { method: "POST" }),
     onSuccess: (res) => {
       if (res.created > 0) qc.invalidateQueries({ queryKey: ["nudges"] });
     },
@@ -48,14 +47,11 @@ export function useGenerateNudges() {
 export function useDismissNudge() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api<Nudge>(`/api/ai/nudges/${id}/dismiss`, { method: "POST" }),
+    mutationFn: (id: string) => api<Nudge>(`/api/ai/nudges/${id}/dismiss`, { method: "POST" }),
     onMutate: async (id) => {
       await qc.cancelQueries({ queryKey: ["nudges"] });
       const prev = qc.getQueryData<Nudge[]>(["nudges"]);
-      qc.setQueryData<Nudge[]>(["nudges"], (cur) =>
-        (cur ?? []).filter((n) => n.id !== id),
-      );
+      qc.setQueryData<Nudge[]>(["nudges"], (cur) => (cur ?? []).filter((n) => n.id !== id));
       return { prev };
     },
     onError: (_err, _id, ctx) => {
@@ -68,8 +64,7 @@ export function useDismissNudge() {
 export function useActOnNudge() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api<Nudge>(`/api/ai/nudges/${id}/act`, { method: "POST" }),
+    mutationFn: (id: string) => api<Nudge>(`/api/ai/nudges/${id}/act`, { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["nudges"] }),
   });
 }

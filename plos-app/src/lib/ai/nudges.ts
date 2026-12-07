@@ -107,18 +107,14 @@ export async function detectBrokenStreaks(userId: string): Promise<NudgeDraft[]>
 
   const drafts: NudgeDraft[] = [];
   for (const h of habits) {
-    const completedToday = h.logs.some(
-      (l) => l.completed && l.date.getTime() === today.getTime(),
-    );
+    const completedToday = h.logs.some((l) => l.completed && l.date.getTime() === today.getTime());
     if (completedToday) continue;
 
     // Count consecutive completed days ending yesterday.
     let streak = 0;
     for (let i = 1; i <= STREAK_THRESHOLD + 1; i++) {
       const day = new Date(today.getTime() - i * 86400_000);
-      const hit = h.logs.find(
-        (l) => l.completed && l.date.getTime() === day.getTime(),
-      );
+      const hit = h.logs.find((l) => l.completed && l.date.getTime() === day.getTime());
       if (!hit) break;
       streak++;
     }
@@ -206,7 +202,8 @@ export async function detectMorningBrief(userId: string): Promise<NudgeDraft[]> 
   ]);
 
   const parts: string[] = [];
-  if (todayTasks > 0) parts.push(`${todayTasks} task${todayTasks === 1 ? "" : "s"} flagged for today`);
+  if (todayTasks > 0)
+    parts.push(`${todayTasks} task${todayTasks === 1 ? "" : "s"} flagged for today`);
   if (openTasks > 0) parts.push(`${openTasks} open in total`);
   if (activeGoals > 0) parts.push(`${activeGoals} active goal${activeGoals === 1 ? "" : "s"}`);
 

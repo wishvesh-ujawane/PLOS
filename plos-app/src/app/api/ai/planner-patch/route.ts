@@ -153,10 +153,12 @@ export async function POST(req: NextRequest) {
       orderBy: { startMin: "asc" },
     });
     const freshPriorities = prioritiesUpdated
-      ? (await prisma.dailyPlan.findUnique({
-          where: { userId_date: { userId, date: dateObj } },
-          select: { topPriorities: true },
-        }))?.topPriorities
+      ? (
+          await prisma.dailyPlan.findUnique({
+            where: { userId_date: { userId, date: dateObj } },
+            select: { topPriorities: true },
+          })
+        )?.topPriorities
       : dailyPlan?.topPriorities;
 
     return NextResponse.json({
@@ -179,10 +181,7 @@ export async function POST(req: NextRequest) {
     });
   } catch (err) {
     if (err instanceof PlannerPatchError) {
-      return NextResponse.json(
-        { error: err.message },
-        { status: 502 },
-      );
+      return NextResponse.json({ error: err.message }, { status: 502 });
     }
     if (err instanceof HttpError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

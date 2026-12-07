@@ -146,11 +146,12 @@ export function TransactionFormDialog({ open, onOpenChange, transaction }: Props
       categoryId: form.kind === "TRANSFER" ? null : form.categoryId || null,
       kind: form.kind,
       amount: form.amount.trim(),
-      occurredAt: form.occurredAt ? new Date(form.occurredAt).toISOString() : new Date().toISOString(),
+      occurredAt: form.occurredAt
+        ? new Date(form.occurredAt).toISOString()
+        : new Date().toISOString(),
       note: form.note.trim() || undefined,
       tags: normTags,
-      transferToAccountId:
-        form.kind === "TRANSFER" ? form.transferToAccountId || null : null,
+      transferToAccountId: form.kind === "TRANSFER" ? form.transferToAccountId || null : null,
     };
 
     try {
@@ -178,7 +179,9 @@ export function TransactionFormDialog({ open, onOpenChange, transaction }: Props
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "Edit transaction" : "New transaction"}
-      description={isEdit ? "Update transaction details." : "Log income, an expense, or a transfer."}
+      description={
+        isEdit ? "Update transaction details." : "Log income, an expense, or a transfer."
+      }
     >
       <form onSubmit={onSubmit} className="space-y-4">
         {/* Kind segmented control */}

@@ -107,7 +107,9 @@ export function ProjectFormDialog({ open, onOpenChange, project }: Props) {
             <Select
               id="type"
               value={form.type}
-              onChange={(e) => setForm((f) => ({ ...f, type: e.target.value as ProjectCreateInput["type"] }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, type: e.target.value as ProjectCreateInput["type"] }))
+              }
             >
               <option value="PERSONAL">Personal</option>
               <option value="OFFICIAL">Official</option>
@@ -118,7 +120,9 @@ export function ProjectFormDialog({ open, onOpenChange, project }: Props) {
             <Select
               id="status"
               value={form.status}
-              onChange={(e) => setForm((f) => ({ ...f, status: e.target.value as ProjectCreateInput["status"] }))}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, status: e.target.value as ProjectCreateInput["status"] }))
+              }
             >
               <option value="ACTIVE">Active</option>
               <option value="PAUSED">Paused</option>

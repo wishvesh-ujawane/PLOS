@@ -53,10 +53,7 @@ interface OllamaChatResponse {
   done_reason?: string;
 }
 
-async function postChat(
-  body: Record<string, unknown>,
-  signal?: AbortSignal,
-): Promise<Response> {
+async function postChat(body: Record<string, unknown>, signal?: AbortSignal): Promise<Response> {
   const url = `${getBaseUrl()}/api/chat`;
   let res: Response;
   try {

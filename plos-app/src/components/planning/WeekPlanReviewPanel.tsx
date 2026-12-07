@@ -15,7 +15,11 @@ interface Props {
   proposals: PlanProposal[];
   pending: boolean;
   /** Called per-day with the user-picked subset; component manages calling it for each non-empty day on "Accept all". */
-  onAcceptDay: (date: string, workMode: PlanProposal["workMode"], blocks: PlanProposalBlock[]) => Promise<void> | void;
+  onAcceptDay: (
+    date: string,
+    workMode: PlanProposal["workMode"],
+    blocks: PlanProposalBlock[],
+  ) => Promise<void> | void;
   onDiscard: () => void;
 }
 
@@ -35,20 +39,16 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
     [proposals],
   );
 
-  const [activeDate, setActiveDate] = useState<string>(
-    sortedProposals[0]?.date ?? "",
-  );
+  const [activeDate, setActiveDate] = useState<string>(sortedProposals[0]?.date ?? "");
 
   // Per-day selection: dateISO → Set<blockId>. Initial = all blocks selected.
-  const [selectionByDate, setSelectionByDate] = useState<Record<string, Set<string>>>(
-    () => {
-      const initial: Record<string, Set<string>> = {};
-      for (const p of sortedProposals) {
-        initial[p.date] = new Set(p.blocks.map((b) => b.id));
-      }
-      return initial;
-    },
-  );
+  const [selectionByDate, setSelectionByDate] = useState<Record<string, Set<string>>>(() => {
+    const initial: Record<string, Set<string>> = {};
+    for (const p of sortedProposals) {
+      initial[p.date] = new Set(p.blocks.map((b) => b.id));
+    }
+    return initial;
+  });
 
   const active = sortedProposals.find((p) => p.date === activeDate) ?? sortedProposals[0];
   if (!active) return null;
@@ -76,10 +76,7 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
     }
   }
 
-  const totalSelected = sortedProposals.reduce(
-    (sum, p) => sum + selectedCountFor(p.date),
-    0,
-  );
+  const totalSelected = sortedProposals.reduce((sum, p) => sum + selectedCountFor(p.date), 0);
   const sortedActiveBlocks = [...active.blocks].sort((a, b) => a.startMin - b.startMin);
   const activeSelection = selectionByDate[active.date] ?? new Set<string>();
 
@@ -102,7 +99,8 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
               </Badge>
             </div>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-              Review each day. Un-check anything you don&apos;t want, then accept the whole week at once.
+              Review each day. Un-check anything you don&apos;t want, then accept the whole week at
+              once.
             </p>
           </div>
         </div>
@@ -111,11 +109,7 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
           <Button variant="ghost" size="sm" onClick={onDiscard} disabled={pending}>
             <X className="mr-1.5 h-4 w-4" /> Discard
           </Button>
-          <Button
-            size="sm"
-            onClick={handleAcceptAll}
-            disabled={pending || totalSelected === 0}
-          >
+          <Button size="sm" onClick={handleAcceptAll} disabled={pending || totalSelected === 0}>
             <Check className="mr-1.5 h-4 w-4" />
             {pending ? "Saving…" : `Accept ${totalSelected} across week`}
           </Button>
@@ -225,9 +219,7 @@ export function WeekPlanReviewPanel({ proposals, pending, onAcceptDay, onDiscard
                       {meta.label}
                     </Badge>
                   </div>
-                  {b.reason && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">{b.reason}</p>
-                  )}
+                  {b.reason && <p className="mt-0.5 text-xs text-muted-foreground">{b.reason}</p>}
                 </div>
               </li>
             );

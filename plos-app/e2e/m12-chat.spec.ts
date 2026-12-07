@@ -320,9 +320,7 @@ test.describe("M12.A — Session CRUD", () => {
     expect(res.status()).toBe(404);
   });
 
-  test("POST /api/ai/sessions with invalid persona → 422", async ({
-    authedRequest,
-  }) => {
+  test("POST /api/ai/sessions with invalid persona → 422", async ({ authedRequest }) => {
     // Zod errors funnel through toErrorResponse() → 422.
     const res = await authedRequest.post("/api/ai/sessions", {
       data: { persona: "wizard" },
@@ -364,10 +362,7 @@ test.describe("M12.B — Send validation + auth", () => {
     expect(res.status()).toBe(422);
   });
 
-  test("sessionId belonging to another user → 404", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("sessionId belonging to another user → 404", async ({ authedRequest, e2eUserId }) => {
     await wipeChatData(e2eUserId);
     // Manufacture a stranger user + session.
     const stranger = await prismaTest().user.create({
@@ -443,9 +438,7 @@ test.describe("M12.C — SSE streaming contract (live Ollama)", () => {
     expect(session!.messages[1].errorCode).toBeNull();
   });
 
-  test("non-builder persona is persisted on the new session", async ({
-    authedRequest,
-  }) => {
+  test("non-builder persona is persisted on the new session", async ({ authedRequest }) => {
     test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
 
@@ -468,9 +461,7 @@ test.describe("M12.D — Multi-turn persistence", () => {
     await wipeChatData(e2eUserId);
   });
 
-  test("2 sends to same session → 4 messages in chronological order", async ({
-    authedRequest,
-  }) => {
+  test("2 sends to same session → 4 messages in chronological order", async ({ authedRequest }) => {
     // Two real Ollama turns on a small local model can easily exceed the
     // default 90s test budget. Observed: ~40-55s per turn on llama3.1:8b.
     test.setTimeout(240_000);
@@ -518,11 +509,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
    * If the assistant *didn't* make a creation claim (e.g. it asked a
    * clarifying question), the test passes — that's a legitimate hedge.
    */
-  async function runCreationProbe(
-    req: APIRequestContext,
-    userId: string,
-    prompt: string,
-  ) {
+  async function runCreationProbe(req: APIRequestContext, userId: string, prompt: string) {
     const result = await sendChat(req, { content: prompt });
     expect(result.status).toBe(200);
     expect(result.error).toBeUndefined();
@@ -571,10 +558,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     }
   }
 
-  test("create_task prompt — claim ⇒ Task row exists", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("create_task prompt — claim ⇒ Task row exists", async ({ authedRequest, e2eUserId }) => {
     test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await runCreationProbe(
@@ -604,10 +588,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     );
   });
 
-  test("remember prompt — claim ⇒ AiMemory row exists", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("remember prompt — claim ⇒ AiMemory row exists", async ({ authedRequest, e2eUserId }) => {
     // KNOWN REGRESSION (open): non-deterministic phantom-claim on this
     // prompt. Skip pending the AI-reliability cycle.
     test.skip(true, "remember intent extraction unreliable on llama3.1:8b");
@@ -620,10 +601,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     );
   });
 
-  test("create_idea prompt — claim ⇒ Idea row exists", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("create_idea prompt — claim ⇒ Idea row exists", async ({ authedRequest, e2eUserId }) => {
     // KNOWN REGRESSION (open): same family as create_project — hedge vs
     // phantom-claim is non-deterministic. Skip pending AI-reliability.
     test.skip(true, "create_idea intent extraction unreliable on llama3.1:8b");
@@ -636,10 +614,7 @@ test.describe("M12.E — Phantom-action invariant (catches the bug report)", () 
     );
   });
 
-  test("create_goal prompt — claim ⇒ Goal row exists", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("create_goal prompt — claim ⇒ Goal row exists", async ({ authedRequest, e2eUserId }) => {
     // KNOWN REGRESSION (open): non-deterministic phantom-claim on this
     // prompt. Skip pending the AI-reliability cycle.
     test.skip(true, "create_goal intent extraction unreliable on llama3.1:8b");
@@ -682,9 +657,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       test.skip(true, "LLM hedged; no actions to verify");
     }
 
-    const matchingActions = result.actions.filter(
-      (a) => a.kind === opts.expectedKind,
-    );
+    const matchingActions = result.actions.filter((a) => a.kind === opts.expectedKind);
     if (matchingActions.length === 0) {
       test.info().annotations.push({
         type: "skip-reason",
@@ -724,8 +697,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       userId: e2eUserId,
       prompt: "Create a new project 'Solar shed build', type SIDE.",
       expectedKind: "project",
-      expectedModel: () =>
-        prismaTest().project.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().project.count({ where: { userId: e2eUserId } }),
     });
   });
 
@@ -737,8 +709,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       userId: e2eUserId,
       prompt: "Capture this idea: 'PLOS weekly retrospective email digest.'",
       expectedKind: "idea",
-      expectedModel: () =>
-        prismaTest().idea.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().idea.count({ where: { userId: e2eUserId } }),
     });
   });
 
@@ -750,25 +721,19 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       userId: e2eUserId,
       prompt: "Add a CAREER medium-term goal: 'Lead a Phase 3 initiative.'",
       expectedKind: "goal",
-      expectedModel: () =>
-        prismaTest().goal.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().goal.count({ where: { userId: e2eUserId } }),
     });
   });
 
-  test("create_journal_entry → Journal row", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("create_journal_entry → Journal row", async ({ authedRequest, e2eUserId }) => {
     test.setTimeout(240_000);
     if (!(await hasOllama(authedRequest))) test.skip(true, "Ollama not reachable");
     await probeKind({
       req: authedRequest,
       userId: e2eUserId,
-      prompt:
-        "Journal for today: 'Shipped the chat audit fixes. Mood: 4/5.'",
+      prompt: "Journal for today: 'Shipped the chat audit fixes. Mood: 4/5.'",
       expectedKind: "journal",
-      expectedModel: () =>
-        prismaTest().journal.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().journal.count({ where: { userId: e2eUserId } }),
     });
   });
 
@@ -780,8 +745,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       userId: e2eUserId,
       prompt: "Remember that my home gym is in the basement and opens at 6am.",
       expectedKind: "memory",
-      expectedModel: () =>
-        prismaTest().aiMemory.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().aiMemory.count({ where: { userId: e2eUserId } }),
     });
   });
 
@@ -798,11 +762,9 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
     await probeKind({
       req: authedRequest,
       userId: e2eUserId,
-      prompt:
-        "Create a daily habit 'Evening journal review' for DEEP_WORK mode, ritual NIGHT.",
+      prompt: "Create a daily habit 'Evening journal review' for DEEP_WORK mode, ritual NIGHT.",
       expectedKind: "habit",
-      expectedModel: () =>
-        prismaTest().habit.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().habit.count({ where: { userId: e2eUserId } }),
     });
   });
 });
@@ -937,9 +899,7 @@ test.describe("M12.I — Pending-generation polling + composer lock", () => {
     ).toBeVisible({ timeout: 10_000 });
 
     // Composer textarea is disabled
-    const composer = authedPage.getByPlaceholder(
-      /Reply still generating.*wait for it to finish/i,
-    );
+    const composer = authedPage.getByPlaceholder(/Reply still generating.*wait for it to finish/i);
     await expect(composer).toBeDisabled();
 
     // Send button disabled + tooltip
@@ -957,9 +917,9 @@ test.describe("M12.I — Pending-generation polling + composer lock", () => {
     });
 
     // Polling (refetchInterval = 2s) should pick it up within ~5s.
-    await expect(
-      authedPage.getByText("Old pond, frog jumps in — splash."),
-    ).toBeVisible({ timeout: 10_000 });
+    await expect(authedPage.getByText("Old pond, frog jumps in — splash.")).toBeVisible({
+      timeout: 10_000,
+    });
 
     // Placeholder gone + composer re-enabled.
     await expect(
@@ -1036,10 +996,7 @@ test.describe("M12.J — Retry button", () => {
 });
 
 test.describe("M12.K — Sidebar ordering", () => {
-  test("pinned-first then updatedAt desc", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
+  test("pinned-first then updatedAt desc", async ({ authedRequest, e2eUserId }) => {
     await wipeChatData(e2eUserId);
 
     const a = await authedRequest.post("/api/ai/sessions", {

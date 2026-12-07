@@ -59,67 +59,62 @@ export interface ContextBundle {
  * outside this file should be reading these tables for AI purposes.
  */
 export async function buildUserContext(userId: string): Promise<ContextBundle> {
-  const [user, goals, tasks, projects, habits, habitLogs, journal, memories] =
-    await Promise.all([
-      prisma.user.findUnique({
-        where: { id: userId },
-        select: { name: true, firstName: true, email: true, workMode: true },
-      }),
-      prisma.goal.findMany({
-        where: { userId, archivedAt: null, completedAt: null },
-        orderBy: [{ targetDate: "asc" }, { updatedAt: "desc" }],
-        take: MAX_GOALS,
-        select: {
-          title: true,
-          category: true,
-          horizon: true,
-          progress: true,
-          targetDate: true,
-        },
-      }),
-      prisma.task.findMany({
-        where: { userId, completed: false },
-        orderBy: [{ todayFlag: "desc" }, { dueDate: "asc" }, { priority: "asc" }],
-        take: MAX_TASKS,
-        select: {
-          title: true,
-          priority: true,
-          dueDate: true,
-          todayFlag: true,
-          project: { select: { title: true } },
-        },
-      }),
-      prisma.project.findMany({
-        where: { userId, status: "ACTIVE" },
-        orderBy: { updatedAt: "desc" },
-        take: MAX_PROJECTS,
-        select: { id: true, title: true, type: true },
-      }),
-      prisma.habit.findMany({
-        where: { userId, archivedAt: null },
-        orderBy: { order: "asc" },
-        select: { id: true, title: true, isRitual: true },
-      }),
-      prisma.habitLog.findMany({
-        where: { userId, date: { gte: daysAgoIst(7) }, completed: true },
-        select: { habitId: true },
-      }),
-      prisma.journal.findFirst({
-        where: { userId },
-        orderBy: { date: "desc" },
-        select: { date: true, mood: true, contentText: true },
-      }),
-      prisma.aiMemory.findMany({
-        where: { userId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
-        orderBy: [
-          { pinned: "desc" },
-          { salience: "desc" },
-          { updatedAt: "desc" },
-        ],
-        take: MAX_MEMORIES,
-        select: { id: true, kind: true, content: true, salience: true },
-      }),
-    ]);
+  const [user, goals, tasks, projects, habits, habitLogs, journal, memories] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { name: true, firstName: true, email: true, workMode: true },
+    }),
+    prisma.goal.findMany({
+      where: { userId, archivedAt: null, completedAt: null },
+      orderBy: [{ targetDate: "asc" }, { updatedAt: "desc" }],
+      take: MAX_GOALS,
+      select: {
+        title: true,
+        category: true,
+        horizon: true,
+        progress: true,
+        targetDate: true,
+      },
+    }),
+    prisma.task.findMany({
+      where: { userId, completed: false },
+      orderBy: [{ todayFlag: "desc" }, { dueDate: "asc" }, { priority: "asc" }],
+      take: MAX_TASKS,
+      select: {
+        title: true,
+        priority: true,
+        dueDate: true,
+        todayFlag: true,
+        project: { select: { title: true } },
+      },
+    }),
+    prisma.project.findMany({
+      where: { userId, status: "ACTIVE" },
+      orderBy: { updatedAt: "desc" },
+      take: MAX_PROJECTS,
+      select: { id: true, title: true, type: true },
+    }),
+    prisma.habit.findMany({
+      where: { userId, archivedAt: null },
+      orderBy: { order: "asc" },
+      select: { id: true, title: true, isRitual: true },
+    }),
+    prisma.habitLog.findMany({
+      where: { userId, date: { gte: daysAgoIst(7) }, completed: true },
+      select: { habitId: true },
+    }),
+    prisma.journal.findFirst({
+      where: { userId },
+      orderBy: { date: "desc" },
+      select: { date: true, mood: true, contentText: true },
+    }),
+    prisma.aiMemory.findMany({
+      where: { userId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      orderBy: [{ pinned: "desc" }, { salience: "desc" }, { updatedAt: "desc" }],
+      take: MAX_MEMORIES,
+      select: { id: true, kind: true, content: true, salience: true },
+    }),
+  ]);
 
   const habitCounts = new Map<string, number>();
   for (const l of habitLogs) habitCounts.set(l.habitId, (habitCounts.get(l.habitId) ?? 0) + 1);
@@ -128,7 +123,8 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   lines.push("=== PERSONAL CONTEXT (real-time snapshot — use it to personalise replies) ===");
 
   // User
-  const displayName = user?.firstName?.trim() || user?.name?.trim() || user?.email?.split("@")[0] || "the user";
+  const displayName =
+    user?.firstName?.trim() || user?.name?.trim() || user?.email?.split("@")[0] || "the user";
   lines.push(`User: ${displayName}${user?.workMode ? ` (mode: ${user.workMode})` : ""}`);
   lines.push(`Today (IST): ${fmtDate(todayIst())}`);
 

@@ -45,10 +45,7 @@ export async function loginViaForm(page: Page): Promise<void> {
 /**
  * Convenience: sign out via the API + clear the context cookies.
  */
-export async function logout(
-  context: BrowserContext,
-  request: APIRequestContext,
-): Promise<void> {
+export async function logout(context: BrowserContext, request: APIRequestContext): Promise<void> {
   await request.post("/api/auth/sign-out", { failOnStatusCode: false });
   await context.clearCookies();
 }

@@ -7,7 +7,12 @@ import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectFormDialog } from "./ProjectFormDialog";
-import { useProjects, type ProjectListItem, type ProjectStatus, type ProjectType } from "@/hooks/useProjects";
+import {
+  useProjects,
+  type ProjectListItem,
+  type ProjectStatus,
+  type ProjectType,
+} from "@/hooks/useProjects";
 
 export function ProjectList() {
   const [status, setStatus] = useState<ProjectStatus | "ALL">("ALL");

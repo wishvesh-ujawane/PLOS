@@ -22,7 +22,11 @@ export function IdeaBoard() {
   const [q, setQ] = React.useState("");
   const [activeTag, setActiveTag] = React.useState<string | null>(null);
   const [showArchived, setShowArchived] = React.useState(false);
-  const { data: ideas, isLoading, error } = useIdeas({
+  const {
+    data: ideas,
+    isLoading,
+    error,
+  } = useIdeas({
     q: q.trim() || undefined,
     tag: activeTag ?? undefined,
     includeArchived: showArchived,
@@ -118,7 +122,12 @@ export function IdeaBoard() {
           />
         </div>
         {activeTag ? (
-          <Button variant="secondary" size="sm" onClick={() => setActiveTag(null)} className="gap-1">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setActiveTag(null)}
+            className="gap-1"
+          >
             #{activeTag} <X className="h-3 w-3" />
           </Button>
         ) : null}
@@ -177,7 +186,9 @@ function EmptyState() {
       </div>
       <div>
         <p className="font-medium">No ideas yet</p>
-        <p className="mt-1 text-sm text-muted-foreground">Use the box above to start a brain dump.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Use the box above to start a brain dump.
+        </p>
       </div>
     </Card>
   );
@@ -223,17 +234,26 @@ function IdeaCard({ idea, onTagClick }: { idea: IdeaItem; onTagClick: (t: string
           ))}
         </div>
         <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={toggleArchive} title={isArchived ? "Restore" : "Archive"}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7"
+            onClick={toggleArchive}
+            title={isArchived ? "Restore" : "Archive"}
+          >
             <Archive className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={onDelete}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
       </div>
-      <div className="text-[11px] text-muted-foreground">
-        {formatDate(idea.createdAt)}
-      </div>
+      <div className="text-[11px] text-muted-foreground">{formatDate(idea.createdAt)}</div>
     </Card>
   );
 }

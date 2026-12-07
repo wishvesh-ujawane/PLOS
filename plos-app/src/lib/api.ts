@@ -2,7 +2,10 @@ import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -33,17 +36,15 @@ export function toErrorResponse(err: unknown) {
   }
   // Zod
   if (err && typeof err === "object" && "issues" in err) {
-    const issues = (err as { issues: Array<{ path: (string | number)[]; message: string }> }).issues;
+    const issues = (err as { issues: Array<{ path: (string | number)[]; message: string }> })
+      .issues;
     const summary = issues
       .map((i) => {
         const p = i.path.length ? i.path.join(".") : "(root)";
         return `${p}: ${i.message}`;
       })
       .join("; ");
-    return NextResponse.json(
-      { error: `Validation failed — ${summary}`, issues },
-      { status: 422 },
-    );
+    return NextResponse.json({ error: `Validation failed — ${summary}`, issues }, { status: 422 });
   }
   console.error("[api]", err);
   return NextResponse.json({ error: "Internal error" }, { status: 500 });

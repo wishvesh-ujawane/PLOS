@@ -9,10 +9,15 @@ export default async function DashboardPage() {
   const session = await auth();
   const hour = new Date().getHours();
   const greeting =
-    hour < 5 ? "Burning the midnight oil" :
-    hour < 12 ? "Good morning" :
-    hour < 17 ? "Good afternoon" :
-    hour < 22 ? "Good evening" : "Winding down";
+    hour < 5
+      ? "Burning the midnight oil"
+      : hour < 12
+        ? "Good morning"
+        : hour < 17
+          ? "Good afternoon"
+          : hour < 22
+            ? "Good evening"
+            : "Winding down";
 
   // "Monday, 15th June 2026" — IST-aware ordinal date.
   const dateLabel = formatDateWithWeekday(new Date());
@@ -33,16 +38,12 @@ export default async function DashboardPage() {
             className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/15 blur-3xl"
           />
           <div className="relative">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground">
-              {dateLabel}
-            </p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">{dateLabel}</p>
             <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">
               {greeting}
               {firstName ? `, ${firstName}` : ""}.
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Here&apos;s where you stand today.
-            </p>
+            <p className="mt-1 text-sm text-muted-foreground">Here&apos;s where you stand today.</p>
           </div>
         </section>
 

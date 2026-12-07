@@ -19,9 +19,7 @@ const VALID: ReadonlySet<AiProviderId> = new Set<AiProviderId>([
   "groq",
 ]);
 
-export async function getUserAiProvider(
-  userId: string,
-): Promise<AiProviderId | null> {
+export async function getUserAiProvider(userId: string): Promise<AiProviderId | null> {
   const row = await prisma.user.findUnique({
     where: { id: userId },
     select: { aiProvider: true },

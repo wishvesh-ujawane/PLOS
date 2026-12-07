@@ -59,9 +59,7 @@ test.describe("M13 — Finance Tracker", () => {
     expect(row?.archived).toBe(false);
   });
 
-  test("category create rejects duplicate (userId, name, kind)", async ({
-    authedRequest,
-  }) => {
+  test("category create rejects duplicate (userId, name, kind)", async ({ authedRequest }) => {
     const first = await authedRequest.post("/api/finance/categories", {
       data: { name: "Food", kind: "EXPENSE" },
     });
@@ -226,12 +224,8 @@ test.describe("M13 — Finance Tracker", () => {
       },
     });
 
-    const budgets = await (
-      await authedRequest.get(`/api/finance/budgets?month=${month}`)
-    ).json();
-    const budgetForCat = budgets.items.find(
-      (b: { categoryId: string }) => b.categoryId === cat.id,
-    );
+    const budgets = await (await authedRequest.get(`/api/finance/budgets?month=${month}`)).json();
+    const budgetForCat = budgets.items.find((b: { categoryId: string }) => b.categoryId === cat.id);
     expect(budgetForCat).toBeTruthy();
     expect(Number(budgetForCat.spent)).toBeGreaterThanOrEqual(1200);
   });

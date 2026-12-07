@@ -33,9 +33,7 @@ export function AIPlanReviewPanel({ proposal, pending, onAccept, onDiscard }: Pr
     [proposal.blocks],
   );
 
-  const [selected, setSelected] = useState<Set<string>>(
-    () => new Set(sorted.map((b) => b.id)),
-  );
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(sorted.map((b) => b.id)));
 
   function toggle(id: string) {
     setSelected((prev) => {
@@ -73,27 +71,16 @@ export function AIPlanReviewPanel({ proposal, pending, onAccept, onDiscard }: Pr
               </Badge>
             </div>
             {proposal.summary && (
-              <p className="mt-1 max-w-prose text-sm text-muted-foreground">
-                {proposal.summary}
-              </p>
+              <p className="mt-1 max-w-prose text-sm text-muted-foreground">{proposal.summary}</p>
             )}
           </div>
         </div>
 
         <div className="flex shrink-0 gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onDiscard}
-            disabled={pending}
-          >
+          <Button variant="ghost" size="sm" onClick={onDiscard} disabled={pending}>
             <X className="mr-1.5 h-4 w-4" /> Discard
           </Button>
-          <Button
-            size="sm"
-            onClick={handleAccept}
-            disabled={pending || selectedCount === 0}
-          >
+          <Button size="sm" onClick={handleAccept} disabled={pending || selectedCount === 0}>
             <Check className="mr-1.5 h-4 w-4" />
             {pending ? "Saving…" : `Accept ${selectedCount}`}
           </Button>
@@ -114,7 +101,9 @@ export function AIPlanReviewPanel({ proposal, pending, onAccept, onDiscard }: Pr
       {sorted.length === 0 ? (
         <div className="flex flex-col items-center gap-2 p-8 text-center text-sm text-muted-foreground">
           <Trash2 className="h-6 w-6" />
-          <p>The AI didn&apos;t propose any blocks (everything collided with your existing schedule).</p>
+          <p>
+            The AI didn&apos;t propose any blocks (everything collided with your existing schedule).
+          </p>
         </div>
       ) : (
         <ul className="divide-y divide-border">
@@ -155,9 +144,7 @@ export function AIPlanReviewPanel({ proposal, pending, onAccept, onDiscard }: Pr
                       {meta.label}
                     </Badge>
                   </div>
-                  {b.reason && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">{b.reason}</p>
-                  )}
+                  {b.reason && <p className="mt-0.5 text-xs text-muted-foreground">{b.reason}</p>}
                 </div>
               </li>
             );

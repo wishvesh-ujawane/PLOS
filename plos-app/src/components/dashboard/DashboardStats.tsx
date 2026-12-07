@@ -92,10 +92,7 @@ export function DashboardStats() {
               thickness={8}
             />
           )}
-          <Link
-            href="/tasks"
-            className="text-xs font-medium text-primary hover:underline"
-          >
+          <Link href="/tasks" className="text-xs font-medium text-primary hover:underline">
             Open →
           </Link>
         </CardContent>
@@ -185,10 +182,7 @@ export function DashboardStats() {
         <CardHeader className="pb-1">
           <CardTitle className="inline-flex items-center gap-2 text-sm">
             <AlertTriangle
-              className={cn(
-                "h-4 w-4",
-                stalled.length > 0 ? "text-amber-400" : "text-emerald-400",
-              )}
+              className={cn("h-4 w-4", stalled.length > 0 ? "text-amber-400" : "text-emerald-400")}
             />{" "}
             Stalled projects
           </CardTitle>

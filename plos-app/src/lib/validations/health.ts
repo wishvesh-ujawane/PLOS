@@ -1,13 +1,6 @@
 import { z } from "zod";
 
-export const HealthTypeEnum = z.enum([
-  "STEPS",
-  "SLEEP",
-  "WATER",
-  "WORKOUT",
-  "WEIGHT",
-  "MOOD",
-]);
+export const HealthTypeEnum = z.enum(["STEPS", "SLEEP", "WATER", "WORKOUT", "WEIGHT", "MOOD"]);
 
 export const healthLogCreateSchema = z.object({
   type: HealthTypeEnum,
@@ -19,7 +12,10 @@ export const healthLogCreateSchema = z.object({
 
 export const healthLogUpdateSchema = z.object({
   type: HealthTypeEnum.optional(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   value: z.number().optional(),
   unit: z.string().max(20).nullable().optional(),
   note: z.string().max(500).nullable().optional(),

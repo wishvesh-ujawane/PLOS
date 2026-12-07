@@ -10,19 +10,9 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Bot, Check, Cpu, Lock, Loader2 } from "lucide-react";
-import {
-  useAiProvider,
-  useUpdateAiProvider,
-  type AiProviderId,
-} from "@/hooks/useAiProvider";
+import { useAiProvider, useUpdateAiProvider, type AiProviderId } from "@/hooks/useAiProvider";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 type Choice = "default" | AiProviderId;
@@ -70,8 +60,7 @@ export function AIProviderSection() {
     setSelected(data.aiProvider ?? "default");
   }, [data]);
 
-  const dirty =
-    data !== undefined && selected !== (data.aiProvider ?? "default");
+  const dirty = data !== undefined && selected !== (data.aiProvider ?? "default");
 
   async function save() {
     try {
@@ -90,11 +79,11 @@ export function AIProviderSection() {
           AI Provider
         </CardTitle>
         <CardDescription>
-          Choose which AI engine answers your chat, planner, and patches. The
-          choice applies to every AI feature for your account.{" "}
+          Choose which AI engine answers your chat, planner, and patches. The choice applies to
+          every AI feature for your account.{" "}
           <span className="block mt-1 text-amber-600 dark:text-amber-400">
-            Cloud providers send your messages to a third party. Choose Ollama
-            for local-only privacy (home PC required).
+            Cloud providers send your messages to a third party. Choose Ollama for local-only
+            privacy (home PC required).
           </span>
         </CardDescription>
       </CardHeader>
@@ -129,13 +118,7 @@ export function AIProviderSection() {
                         ? "Ollama provider is unreachable from this deploy."
                         : "Not configured on this deploy (no API key)."
                   }
-                  icon={
-                    p.isLocal ? (
-                      <Cpu className="h-4 w-4" />
-                    ) : (
-                      <Bot className="h-4 w-4" />
-                    )
-                  }
+                  icon={p.isLocal ? <Cpu className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
                   enabled={enabled}
                   selected={selected === p.id}
                   onSelect={() => enabled && setSelected(p.id)}
@@ -191,9 +174,7 @@ function ChoiceRow({
       onClick={onSelect}
       className={cn(
         "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
-        enabled
-          ? "hover:bg-accent cursor-pointer"
-          : "cursor-not-allowed opacity-50",
+        enabled ? "hover:bg-accent cursor-pointer" : "cursor-not-allowed opacity-50",
         selected && enabled ? "border-primary bg-accent" : "border-input",
       )}
     >
@@ -211,9 +192,7 @@ function ChoiceRow({
         <span className="flex items-center gap-2 text-sm font-medium">
           {icon}
           {label}
-          {!enabled ? (
-            <Lock className="h-3 w-3 text-muted-foreground" />
-          ) : null}
+          {!enabled ? <Lock className="h-3 w-3 text-muted-foreground" /> : null}
         </span>
         <span className="block text-xs text-muted-foreground">{hint}</span>
       </span>

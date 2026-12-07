@@ -20,11 +20,7 @@ export async function GET(req: NextRequest) {
         ...(kind && { kind: kind as "FACT" | "PREFERENCE" | "CONTEXT" | "GOAL" }),
         ...(q && { content: { contains: q, mode: "insensitive" as const } }),
       },
-      orderBy: [
-        { pinned: "desc" },
-        { salience: "desc" },
-        { updatedAt: "desc" },
-      ],
+      orderBy: [{ pinned: "desc" }, { salience: "desc" }, { updatedAt: "desc" }],
       take: 500,
     });
 

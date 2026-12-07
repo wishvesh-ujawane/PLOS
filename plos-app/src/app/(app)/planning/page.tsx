@@ -2,14 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Settings2,
-  Sparkles,
-  Target,
-} from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Settings2, Sparkles, Target } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,11 +14,7 @@ import { WorkModeSelector } from "@/components/planning/WorkModeSelector";
 import { TemplateEditor } from "@/components/planning/TemplateEditor";
 import { PlannerAiPatch } from "@/components/planning/PlannerAiPatch";
 import { usePlanningDay, type PlanningBlock } from "@/hooks/usePlanningDay";
-import {
-  useCreateTimeBlock,
-  type TimeBlockItem,
-  type WorkMode,
-} from "@/hooks/useTimeBlocks";
+import { useCreateTimeBlock, type TimeBlockItem, type WorkMode } from "@/hooks/useTimeBlocks";
 import { autoWorkMode } from "@/lib/planning/timeBlocks";
 import { formatDateWithWeekday } from "@/lib/utils";
 
@@ -217,8 +206,8 @@ export default function PlanningPage() {
       {showTemplate && (
         <>
           <Card className="border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
-            Edits here apply to <strong>every</strong> {mode} day going forward — your existing per-date
-            tweaks (the blocks you&apos;ve saved or that Ollama added) stay untouched.
+            Edits here apply to <strong>every</strong> {mode} day going forward — your existing
+            per-date tweaks (the blocks you&apos;ve saved or that Ollama added) stay untouched.
           </Card>
           <TemplateEditor workMode={mode} />
         </>
@@ -251,7 +240,8 @@ export default function PlanningPage() {
             <div>
               <p className="font-medium">No template for {mode} yet</p>
               <p className="text-xs text-muted-foreground">
-                Edit the template above to design your typical {mode} day — it&apos;ll show up here automatically.
+                Edit the template above to design your typical {mode} day — it&apos;ll show up here
+                automatically.
               </p>
             </div>
             <div className="flex gap-2">

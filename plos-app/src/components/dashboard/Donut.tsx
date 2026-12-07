@@ -79,10 +79,7 @@ export function Donut({
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-xl font-semibold leading-none">
           {safeValue}
-          <span className="text-muted-foreground/70 text-sm">
-            {" "}
-            / {safeTotal}
-          </span>
+          <span className="text-muted-foreground/70 text-sm"> / {safeTotal}</span>
         </span>
         {caption ? (
           <span className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground">

@@ -23,7 +23,4 @@ export const LEGACY_SESSION_COOKIE_NAMES = [
 ] as const;
 
 /** Every cookie name that should count as "user has a session". */
-export const SESSION_COOKIE_NAMES = [
-  SESSION_COOKIE_NAME,
-  ...LEGACY_SESSION_COOKIE_NAMES,
-] as const;
+export const SESSION_COOKIE_NAMES = [SESSION_COOKIE_NAME, ...LEGACY_SESSION_COOKIE_NAMES] as const;

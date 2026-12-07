@@ -8,7 +8,11 @@ export const habitCreateSchema = z.object({
   workModes: z.array(WorkModeEnum).max(4).optional().default([]),
   isRitual: z.boolean().optional().default(false),
   ritualType: z.enum(["morning", "evening"]).nullable().optional(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional()
+    .or(z.literal("")),
   order: z.number().int().optional(),
 });
 

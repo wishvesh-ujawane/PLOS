@@ -22,7 +22,5 @@ export const config = {
   // Protect pages only. API routes handle auth via requireUserId().
   // /login, /forgot, /reset, /verify are auth flow pages — must be reachable
   // without a session.
-  matcher: [
-    "/((?!api|login|forgot|reset|verify|_next/static|_next/image|favicon.ico|icons).*)",
-  ],
+  matcher: ["/((?!api|login|forgot|reset|verify|_next/static|_next/image|favicon.ico|icons).*)"],
 };

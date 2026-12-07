@@ -48,7 +48,13 @@ function toDateInput(iso: string | null): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-export function TaskFormDialog({ open, onOpenChange, task, defaultProjectId, defaultTodayFlag }: Props) {
+export function TaskFormDialog({
+  open,
+  onOpenChange,
+  task,
+  defaultProjectId,
+  defaultTodayFlag,
+}: Props) {
   const isEdit = !!task;
   const [form, setForm] = useState<FormState>(emptyForm);
   const createMut = useCreateTask();
@@ -157,7 +163,8 @@ export function TaskFormDialog({ open, onOpenChange, task, defaultProjectId, def
             <option value="">— No project (Inbox) —</option>
             {projects?.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.emoji ? `${p.emoji} ` : ""}{p.title}
+                {p.emoji ? `${p.emoji} ` : ""}
+                {p.title}
               </option>
             ))}
           </Select>

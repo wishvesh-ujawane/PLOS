@@ -16,12 +16,7 @@ import type {
 // ─── Domain types (wire-shapes — all Decimals come back as strings) ──────────
 
 export type FinanceAccountKind =
-  | "CHECKING"
-  | "SAVINGS"
-  | "CREDIT_CARD"
-  | "CASH"
-  | "INVESTMENT"
-  | "LOAN";
+  "CHECKING" | "SAVINGS" | "CREDIT_CARD" | "CASH" | "INVESTMENT" | "LOAN";
 
 export type FinanceCategoryKind = "INCOME" | "EXPENSE";
 export type FinanceTransactionKind = "INCOME" | "EXPENSE" | "TRANSFER";
@@ -61,12 +56,19 @@ export interface FinanceTransaction {
   tags: string[];
   transferToAccountId: string | null;
   account: { id: string; name: string; kind: FinanceAccountKind; currency: string };
-  category:
-    | { id: string; name: string; kind: FinanceCategoryKind; color: string; icon: string }
-    | null;
-  transferToAccount:
-    | { id: string; name: string; kind: FinanceAccountKind; currency: string }
-    | null;
+  category: {
+    id: string;
+    name: string;
+    kind: FinanceCategoryKind;
+    color: string;
+    icon: string;
+  } | null;
+  transferToAccount: {
+    id: string;
+    name: string;
+    kind: FinanceAccountKind;
+    currency: string;
+  } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -118,9 +120,7 @@ export function useFinanceAccounts(includeArchived = false) {
   return useQuery({
     queryKey: ["finance", "accounts", { includeArchived }],
     queryFn: () =>
-      api<FinanceAccount[]>(
-        `/api/finance/accounts${includeArchived ? "?includeArchived=1" : ""}`,
-      ),
+      api<FinanceAccount[]>(`/api/finance/accounts${includeArchived ? "?includeArchived=1" : ""}`),
   });
 }
 
@@ -146,10 +146,9 @@ export function useDeleteFinanceAccount() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      api<{ ok: true } | { error: string; archived: true }>(
-        `/api/finance/accounts/${id}`,
-        { method: "DELETE" },
-      ),
+      api<{ ok: true } | { error: string; archived: true }>(`/api/finance/accounts/${id}`, {
+        method: "DELETE",
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["finance"] }),
   });
 }
@@ -165,8 +164,7 @@ export function useFinanceCategories(
   const qs = qp.toString();
   return useQuery({
     queryKey: ["finance", "categories", filters],
-    queryFn: () =>
-      api<FinanceCategory[]>(`/api/finance/categories${qs ? `?${qs}` : ""}`),
+    queryFn: () => api<FinanceCategory[]>(`/api/finance/categories${qs ? `?${qs}` : ""}`),
   });
 }
 
@@ -195,10 +193,9 @@ export function useDeleteFinanceCategory() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      api<{ ok: true } | { error: string; archived: true }>(
-        `/api/finance/categories/${id}`,
-        { method: "DELETE" },
-      ),
+      api<{ ok: true } | { error: string; archived: true }>(`/api/finance/categories/${id}`, {
+        method: "DELETE",
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["finance"] }),
   });
 }
@@ -229,10 +226,7 @@ export function useFinanceTransactions(filters: TransactionFilters = {}) {
   const qs = qp.toString();
   return useQuery({
     queryKey: ["finance", "transactions", filters],
-    queryFn: () =>
-      api<TransactionsResponse>(
-        `/api/finance/transactions${qs ? `?${qs}` : ""}`,
-      ),
+    queryFn: () => api<TransactionsResponse>(`/api/finance/transactions${qs ? `?${qs}` : ""}`),
   });
 }
 
@@ -275,8 +269,7 @@ export function useBudgets(month?: string) {
   const qs = month ? `?month=${encodeURIComponent(month)}` : "";
   return useQuery({
     queryKey: ["finance", "budgets", { month: month ?? null }],
-    queryFn: () =>
-      api<{ items: Budget[]; month: string }>(`/api/finance/budgets${qs}`),
+    queryFn: () => api<{ items: Budget[]; month: string }>(`/api/finance/budgets${qs}`),
   });
 }
 

@@ -10,12 +10,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bot, Trophy, Compass, Crosshair, Lock, Check, ChevronDown } from "lucide-react";
-import {
-  PERSONA_LIST,
-  getPersona,
-  type Persona,
-  type PersonaId,
-} from "@/lib/ai/personas";
+import { PERSONA_LIST, getPersona, type Persona, type PersonaId } from "@/lib/ai/personas";
 import { cn } from "@/lib/utils";
 
 const ICONS = {

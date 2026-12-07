@@ -73,9 +73,7 @@ export function NudgePanel() {
     <section className="space-y-2">
       <header className="flex items-center gap-2">
         <Bell className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-sm font-semibold text-muted-foreground">
-          For you ({nudges.length})
-        </h2>
+        <h2 className="text-sm font-semibold text-muted-foreground">For you ({nudges.length})</h2>
       </header>
       <div className="grid gap-2 md:grid-cols-2">
         {nudges.map((n) => {
@@ -89,25 +87,15 @@ export function NudgePanel() {
               )}
             >
               <div className="flex items-start gap-3">
-                <Icon
-                  className={cn(
-                    "mt-0.5 h-4 w-4 shrink-0",
-                    SEVERITY_ICON_COLOR[n.severity],
-                  )}
-                />
+                <Icon className={cn("mt-0.5 h-4 w-4 shrink-0", SEVERITY_ICON_COLOR[n.severity])} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="font-medium leading-tight">{n.title}</p>
                     {n.source === "AI" ? (
-                      <Sparkles
-                        className="h-3 w-3 text-violet-400"
-                        aria-label="AI rephrased"
-                      />
+                      <Sparkles className="h-3 w-3 text-violet-400" aria-label="AI rephrased" />
                     ) : null}
                   </div>
-                  <p className="mt-1 text-muted-foreground leading-snug">
-                    {n.body}
-                  </p>
+                  <p className="mt-1 text-muted-foreground leading-snug">{n.body}</p>
                   {n.linkUrl ? (
                     <Link
                       href={n.linkUrl}

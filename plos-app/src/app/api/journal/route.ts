@@ -59,12 +59,10 @@ export async function PUT(req: NextRequest) {
       data.contentJson ??
       ({
         type: "doc",
-        content: contentText
-          .split("\n")
-          .map((line) => ({
-            type: "paragraph",
-            content: line.length > 0 ? [{ type: "text", text: line }] : [],
-          })),
+        content: contentText.split("\n").map((line) => ({
+          type: "paragraph",
+          content: line.length > 0 ? [{ type: "text", text: line }] : [],
+        })),
       } as const);
 
     const entry = await prisma.journal.upsert({

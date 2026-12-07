@@ -17,7 +17,7 @@ interface Props {
 const SUGGESTIONS = [
   "Block 30 min at 6:30pm to call mom",
   "Move my workout to 7am tomorrow",
-  "Make \"ship report\" my top priority today",
+  'Make "ship report" my top priority today',
   "Add 1 hour of reading after dinner",
 ];
 
@@ -43,7 +43,9 @@ export function PlannerAiPatch({ date, className }: Props) {
       setLastRejections(res.rejections ?? []);
       setMessage("");
       const appliedCount =
-        res.applied.created.length + res.applied.moved.length + (res.applied.prioritiesUpdated ? 1 : 0);
+        res.applied.created.length +
+        res.applied.moved.length +
+        (res.applied.prioritiesUpdated ? 1 : 0);
       if (appliedCount === 0) {
         toast.message("AI replied but didn't change your day.");
       } else {

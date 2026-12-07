@@ -15,13 +15,7 @@ import {
   type HealthType,
   type HealthSummary,
 } from "@/hooks/useHealth";
-import {
-  Footprints,
-  Moon,
-  Droplets,
-  Dumbbell,
-  Plus,
-} from "lucide-react";
+import { Footprints, Moon, Droplets, Dumbbell, Plus } from "lucide-react";
 import { cn, todayIsoIst } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -131,24 +125,16 @@ export function HealthDashboard() {
   );
 }
 
-function StatCard({
-  def,
-  data,
-  onAdd,
-}: {
-  def: StatDef;
-  data: HealthSummary;
-  onAdd: () => void;
-}) {
+function StatCard({ def, data, onAdd }: { def: StatDef; data: HealthSummary; onAdd: () => void }) {
   const today = data.today;
   const value =
     def.key === "STEPS"
       ? today.steps
       : def.key === "SLEEP"
-      ? today.sleep
-      : def.key === "WATER"
-      ? today.water
-      : today.workout;
+        ? today.sleep
+        : def.key === "WATER"
+          ? today.water
+          : today.workout;
   const pct = def.goal ? Math.min(100, Math.round((value / def.goal) * 100)) : 0;
   const Icon = def.icon;
 
@@ -203,9 +189,7 @@ function WeeklyBarChart({ def, data }: { def: StatDef; data: HealthSummary }) {
           <h3 className="text-sm font-medium">{def.label} · 7 days</h3>
         </div>
         {def.goal ? (
-          <span className="text-[11px] text-muted-foreground">
-            goal {def.format(def.goal)}
-          </span>
+          <span className="text-[11px] text-muted-foreground">goal {def.format(def.goal)}</span>
         ) : null}
       </div>
       <div className="flex h-32 items-end gap-1.5">
@@ -303,12 +287,7 @@ function LogDialog({
           </div>
           <div>
             <Label htmlFor="h-date">Date</Label>
-            <Input
-              id="h-date"
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <Input id="h-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </div>
         </div>
         <div>

@@ -19,8 +19,22 @@ export type SavedAs =
   | { kind: "habit_log"; id: string; title: string; date: string; completed: boolean }
   | { kind: "task_today"; id: string; title: string }
   | { kind: "task_done"; id: string; title: string }
-  | { kind: "expense"; id: string; amount: string; currency: string; account: string; category: string | null }
-  | { kind: "income"; id: string; amount: string; currency: string; account: string; category: string | null }
+  | {
+      kind: "expense";
+      id: string;
+      amount: string;
+      currency: string;
+      account: string;
+      category: string | null;
+    }
+  | {
+      kind: "income";
+      id: string;
+      amount: string;
+      currency: string;
+      account: string;
+      category: string | null;
+    }
   | { kind: "budget"; id: string; amount: string; category: string; month: string }
   | { kind: "error"; error: string };
 
@@ -67,9 +81,7 @@ export function useChatSession(id: string | null) {
     queryKey: ["chat-session", id],
     enabled: Boolean(id),
     queryFn: () =>
-      api<{ session: ChatSessionDetail }>(`/api/ai/sessions/${id}`).then(
-        (r) => r.session,
-      ),
+      api<{ session: ChatSessionDetail }>(`/api/ai/sessions/${id}`).then((r) => r.session),
     // Poll every 2s while the conversation is in a pending state — the last
     // persisted message is a USER row with no following ASSISTANT, meaning
     // the server is still mid-stream / mid-extraction (possibly from a
@@ -123,8 +135,7 @@ export function useUpdateChatSession() {
 export function useDeleteChatSession() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api<{ ok: true }>(`/api/ai/sessions/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/ai/sessions/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["chat-sessions"] }),
   });
 }

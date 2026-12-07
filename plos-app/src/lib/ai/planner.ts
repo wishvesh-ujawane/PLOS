@@ -23,11 +23,7 @@ import { complete } from "@/lib/ai";
 import { getUserAiProvider } from "./userPref";
 import type { AiProviderId } from "./types";
 import { buildUserContext } from "@/lib/ai/context";
-import {
-  DEFAULT_TEMPLATES,
-  autoWorkMode,
-  minToHHMM,
-} from "@/lib/planning/timeBlocks";
+import { DEFAULT_TEMPLATES, autoWorkMode, minToHHMM } from "@/lib/planning/timeBlocks";
 import {
   planProposalBlockSchema,
   type PlanProposal,
@@ -51,7 +47,8 @@ export class AiPlannerError extends Error {
 
 // ─── Prompt ────────────────────────────────────────────────────────────────
 
-const SYSTEM_PROMPT = `You are PLOS Day Planner — a focused scheduling assistant inside the user's Personal Life OS.
+const SYSTEM_PROMPT =
+  `You are PLOS Day Planner — a focused scheduling assistant inside the user's Personal Life OS.
 
 Your one job: design a calm, realistic, time-blocked day plan and return ONE JSON object.
 
@@ -154,9 +151,7 @@ const MAX_RANGE_DAYS = 7;
  * empty proposal with a note explaining what went wrong, and the rest of
  * the week continues. The caller can re-run any failed day from the UI.
  */
-export async function proposeDayPlanRange(
-  opts: RangeProposeOptions,
-): Promise<PlanProposal[]> {
+export async function proposeDayPlanRange(opts: RangeProposeOptions): Promise<PlanProposal[]> {
   const dates = enumerateDates(opts.startDate, opts.endDate);
   if (dates.length === 0) {
     throw new AiPlannerError("Date range is empty.");
@@ -177,8 +172,7 @@ export async function proposeDayPlanRange(
     const date = dates[i];
     const dateObj = parseIsoDate(date);
     const workMode =
-      opts.workModeByDate?.[date] ??
-      (await resolveWorkMode(opts.userId, dateObj, undefined));
+      opts.workModeByDate?.[date] ?? (await resolveWorkMode(opts.userId, dateObj, undefined));
 
     try {
       const proposal = await proposeDayWithContext({
@@ -231,9 +225,7 @@ interface ProposeWithContextOptions {
   aiProvider?: AiProviderId | null;
 }
 
-async function proposeDayWithContext(
-  opts: ProposeWithContextOptions,
-): Promise<PlanProposal> {
+async function proposeDayWithContext(opts: ProposeWithContextOptions): Promise<PlanProposal> {
   const dateObj = parseIsoDate(opts.date);
 
   const [template, existingBlocks] = await Promise.all([
@@ -383,7 +375,11 @@ function buildUserPrompt(input: {
       "Already-planned earlier days in this range (for continuity — do NOT copy the same blocks; build on / vary them):",
     );
     for (const d of input.priorDays) {
-      const titles = d.blocks.map((b) => b.title).filter(Boolean).slice(0, 8).join(" · ");
+      const titles = d.blocks
+        .map((b) => b.title)
+        .filter(Boolean)
+        .slice(0, 8)
+        .join(" · ");
       lines.push(`- ${d.date}: ${titles || "(empty)"}`);
     }
   }
@@ -392,10 +388,7 @@ function buildUserPrompt(input: {
   return lines.join("\n");
 }
 
-async function runPlanner(
-  userPrompt: string,
-  aiProvider: AiProviderId | null,
-): Promise<string> {
+async function runPlanner(userPrompt: string, aiProvider: AiProviderId | null): Promise<string> {
   try {
     const res = await complete(
       {
@@ -409,10 +402,7 @@ async function runPlanner(
     );
     return res.text;
   } catch (err) {
-    throw new AiPlannerError(
-      err instanceof Error ? err.message : "AI provider call failed.",
-      err,
-    );
+    throw new AiPlannerError(err instanceof Error ? err.message : "AI provider call failed.", err);
   }
 }
 

@@ -71,7 +71,9 @@ export function TemplateEditor({ workMode }: Props) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={reset}>Reset</Button>
+          <Button type="button" variant="outline" size="sm" onClick={reset}>
+            Reset
+          </Button>
           <Button type="button" size="sm" onClick={save} disabled={upsert.isPending}>
             {upsert.isPending ? "Saving…" : "Save"}
           </Button>
@@ -80,24 +82,40 @@ export function TemplateEditor({ workMode }: Props) {
 
       <div className="space-y-2">
         {slots.map((slot, idx) => (
-          <div key={slot.id} className="grid grid-cols-12 items-end gap-2 rounded-md border border-border/60 bg-card/40 p-2">
+          <div
+            key={slot.id}
+            className="grid grid-cols-12 items-end gap-2 rounded-md border border-border/60 bg-card/40 p-2"
+          >
             <div className="col-span-4">
               <Label className="text-[10px] uppercase">Title</Label>
               <Input value={slot.title} onChange={(e) => update(idx, { title: e.target.value })} />
             </div>
             <div className="col-span-2">
               <Label className="text-[10px] uppercase">Start</Label>
-              <Input type="time" value={minToHHMM(slot.startMin)} onChange={(e) => update(idx, { startMin: hhmmToMin(e.target.value) })} />
+              <Input
+                type="time"
+                value={minToHHMM(slot.startMin)}
+                onChange={(e) => update(idx, { startMin: hhmmToMin(e.target.value) })}
+              />
             </div>
             <div className="col-span-2">
               <Label className="text-[10px] uppercase">End</Label>
-              <Input type="time" value={minToHHMM(slot.endMin)} onChange={(e) => update(idx, { endMin: hhmmToMin(e.target.value) })} />
+              <Input
+                type="time"
+                value={minToHHMM(slot.endMin)}
+                onChange={(e) => update(idx, { endMin: hhmmToMin(e.target.value) })}
+              />
             </div>
             <div className="col-span-3">
               <Label className="text-[10px] uppercase">Kind</Label>
-              <Select value={slot.kind} onChange={(e) => update(idx, { kind: e.target.value as BlockKind })}>
+              <Select
+                value={slot.kind}
+                onChange={(e) => update(idx, { kind: e.target.value as BlockKind })}
+              >
                 {BLOCK_KINDS.map((k) => (
-                  <option key={k} value={k}>{BLOCK_KIND_META[k].label}</option>
+                  <option key={k} value={k}>
+                    {BLOCK_KIND_META[k].label}
+                  </option>
                 ))}
               </Select>
             </div>

@@ -195,27 +195,44 @@ function LearningCard({ item, onEdit }: { item: LearningItem; onEdit: () => void
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <Badge
-              variant={item.status === "COMPLETED" ? "success" : item.status === "ACTIVE" ? "default" : "muted"}
+              variant={
+                item.status === "COMPLETED"
+                  ? "success"
+                  : item.status === "ACTIVE"
+                    ? "default"
+                    : "muted"
+              }
             >
               {item.status[0] + item.status.slice(1).toLowerCase()}
             </Badge>
-            {item.level ? <span className="text-[11px] text-muted-foreground">{item.level}</span> : null}
+            {item.level ? (
+              <span className="text-[11px] text-muted-foreground">{item.level}</span>
+            ) : null}
           </div>
           <h3 className="mt-2 font-medium leading-tight">{item.title}</h3>
-          {item.provider ? (
-            <p className="text-xs text-muted-foreground">{item.provider}</p>
-          ) : null}
+          {item.provider ? <p className="text-xs text-muted-foreground">{item.provider}</p> : null}
         </div>
         <div className="flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
           {item.status !== "COMPLETED" && (
-            <Button size="icon" variant="ghost" className="h-7 w-7" onClick={complete} title="Mark complete">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-7 w-7"
+              onClick={complete}
+              title="Mark complete"
+            >
               <CheckCircle2 className="h-3.5 w-3.5" />
             </Button>
           )}
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={onEdit}>
             <Pencil className="h-3.5 w-3.5" />
           </Button>
-          <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" onClick={onDelete}>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+          >
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -225,7 +242,9 @@ function LearningCard({ item, onEdit }: { item: LearningItem; onEdit: () => void
         <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>Progress</span>
           <span className="font-medium text-foreground">
-            {item.doneUnits !== null && item.totalUnits ? `${item.doneUnits}/${item.totalUnits} · ` : ""}
+            {item.doneUnits !== null && item.totalUnits
+              ? `${item.doneUnits}/${item.totalUnits} · `
+              : ""}
             {item.progress}%
           </span>
         </div>
@@ -237,10 +256,22 @@ function LearningCard({ item, onEdit }: { item: LearningItem; onEdit: () => void
         </div>
         {item.status === "ACTIVE" && (
           <div className="flex gap-1">
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => bump(-10)} disabled={item.progress === 0}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={() => bump(-10)}
+              disabled={item.progress === 0}
+            >
               −10
             </Button>
-            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => bump(10)} disabled={item.progress === 100}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-6 px-2 text-xs"
+              onClick={() => bump(10)}
+              disabled={item.progress === 100}
+            >
               +10
             </Button>
           </div>
@@ -328,7 +359,11 @@ function LearningFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={isEdit ? "Edit item" : "New learning item"}>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEdit ? "Edit item" : "New learning item"}
+    >
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
           <Label htmlFor="l-title">Title</Label>
@@ -344,7 +379,11 @@ function LearningFormDialog({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <Label htmlFor="l-type">Type</Label>
-            <Select id="l-type" value={type} onChange={(e) => setType(e.target.value as LearningType)}>
+            <Select
+              id="l-type"
+              value={type}
+              onChange={(e) => setType(e.target.value as LearningType)}
+            >
               <option value="COURSE">Course</option>
               <option value="BOOK">Book</option>
               <option value="SKILL">Skill</option>
@@ -353,7 +392,11 @@ function LearningFormDialog({
           </div>
           <div>
             <Label htmlFor="l-status">Status</Label>
-            <Select id="l-status" value={status} onChange={(e) => setStatus(e.target.value as LearningStatus)}>
+            <Select
+              id="l-status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as LearningStatus)}
+            >
               <option value="ACTIVE">Active</option>
               <option value="COMPLETED">Completed</option>
               <option value="PAUSED">Paused</option>

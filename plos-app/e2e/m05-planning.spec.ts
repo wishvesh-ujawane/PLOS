@@ -79,18 +79,10 @@ test.describe("M5 — Daily Planning", () => {
     });
     expect(put.ok()).toBe(true);
     const planBody = await put.json();
-    expect(planBody.topPriorities).toEqual([
-      "Ship M5 tests",
-      "Review PR",
-      "Walk the dog",
-    ]);
+    expect(planBody.topPriorities).toEqual(["Ship M5 tests", "Review PR", "Walk the dog"]);
 
     const day = await (await authedRequest.get(`/api/planning/day?date=${date}`)).json();
-    expect(day.topPriorities).toEqual([
-      "Ship M5 tests",
-      "Review PR",
-      "Walk the dog",
-    ]);
+    expect(day.topPriorities).toEqual(["Ship M5 tests", "Review PR", "Walk the dog"]);
   });
 
   /* ── /api/planning/day ────────────────────────────────────────────── */
@@ -121,9 +113,7 @@ test.describe("M5 — Daily Planning", () => {
     const today = todayIsoIst();
     const body = await (await authedRequest.get(`/api/planning/day?date=${today}`)).json();
     for (let i = 1; i < body.blocks.length; i++) {
-      expect(body.blocks[i].startMin).toBeGreaterThanOrEqual(
-        body.blocks[i - 1].startMin,
-      );
+      expect(body.blocks[i].startMin).toBeGreaterThanOrEqual(body.blocks[i - 1].startMin);
     }
   });
 
@@ -207,8 +197,7 @@ test.describe("M5 — Daily Planning", () => {
     for (let s = 0; s <= 1440 - 30; s += 30) {
       const e = s + 30;
       const overlaps = before.blocks.some(
-        (b: { startMin: number; endMin: number }) =>
-          s < b.endMin && e > b.startMin,
+        (b: { startMin: number; endMin: number }) => s < b.endMin && e > b.startMin,
       );
       if (!overlaps) {
         window = { startMin: s, endMin: e };
@@ -233,18 +222,14 @@ test.describe("M5 — Daily Planning", () => {
 
     const after = await (await authedRequest.get(`/api/planning/day?date=${date}`)).json();
     expect(after.blocks.length).toBe(baseline + 1);
-    const mine = after.blocks.find(
-      (b: { title: string }) => b.title === "free-slot-by-test",
-    );
+    const mine = after.blocks.find((b: { title: string }) => b.title === "free-slot-by-test");
     expect(mine).toBeTruthy();
     expect(mine.persistent).toBe(true);
   });
 
   /* ── Validation ───────────────────────────────────────────────────── */
 
-  test("POST /api/time-blocks with endMin <= startMin returns 4xx", async ({
-    authedRequest,
-  }) => {
+  test("POST /api/time-blocks with endMin <= startMin returns 4xx", async ({ authedRequest }) => {
     const res = await authedRequest.post(`/api/time-blocks`, {
       data: {
         date: todayIsoIst(),
@@ -287,18 +272,14 @@ test.describe("M5 — Daily Planning", () => {
     expect(patch.ok()).toBe(true);
 
     const after = await (await authedRequest.get(`/api/planning/day?date=${date}`)).json();
-    const mine = after.blocks.find(
-      (b: { id: string }) => b.id === created.id,
-    );
+    const mine = after.blocks.find((b: { id: string }) => b.id === created.id);
     expect(mine).toBeTruthy();
     expect(mine.startMin).toBe(14 * 60);
     expect(mine.endMin).toBe(15 * 60);
 
     // Still globally sorted after the move.
     for (let i = 1; i < after.blocks.length; i++) {
-      expect(after.blocks[i].startMin).toBeGreaterThanOrEqual(
-        after.blocks[i - 1].startMin,
-      );
+      expect(after.blocks[i].startMin).toBeGreaterThanOrEqual(after.blocks[i - 1].startMin);
     }
   });
 
@@ -349,26 +330,20 @@ test.describe("M5 — Daily Planning", () => {
       })
     ).json();
 
-    const overridden = await (
-      await authedRequest.get(`/api/planning/day?date=${date}`)
-    ).json();
-    expect(
-      overridden.blocks.some((b: { title: string }) => b.title === "soon-to-be-deleted"),
-    ).toBe(true);
+    const overridden = await (await authedRequest.get(`/api/planning/day?date=${date}`)).json();
+    expect(overridden.blocks.some((b: { title: string }) => b.title === "soon-to-be-deleted")).toBe(
+      true,
+    );
 
     // Delete the override.
     const del = await authedRequest.delete(`/api/time-blocks/${created.id}`);
     expect(del.ok()).toBe(true);
 
     // The template slot should be back.
-    const restored = await (
-      await authedRequest.get(`/api/planning/day?date=${date}`)
-    ).json();
+    const restored = await (await authedRequest.get(`/api/planning/day?date=${date}`)).json();
     const restoredSlot = restored.blocks.find(
       (b: { startMin: number; endMin: number; persistent: boolean }) =>
-        b.startMin === target.startMin &&
-        b.endMin === target.endMin &&
-        !b.persistent,
+        b.startMin === target.startMin && b.endMin === target.endMin && !b.persistent,
     );
     expect(restoredSlot).toBeTruthy();
     expect(restoredSlot.title).toBe(target.title);

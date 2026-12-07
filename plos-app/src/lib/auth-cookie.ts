@@ -1,10 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import {
-  SESSION_COOKIE_NAME,
-  LEGACY_SESSION_COOKIE_NAMES,
-} from "@/lib/auth-cookie-names";
+import { SESSION_COOKIE_NAME, LEGACY_SESSION_COOKIE_NAMES } from "@/lib/auth-cookie-names";
 
 const SESSION_DAYS = 30;
 
@@ -66,5 +63,3 @@ export function readSessionCookie(req: NextRequest): string | undefined {
   }
   return undefined;
 }
-
-

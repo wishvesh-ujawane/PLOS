@@ -185,8 +185,7 @@ export async function POST(req: NextRequest) {
         occurredAt,
         note: data.note ? data.note : null,
         tags: normaliseTags(data.tags),
-        transferToAccountId:
-          data.kind === "TRANSFER" ? (data.transferToAccountId ?? null) : null,
+        transferToAccountId: data.kind === "TRANSFER" ? (data.transferToAccountId ?? null) : null,
       },
       include: txInclude,
     });

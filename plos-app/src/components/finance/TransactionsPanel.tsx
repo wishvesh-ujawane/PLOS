@@ -26,11 +26,7 @@ import {
   type FinanceTransactionKind,
 } from "@/hooks/useFinance";
 import { cn } from "@/lib/utils";
-import {
-  formatCurrency,
-  formatDateTime,
-  istCurrentMonthClient,
-} from "./formatters";
+import { formatCurrency, formatDateTime, istCurrentMonthClient } from "./formatters";
 import { CategoryIcon } from "./CategoriesPanel";
 import { TransactionFormDialog } from "./TransactionFormDialog";
 
@@ -269,11 +265,7 @@ function TxCard({
             }}
           >
             {tx.category ? (
-              <CategoryIcon
-                name={tx.category.icon}
-                color={tx.category.color}
-                className="h-4 w-4"
-              />
+              <CategoryIcon name={tx.category.icon} color={tx.category.color} className="h-4 w-4" />
             ) : (
               <KindIcon kind={tx.kind} className="h-4 w-4 text-muted-foreground" />
             )}
@@ -284,7 +276,9 @@ function TxCard({
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {tx.account.name}
-              {tx.kind === "TRANSFER" && tx.transferToAccount ? ` → ${tx.transferToAccount.name}` : ""}
+              {tx.kind === "TRANSFER" && tx.transferToAccount
+                ? ` → ${tx.transferToAccount.name}`
+                : ""}
             </div>
             {tx.note && (
               <div className="mt-0.5 truncate text-xs text-muted-foreground">{tx.note}</div>
@@ -292,7 +286,9 @@ function TxCard({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className={`font-mono text-sm font-semibold tabular-nums ${amountColorClass(tx.kind)}`}>
+          <div
+            className={`font-mono text-sm font-semibold tabular-nums ${amountColorClass(tx.kind)}`}
+          >
             {amountPrefix(tx.kind)}
             {formatCurrency(tx.amount, tx.currency)}
           </div>
@@ -335,7 +331,11 @@ function TxRow({
             }}
           >
             {tx.category ? (
-              <CategoryIcon name={tx.category.icon} color={tx.category.color} className="h-3.5 w-3.5" />
+              <CategoryIcon
+                name={tx.category.icon}
+                color={tx.category.color}
+                className="h-3.5 w-3.5"
+              />
             ) : (
               <KindIcon kind={tx.kind} className="h-3.5 w-3.5 text-muted-foreground" />
             )}
@@ -356,13 +356,22 @@ function TxRow({
           )}
         </div>
       </td>
-      <td className="max-w-[24ch] truncate px-3 py-2 text-xs text-muted-foreground">{tx.note ?? ""}</td>
-      <td className={`whitespace-nowrap px-3 py-2 text-right font-mono text-sm tabular-nums ${amountColorClass(tx.kind)}`}>
+      <td className="max-w-[24ch] truncate px-3 py-2 text-xs text-muted-foreground">
+        {tx.note ?? ""}
+      </td>
+      <td
+        className={`whitespace-nowrap px-3 py-2 text-right font-mono text-sm tabular-nums ${amountColorClass(tx.kind)}`}
+      >
         {amountPrefix(tx.kind)}
         {formatCurrency(tx.amount, tx.currency)}
       </td>
       <td className="px-3 py-2 text-right">
-        <Button size="icon" variant="ghost" onClick={() => onEdit(tx)} aria-label="Edit transaction">
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={() => onEdit(tx)}
+          aria-label="Edit transaction"
+        >
           <Pencil className="h-3.5 w-3.5" />
         </Button>
         <Button

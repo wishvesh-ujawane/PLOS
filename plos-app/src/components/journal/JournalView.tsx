@@ -79,7 +79,12 @@ export function JournalView() {
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="sm" onClick={() => setDate((d) => shiftDay(d, -1))} aria-label="Previous day">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDate((d) => shiftDay(d, -1))}
+              aria-label="Previous day"
+            >
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <input
@@ -88,7 +93,12 @@ export function JournalView() {
               onChange={(e) => setDate(e.target.value)}
               className="rounded-md border border-input bg-background px-3 py-1.5 text-sm"
             />
-            <Button variant="ghost" size="sm" onClick={() => setDate((d) => shiftDay(d, 1))} aria-label="Next day">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setDate((d) => shiftDay(d, 1))}
+              aria-label="Next day"
+            >
               <ChevronRight className="h-4 w-4" />
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setDate(todayISO())}>
@@ -102,7 +112,9 @@ export function JournalView() {
 
         <header>
           <h1 className="text-xl font-semibold">{fmtPretty(date)}</h1>
-          <p className="text-xs text-muted-foreground">{wordCount} words {dirty && "· unsaved"}</p>
+          <p className="text-xs text-muted-foreground">
+            {wordCount} words {dirty && "· unsaved"}
+          </p>
         </header>
 
         <div className="flex flex-wrap gap-1.5">
@@ -116,7 +128,9 @@ export function JournalView() {
               }}
               className={
                 "rounded-md border px-2.5 py-1 text-base transition " +
-                (mood === m ? "border-primary bg-primary/15" : "border-input hover:border-primary/60")
+                (mood === m
+                  ? "border-primary bg-primary/15"
+                  : "border-input hover:border-primary/60")
               }
             >
               {m}
@@ -149,7 +163,9 @@ export function JournalView() {
             className="pl-8"
           />
         </div>
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recent</h2>
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          Recent
+        </h2>
         <ul className="space-y-1">
           {recent?.map((r) => {
             const day = typeof r.date === "string" ? r.date.slice(0, 10) : "";

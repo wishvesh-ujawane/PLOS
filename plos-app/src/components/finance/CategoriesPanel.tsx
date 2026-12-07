@@ -200,7 +200,12 @@ function CategoryRow({
         {category.archived && <Badge variant="secondary">Archived</Badge>}
       </div>
       <div className="flex shrink-0 items-center">
-        <Button size="icon" variant="ghost" onClick={() => onEdit(category)} aria-label="Edit category">
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={() => onEdit(category)}
+          aria-label="Edit category"
+        >
           <Pencil className="h-3.5 w-3.5" />
         </Button>
         <Button

@@ -99,7 +99,9 @@ export function AccountFormDialog({ open, onOpenChange, account }: Props) {
       open={open}
       onOpenChange={onOpenChange}
       title={isEdit ? "Edit account" : "New account"}
-      description={isEdit ? "Update account details." : "Add a bank, card, wallet, or other account."}
+      description={
+        isEdit ? "Update account details." : "Add a bank, card, wallet, or other account."
+      }
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <div className="space-y-1.5">

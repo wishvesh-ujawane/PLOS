@@ -158,9 +158,7 @@ function ChatSidebar({
               <Loader2 className="h-3 w-3 animate-spin" /> Loading…
             </div>
           ) : sessions.length === 0 ? (
-            <div className="px-2 py-4 text-xs text-muted-foreground">
-              No conversations yet.
-            </div>
+            <div className="px-2 py-4 text-xs text-muted-foreground">No conversations yet.</div>
           ) : (
             <>
               {grouped.pinned.length > 0 && (
@@ -176,9 +174,7 @@ function ChatSidebar({
                       onSelect={() => onSelect(s.id)}
                       onStartEdit={() => startEdit(s)}
                       onCommitEdit={commitEdit}
-                      onTogglePin={() =>
-                        updateMut.mutate({ id: s.id, pinned: !s.pinned })
-                      }
+                      onTogglePin={() => updateMut.mutate({ id: s.id, pinned: !s.pinned })}
                       onDelete={() => {
                         if (confirm(`Delete chat "${s.title}"?`)) {
                           deleteMut.mutate(s.id, {
@@ -207,9 +203,7 @@ function ChatSidebar({
                           onSelect={() => onSelect(s.id)}
                           onStartEdit={() => startEdit(s)}
                           onCommitEdit={commitEdit}
-                          onTogglePin={() =>
-                            updateMut.mutate({ id: s.id, pinned: !s.pinned })
-                          }
+                          onTogglePin={() => updateMut.mutate({ id: s.id, pinned: !s.pinned })}
                           onDelete={() => {
                             if (confirm(`Delete chat "${s.title}"?`)) {
                               deleteMut.mutate(s.id, {
@@ -232,13 +226,7 @@ function ChatSidebar({
   );
 }
 
-function SidebarGroup({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
+function SidebarGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="mb-3">
       <div className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
@@ -302,9 +290,7 @@ function SessionRow({
     <div
       className={cn(
         "group relative flex items-center gap-1 rounded-md pl-2 pr-1 py-1.5 text-sm transition-colors",
-        active
-          ? "bg-accent text-accent-foreground"
-          : "hover:bg-accent/60 text-foreground/85",
+        active ? "bg-accent text-accent-foreground" : "hover:bg-accent/60 text-foreground/85",
       )}
     >
       {editing ? (
@@ -405,9 +391,7 @@ function MenuItem({
       onClick={onClick}
       className={cn(
         "flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm transition-colors",
-        destructive
-          ? "text-destructive hover:bg-destructive/10"
-          : "hover:bg-accent",
+        destructive ? "text-destructive hover:bg-destructive/10" : "hover:bg-accent",
       )}
     >
       <Icon className="h-3.5 w-3.5" />
@@ -420,7 +404,12 @@ function MenuItem({
 
 const SAVED_META: Record<
   SavedAs["kind"],
-  { label: string; icon: React.ElementType; href?: (s: SavedAs) => string; variant: "outline" | "secondary" }
+  {
+    label: string;
+    icon: React.ElementType;
+    href?: (s: SavedAs) => string;
+    variant: "outline" | "secondary";
+  }
 > = {
   backlog: { label: "backlog", icon: Bookmark, href: () => "/backlog", variant: "outline" },
   task: { label: "task", icon: CheckSquare, href: () => "/tasks", variant: "outline" },
@@ -433,8 +422,18 @@ const SAVED_META: Record<
   habit_log: { label: "logged", icon: CalendarCheck, href: () => "/habits", variant: "outline" },
   task_today: { label: "today", icon: Sun, href: () => "/tasks", variant: "outline" },
   task_done: { label: "done", icon: CheckCircle2, href: () => "/tasks", variant: "outline" },
-  expense: { label: "expense", icon: TrendingDown, href: () => "/finance?tab=transactions", variant: "outline" },
-  income: { label: "income", icon: TrendingUp, href: () => "/finance?tab=transactions", variant: "outline" },
+  expense: {
+    label: "expense",
+    icon: TrendingDown,
+    href: () => "/finance?tab=transactions",
+    variant: "outline",
+  },
+  income: {
+    label: "income",
+    icon: TrendingUp,
+    href: () => "/finance?tab=transactions",
+    variant: "outline",
+  },
   budget: { label: "budget", icon: Target, href: () => "/finance?tab=budgets", variant: "outline" },
   error: { label: "error", icon: AlertCircle, variant: "secondary" },
 };
@@ -488,11 +487,7 @@ function SavedChip({ saved }: { saved: SavedAs }) {
                       ? `Budget · ${saved.category} · ${formatMoneyForChip(saved.amount, "INR")} for ${formatBudgetMonth(saved.month)}`
                       : `${meta.label}: ${saved.title}`;
   const body = (
-    <Badge
-      variant={meta.variant}
-      className="gap-1 max-w-full truncate text-[11px]"
-      title={label}
-    >
+    <Badge variant={meta.variant} className="gap-1 max-w-full truncate text-[11px]" title={label}>
       <Icon className="h-3 w-3 shrink-0" />
       <span className="truncate">{label}</span>
     </Badge>
@@ -536,7 +531,12 @@ function MessageBubble({
           <Icon className="h-4 w-4" />
         </div>
       )}
-      <div className={cn("flex max-w-[min(92%,720px)] flex-col gap-1.5 md:max-w-[min(80%,720px)]", isUser && "items-end")}>
+      <div
+        className={cn(
+          "flex max-w-[min(92%,720px)] flex-col gap-1.5 md:max-w-[min(80%,720px)]",
+          isUser && "items-end",
+        )}
+      >
         <div
           className={cn(
             "whitespace-pre-wrap wrap-break-word rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
@@ -564,9 +564,7 @@ function MessageBubble({
               )}
             </>
           )}
-          {error && (
-            <div className="mt-1 text-xs text-destructive">{error}</div>
-          )}
+          {error && <div className="mt-1 text-xs text-destructive">{error}</div>}
         </div>
         {actions && actions.length > 0 && (
           <div className="flex flex-wrap gap-1">
@@ -582,15 +580,9 @@ function MessageBubble({
             disabled={!canRetry}
             className={cn(
               "inline-flex w-fit items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors",
-              canRetry
-                ? "hover:bg-accent hover:text-foreground"
-                : "cursor-not-allowed opacity-40",
+              canRetry ? "hover:bg-accent hover:text-foreground" : "cursor-not-allowed opacity-40",
             )}
-            title={
-              canRetry
-                ? "Regenerate this reply"
-                : "Wait for the current reply to finish"
-            }
+            title={canRetry ? "Regenerate this reply" : "Wait for the current reply to finish"}
           >
             <RotateCw className="h-3 w-3" />
             <span>Retry</span>
@@ -615,13 +607,7 @@ const INTRO_SUGGESTIONS = [
   "Remember that I'm a Next.js developer",
 ];
 
-function IntroCard({
-  personaId,
-  onPick,
-}: {
-  personaId: PersonaId;
-  onPick: (s: string) => void;
-}) {
+function IntroCard({ personaId, onPick }: { personaId: PersonaId; onPick: (s: string) => void }) {
   const persona = getPersona(personaId);
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 py-8 text-center">
@@ -667,9 +653,7 @@ export function ChatPanel() {
   // with — switching means starting a new chat.
   const storedPersonaId = useAppStore((s) => s.activePersonaId) as PersonaId | null;
   const setStoredPersonaId = useAppStore((s) => s.setActivePersonaId);
-  const [pendingPersonaId, setPendingPersonaId] = useState<PersonaId>(
-    storedPersonaId ?? "builder",
-  );
+  const [pendingPersonaId, setPendingPersonaId] = useState<PersonaId>(storedPersonaId ?? "builder");
 
   // Local streaming state. We merge this with persisted DB messages.
   const [draftMessages, setDraftMessages] = useState<
@@ -1020,7 +1004,7 @@ export function ChatPanel() {
               const isDraft = "streaming" in m;
               const actions = isDraft
                 ? m.actions
-                : ((m as ChatMessageRow).actionsJson as SavedAs[] | null) ?? undefined;
+                : (((m as ChatMessageRow).actionsJson as SavedAs[] | null) ?? undefined);
               const streaming = isDraft ? m.streaming : false;
               const error = isDraft ? m.error : null;
               // Retry is offered on every ASSISTANT bubble (and the user can
@@ -1039,13 +1023,7 @@ export function ChatPanel() {
                 />
               );
             })}
-            {serverPending && (
-              <MessageBubble
-                role="ASSISTANT"
-                content=""
-                streaming
-              />
-            )}
+            {serverPending && <MessageBubble role="ASSISTANT" content="" streaming />}
             {serverPending && (
               <div className="mx-auto text-[11px] text-muted-foreground">
                 Reply still generating from your previous visit… this view auto-refreshes.
@@ -1072,12 +1050,7 @@ export function ChatPanel() {
               className="max-h-40 min-h-[40px] resize-none"
             />
             {sending ? (
-              <Button
-                onClick={stop}
-                variant="destructive"
-                size="icon"
-                title="Stop"
-              >
+              <Button onClick={stop} variant="destructive" size="icon" title="Stop">
                 <StopCircle className="h-4 w-4" />
               </Button>
             ) : (
@@ -1096,9 +1069,8 @@ export function ChatPanel() {
             )}
           </div>
           <div className="mx-auto mt-1.5 max-w-3xl text-[10px] text-muted-foreground">
-            Replies stream live. Press the stop button to interrupt.
-            Feature requests, tasks, goals, ideas, journal moments and personal
-            facts are captured automatically.
+            Replies stream live. Press the stop button to interrupt. Feature requests, tasks, goals,
+            ideas, journal moments and personal facts are captured automatically.
           </div>
         </div>
       </div>

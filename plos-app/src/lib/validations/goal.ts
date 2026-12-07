@@ -22,7 +22,11 @@ export const goalCreateSchema = z.object({
   targetValue: z.number().nullable().optional(),
   currentValue: z.number().nullable().optional(),
   milestones: z.array(z.string().max(200)).optional().default([]),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/)
+    .optional()
+    .or(z.literal("")),
 });
 
 export const goalUpdateSchema = goalCreateSchema.partial().extend({
