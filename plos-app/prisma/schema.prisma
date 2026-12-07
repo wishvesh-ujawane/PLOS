@@ -207,6 +207,12 @@ enum DecidedBy {
   SYSTEM
 }
 
+enum JobStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
 enum SourceType {
   CHAT_MESSAGE
   JOURNAL
@@ -280,6 +286,7 @@ model User {
   pillars         Pillar[]
   apiTokens       ApiToken[]
   aiActions       AiAction[]
+  jobRuns         JobRun[]
 
   @@map("users")
 }
@@ -891,6 +898,30 @@ model ApiToken {
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("api_tokens")
+}
+
+/// One row per scheduled job run (DATABASE §10.4). The unique `key` (e.g.
+/// `upkeep:{date}`, `nudges:{userId}:{date}T{hour}`) makes ticks repeat-safe.
+/// CHECK (raw SQL): attempts 1–3.
+model JobRun {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  /// Registry name (src/server/jobs/registry.ts), including `tick` and `backup`.
+  job        String
+  userId     String?   @map("user_id")
+  status     JobStatus
+  attempts   Int       @default(1) @db.SmallInt
+  /// Zod `JobCounts`: numbers only, no personal data.
+  counts     Json?
+  errorCode  String?   @map("error_code")
+  startedAt  DateTime  @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([job, startedAt(sort: Desc)])
+  @@index([userId])
+  @@map("job_runs")
 }
 
 /// Every AI write and approval request (DATABASE §9.4, ARCHITECTURE §9.5). Tier 3 is never stored.

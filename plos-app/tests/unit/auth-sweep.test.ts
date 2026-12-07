@@ -120,7 +120,7 @@ describe("proxy CSRF guard", () => {
   });
 
   it("exempts secret- and token-authenticated paths", () => {
-    for (const pathname of ["/api/cron/nudges", "/api/ext/v1/ingest/planner"]) {
+    for (const pathname of ["/api/cron/tick", "/api/ext/v1/ingest/planner"]) {
       const req = new NextRequest(`${ORIGIN}${pathname}`, { method: "POST" });
       expect(proxy(req).status).toBe(200);
     }

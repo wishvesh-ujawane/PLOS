@@ -1,0 +1,221 @@
+import { NextRequest } from "next/server";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { POST as tickRoute } from "@/app/api/cron/tick/route";
+import { prisma } from "@/lib/db";
+import type { JobDefinition } from "@/server/jobs/registry";
+import { runTick } from "@/server/jobs/runner";
+
+/** IMPLEMENTATION-PLAN 5.4: jobs framework. */
+const SECRET = process.env.CRON_SECRET as string;
+// 10:00 AM IST.
+const NOW = new Date("2026-12-07T04:30:00Z");
+const DAY = 86_400_000;
+const ago = (ms: number) => new Date(NOW.getTime() - ms);
+
+let userId = "";
+
+const tick = (authorization?: string) =>
+  tickRoute(
+    new NextRequest("http://localhost:3000/api/cron/tick", {
+      method: "POST",
+      headers: authorization ? { authorization } : {},
+    }),
+  );
+
+function globalJob(name: string, run: () => Promise<Record<string, number>>): JobDefinition {
+  return { name, scope: "global", key: (ctx) => `${name}:${ctx.today}`, run };
+}
+
+beforeEach(async () => {
+  await prisma.jobRun.deleteMany();
+  await prisma.rateLimit.deleteMany();
+  await prisma.user.deleteMany();
+  userId = (await prisma.user.create({ data: { email: "jobs@example.test", passwordHash: "x" } }))
+    .id;
+});
+
+afterAll(async () => {
+  await prisma.jobRun.deleteMany();
+  await prisma.user.deleteMany();
+  await prisma.$disconnect();
+});
+
+describe("POST /api/cron/tick", () => {
+  it("rejects a missing or wrong secret without running anything", async () => {
+    expect((await tick()).status).toBe(401);
+    expect((await tick("Bearer wrong-secret")).status).toBe(401);
+    expect(await prisma.jobRun.count()).toBe(0);
+  });
+
+  it("replies 202 and records the tick", async () => {
+    const res = await tick(`Bearer ${SECRET}`);
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ ok: true, data: { accepted: true } });
+    const ticks = await prisma.jobRun.findMany({ where: { job: "tick" } });
+    expect(ticks).toHaveLength(1);
+    expect(ticks[0]).toMatchObject({ status: "SUCCEEDED", key: expect.stringMatching(/^tick:/) });
+  });
+});
+
+describe("runTick", () => {
+  it("runs each due job once, however many ticks arrive", async () => {
+    const first = await runTick(NOW);
+    expect(first).toEqual({ ran: 2, skipped: 0, failed: 0 });
+    const keys = (await prisma.jobRun.findMany({ orderBy: { key: "asc" } })).map((r) => r.key);
+    expect(keys).toEqual([
+      `nudges:${userId}:2026-12-07T10`,
+      "tick:2026-12-07T04:30Z",
+      "upkeep:2026-12-07",
+    ]);
+
+    expect(await runTick(new Date(NOW.getTime() + 5 * 60_000))).toEqual({
+      ran: 0,
+      skipped: 2,
+      failed: 0,
+    });
+    const overlapping = await Promise.all([runTick(NOW), runTick(NOW)]);
+    expect(overlapping.reduce((n, r) => n + r.ran, 0)).toBe(0);
+    expect(await prisma.jobRun.count({ where: { job: "upkeep" } })).toBe(1);
+  });
+
+  it("overlapping first ticks still run a job only once", async () => {
+    let runs = 0;
+    const job = globalJob("probe", async () => {
+      runs++;
+      return { done: 1 };
+    });
+    await Promise.all([runTick(NOW, [job]), runTick(NOW, [job]), runTick(NOW, [job])]);
+    expect(runs).toBe(1);
+  });
+
+  it("retries a failed job on later ticks, up to 3 attempts", async () => {
+    let calls = 0;
+    const flaky = globalJob("flaky", async () => {
+      calls++;
+      if (calls < 3) throw new Error("boom");
+      return { done: 1 };
+    });
+    expect(await runTick(NOW, [flaky])).toMatchObject({ failed: 1 });
+    expect(
+      await prisma.jobRun.findUniqueOrThrow({ where: { key: "flaky:2026-12-07" } }),
+    ).toMatchObject({ status: "FAILED", attempts: 1, errorCode: "Error" });
+    await runTick(NOW, [flaky]);
+    expect(await runTick(NOW, [flaky])).toMatchObject({ ran: 1 });
+    const row = await prisma.jobRun.findUniqueOrThrow({ where: { key: "flaky:2026-12-07" } });
+    expect(row).toMatchObject({
+      status: "SUCCEEDED",
+      attempts: 3,
+      errorCode: null,
+      counts: { done: 1 },
+    });
+
+    const broken = globalJob("broken", () => Promise.reject(new Error("boom")));
+    for (let i = 0; i < 4; i++) await runTick(NOW, [broken]);
+    expect(
+      await prisma.jobRun.findUniqueOrThrow({ where: { key: "broken:2026-12-07" } }),
+    ).toMatchObject({ status: "FAILED", attempts: 3 });
+  });
+
+  it("reclaims a run that crashed while RUNNING", async () => {
+    await prisma.jobRun.create({
+      data: {
+        key: "probe:2026-12-07",
+        job: "probe",
+        status: "RUNNING",
+        startedAt: ago(11 * 60_000),
+      },
+    });
+    const job = globalJob("probe", async () => ({ done: 1 }));
+    expect(await runTick(NOW, [job])).toMatchObject({ ran: 1 });
+    expect(
+      await prisma.jobRun.findUniqueOrThrow({ where: { key: "probe:2026-12-07" } }),
+    ).toMatchObject({ status: "SUCCEEDED", attempts: 2 });
+  });
+
+  it("rejects job counts that aren't plain numbers", async () => {
+    const leaky = globalJob(
+      "leaky",
+      async () => ({ note: "text" }) as unknown as Record<string, number>,
+    );
+    expect(await runTick(NOW, [leaky])).toMatchObject({ failed: 1 });
+    const row = await prisma.jobRun.findUniqueOrThrow({ where: { key: "leaky:2026-12-07" } });
+    expect(row.counts).toBeNull();
+  });
+});
+
+describe("daily upkeep", () => {
+  it("applies the retention rules (DATABASE §16)", async () => {
+    const s = (tokenHash: string, expiresAt: Date) =>
+      prisma.session.create({ data: { userId, tokenHash, expiresAt } });
+    await s("expired", ago(1000));
+    await s("live", new Date(NOW.getTime() + DAY));
+
+    await prisma.passwordResetToken.createMany({
+      data: [
+        { userId, tokenHash: "r-old", expiresAt: ago(DAY + 1000) },
+        { userId, tokenHash: "r-used", expiresAt: NOW, usedAt: ago(DAY + 1000) },
+        { userId, tokenHash: "r-recent", expiresAt: ago(1000) },
+      ],
+    });
+    const idem = { userId, requestHash: "h", responseStatus: 201, responseBody: {} };
+    await prisma.idempotencyKey.createMany({
+      data: [
+        { ...idem, key: "old", createdAt: ago(DAY + 1000) },
+        { ...idem, key: "new", createdAt: ago(1000) },
+      ],
+    });
+    await prisma.rateLimit.createMany({
+      data: [
+        { key: "old", windowStart: ago(DAY + 1000), count: 1 },
+        { key: "new", windowStart: ago(60_000), count: 1 },
+      ],
+    });
+    const nudge = { userId, kind: "x", title: "t", body: "b" };
+    await prisma.nudge.createMany({
+      data: [
+        { ...nudge, dedupeKey: "x:1", dismissedAt: ago(15 * DAY) },
+        { ...nudge, dedupeKey: "x:2", expiresAt: ago(15 * DAY) },
+        { ...nudge, dedupeKey: "x:3", actedAt: ago(13 * DAY) },
+      ],
+    });
+    const action = { userId, type: "task.create", payload: {}, sourceType: "MANUAL" as const };
+    await prisma.aiAction.createMany({
+      data: [
+        { ...action, tier: 2, status: "PENDING", expiresAt: ago(1000) },
+        { ...action, tier: 0, status: "APPLIED", createdAt: ago(366 * DAY) },
+        { ...action, tier: 0, status: "APPLIED" },
+      ],
+    });
+    await prisma.jobRun.create({
+      data: { key: "old-run", job: "upkeep", status: "SUCCEEDED", startedAt: ago(181 * DAY) },
+    });
+
+    await runTick(NOW);
+
+    expect((await prisma.session.findMany()).map((r) => r.tokenHash)).toEqual(["live"]);
+    expect((await prisma.passwordResetToken.findMany()).map((r) => r.tokenHash)).toEqual([
+      "r-recent",
+    ]);
+    expect((await prisma.idempotencyKey.findMany()).map((r) => r.key)).toEqual(["new"]);
+    expect((await prisma.rateLimit.findMany()).map((r) => r.key)).toEqual(["new"]);
+    expect((await prisma.nudge.findMany({ where: { kind: "x" } })).map((r) => r.dedupeKey)).toEqual(
+      ["x:3"],
+    );
+    expect(await prisma.aiAction.count()).toBe(2);
+    expect(await prisma.aiAction.count({ where: { status: "EXPIRED", decidedBy: "SYSTEM" } })).toBe(
+      1,
+    );
+    expect(await prisma.jobRun.count({ where: { key: "old-run" } })).toBe(0);
+    const run = await prisma.jobRun.findUniqueOrThrow({ where: { key: "upkeep:2026-12-07" } });
+    expect(run.counts).toMatchObject({
+      sessions: 1,
+      resetTokens: 2,
+      idempotencyKeys: 1,
+      rateLimits: 1,
+      nudges: 2,
+      aiActionsExpired: 1,
+      aiActionsDeleted: 1,
+      jobRuns: 1,
+    });
+  });
+});

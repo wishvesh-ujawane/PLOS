@@ -1,0 +1,56 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import { expirePendingActions } from "@/server/approvals/service";
+
+/**
+ * Daily upkeep: the DATABASE §16 retention rules for the tables that exist so
+ * far. Later phases add their tables here (import previews, memories, rankings,
+ * notification logs, AI usage).
+ */
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** The longest rate-limit window in API §11 is one day. */
+const RATE_LIMIT_MAX_WINDOW_MS = DAY_MS;
+
+export async function runUpkeep(now: Date): Promise<Record<string, number>> {
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  const twoWeeksAgo = ago(14 * DAY_MS);
+
+  const sessions = await prisma.session.deleteMany({ where: { expiresAt: { lt: now } } });
+  const resetTokens = await prisma.passwordResetToken.deleteMany({
+    where: { OR: [{ expiresAt: { lt: ago(DAY_MS) } }, { usedAt: { lt: ago(DAY_MS) } }] },
+  });
+  const idempotencyKeys = await prisma.idempotencyKey.deleteMany({
+    where: { createdAt: { lt: ago(DAY_MS) } },
+  });
+  const rateLimits = await prisma.rateLimit.deleteMany({
+    where: { windowStart: { lt: ago(RATE_LIMIT_MAX_WINDOW_MS) } },
+  });
+  const nudges = await prisma.nudge.deleteMany({
+    where: {
+      OR: [
+        { expiresAt: { lt: twoWeeksAgo } },
+        { dismissedAt: { lt: twoWeeksAgo } },
+        { actedAt: { lt: twoWeeksAgo } },
+      ],
+    },
+  });
+  const aiActionsExpired = await expirePendingActions(now);
+  const aiActionsDeleted = await prisma.aiAction.deleteMany({
+    where: { createdAt: { lt: ago(365 * DAY_MS) } },
+  });
+  const jobRuns = await prisma.jobRun.deleteMany({
+    where: { startedAt: { lt: ago(180 * DAY_MS) } },
+  });
+
+  return {
+    sessions: sessions.count,
+    resetTokens: resetTokens.count,
+    idempotencyKeys: idempotencyKeys.count,
+    rateLimits: rateLimits.count,
+    nudges: nudges.count,
+    aiActionsExpired,
+    aiActionsDeleted: aiActionsDeleted.count,
+    jobRuns: jobRuns.count,
+  };
+}

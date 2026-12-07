@@ -108,3 +108,14 @@ Since Phase 3 the stage site no longer uses `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `
 3. Supabase `plos-stage` → Table Editor → the user and task rows exist there.
 4. Production (`plos.cloud101.in`) shows none of that data and runs the same commit as before.
 5. CI: the **Migrate stage database** job succeeded after the last push (§2.3). No production secret is ever added to GitHub until go-live.
+
+### 2.6 Run scheduled jobs by hand (stage)
+Stage has no scheduler (ARCHITECTURE §16.4). To run the due jobs (daily upkeep, hourly nudges), call the tick with the **stage** `CRON_SECRET`:
+
+```powershell
+$h = @{ Authorization = "Bearer $env:STAGE_CRON_SECRET" }  # add x-vercel-protection-bypass while Deployment Protection is on
+Invoke-RestMethod -Method Post -Uri "https://<stage-url>/api/cron/tick" -Headers $h
+```
+
+- The reply is `202 { accepted: true }`; the jobs run after it. Supabase `plos-stage` → `job_runs` shows one row per run (`tick:…`, `upkeep:<date>`, `nudges:<user>:<date>T<hour>`).
+- Calling it again in the same period does nothing new: each job runs once per key. A failed run is retried by the next calls (3 attempts at most).

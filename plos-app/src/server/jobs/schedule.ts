@@ -1,0 +1,53 @@
+import { istMinutes, todayIst } from "@/lib/dates";
+
+/**
+ * Pure scheduling rules for the 5-minute tick (ARCHITECTURE §5.6, AD1). A job
+ * is "due" when it has a run key for this moment; the key names the period, so
+ * a job runs at most once per key however many ticks arrive.
+ */
+export interface JobContext {
+  now: Date;
+  /** IST calendar day of `now`. */
+  today: string;
+  /** Minutes since IST midnight. */
+  minutesIst: number;
+}
+
+export const MAX_ATTEMPTS = 3;
+/** A RUNNING row older than this is treated as crashed (function limit is 300 s). */
+export const STALE_RUN_MS = 10 * 60 * 1000;
+/** Daily upkeep runs on the first tick after 3:00 AM IST. */
+export const UPKEEP_FROM_MINUTES = 3 * 60;
+
+export function jobContext(now: Date): JobContext {
+  return { now, today: todayIst(now), minutesIst: istMinutes(now) };
+}
+
+/** `tick:2026-12-07T10:05Z`: the 5-minute UTC slot of the tick. */
+export function tickKey(now: Date): string {
+  const slot = new Date(Math.floor(now.getTime() / 300_000) * 300_000);
+  return `tick:${slot.toISOString().slice(0, 16)}Z`;
+}
+
+export function upkeepKey(ctx: JobContext): string | null {
+  return ctx.minutesIst >= UPKEEP_FROM_MINUTES ? `upkeep:${ctx.today}` : null;
+}
+
+/** Hourly per user: `nudges:{userId}:{date}T{HH}` (IST hour). */
+export function nudgesKey(ctx: JobContext, userId: string): string {
+  const hour = String(Math.floor(ctx.minutesIst / 60)).padStart(2, "0");
+  return `nudges:${userId}:${ctx.today}T${hour}`;
+}
+
+export interface RunState {
+  status: "RUNNING" | "SUCCEEDED" | "FAILED";
+  attempts: number;
+  startedAt: Date;
+}
+
+/** Whether an existing run may be claimed again: failed, or crashed while running, with attempts left. */
+export function canRetry(run: RunState, now: Date): boolean {
+  if (run.attempts >= MAX_ATTEMPTS) return false;
+  if (run.status === "FAILED") return true;
+  return run.status === "RUNNING" && now.getTime() - run.startedAt.getTime() > STALE_RUN_MS;
+}
