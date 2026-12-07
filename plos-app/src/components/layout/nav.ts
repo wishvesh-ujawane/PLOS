@@ -37,6 +37,8 @@ export interface NavItem {
   interim?: boolean;
   /** Extra path prefixes that mark this item active. */
   match?: string[];
+  /** Shows a count badge (DESIGN §7.1: Approvals). */
+  badge?: "approvals";
 }
 
 export interface NavGroup {
@@ -100,7 +102,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "AI",
     items: [
       { href: "/chat", label: "Chat", icon: MessageSquare },
-      { href: "/approvals", label: "Approvals", icon: CheckCheck, hidden: true },
+      { href: "/approvals", label: "Approvals", icon: CheckCheck, badge: "approvals" },
     ],
   },
 ];

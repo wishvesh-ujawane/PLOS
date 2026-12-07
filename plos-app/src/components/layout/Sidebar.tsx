@@ -4,7 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PillarDot } from "@/components/ui/badge";
+import { CountBadge, PillarDot } from "@/components/ui/badge";
+import { useApprovalCount } from "@/features/approvals/use-approvals";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAppStore } from "@/store/useAppStore";
 import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
@@ -14,6 +15,11 @@ import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
  * when collapsed (remembered). Groups have eyebrow labels; the active item has
  * `accent-soft`, `accent` text and a 3 px left rule. Hidden on mobile.
  */
+function NavBadge({ item }: { item: NavItem }) {
+  const count = useApprovalCount();
+  return item.badge === "approvals" ? <CountBadge count={count} label="waiting" /> : null;
+}
+
 function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
   const pathname = usePathname();
   const active = isActive(item, pathname);
@@ -36,6 +42,11 @@ function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
         <Icon aria-hidden="true" className="size-5 shrink-0" />
         {expanded ? <span className="flex-1 truncate">{item.label}</span> : null}
         {expanded && item.pillar ? <PillarDot pillar={item.pillar} /> : null}
+        {item.badge ? (
+          <span className={expanded ? undefined : "absolute right-1 top-0.5"}>
+            <NavBadge item={item} />
+          </span>
+        ) : null}
       </Link>
     </Tooltip>
   );

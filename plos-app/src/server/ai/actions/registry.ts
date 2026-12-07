@@ -1,0 +1,124 @@
+import "server-only";
+import { z, type ZodType } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { AppError } from "@/lib/errors";
+import { isIsoDate, toDbDate } from "@/lib/dates";
+
+/**
+ * Action registry (ARCHITECTURE §9.5). Each type declares its payload schema,
+ * how it is applied through the normal data rules (ownership re-checked) and
+ * how it is undone. Tiers come from `risk.ts`, never from here or the model.
+ * Types that aren't registered can't be applied.
+ */
+export type ApprovalType = "TASK" | "GOAL" | "MEMORY" | "MONEY" | "HEALTH" | "PEOPLE" | "PLANNING";
+
+export interface ApplyContext {
+  userId: string;
+  actionId: string;
+  tx: Prisma.TransactionClient;
+}
+
+export interface Applied {
+  targetType: string;
+  targetId: string;
+  undoData?: Prisma.InputJsonValue;
+}
+
+export interface ActionDefinition<P> {
+  type: string;
+  schema: ZodType<P>;
+  /** Short title for Approvals and "Why this?". */
+  title: (payload: P) => string;
+  /** Filter group in Approvals (API §7.16). */
+  approvalType: (payload: P) => ApprovalType;
+  apply: (ctx: ApplyContext, payload: P) => Promise<Applied>;
+  /** Reverses a tier-1 action; throws CONFLICT if the owner changed the target since. */
+  undo?: (
+    ctx: ApplyContext,
+    target: { targetId: string | null; undoData: unknown },
+  ) => Promise<void>;
+}
+
+const MONEY_HINT = /(₹|\b(buy|pay|invest|sip|loan|emi|borrow|lend|budget|spend)\w*)/i;
+const HEALTH_HINT = /\b(medicine|medication|dose|doctor|symptom|lab|blood test|mg)\b/i;
+
+const taskCreate = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    notes: z.string().max(5000).optional(),
+    projectId: z.string().min(1).optional(),
+    dueDate: z.string().refine(isIsoDate, "Use a real date (YYYY-MM-DD).").optional(),
+    today: z.boolean().optional(),
+    priority: z.enum(["P1", "P2", "P3", "P4"]).optional(),
+    pillarKey: z.string().optional(),
+    personId: z.string().optional(),
+  })
+  .strict();
+type TaskCreate = z.infer<typeof taskCreate>;
+
+const taskUndoData = z.object({ updatedAt: z.string() });
+
+const TASK_CREATE: ActionDefinition<TaskCreate> = {
+  type: "task.create",
+  schema: taskCreate,
+  title: (p) => p.title,
+  approvalType: (p) =>
+    p.personId || p.pillarKey === "RELATIONSHIPS"
+      ? "PEOPLE"
+      : p.pillarKey === "FINANCE" || MONEY_HINT.test(p.title)
+        ? "MONEY"
+        : HEALTH_HINT.test(p.title)
+          ? "HEALTH"
+          : "TASK",
+  apply: async ({ userId, tx }, p) => {
+    if (p.projectId) {
+      const project = await tx.project.findFirst({
+        where: { id: p.projectId, userId },
+        select: { id: true },
+      });
+      if (!project) throw new AppError("NOT_FOUND", "The project for this task doesn't exist.");
+    }
+    const task = await tx.task.create({
+      data: {
+        userId,
+        title: p.title,
+        notes: p.notes ?? null,
+        projectId: p.projectId ?? null,
+        dueDate: p.dueDate ? toDbDate(p.dueDate) : null,
+        todayFlag: p.today ?? false,
+        priority: p.priority ?? "P3",
+      },
+      select: { id: true, updatedAt: true },
+    });
+    return {
+      targetType: "task",
+      targetId: task.id,
+      undoData: { updatedAt: task.updatedAt.toISOString() },
+    };
+  },
+  undo: async ({ userId, tx }, { targetId, undoData }) => {
+    if (!targetId) return;
+    const task = await tx.task.findFirst({
+      where: { id: targetId, userId },
+      select: { updatedAt: true },
+    });
+    if (!task) return; // Already deleted by the owner: nothing to undo.
+    const stored = taskUndoData.safeParse(undoData);
+    if (!stored.success || task.updatedAt.toISOString() !== stored.data.updatedAt) {
+      throw new AppError("CONFLICT", "You've changed this task since, so it can't be undone.");
+    }
+    await tx.task.delete({ where: { id: targetId } });
+  },
+};
+
+const REGISTRY = new Map<string, ActionDefinition<unknown>>([
+  [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
+]);
+
+export function getAction(type: string): ActionDefinition<unknown> | undefined {
+  return REGISTRY.get(type);
+}
+
+export function registeredTypes(): string[] {
+  return [...REGISTRY.keys()];
+}

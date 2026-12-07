@@ -15,7 +15,7 @@ describe("navigation config (DESIGN §7.1)", () => {
 
   it("never shows destinations whose pages don't exist yet", () => {
     const hrefs = visibleGroups().flatMap((g) => g.items.map((i) => i.href));
-    for (const missing of ["/inbox", "/businesses", "/approvals", "/pillars/health"]) {
+    for (const missing of ["/inbox", "/businesses", "/pillars/health"]) {
       expect(hrefs).not.toContain(missing);
     }
     expect(visibleGroups().map((g) => g.label)).not.toContain("Pillars");

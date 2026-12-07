@@ -7,11 +7,13 @@
 // Prisma 7: Rust-free client generated into src/ (not committed). Connection
 // URLs live in prisma.config.ts; the app connects through src/lib/prisma-client.ts.
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
   // CommonJS output: package.json has no "type": "module", and Playwright and
   // tsx load TypeScript as CommonJS (no import.meta).
-  moduleFormat = "cjs"
+  moduleFormat    = "cjs"
+  // Partial indexes declared in the schema (Prisma 7.4+), so the CI drift check sees them.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -197,6 +199,33 @@ enum TokenScope {
   READ_ALL
 }
 
+enum AiActionStatus {
+  APPLIED
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  UNDONE
+  FAILED
+}
+
+enum DecidedBy {
+  AUTO
+  OWNER
+  SYSTEM
+}
+
+enum SourceType {
+  CHAT_MESSAGE
+  JOURNAL
+  DAILY_ENTRY
+  REVIEW
+  PROFILE_IMPORT
+  IMPORT_BATCH
+  JOB
+  MANUAL
+}
+
 enum ThemePref {
   SYSTEM
   LIGHT
@@ -258,6 +287,7 @@ model User {
   idempotencyKeys IdempotencyKey[]
   pillars         Pillar[]
   apiTokens       ApiToken[]
+  aiActions       AiAction[]
 
   @@map("users")
 }
@@ -865,4 +895,36 @@ model ApiToken {
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("api_tokens")
+}
+
+/// Every AI write and approval request (DATABASE §9.4, ARCHITECTURE §9.5). Tier 3 is never stored.
+/// CHECKs (raw SQL): tier 0–2; undo_until only for tier 1; PENDING needs expires_at.
+model AiAction {
+  id         String         @id @default(cuid())
+  userId     String         @map("user_id")
+  /// Action registry key, e.g. "task.create".
+  type       String
+  tier       Int            @db.SmallInt
+  status     AiActionStatus
+  /// Zod schema per action type (src/server/ai/actions/registry.ts).
+  payload    Json
+  reason     String?
+  sourceType SourceType     @map("source_type")
+  sourceId   String?        @map("source_id")
+  targetType String?        @map("target_type")
+  targetId   String?        @map("target_id")
+  undoData   Json?          @map("undo_data")
+  undoUntil  DateTime?      @map("undo_until") @db.Timestamptz(3)
+  expiresAt  DateTime?      @map("expires_at") @db.Timestamptz(3)
+  decidedBy  DecidedBy?     @map("decided_by")
+  decidedAt  DateTime?      @map("decided_at") @db.Timestamptz(3)
+  errorCode  String?        @map("error_code")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt], map: "ai_actions_pending_idx", where: raw("status = 'PENDING'"))
+  @@index([userId, sourceType, sourceId])
+  @@map("ai_actions")
 }

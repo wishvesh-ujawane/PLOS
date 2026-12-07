@@ -37,7 +37,7 @@
 | JSON | `jsonb` only for: derived caches, immutable snapshots, AI payloads, rich-text documents and small settings objects. Each `jsonb` column has a named Zod schema in the code (listed per table). **Never** used for data that is filtered, joined or constrained |
 | Soft delete | Only where the PRD needs history or restore (`archived_at`). Everything else is hard-deleted |
 | Standard columns | Marked **[std]**: `id`, `user_id`, `created_at`, `updated_at`. Append-only tables use **[std-ro]**: `id`, `user_id`, `created_at` |
-| Checks / partial indexes | Prisma can't declare `CHECK` constraints or partial indexes, so they're added as raw SQL inside the same migration (§11) |
+| Checks / partial indexes | Prisma can't declare `CHECK` constraints, so they're added as raw SQL inside the same migration (§11). Partial indexes are declared in `schema.prisma` with the `partialIndexes` preview feature (`where: raw(...)`), so drift checks cover them |
 
 ---
 
@@ -870,7 +870,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `finance_categories` goal key ⇒ SAVING_TRANSFER
   - `learning_items` exam/voucher rules
   - `ai_actions` undo/expiry rules
-- **Partial unique indexes:**
+- **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
   - `nudges` one open per dedupe key
 - `users.email` lower-case check.

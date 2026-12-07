@@ -114,6 +114,39 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
   throw new ApiError(res.status, fallbackCode, message, requestId);
 }
 
+/** Like `apiFetch`, but keeps the list `meta` (`nextCursor`, `total`) from the envelope. */
+export async function apiFetchList<T>(
+  url: string,
+  options: Omit<ApiFetchOptions, "method" | "body"> = {},
+): Promise<{ data: T; meta: Record<string, unknown> }> {
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    credentials: "same-origin",
+    signal: options.signal,
+  }).catch((err: unknown) => {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw ApiError.network();
+  });
+  const json = (await res.json().catch(() => null)) as
+    | { ok: true; data: T; meta?: Record<string, unknown> }
+    | { ok: false; error: { code: string; message: string } }
+    | null;
+  if (res.ok && json && json.ok) return { data: json.data, meta: json.meta ?? {} };
+  if (json && !json.ok) {
+    throw new ApiError(
+      res.status,
+      json.error.code,
+      json.error.message,
+      res.headers.get("x-request-id") ?? undefined,
+    );
+  }
+  throw new ApiError(
+    res.status,
+    res.status === 401 ? "UNAUTHENTICATED" : "INTERNAL",
+    "Something went wrong. Your data is safe. Try again.",
+  );
+}
+
 /**
  * The app's QueryClient: API §13.3 retry policy (GET: 2 retries at 0.5 s and
  * 2 s on network/5xx; mutations never retry), 30 s freshness, and a single

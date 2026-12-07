@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import { assessTier, type RiskInput } from "./risk";
+
+const tier = (
+  type: string,
+  payload: Record<string, unknown> = {},
+  sourceType: RiskInput["sourceType"] = "CHAT_MESSAGE",
+) => assessTier({ type, payload, sourceType });
+
+describe("AI risk tiers (PRD §8.4)", () => {
+  it("tier 0: NORMAL memories, nudges and ranking", () => {
+    expect(tier("memory.create", { sensitivity: "NORMAL" })).toBe(0);
+    expect(tier("nudge.create")).toBe(0);
+    expect(tier("ranking.set")).toBe(0);
+  });
+
+  it("tier 1: low-risk creations get a 24 h undo", () => {
+    expect(tier("task.create", { title: "Draft the newsletter outline" })).toBe(1);
+    expect(tier("idea.create", { title: "A podcast about running" })).toBe(1);
+    expect(tier("today.add", { title: "Stretch for 10 minutes", pillarKey: "HEALTH" })).toBe(1);
+    expect(tier("habit.step", { title: "Read 5 pages" })).toBe(1);
+    expect(tier("learning.task", { title: "Finish module 3" })).toBe(1);
+    expect(tier("business.step", { title: "Write the landing page", effortMin: 120 })).toBe(1);
+  });
+
+  it("tier 2: spending, investing and borrowing", () => {
+    for (const title of [
+      "Buy a standing desk",
+      "Pay the ₹4,000 electricity bill",
+      "Start a SIP in the index fund",
+      "Prepay the home loan EMI",
+      "Lend Ravi some money",
+    ]) {
+      expect(tier("task.create", { title }), title).toBe(2);
+    }
+    expect(tier("task.create", { title: "Review the plan", pillarKey: "FINANCE" })).toBe(2);
+  });
+
+  it("tier 2: medical matters and other people", () => {
+    expect(tier("task.create", { title: "Take 500 mg of paracetamol" })).toBe(2);
+    expect(tier("task.create", { title: "Book a blood test at the lab" })).toBe(2);
+    expect(tier("task.create", { title: "Plan the weekend", personId: "p1" })).toBe(2);
+    expect(tier("task.create", { title: "Plan a dinner", pillarKey: "RELATIONSHIPS" })).toBe(2);
+  });
+
+  it("tier 2: goals, business stages, re-plans, sensitive memories, edits and review tasks", () => {
+    expect(tier("goal.create", { title: "Run a half marathon" })).toBe(2);
+    expect(tier("goal.update")).toBe(2);
+    expect(tier("business.stage")).toBe(2);
+    expect(tier("planning.replan")).toBe(2);
+    expect(tier("memory.create", { sensitivity: "PERSONAL" })).toBe(2);
+    expect(tier("memory.create", { sensitivity: "SENSITIVE" })).toBe(2);
+    expect(tier("memory.update")).toBe(2);
+    expect(tier("business.step", { title: "Rebuild the app", effortMin: 600 })).toBe(2);
+    expect(tier("task.create", { title: "Tidy the desk" }, "REVIEW")).toBe(2);
+  });
+
+  it("tier 3: deleting, contacting, finance transactions, settings and unknown types", () => {
+    for (const type of [
+      "task.delete",
+      "finance.transaction.create",
+      "log_expense",
+      "log_income",
+      "contact.send_email",
+      "settings.update",
+      "permissions.grant",
+      "medical.dose",
+      "something.unknown",
+    ]) {
+      expect(tier(type, { title: "x" }), type).toBe(3);
+    }
+  });
+
+  it("ignores any tier the payload claims for itself", () => {
+    expect(tier("goal.create", { tier: 0 })).toBe(2);
+    expect(tier("task.delete", { tier: 1 })).toBe(3);
+  });
+});

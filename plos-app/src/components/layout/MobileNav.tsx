@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { Sheet } from "@/components/ui/sheet";
 import { useAppStore } from "@/store/useAppStore";
 import { CaptureForm } from "./CaptureForm";
+import { CountBadge } from "@/components/ui/badge";
+import { useApprovalCount } from "@/features/approvals/use-approvals";
 import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
 
 /**
@@ -135,6 +137,10 @@ export function MobileTabBar() {
   );
 }
 
+function MoreBadge() {
+  return <CountBadge count={useApprovalCount()} label="waiting" />;
+}
+
 function MoreLink({ item }: { item: NavItem }) {
   const pathname = usePathname();
   const active = isActive(item, pathname);
@@ -150,7 +156,8 @@ function MoreLink({ item }: { item: NavItem }) {
         )}
       >
         <Icon aria-hidden="true" className="size-5 shrink-0" />
-        {item.label}
+        <span className="flex-1">{item.label}</span>
+        {item.badge === "approvals" ? <MoreBadge /> : null}
       </Link>
     </li>
   );
