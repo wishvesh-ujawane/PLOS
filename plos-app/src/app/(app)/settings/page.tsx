@@ -6,12 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { MemorySection } from "@/components/settings/MemorySection";
 import { AIProviderSection } from "@/components/settings/AIProviderSection";
+import { Switch } from "@/components/ui/field";
+import { useAppStore } from "@/store/useAppStore";
 
 export default function SettingsPage() {
   const { data } = useQuery({
     queryKey: ["me"],
     queryFn: () => api<{ data: { user: { email: string } } }>("/api/me"),
   });
+  const shortcutsEnabled = useAppStore((s) => s.shortcutsEnabled);
+  const setShortcutsEnabled = useAppStore((s) => s.setShortcutsEnabled);
 
   async function handleSignOut() {
     try {
@@ -34,6 +38,19 @@ export default function SettingsPage() {
           <Button variant="outline" onClick={handleSignOut}>
             Sign out
           </Button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Keyboard</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Switch
+            label="Single-key shortcuts"
+            description="C to capture, G then a letter to jump. Ctrl K always opens the palette. Saved on this device."
+            checked={shortcutsEnabled}
+            onChange={setShortcutsEnabled}
+          />
         </CardContent>
       </Card>
       <MemorySection />

@@ -1,30 +1,40 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { WorkMode } from "@/generated/prisma/client";
 
+/**
+ * Small UI store (no library). Device preferences persist in localStorage:
+ * the active chat persona, the collapsed sidebar and keyboard shortcuts
+ * (DESIGN §7.2, §7.5: single-letter shortcuts can be switched off).
+ */
 interface AppState {
-  // UI
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
 
-  // Mobile nav drawer (open/closed). Desktop sidebar is always visible at md+.
-  mobileNavOpen: boolean;
-  setMobileNavOpen: (v: boolean) => void;
+  captureOpen: boolean;
+  setCaptureOpen: (v: boolean) => void;
 
-  // AI
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
+
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (v: boolean) => void;
+
+  shortcutsEnabled: boolean;
+  setShortcutsEnabled: (v: boolean) => void;
+
   activePersonaId: string | null;
   setActivePersonaId: (id: string | null) => void;
-
-  // Local mirror of user.workMode (server is source of truth on load).
-  workMode: WorkMode;
-  setWorkMode: (m: WorkMode) => void;
 }
 
-type PersistedState = Pick<AppState, "activePersonaId" | "workMode">;
+type PersistedState = Pick<AppState, "activePersonaId" | "sidebarCollapsed" | "shortcutsEnabled">;
+const PERSISTED_KEYS: Array<keyof PersistedState> = [
+  "activePersonaId",
+  "sidebarCollapsed",
+  "shortcutsEnabled",
+];
 
 const STORAGE_KEY = "plos-ui";
-const WORK_MODES: readonly WorkMode[] = ["WFH", "WFO", "SATURDAY", "SUNDAY"];
 
 const listeners = new Set<() => void>();
 let hydrated = false;
@@ -33,14 +43,20 @@ let state: AppState = {
   paletteOpen: false,
   setPaletteOpen: (paletteOpen) => setState({ paletteOpen }),
 
-  mobileNavOpen: false,
-  setMobileNavOpen: (mobileNavOpen) => setState({ mobileNavOpen }),
+  captureOpen: false,
+  setCaptureOpen: (captureOpen) => setState({ captureOpen }),
+
+  moreOpen: false,
+  setMoreOpen: (moreOpen) => setState({ moreOpen }),
+
+  sidebarCollapsed: false,
+  setSidebarCollapsed: (sidebarCollapsed) => setState({ sidebarCollapsed }),
+
+  shortcutsEnabled: true,
+  setShortcutsEnabled: (shortcutsEnabled) => setState({ shortcutsEnabled }),
 
   activePersonaId: null,
   setActivePersonaId: (activePersonaId) => setState({ activePersonaId }),
-
-  workMode: "WFH",
-  setWorkMode: (workMode) => setState({ workMode }),
 };
 
 const serverState = state;
@@ -61,9 +77,10 @@ function readPersisted(): Partial<PersistedState> {
     if (typeof value.activePersonaId === "string" || value.activePersonaId === null) {
       result.activePersonaId = value.activePersonaId;
     }
-    if (typeof value.workMode === "string" && WORK_MODES.includes(value.workMode as WorkMode)) {
-      result.workMode = value.workMode as WorkMode;
-    }
+    if (typeof value.sidebarCollapsed === "boolean")
+      result.sidebarCollapsed = value.sidebarCollapsed;
+    if (typeof value.shortcutsEnabled === "boolean")
+      result.shortcutsEnabled = value.shortcutsEnabled;
     return result;
   } catch {
     return {};
@@ -74,7 +91,8 @@ function writePersisted() {
   try {
     const persisted: PersistedState = {
       activePersonaId: state.activePersonaId,
-      workMode: state.workMode,
+      sidebarCollapsed: state.sidebarCollapsed,
+      shortcutsEnabled: state.shortcutsEnabled,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
   } catch {
@@ -91,7 +109,7 @@ function hydrate() {
 function setState(patch: Partial<AppState>) {
   hydrate();
   state = { ...state, ...patch };
-  if ("activePersonaId" in patch || "workMode" in patch) writePersisted();
+  if (PERSISTED_KEYS.some((key) => key in patch)) writePersisted();
   listeners.forEach((listener) => listener());
 }
 

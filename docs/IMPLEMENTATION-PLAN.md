@@ -179,6 +179,32 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 **Dependencies:** Phase 1.3 (tokens), Phase 3 (layout uses the session). Can run *(parallel)* with Phase 5 after 4.5. **Database/API changes:** none. **Tests:** E2E + axe on the design page and the shell (desktop and Pixel 7, both themes); unit tests for the 4.6 helpers.
 **Phase done when:** DESIGN §8 components exist with all their states, the shell matches DESIGN §7 and §12, and axe is clean on the shell and the design page.
 
+**Phase 4 outcome notes (7 Dec 2026; commits 4a, 4b, 4c):**
+- **Tokens:** DESIGN `accent` now means the teal brand colour. v1 hover classes moved to `surface-sunken`. Added breakpoints `tablet`/`desktop`/`wide`, the type scale (`text-display` … `text-eyebrow`), motion easings and `tabular`. The other v1 names (`primary`, `muted`, `plos-*`) stay as aliases until each module rebuild.
+- **Components** live in `src/components/ui/*`; charts are in-house SVG (`ui/charts`). The v1 `Button`/`Card`/`Badge`/`Dialog`/`Input`/`Select` names keep working with DESIGN styling.
+- **Dialogs:**
+  - Radix returns focus only to its own trigger, so `useReturnFocus` remembers the opener.
+  - Dialogs become bottom sheets on mobile.
+  - The `/_design` page is shown only when `NODE_ENV !== "production"` or `ENABLE_DESIGN_PAGE=1` (set in CI E2E).
+- **Shell decisions (DESIGN §7):**
+  - Destinations without a page yet (pillar pages, Inbox, Businesses, Approvals) are **hidden** until their phase.
+  - Board points to `/dashboard` until Phase 8.
+  - Goals and Ideas stay in "Do" as **interim** items until Inbox and pillar pages replace them.
+  - Backlog is out of navigation (D7).
+  - The top-bar title is plain text, not an h1, until each page is rebuilt (pages keep their own h1).
+  - The work-mode switch left the top bar; Planning and the dashboard still have it.
+- **Capture** creates a title-only task (shown in Tasks → Inbox) until the Inbox module ships (Phase 6), and sends an `Idempotency-Key`.
+- **Command palette:** Go to · Create · Help. Searching items (tasks, people, …) arrives with the search API (Phase 5).
+- **Shortcuts:** the on/off switch is a device setting (localStorage) in Settings → Keyboard.
+- **Banners and theme:**
+  - An ended session shows the Session banner rather than redirecting, so unsaved input survives (API §13.3).
+  - The owner's theme (`users.theme`) is set on `<html>` by the server. Settings UI for it comes in Phase 13.
+- **Client data:** `src/lib/query.ts` (`apiFetch` handles v2 envelope and v1 JSON, `ApiError`, retry policy, `instantUpdate` rollback, `newIdempotencyKey`) and `RegionBoundary`/`QueryRegion` (skeleton after 150 ms, kept ≥300 ms).
+- **Verified locally** (PGlite + production build, with your consent to `migrate reset` on that throw-away database):
+  - 44 v2 E2E tests pass: design page, shell and auth, desktop and Pixel 7.
+  - axe is clean on the full shell page.
+  - 223 unit tests pass.
+
 ---
 
 ## Phase 5: Core model and platform services

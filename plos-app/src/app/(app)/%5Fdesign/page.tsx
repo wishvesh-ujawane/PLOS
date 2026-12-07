@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { DesignShowcase } from "@/features/design/DesignShowcase";
+import { DesignDataRegion } from "@/features/design/DesignDataRegion";
 import { DesignShowcaseMore } from "@/features/design/DesignShowcaseMore";
 
 export const metadata = { title: "Design system · PLOS" };
@@ -15,6 +16,7 @@ export default function DesignPage() {
   return (
     <DesignShowcase>
       <DesignShowcaseMore />
+      <DesignDataRegion />
     </DesignShowcase>
   );
 }

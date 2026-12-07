@@ -377,3 +377,55 @@ export function FileDrop({
 }
 
 export { controlClass };
+
+/**
+ * Switch (DESIGN §9.2): only for settings that take effect immediately. The
+ * label is clickable; state is announced as on/off.
+ */
+export function Switch({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = React.useId();
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <label htmlFor={id} className="text-body font-semibold text-ink">
+          {label}
+        </label>
+        {description ? (
+          <p id={`${id}-desc`} className="text-small text-ink-muted">
+            {description}
+          </p>
+        ) : null}
+      </div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={description ? `${id}-desc` : undefined}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors duration-[120ms]",
+          checked ? "border-accent bg-accent" : "border-line-strong bg-surface-sunken",
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            "size-5 rounded-full shadow-float transition-transform duration-[120ms]",
+            checked ? "translate-x-[22px] bg-on-accent" : "translate-x-0.5 bg-ink-muted",
+          )}
+        />
+      </button>
+    </div>
+  );
+}

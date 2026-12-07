@@ -1,0 +1,173 @@
+import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
+
+/**
+ * Client data conventions (IMPLEMENTATION-PLAN 4.6, API §3, §13.3).
+ *
+ * Query keys: `[resource, ...scope]`, e.g. `["tasks", "list", { view }]`,
+ * `["tasks", "detail", id]`, `["me"]`. Invalidate by the resource prefix.
+ * Client-safe: no server imports.
+ */
+export const queryKeys = {
+  me: () => ["me"] as const,
+  list: (resource: string, params?: Record<string, unknown>) =>
+    (params ? [resource, "list", params] : [resource, "list"]) as QueryKey,
+  detail: (resource: string, id: string) => [resource, "detail", id] as QueryKey,
+};
+
+/** An API failure with the server's error code (API §5). Never raw server text. */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+    readonly requestId?: string,
+    readonly fields?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+
+  /** Network failure: no response at all. */
+  static network(): ApiError {
+    return new ApiError(0, "NETWORK", "You're offline or PLOS can't be reached. Try again.");
+  }
+}
+
+const RETRY_DELAYS_MS = [500, 2000];
+
+/** GETs retry on network errors and 5xx only, never 4xx (API §13.3). */
+export function isRetryable(error: unknown): boolean {
+  if (error instanceof ApiError) return error.status === 0 || error.status >= 500;
+  return false;
+}
+
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  return failureCount < RETRY_DELAYS_MS.length && isRetryable(error);
+}
+
+export function retryDelay(attemptIndex: number): number {
+  return RETRY_DELAYS_MS[Math.min(attemptIndex, RETRY_DELAYS_MS.length - 1)]!;
+}
+
+/** A new `Idempotency-Key` for one user action; reuse it when the user retries. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
+}
+
+export interface ApiFetchOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  body?: unknown;
+  /** For creates (API §3.6): the same key for the first attempt and manual retries. */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+/**
+ * Fetches JSON and unwraps the API envelope (`{ ok, data }`). v1 routes still
+ * answer with bare JSON or `{ error: string }`; both are handled until every
+ * module is rebuilt. Throws `ApiError`.
+ */
+export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: options.method ?? "GET",
+      headers,
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      credentials: "same-origin",
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw ApiError.network();
+  }
+
+  const requestId = res.headers.get("x-request-id") ?? undefined;
+  const json: unknown = res.status === 204 ? null : await res.json().catch(() => null);
+  const envelope = json as
+    | { ok: true; data: T }
+    | { ok: false; error: { code: string; message: string; fields?: Record<string, string> } }
+    | { error?: string }
+    | null;
+
+  if (res.ok) {
+    if (envelope && typeof envelope === "object" && "ok" in envelope && envelope.ok === true) {
+      return envelope.data;
+    }
+    return json as T;
+  }
+
+  if (envelope && typeof envelope === "object" && "ok" in envelope && envelope.ok === false) {
+    const { code, message, fields } = envelope.error;
+    throw new ApiError(res.status, code, message, requestId, fields);
+  }
+  const fallbackCode =
+    res.status === 401 ? "UNAUTHENTICATED" : res.status >= 500 ? "INTERNAL" : "ERROR";
+  const message =
+    res.status >= 500 || !envelope || typeof (envelope as { error?: unknown }).error !== "string"
+      ? "Something went wrong. Your data is safe. Try again."
+      : (envelope as { error: string }).error;
+  throw new ApiError(res.status, fallbackCode, message, requestId);
+}
+
+/**
+ * The app's QueryClient: API §13.3 retry policy (GET: 2 retries at 0.5 s and
+ * 2 s on network/5xx; mutations never retry), 30 s freshness, and a single
+ * place to react to an ended session.
+ */
+export function createQueryClient(onUnauthenticated: () => void = () => {}): QueryClient {
+  const handle = (error: unknown) => {
+    if (error instanceof ApiError && error.status === 401) onUnauthenticated();
+  };
+  return new QueryClient({
+    queryCache: new QueryCache({ onError: handle }),
+    mutationCache: new MutationCache({ onError: handle }),
+    defaultOptions: {
+      queries: {
+        staleTime: 30_000,
+        refetchOnWindowFocus: false,
+        retry: shouldRetryQuery,
+        retryDelay,
+      },
+      mutations: { retry: false },
+    },
+  });
+}
+
+/**
+ * Instant update with rollback (DESIGN §11.1): apply the change to the cache
+ * immediately, restore the snapshot if the server fails, then refetch.
+ * Spread the result into `useMutation({ mutationFn, ...instantUpdate(...) })`.
+ */
+export function instantUpdate<TData, TVars>(
+  client: QueryClient,
+  queryKey: QueryKey,
+  apply: (current: TData | undefined, vars: TVars) => TData | undefined,
+  onRolledBack?: (error: unknown) => void,
+) {
+  return {
+    onMutate: async (vars: TVars) => {
+      await client.cancelQueries({ queryKey });
+      const previous = client.getQueryData<TData>(queryKey);
+      client.setQueryData<TData | undefined>(queryKey, (current) => apply(current, vars));
+      return { previous };
+    },
+    onError: (
+      error: unknown,
+      _vars: TVars,
+      context: { previous: TData | undefined } | undefined,
+    ) => {
+      client.setQueryData(queryKey, context?.previous);
+      onRolledBack?.(error);
+    },
+    onSettled: () => client.invalidateQueries({ queryKey }),
+  };
+}
+
+/** Skeleton timing (DESIGN §10.1): show after 150 ms; once shown keep ≥300 ms. */
+export const LOADING_DELAY_MS = 150;
+export const LOADING_MIN_MS = 300;

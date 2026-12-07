@@ -21,7 +21,13 @@ vi.mock("@/server/auth/idempotency", () => ({
 const ORIGIN = "http://localhost:3000";
 const session = (renewed = false) => ({
   sessionId: "session-1",
-  user: { id: "user-1", email: "owner@example.test", firstName: null, lastName: null },
+  user: {
+    id: "user-1",
+    email: "owner@example.test",
+    firstName: null,
+    lastName: null,
+    theme: "SYSTEM" as const,
+  },
   expiresAt: new Date("2027-01-05T00:00:00Z"),
   renewed,
 });

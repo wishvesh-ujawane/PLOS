@@ -16,6 +16,7 @@ const sessionUserSelect = {
   email: true,
   firstName: true,
   lastName: true,
+  theme: true,
 } as const;
 
 export interface SessionUser {
@@ -23,6 +24,7 @@ export interface SessionUser {
   email: string;
   firstName: string | null;
   lastName: string | null;
+  theme: "SYSTEM" | "LIGHT" | "DARK";
 }
 
 export interface ResolvedSession {

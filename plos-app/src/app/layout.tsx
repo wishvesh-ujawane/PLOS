@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
+import { getPageSession } from "@/server/auth/require";
 import "./globals.css";
 import { Providers } from "./providers";
 
@@ -43,8 +44,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // Reading the request headers renders every page per request, which the CSP
   // nonce set in proxy.ts needs (Next.js adds it to its own scripts).
   await headers();
+  // The owner's theme (DESIGN DD1) is applied on the server, so there's no flash.
+  const theme = (await getPageSession())?.user.theme;
+  const dataTheme = theme === "LIGHT" ? "light" : theme === "DARK" ? "dark" : undefined;
   return (
-    <html lang="en-IN">
+    <html lang="en-IN" data-theme={dataTheme}>
       <body>
         <Providers>{children}</Providers>
       </body>
