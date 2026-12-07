@@ -38,20 +38,27 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // DESIGN.md §12: every journey also works on a phone. v1 specs are
+      // desktop-only, so this project runs only specs tagged `@mobile`
+      // (v2 specs add the tag as each module is rebuilt).
+      name: "pixel-7",
+      use: { ...devices["Pixel 7"] },
+      grep: /@mobile/,
+    },
   ],
 
   webServer: {
-    // Use the already-built dev server. Tests assume the app is reachable.
-    // Reuse a running server when available to avoid restart noise.
-    command: "npm run dev",
+    // CI runs the production build (`next build` first); locally the dev server.
+    command: process.env.CI ? "npm run start" : "npm run dev",
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     stdout: "ignore",
     stderr: "pipe",
     env: {
-      // Force the dev server into the test DB even if started by Playwright.
-      NODE_ENV: "test",
+      // Force the server into the test DB even if started by Playwright.
+      NODE_ENV: process.env.CI ? "production" : "test",
     },
   },
 });

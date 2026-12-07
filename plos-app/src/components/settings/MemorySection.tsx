@@ -242,7 +242,7 @@ function MemoryRow({ memory }: { memory: AiMemory }) {
             className="mt-1.5 min-h-[60px] text-sm"
           />
         ) : (
-          <div className="mt-1 break-words text-sm">{memory.content}</div>
+          <div className="mt-1 wrap-break-word text-sm">{memory.content}</div>
         )}
       </div>
       {editing ? (

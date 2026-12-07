@@ -42,14 +42,14 @@ export function CommandPalette() {
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-start pt-24 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-start pt-24 bg-black/60 backdrop-blur-xs"
       onClick={() => setOpen(false)}
     >
       <div onClick={(e) => e.stopPropagation()} className="w-full max-w-lg mx-auto">
         <Command className="rounded-lg border bg-popover text-popover-foreground shadow-lg">
           <Command.Input
             placeholder="Jump to… or type to create (rules-based in v1)"
-            className="w-full px-4 py-3 bg-transparent outline-none text-sm border-b"
+            className="w-full px-4 py-3 bg-transparent outline-hidden text-sm border-b"
           />
           <Command.List className="max-h-80 overflow-y-auto p-1">
             <Command.Empty className="px-3 py-6 text-center text-xs text-muted-foreground">

@@ -42,7 +42,7 @@ const MAX_PROPOSED_BLOCKS = 24;
 export class AiPlannerError extends Error {
   constructor(
     message: string,
-    public readonly cause?: unknown,
+    public override readonly cause?: unknown,
   ) {
     super(message);
     this.name = "AiPlannerError";

@@ -38,7 +38,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!user) redirect("/login?reason=user_missing");
 
   return (
-    <div className="flex h-[100dvh] overflow-hidden">
+    <div className="flex h-dvh overflow-hidden">
       <TopLoader />
       <Sidebar />
       <MobileSidebar />

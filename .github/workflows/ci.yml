@@ -1,53 +1,139 @@
 name: CI
 
+# ARCHITECTURE.md §16.1. Runs on every push to `stage` and `main` and on pull
+# requests into `main`. Database-backed tests run only here (PD3, ADL #43).
+
 on:
   push:
-    branches: [main]
+    branches: [stage, main]
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: plos-app
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   check:
-    name: Lint · Type-check · Build
+    name: Lint · Type check · Format · Unit tests · Build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: plos-app
-
+    env:
+      # Placeholders: the build never connects to a database.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
+      NEXTAUTH_SECRET: ci-placeholder-secret-min-16-chars
+      NEXTAUTH_URL: http://localhost:3000
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: plos-app/.nvmrc
           cache: npm
           cache-dependency-path: plos-app/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
 
-      # Prisma generate needs placeholder DB URLs; the real DB is not
-      # needed for type-check / lint / build (Next.js does not hit the
-      # DB at build time).
-      - name: Generate Prisma client
-        run: npx prisma generate
+  integration:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
         env:
-          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
-          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+    steps:
+      - uses: actions/checkout@v4
 
-      - name: Lint
-        run: npm run lint
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
 
-      - name: Type check
-        run: npx tsc --noEmit
+      - run: npm ci
+      - run: npx prisma generate
+      # Ephemeral CI database only. Replaced by `prisma migrate deploy` once the
+      # Phase 2.4 baseline migration exists (IMPLEMENTATION-PLAN PD1).
+      - run: npx prisma db push --skip-generate
+      - run: npm run test:integration
 
-      - name: Build
-        run: npm run build
+  e2e:
+    name: E2E (v1 baseline, informational)
+    runs-on: ubuntu-latest
+    needs: check
+    # v1 specs record the defect baseline (IMPLEMENTATION-PLAN 0.6). Each module's
+    # v2 spec becomes blocking when it replaces the v1 spec.
+    continue-on-error: true
+    services:
+      postgres:
+        image: postgres:17
         env:
-          # Provide the minimum set of env vars Next needs to complete a build.
-          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
-          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
-          NEXTAUTH_SECRET: ci-secret-placeholder-min-16-chars
-          NEXTAUTH_URL: http://localhost:3000
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      NEXTAUTH_SECRET: ci-placeholder-secret-min-16-chars
+      NEXTAUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: plos-app/playwright-report
+          retention-days: 7

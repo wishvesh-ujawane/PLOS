@@ -317,7 +317,7 @@ function SessionRow({
             if (e.key === "Enter") onCommitEdit();
             if (e.key === "Escape") onCommitEdit();
           }}
-          className="w-full bg-transparent text-sm outline-none"
+          className="w-full bg-transparent text-sm outline-hidden"
         />
       ) : (
         <>
@@ -539,7 +539,7 @@ function MessageBubble({
       <div className={cn("flex max-w-[min(92%,720px)] flex-col gap-1.5 md:max-w-[min(80%,720px)]", isUser && "items-end")}>
         <div
           className={cn(
-            "whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
+            "whitespace-pre-wrap wrap-break-word rounded-2xl px-3.5 py-2 text-sm leading-relaxed",
             isUser
               ? "bg-primary text-primary-foreground"
               : "bg-card text-foreground border border-border",

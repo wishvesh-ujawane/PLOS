@@ -86,7 +86,7 @@ export function TaskRow({ task, onEdit }: Props) {
               className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
             >
               {task.project.emoji && <span>{task.project.emoji}</span>}
-              <span className="truncate max-w-[12rem]">{task.project.title}</span>
+              <span className="truncate max-w-48">{task.project.title}</span>
             </Link>
           )}
         </div>

@@ -35,7 +35,7 @@ export function Dialog({ open, onOpenChange, children, className, title, descrip
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-[10vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4 pt-[10vh] backdrop-blur-xs"
       onClick={() => onOpenChange(false)}
       role="dialog"
       aria-modal="true"

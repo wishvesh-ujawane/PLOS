@@ -48,7 +48,7 @@ export function Donut({
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        className="rotate-[-90deg]"
+        className="-rotate-90"
         aria-hidden="true"
       >
         {/* Track */}

@@ -97,7 +97,8 @@ Future phases extend with Persona/ChatSession/ChatMessage, AiUsage/AiCache, Fina
 cd plos-app
 npm ci
 npm run lint
-npx tsc --noEmit
+npm run typecheck
+npm test            # unit tests (no database)
 npm run build
 ```
 

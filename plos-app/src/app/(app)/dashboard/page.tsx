@@ -27,7 +27,7 @@ export default async function DashboardPage() {
       <div className="space-y-6 lg:col-span-2">
         {/* Greeting hero — gradient surface so the dashboard feels alive
             instead of starting with plain text. */}
-        <section className="relative overflow-hidden rounded-xl border border-primary/15 bg-gradient-to-br from-primary/15 via-card to-card p-5 sm:p-6">
+        <section className="relative overflow-hidden rounded-xl border border-primary/15 bg-linear-to-br from-primary/15 via-card to-card p-5 sm:p-6">
           <div
             aria-hidden="true"
             className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/15 blur-3xl"

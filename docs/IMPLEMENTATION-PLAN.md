@@ -51,6 +51,21 @@
 
 ---
 
+## Owner backlog (manual configuration, do when convenient)
+These need the owner's accounts or dashboards. Agents continue with the phases meanwhile; items are marked done here when completed.
+
+| # | Item | Where | Blocks |
+|---|---|---|---|
+| B1 | Rotate the Notion integration token (it was stored in plain text in the old workspace file) | Notion | — |
+| B2 | Fast-forward `main` to `production-main`, then switch Vercel's production branch to `main` (RUNBOOK §2.1) | Git, Vercel | Production releases from `main` |
+| B3 | Create the Supabase `plos-stage` project, load the schema, add branch-scoped Preview env vars and the stable stage URL (RUNBOOK §2.2–2.5) | Supabase, Vercel, DNS | Stage website; Phase 2.4 stage reset |
+| B4 | Confirm Vercel's generic Preview env vars don't point at the production database | Vercel | Safe branch previews |
+| B5 | Create GitHub issues for the v1 defects found in task 0.6 (static list in the session report) | GitHub | — |
+| B6 | Add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL) | GitHub | Stage migrations from CI (Phase 2) |
+| B7 | Approve or change PD1 (migration approach) and PD2 (build order); agents follow the recommendations until told otherwise | — | — |
+
+---
+
 ## Phase 1: Platform upgrade (D2)
 **Goal:** v1 runs on the target stack with the v1 features unchanged. Each step is its own pull request and keeps the m00–m13 baseline no worse.
 
@@ -59,13 +74,21 @@
 | 1.1 | **Tooling base.** Node 24 (`.nvmrc`, `engines`); TypeScript strict flags (ARCHITECTURE §2, AGENTS §9) with errors fixed or listed; ESLint 9 flat config + Prettier; `server-only` marker package | `package.json`, `tsconfig.json`, `eslint.config.mjs`, `.prettierrc*` | Lint, type check and build pass on Node 24 |
 | 1.2 | **Next.js 14 → 16 and React 18 → 19.** Run the official codemods; `middleware.ts` → `proxy.ts` (same behaviour for now); async request APIs | `src/proxy.ts`, `src/app/**`, `next.config.*` | Build passes; v1 E2E baseline is no worse |
 | 1.3 | **Tailwind 3 → 4 + DESIGN tokens.** Move the config into CSS; define every DESIGN §3–§6 token (light + dark) and the motion tokens (§11.2); the v1 generic dark theme removed | `src/app/globals.css`, `tailwind` config removed/minimal, `postcss.config.*` | Every page renders using the tokens; contrast pairs from DESIGN §3.1 verified; light/dark follow the system |
-| 1.4 | **Prisma 6 → 7.** `pg` driver adapter, `prisma.config.ts`, client stored on a global; transaction-mode pool settings (ARCHITECTURE §6.1) | `prisma/*`, `src/lib/db.ts` | App runs against `plos_dev`; `prisma generate` runs in CI |
+| 1.4 | **Prisma 6 → 7: moved to task 3.7.** `@auth/prisma-adapter` (used by NextAuth) supports Prisma ≤ 6, so the upgrade happens right after NextAuth is removed | — | See 3.7 |
 | 1.5 | **Dependency clean-up** (ARCHITECTURE §2.4). Remove `canvas-confetti`, `@vercel/analytics`, `nodemailer`, `zustand` (→ React state/context), `lru-cache`, `gray-matter` (personas → TS constants), `slugify` (→ helper). Add the Radix packages, `@date-fns/tz` | `package.json`, affected components, `src/lib/ai/personas.ts` | The removed packages are gone from `package.json`/lockfile; behaviour unchanged |
 | 1.6 | **Test tooling.** Vitest (unit + integration projects); Playwright projects for desktop Chromium + Pixel 7; `@axe-core/playwright`; test database reset helper; factories folder; `AI_PROVIDER=fake` hook point | `vitest.config.ts`, `playwright.config.ts`, `tests/**` | `npm run test` and `npm run test:e2e` run locally against `plos_test` |
 | 1.7 | **CI rebuild** (ARCHITECTURE §16.1). Node 24; lint → type check → format check → unit → integration (Postgres service container on the GitHub runner) → build → E2E + axe; required checks on `main` | `.github/workflows/ci.yml` | A pull request shows all checks; merge is blocked on failure |
 
 **Dependencies:** Phase 0. **Database/API changes:** none (same v1 schema). **Tests:** v1 E2E baseline per step; tooling smoke tests.
 **Phase done when:** the stack matches ARCHITECTURE §2, CI is green with the full pipeline, and the v1 features behave as before (or as documented in the defect issues).
+
+**Phase 1 outcome notes (7 Dec 2026):**
+- **Stack:** Node 24, Next.js 16.5 (Turbopack), React 19.3, Tailwind 4.3, ESLint 9 flat config, Prettier (100-column), TypeScript 5.9 (TypeScript 7 isn't supported by `eslint-config-next` yet), Vitest 5, Playwright + axe. npm 11 install scripts are allowed only for the packages listed in `package.json` → `allowScripts`.
+- **Tokens:** DESIGN §3 tokens live in `globals.css`. v1 shadcn class names resolve to DESIGN values until Phase 4 (`primary` = DESIGN accent; v1 `accent` = hover surface). The theme follows the system; `data-theme` overrides it. The Inter web font was dropped for the system font stack (DD2).
+- **Strict TypeScript:** `noImplicitOverride` is on. `noUncheckedIndexedAccess` (63 errors) and `exactOptionalPropertyTypes` (54 errors) are **listed, not yet on**: each module's bug-fix pass fixes its share, and the flags are turned on once the count reaches zero (by Phase 14).
+- **React Compiler lint rules** (`set-state-in-effect`, `purity`, `static-components`) are **warnings** for v1 components (31 findings). Each module's rebuild must leave zero warnings; they return to errors by Phase 14.
+- **E2E in CI** is informational (v1 defect baseline) until each module's v2 spec replaces its v1 spec.
+- **Prisma 7** moved to task 3.7.
 
 ---
 
@@ -98,6 +121,7 @@
 | 3.4 | **Remove NextAuth and dev routes:** delete `next-auth`, `@auth/prisma-adapter`, `/api/dev/*`, `auth.config.ts` and the NextAuth cookie helpers; `(app)/layout.tsx` uses `requireUser()` | `src/lib/auth*.ts` removed, `src/app/(app)/layout.tsx`, `package.json` | `grep next-auth` → nothing; build passes |
 | 3.5 | **Login/forgot/reset pages** rebuilt with DESIGN components (auth card, field errors, reason banner, paste allowed, autocomplete) | `src/app/(auth)/*`, `src/features/auth/*` | Checklist #19; axe clean; v1 `m00-auth.spec` replaced by the v2 spec |
 | 3.6 | **`/api/me` GET/PATCH** (settings fields from DATABASE §5.1) + `/api/status` | `src/app/api/me/*`, `src/app/api/status/*`, `src/server/user/*` | Integration tests; `/api/status` returns no personal or config data |
+| 3.7 | **Prisma 6 → 7** (moved from 1.4): `pg` driver adapter, `prisma.config.ts` datasource, client stored on a global, transaction-mode pool settings (ARCHITECTURE §6.1); update `allowScripts` for the new versions | `prisma/*`, `src/lib/db.ts`, `package.json` | Build, unit and CI integration tests pass on Prisma 7 |
 
 **Dependencies:** Phase 2. **Tests:** **all 20 cases in ARCHITECTURE §7.5** (integration + E2E) + the auth sweep.
 **Phase done when:** the §7.5 checklist is fully green, NextAuth is gone, and a security review of the auth module is recorded (AGENTS §11).

@@ -23,7 +23,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <SessionProvider>
       <QueryClientProvider client={qc}>
         {children}
-        <Toaster theme="dark" richColors position="bottom-right" />
+        <Toaster theme="system" richColors position="bottom-right" />
       </QueryClientProvider>
     </SessionProvider>
   );

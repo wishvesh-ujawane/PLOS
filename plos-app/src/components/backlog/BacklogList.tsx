@@ -286,7 +286,7 @@ function BacklogRow({ item }: { item: BacklogItem }) {
               ) : null}
             </div>
             {item.description ? (
-              <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap break-words">{item.description}</p>
+              <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap wrap-break-word">{item.description}</p>
             ) : null}
             {item.sourceText && item.sourceText !== item.description ? (
               <p className="mt-2 text-xs text-muted-foreground/80 italic border-l-2 border-muted pl-2">

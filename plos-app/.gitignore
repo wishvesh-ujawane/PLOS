@@ -44,3 +44,8 @@ prisma/snapshots/
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Test output
+/test-results/
+/playwright-report/
+/blob-report/

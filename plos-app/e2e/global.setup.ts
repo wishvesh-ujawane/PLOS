@@ -56,7 +56,6 @@ export default async function globalSetup() {
         emailVerified: new Date(),
       },
     });
-    // eslint-disable-next-line no-console
     console.log(`[E2E setup] Seeded user ${E2E_EMAIL}`);
   } finally {
     await prisma.$disconnect();

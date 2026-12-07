@@ -73,7 +73,7 @@ export function DashboardStats() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {/* Tasks today — donut */}
-      <Card className="group overflow-hidden border-primary/15 bg-gradient-to-br from-primary/10 via-card to-card transition-transform duration-200 hover:-translate-y-0.5">
+      <Card className="group overflow-hidden border-primary/15 bg-linear-to-br from-primary/10 via-card to-card transition-transform duration-200 hover:-translate-y-0.5">
         <CardHeader className="pb-1">
           <CardTitle className="inline-flex items-center gap-2 text-sm">
             <Target className="h-4 w-4 text-primary" /> Today&apos;s tasks
@@ -106,8 +106,8 @@ export function DashboardStats() {
         className={cn(
           "group overflow-hidden transition-transform duration-200 hover:-translate-y-0.5",
           (overdueTasks?.length ?? 0) > 0
-            ? "border-rose-500/20 bg-gradient-to-br from-rose-500/12 via-card to-card"
-            : "border-emerald-500/20 bg-gradient-to-br from-emerald-500/8 via-card to-card",
+            ? "border-rose-500/20 bg-linear-to-br from-rose-500/12 via-card to-card"
+            : "border-emerald-500/20 bg-linear-to-br from-emerald-500/8 via-card to-card",
         )}
       >
         <CardHeader className="pb-1">
@@ -140,7 +140,7 @@ export function DashboardStats() {
       </Card>
 
       {/* Habits today — donut */}
-      <Card className="group overflow-hidden border-emerald-500/20 bg-gradient-to-br from-emerald-500/10 via-card to-card transition-transform duration-200 hover:-translate-y-0.5">
+      <Card className="group overflow-hidden border-emerald-500/20 bg-linear-to-br from-emerald-500/10 via-card to-card transition-transform duration-200 hover:-translate-y-0.5">
         <CardHeader className="pb-1">
           <CardTitle className="inline-flex items-center gap-2 text-sm">
             <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Habits today
@@ -178,8 +178,8 @@ export function DashboardStats() {
         className={cn(
           "group overflow-hidden transition-transform duration-200 hover:-translate-y-0.5",
           stalled.length > 0
-            ? "border-amber-500/20 bg-gradient-to-br from-amber-500/12 via-card to-card"
-            : "border-emerald-500/20 bg-gradient-to-br from-emerald-500/8 via-card to-card",
+            ? "border-amber-500/20 bg-linear-to-br from-amber-500/12 via-card to-card"
+            : "border-emerald-500/20 bg-linear-to-br from-emerald-500/8 via-card to-card",
         )}
       >
         <CardHeader className="pb-1">
@@ -222,7 +222,7 @@ export function DashboardStats() {
       </Card>
 
       {/* Week bar chart — spans full row */}
-      <Card className="sm:col-span-2 lg:col-span-4 overflow-hidden border-violet-500/15 bg-gradient-to-br from-violet-500/8 via-card to-card">
+      <Card className="sm:col-span-2 lg:col-span-4 overflow-hidden border-violet-500/15 bg-linear-to-br from-violet-500/8 via-card to-card">
         <CardHeader className="pb-1">
           <CardTitle className="inline-flex items-center gap-2 text-sm">
             <TrendingUp className="h-4 w-4 text-violet-400" /> Habits this week
