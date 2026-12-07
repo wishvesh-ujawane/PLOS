@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, fromPaise, parseMoneyInput, sumMoney, toMoneyString, toPaise } from "./money";
+import {
+  formatMoney,
+  formatMoneyInput,
+  fromPaise,
+  parseMoneyInput,
+  sumMoney,
+  toMoneyString,
+  toPaise,
+} from "./money";
 
 const decimal = (value: string) => ({ toFixed: (digits: number) => Number(value).toFixed(digits) });
 
@@ -61,5 +69,11 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("-5")).toBeNull();
     expect(parseMoneyInput("12.345")).toBeNull();
     expect(parseMoneyInput("")).toBeNull();
+  });
+
+  it("formats a field value with Indian grouping and decimals only when set", () => {
+    expect(formatMoneyInput("185000.00")).toBe("1,85,000");
+    expect(formatMoneyInput("1250.50")).toBe("1,250.50");
+    expect(formatMoneyInput("0")).toBe("0");
   });
 });

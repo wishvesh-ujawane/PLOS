@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { env } from "@/lib/env";
 import { DesignShowcase } from "@/features/design/DesignShowcase";
+import { DesignShowcaseMore } from "@/features/design/DesignShowcaseMore";
 
 export const metadata = { title: "Design system · PLOS" };
 
@@ -11,5 +12,9 @@ export const metadata = { title: "Design system · PLOS" };
  */
 export default function DesignPage() {
   if (env.NODE_ENV === "production" && env.ENABLE_DESIGN_PAGE !== "1") notFound();
-  return <DesignShowcase />;
+  return (
+    <DesignShowcase>
+      <DesignShowcaseMore />
+    </DesignShowcase>
+  );
 }

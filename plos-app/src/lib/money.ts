@@ -96,3 +96,14 @@ export function parseMoneyInput(text: string): string | null {
   if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
   return toMoneyString(cleaned);
 }
+
+/**
+ * Text for a money field after the user leaves it (DESIGN §9.2): Indian
+ * grouping, no `₹` (the field shows it as a prefix), decimals only when set.
+ */
+export function formatMoneyInput(value: MoneyInput): string {
+  const paise = Math.abs(toPaise(value));
+  const rupees = groupIndian(String(Math.floor(paise / 100)));
+  const fraction = paise % 100;
+  return fraction === 0 ? rupees : `${rupees}.${String(fraction).padStart(2, "0")}`;
+}

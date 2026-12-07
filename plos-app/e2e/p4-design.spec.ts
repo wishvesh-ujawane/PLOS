@@ -102,4 +102,34 @@ test.describe("Design system page @mobile", () => {
       await expect(opener).toBeFocused();
     }
   });
+
+  test("score control: one tab stop, arrow keys change the value", async ({ page }) => {
+    const group = page.getByRole("group", { name: "Health score" });
+    const seven = group.getByRole("radio", { name: "7 out of 10" });
+    await expect(seven).toBeChecked();
+    await seven.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(group.getByRole("radio", { name: "8 out of 10" })).toBeChecked();
+  });
+
+  test("money input shows Indian grouping and keeps the API value", async ({ page }) => {
+    const amount = page.getByLabel("Amount");
+    await expect(amount).toHaveValue("1,85,000");
+    await amount.fill("250000.5");
+    await amount.blur();
+    await expect(amount).toHaveValue("2,50,000.50");
+    await expect(page.getByText("Saved as 250000.50")).toBeVisible();
+  });
+
+  test("charts have a text summary and an exact-value table", async ({ page }) => {
+    const figure = page.locator("figure").filter({ hasText: "Spending was ₹12,000 over" });
+    await expect(figure.getByRole("img", { name: /Spending was ₹12,000 over/ })).toBeVisible();
+    await figure.getByRole("button", { name: "Show as table" }).click();
+    const table = figure.getByRole("table");
+    await expect(table.getByRole("row", { name: /Nov/ })).toContainText("₹72,000");
+    await expect(figure.getByRole("button", { name: "Show as chart" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
 });
