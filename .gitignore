@@ -1,3 +1,6 @@
 # Drive download artifacts (design mockups, etc.)
 drive-download-*/
 drive-download-*.zip
+
+# Salesforce VS Code extension cache (not part of PLOS)
+.sf/
