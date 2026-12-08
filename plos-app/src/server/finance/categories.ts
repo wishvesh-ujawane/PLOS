@@ -2,7 +2,12 @@ import "server-only";
 import type { FinanceCategory } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import type { CategoryCreateInput, CategoryUpdateInput } from "@/lib/validations/finance";
+import type {
+  CategoryCreateInput,
+  CategoryUpdateInput,
+  NoteRuleCreateInput,
+  NoteRuleUpdateInput,
+} from "@/lib/validations/finance";
 
 /**
  * Finance categories and source-name aliases (PRD FR-FIN-03, API §7.10). A
@@ -152,5 +157,58 @@ export async function upsertAlias(
 export async function deleteAlias(userId: string, id: string): Promise<null> {
   const { count } = await prisma.financeCategoryAlias.deleteMany({ where: { id, userId } });
   if (count === 0) throw new AppError("NOT_FOUND", "This mapping doesn't exist.");
+  return null;
+}
+
+export interface NoteRuleDto {
+  id: string;
+  pattern: string;
+  class: FinanceCategory["class"];
+  categoryId: string | null;
+  priority: number;
+}
+
+const RULE_SELECT = { id: true, pattern: true, class: true, categoryId: true, priority: true };
+
+/** v1-format note rules, lowest priority first (FR-FIN-03). */
+export async function listNoteRules(userId: string): Promise<NoteRuleDto[]> {
+  return prisma.financeNoteRule.findMany({
+    where: { userId },
+    orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
+    select: RULE_SELECT,
+  });
+}
+
+export async function createNoteRule(
+  userId: string,
+  input: NoteRuleCreateInput,
+): Promise<NoteRuleDto> {
+  if (input.categoryId) await ownedCategory(userId, input.categoryId);
+  return prisma.financeNoteRule.create({
+    data: {
+      userId,
+      pattern: input.pattern,
+      class: input.class,
+      categoryId: input.categoryId ?? null,
+      priority: input.priority ?? 0,
+    },
+    select: RULE_SELECT,
+  });
+}
+
+export async function updateNoteRule(
+  userId: string,
+  id: string,
+  input: NoteRuleUpdateInput,
+): Promise<NoteRuleDto> {
+  const rule = await prisma.financeNoteRule.findFirst({ where: { id, userId } });
+  if (!rule) throw new AppError("NOT_FOUND", "This rule doesn't exist.");
+  if (input.categoryId) await ownedCategory(userId, input.categoryId);
+  return prisma.financeNoteRule.update({ where: { id }, data: input, select: RULE_SELECT });
+}
+
+export async function deleteNoteRule(userId: string, id: string): Promise<null> {
+  const { count } = await prisma.financeNoteRule.deleteMany({ where: { id, userId } });
+  if (count === 0) throw new AppError("NOT_FOUND", "This rule doesn't exist.");
   return null;
 }

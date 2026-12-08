@@ -79,3 +79,65 @@ export const categoryUpdateSchema = z
   })
   .strict();
 export type CategoryUpdateInput = z.infer<typeof categoryUpdateSchema>;
+
+const moneyText = z
+  .string()
+  .trim()
+  .regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount like 25000 or 25000.50.")
+  .refine((v) => Number(v) > 0, "Must be more than 0.");
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM.");
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+
+export const monthQuerySchema = z.object({ month: month.optional() }).strict();
+
+export const transactionsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    categoryId: id.optional(),
+    class: z.enum(FINANCE_CLASS_VALUES).optional(),
+    paymentMethod: z
+      .enum(["CASH", "BANK", "CREDIT_CARD", "CREDIT_CARD_PAYMENT", "NONE"])
+      .optional(),
+    direction: z.enum(["INCOME", "EXPENSE"]).optional(),
+    cursor: z.string().regex(/^\d+$/).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict();
+export type TransactionsQuery = z.infer<typeof transactionsQuerySchema>;
+
+export const netWorthQuerySchema = z
+  .object({ from: isoDate.optional(), to: isoDate.optional() })
+  .strict();
+
+export const liabilityParamsSchema = z.object({ liabilityKey: key });
+
+export const loanTermsSchema = z
+  .object({
+    emi: moneyText,
+    annualRatePct: z.number().min(0).max(60).nullable().optional(),
+  })
+  .strict();
+export type LoanTermsInput = z.infer<typeof loanTermsSchema>;
+
+export const prepaySchema = z.object({ amount: moneyText }).strict();
+
+export const aliasCreateSchema = z
+  .object({ sourceName: z.string().min(1).max(200), categoryId: id })
+  .strict();
+
+const pattern = z.string().trim().min(1, "Enter text to look for.").max(100);
+const priority = z.number().int().min(0).max(1000);
+
+export const noteRuleCreateSchema = z
+  .object({
+    pattern,
+    class: z.enum(FINANCE_CLASS_VALUES),
+    categoryId: id.nullable().optional(),
+    priority: priority.optional(),
+  })
+  .strict();
+export type NoteRuleCreateInput = z.infer<typeof noteRuleCreateSchema>;
+
+export const noteRuleUpdateSchema = noteRuleCreateSchema.partial().strict();
+export type NoteRuleUpdateInput = z.infer<typeof noteRuleUpdateSchema>;

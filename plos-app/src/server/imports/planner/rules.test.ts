@@ -78,7 +78,7 @@ describe("totals", () => {
   });
 
   it("hashes content regardless of key order", () => {
-    const reordered = JSON.parse(JSON.stringify({ assumptions: [], ...base })) as PlannerBackup;
+    const reordered = Object.fromEntries(Object.entries(base).reverse()) as PlannerBackup;
     expect(plannerContentHash(reordered)).toBe(plannerContentHash(base));
     expect(plannerContentHash({ ...base, profile: { ...base.profile, age: 31 } })).not.toBe(
       plannerContentHash(base),
