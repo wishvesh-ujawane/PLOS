@@ -63,6 +63,9 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 | B5 | Create GitHub issues for the v1 defects found in task 0.6 (static list in the session report) | GitHub | — |
 | B6 | ✅ **Done 8 Dec 2026.** Add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL) | GitHub | Stage migrations from CI (Phase 2) |
 | B7 | Approve or change PD1 (migration approach) and PD2 (build order); agents follow the recommendations until told otherwise | — | — |
+| B8 | ✅ **Done 8 Dec 2026.** Supabase Data API is off on `plos-stage` (the app reaches the database only through Prisma) | Supabase | — |
+| B9 | Turn on picture uploads on stage: private bucket `plos-private` and the three Storage settings in Vercel (RUNBOOK §2.7) | Supabase, Vercel | Vision pictures on stage (emoji visions work without it) |
+| B10 | Find out which database production (`plos.cloud101.in`) uses (RUNBOOK §2.0) | Vercel, Supabase | Safe production setup before B2 |
 
 ---
 
