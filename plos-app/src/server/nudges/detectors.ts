@@ -11,10 +11,12 @@ import {
   brokenStreakRule,
   emptyPlanRule,
   focusCountRule,
+  focusEndedRule,
   keyDateRule,
   outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
+  visionDateRule,
   type DetectorContext,
   type NudgeDraft,
 } from "./rules";
@@ -177,12 +179,42 @@ const focusCount: Detector = {
   },
 };
 
+const focusEnded: Detector = {
+  kind: "focus_ended",
+  async run(ctx) {
+    const focus = await prisma.focus.findFirst({
+      where: { userId: ctx.userId, status: "ACTIVE" },
+      select: { id: true, endDate: true },
+    });
+    return focusEndedRule(focus ? { id: focus.id, endDate: fromDbDate(focus.endDate) } : null, ctx);
+  },
+};
+
+const visionDate: Detector = {
+  kind: "vision_date",
+  async run(ctx) {
+    const visions = await prisma.vision.findMany({
+      where: { userId: ctx.userId, archivedAt: null, targetDate: { not: null } },
+      select: { id: true, targetDate: true },
+    });
+    return visionDateRule(
+      visions.map((v) => ({
+        id: v.id,
+        targetDate: v.targetDate ? fromDbDate(v.targetDate) : null,
+      })),
+      ctx,
+    );
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   staleGoal,
   brokenStreak,
   overdueTasks,
   emptyPlan,
   focusCount,
+  focusEnded,
+  visionDate,
   keyDate,
   outOfTouch,
 ];

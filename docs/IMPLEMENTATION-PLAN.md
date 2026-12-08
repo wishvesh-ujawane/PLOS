@@ -328,6 +328,13 @@ Each task follows the same steps:
   - The E2E test user now gets the 8 default pillars in the global setup, as sign-up does.
   - Tests: unit (progress, status), 6 integration tests (measures, habit streak, habit delete, refused measures, lifecycle/ownership, CHECKs), and a v2 E2E spec replacing `m06`.
 
+- **6.7 Focus, visions and signed uploads (8 Dec 2026):**
+  - `focuses` and `visions` added per DATABASE §6.2–6.3. One active focus per user (partial unique index); CHECKs keep the 90-day window and the image path inside the owner's folder.
+  - Storage: Supabase Storage over its REST API with the service-role key (server only). Signed upload URLs last 60 s and read URLs 1 hour. An uploaded file is attached only after its first bytes prove it's JPEG, PNG or WebP; otherwise it's deleted (415).
+  - Nudges: `focus_ended` (after day 90) and `vision_date` (within 7 days, then passed; one per stage per date).
+  - UI: a 90-day Focus card (day X of 90, why, complete/abandon) and a Vision board (emoji or picture, target date, edit/archive/delete) on the current dashboard. They move to the Board in Phase 8.
+  - Owner step: picture uploads need a private `plos-private` bucket and three Vercel settings (RUNBOOK §2.7). Without them uploads show an error; emoji visions still work.
+  - Tests: unit (file sniffing, focus dates, the two rules), 9 integration tests with Storage mocked (one active focus, day number, CHECKs, ownership, 415/413, owner-path and sniff checks, image removal, nudges), and E2E `p6-focus`.
 ---
 
 ## Phase 7: Planning rebuild (D6)

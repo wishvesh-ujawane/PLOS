@@ -150,6 +150,7 @@ This deletes everything in stage, which only ever holds test data. Then repeat s
 | `NEXT_PUBLIC_APP_URL` | Same as `APP_URL` |
 | `APP_SECRET` | A new random value, **at least 32 characters**. Use your password manager's generator (letters and numbers). Needed for access tokens |
 | `CRON_SECRET` | Another new random value, **at least 16 characters**. Needed to run jobs (step 2.6) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | For vision pictures. See step 2.7. Without them, the app works but picture uploads show an error. You can add these later |
 | `RESEND_API_KEY`, `EMAIL_FROM` | From Resend. Without them, "forgot password" emails aren't sent. You can add these later |
 
 **Rules for secrets:**
@@ -199,3 +200,24 @@ Stage has no automatic scheduler. To run the jobs (daily clean-up, nudge checks)
 **Good to know:**
 - Running it again within the same hour or day does nothing new. Each job runs once per period.
 - If a job failed, the next call retries it, 3 times at most.
+
+### 2.7 Turn on picture uploads (stage)
+Vision board pictures are kept in a private Supabase Storage bucket. You only need this if you want pictures; emojis work without it.
+
+1. In Supabase `plos-stage`, open **Storage → New bucket**.
+2. Name it `plos-private`. Leave **Public bucket** off. Click **Create**.
+3. Open **Project Settings → API** (or **API Keys**) and copy:
+   - the **Project URL** (`https://<ref>.supabase.co`),
+   - the **service_role** secret key. Treat it like a password: it can read everything.
+4. In Vercel (stage Preview variables, as in step 2.4 B) add:
+   - `SUPABASE_URL` = the Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` = the service_role key
+   - `STORAGE_BUCKET` = `plos-private`
+5. Redeploy `stage`.
+
+**Check:** on the dashboard, add a vision with a picture. It shows on the board, and the file appears in `plos-private/<your user id>/vision/`.
+
+**Good to know:**
+- The bucket stays private. The app gives the browser short-lived links (1 hour to view, 60 seconds to upload).
+- Only JPEG, PNG and WebP up to 5 MB are accepted. The app checks the file itself, not just its name.
+- Deleting a vision deletes its picture.

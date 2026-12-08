@@ -50,6 +50,12 @@ enum HealthMetric {
   WATER_L
 }
 
+enum FocusStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
 enum InboxState {
   NEW
   PARKED
@@ -303,6 +309,8 @@ model User {
   habitLogs          HabitLog[]
   journals           Journal[]
   dailyEntries       DailyEntry[]
+  focuses            Focus[]
+  visions            Vision[]
   dailyPlans         DailyPlan[]
   goals              Goal[]
   inboxItems         InboxItem[]
@@ -1163,4 +1171,44 @@ model AiAction {
   @@index([userId, expiresAt], map: "ai_actions_pending_idx", where: raw("status = 'PENDING'"))
   @@index([userId, sourceType, sourceId])
   @@map("ai_actions")
+}
+
+/// 90-day focus (DATABASE §6.2). At most one ACTIVE per user (partial unique index).
+/// CHECK (raw SQL): end_date = start_date + 89.
+model Focus {
+  id        String      @id @default(cuid())
+  userId    String      @map("user_id")
+  text      String
+  why       String?
+  startDate DateTime    @map("start_date") @db.Date
+  endDate   DateTime    @map("end_date") @db.Date
+  status    FocusStatus @default(ACTIVE)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId], map: "focuses_one_active", where: raw("status = 'ACTIVE'"))
+  @@index([userId, startDate(sort: Desc)])
+  @@map("focuses")
+}
+
+/// Vision board cards (DATABASE §6.3). `image_path` is a private Storage path
+/// `{userId}/vision/{id}`; images are shown through 1-hour signed URLs only.
+model Vision {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  title      String
+  icon       String?
+  imagePath  String?   @map("image_path")
+  targetDate DateTime? @map("target_date") @db.Date
+  sortOrder  Int       @map("sort_order") @db.SmallInt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sortOrder])
+  @@map("visions")
 }

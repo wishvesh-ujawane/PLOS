@@ -39,6 +39,8 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.inboxItem.deleteMany({ where: { userId } });
   await p.goal.deleteMany({ where: { userId } });
   await p.project.deleteMany({ where: { userId } });
+  await p.focus.deleteMany({ where: { userId } });
+  await p.vision.deleteMany({ where: { userId } });
   // ADL #38 — Finance Tracker. Order: budget → transaction → category → account.
   // FinanceTransaction.account is onDelete: Restrict; transactions MUST be
   // removed before their accounts. categoryId is SetNull but we delete

@@ -207,6 +207,11 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/visions/reorder` | Change the order | `{ ids }` | `Vision[]` |
 | `POST /api/uploads/sign` | Get a signed upload URL | `{ kind: "VISION_IMAGE", contentType, sizeBytes }` | `{ uploadUrl, path, expiresAt }` (60 s). The client uploads straight to Storage, then sends `path` in `POST/PATCH /visions` |
 
+**Implementation notes (6.7):**
+- `Focus` adds `endDate` (start + 89 days), `dayNumber` (1–90; 0 if the start is in the future) and `ended` (day 90 has passed). Reopening a closed focus while another is active is also a `409`.
+- `imagePath` must be the caller's own `<userId>/vision/…` path from `POST /api/uploads/sign`. Before saving, the server checks the object exists (`422` with `fields.imagePath` if not) and sniffs its first bytes: anything other than JPEG, PNG or WebP is deleted and refused with `415`. Replacing or clearing an image deletes the old one.
+- `POST /api/uploads/sign` refuses other content types with `415` and files over 5 MB with `413`; limited to 60 per hour per user (§11). Without Storage settings it returns `502 STORAGE_FAILED`.
+- `archived: true` in `PATCH /api/visions/:id` hides a vision from the board; `GET` lists unarchived visions only.
 ### 7.5 Tasks and ranking feedback
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|

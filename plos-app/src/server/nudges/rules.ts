@@ -261,3 +261,54 @@ export function focusCountRule(
     },
   ];
 }
+
+/** 90-day focus ended (PRD §8.6): one nudge per focus once day 90 has passed. */
+export function focusEndedRule(
+  focus: { id: string; endDate: string } | null,
+  ctx: DetectorContext,
+): NudgeDraft[] {
+  if (!focus || ctx.today <= focus.endDate) return [];
+  return [
+    {
+      kind: "focus_ended",
+      dedupeKey: `focus_ended:${focus.id}`,
+      severity: "WARN",
+      title: "Your 90-day focus has ended",
+      body: "Close it as completed or abandoned, and choose what to focus on next.",
+      linkUrl: "/dashboard",
+      entityType: "focus",
+      entityId: focus.id,
+      expiresAt: defaultExpiry(ctx),
+    },
+  ];
+}
+
+export interface VisionRow {
+  id: string;
+  targetDate: string | null;
+}
+
+/** Vision date ≤7 days away or passed (FR-BRD-06): one nudge per stage per date. */
+export function visionDateRule(visions: VisionRow[], ctx: DetectorContext): NudgeDraft[] {
+  return visions.flatMap((v) => {
+    if (!v.targetDate) return [];
+    const days = diffDays(ctx.today, v.targetDate);
+    const stage = days < 0 ? "passed" : days <= 7 ? "soon" : null;
+    if (!stage) return [];
+    const draft: NudgeDraft = {
+      kind: "vision_date",
+      dedupeKey: `vision_date:${v.id}:${v.targetDate}:${stage}`,
+      severity: stage === "passed" ? "WARN" : "INFO",
+      title: stage === "passed" ? "A vision's date has passed" : "A vision's date is near",
+      body:
+        stage === "passed"
+          ? "Review it: mark it done, give it a new date, or let it go."
+          : `It's due ${days === 0 ? "today" : `in ${plural(days, "day")}`}. Is it on track?`,
+      linkUrl: "/dashboard",
+      entityType: "vision",
+      entityId: v.id,
+      expiresAt: defaultExpiry(ctx),
+    };
+    return [draft];
+  });
+}

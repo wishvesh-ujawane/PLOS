@@ -3,6 +3,7 @@ import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { NudgePanel } from "@/components/dashboard/NudgePanel";
 import { DashboardDayTimeline } from "@/components/dashboard/DashboardDayTimeline";
 import { DailyPlanPanel } from "@/components/daily/DailyPlanPanel";
+import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
 import { formatDateWithWeekday } from "@/lib/utils";
 
 export default async function DashboardPage() {
@@ -50,6 +51,9 @@ export default async function DashboardPage() {
         <NudgePanel />
         <DashboardStats />
         <DailyPlanPanel />
+        {/* Board sections (PRD FR-BRD-05..06); they move to the Board in Phase 8. */}
+        <FocusCard />
+        <VisionBoard />
       </div>
 
       {/* Side rail — sticky on lg+, scrolls with the page on smaller screens. */}

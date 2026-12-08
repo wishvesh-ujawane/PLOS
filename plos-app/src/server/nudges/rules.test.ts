@@ -3,11 +3,13 @@ import {
   brokenStreakRule,
   emptyPlanRule,
   focusCountRule,
+  focusEndedRule,
   keyDateRule,
   keyDateStage,
   outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
+  visionDateRule,
   type DetectorContext,
 } from "./rules";
 
@@ -204,5 +206,34 @@ describe("focusCountRule", () => {
       linkUrl: "/projects",
     });
     expect(focusCountRule(3, 5, ctx())[0].body).toContain("3 projects are in Focus now");
+  });
+});
+
+describe("focusEndedRule", () => {
+  it("fires only after day 90", () => {
+    expect(focusEndedRule(null, ctx())).toEqual([]);
+    expect(focusEndedRule({ id: "f1", endDate: "2026-12-12" }, ctx())).toEqual([]);
+    const [n] = focusEndedRule({ id: "f1", endDate: "2026-12-11" }, ctx());
+    expect(n).toMatchObject({ kind: "focus_ended", dedupeKey: "focus_ended:f1", severity: "WARN" });
+  });
+});
+
+describe("visionDateRule", () => {
+  it("nudges once per stage: within 7 days, then passed", () => {
+    const rows = [
+      { id: "none", targetDate: null },
+      { id: "far", targetDate: "2026-12-20" },
+      { id: "soon", targetDate: "2026-12-19" },
+      { id: "today", targetDate: "2026-12-12" },
+      { id: "gone", targetDate: "2026-12-11" },
+    ];
+    const out = visionDateRule(rows, ctx());
+    expect(out.map((n) => [n.dedupeKey, n.severity])).toEqual([
+      ["vision_date:soon:2026-12-19:soon", "INFO"],
+      ["vision_date:today:2026-12-12:soon", "INFO"],
+      ["vision_date:gone:2026-12-11:passed", "WARN"],
+    ]);
+    expect(out[1]!.body).toContain("today");
+    expect(out[0]!.body).toContain("in 7 days");
   });
 });
