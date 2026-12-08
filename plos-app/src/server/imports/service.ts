@@ -10,6 +10,12 @@ import {
   type ConfirmResult,
   type CsvImportPreview,
 } from "./finance-clarity/pipeline";
+import {
+  buildPlannerPreview,
+  confirmPlanner,
+  type PlannerImportPreview,
+  type SnapshotResult,
+} from "./planner/service";
 
 /**
  * Import batches for every source (API §7.11): current preview, mappings,
@@ -18,7 +24,7 @@ import {
 const NOT_FOUND = "This import doesn't exist.";
 const DEFAULT_LIMIT = 20;
 
-export type ImportPreview = CsvImportPreview;
+export type ImportPreview = CsvImportPreview | PlannerImportPreview;
 
 export interface ImportBatchDto {
   id: string;
@@ -78,6 +84,7 @@ function previewOf(userId: string, batch: ImportBatch): Promise<ImportPreview> {
     case "FINANCE_CLARITY_CSV":
       return buildCsvPreview(userId, batch);
     case "PLANNER_JSON":
+      return buildPlannerPreview(batch);
     case "PLANNER_SYNC":
     case "LIFEBOARD_JSON":
     case "PROFILE_MD":
@@ -127,11 +134,13 @@ export async function confirmImport(
   userId: string,
   id: string,
   now = new Date(),
-): Promise<ConfirmResult> {
+): Promise<ConfirmResult | (SnapshotResult & { batchId: string })> {
   const batch = await openPreview(userId, id, now);
   switch (batch.source) {
     case "FINANCE_CLARITY_CSV":
       return confirmCsv(userId, batch);
+    case "PLANNER_JSON":
+      return confirmPlanner(userId, batch, now);
     default:
       throw new AppError("IMPORT_INVALID_FORMAT", "This import can't be confirmed here.");
   }

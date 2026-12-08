@@ -122,3 +122,13 @@ export async function requireToken(req: Request, scope: TokenScope): Promise<Tok
   await prisma.apiToken.update({ where: { id: row.id }, data: { lastUsedAt: new Date() } });
   return { userId: row.userId, tokenId: row.id };
 }
+
+/** True when `origin` is the allowed origin of an active token with `scope` (CORS, API §8.2). */
+export async function isTokenOrigin(origin: string | null, scope: TokenScope): Promise<boolean> {
+  if (!origin) return false;
+  const row = await prisma.apiToken.findFirst({
+    where: { allowedOrigin: origin, revokedAt: null, scopes: { has: scope } },
+    select: { id: true },
+  });
+  return row !== null;
+}

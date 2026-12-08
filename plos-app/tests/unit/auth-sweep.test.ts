@@ -93,7 +93,10 @@ describe("route auth sweep", { timeout: 20_000 }, () => {
 });
 
 describe("proxy CSRF guard", () => {
-  const stateChanging = routes.filter((route) => !route.startsWith("cron/"));
+  // Cron and token routes authenticate with a bearer secret; the proxy exempts them.
+  const stateChanging = routes.filter(
+    (route) => !route.startsWith("cron/") && !route.startsWith("ext/"),
+  );
 
   it.each(stateChanging)("%s blocks cross-origin POST", (route) => {
     const req = new NextRequest(`${ORIGIN}${toUrlPath(route)}`, {

@@ -200,6 +200,26 @@ async function readJson(req: NextRequest): Promise<unknown> {
 }
 
 /**
+ * Reads a JSON body for routes with their own size limit (the external API):
+ * `415` unless `application/json`, `413` past `maxBytes`.
+ */
+export async function readJsonBody(req: NextRequest, maxBytes: number): Promise<unknown> {
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) {
+    throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Send the data as application/json.");
+  }
+  if (Number(req.headers.get("content-length") ?? "0") > maxBytes) {
+    throw new AppError("PAYLOAD_TOO_LARGE");
+  }
+  const bytes = await req.arrayBuffer();
+  if (bytes.byteLength > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE");
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  } catch {
+    throw new AppError("VALIDATION_FAILED", "The request body must be valid JSON.");
+  }
+}
+
+/**
  * Reads the `file` field of a `multipart/form-data` upload as UTF-8 text
  * (API §2.6). The size is checked before and after reading; the content must
  * decode as UTF-8, whatever the file name says. The file is never stored.

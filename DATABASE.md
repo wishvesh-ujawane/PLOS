@@ -544,7 +544,7 @@ The Master Planner's backup format has `holdings`, `assets`, `liabilities`, `inf
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
 | import_batch_id | text | no | FK import_batches RESTRICT; UNIQUE | |
-| content_hash | text | no | UNIQUE (user_id, content_hash) | An identical sync adds nothing (FR-FIN-06a) |
+| content_hash | text | no | INDEX (user_id, content_hash) | A sync identical to the **latest** snapshot adds nothing (FR-FIN-06a, API §8.1), checked under a per-user lock. Not unique, so returning to an earlier state (A → B → A) still records a new snapshot |
 | taken_at | timestamptz | no | | Sync/upload time |
 | total_assets, total_liabilities, liquid_assets | numeric(14,2) | no | CHECK ≥ 0 | Calculated once at import. A snapshot never changes, so these can't drift, and the net-worth trend reads only this table |
 | profile | jsonb | no | | Zod `PlannerProfile` (age, monthly income/expenses) |

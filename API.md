@@ -337,7 +337,7 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `POST /api/imports/finance-clarity` | Upload + preview a CSV | `multipart/form-data`, `file` (≤ 4 MB) | `201 ImportPreview` |
-| `POST /api/imports/planner` | Upload + preview a planner backup (fallback to direct sync) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (`status: "UNCHANGED"` when identical to the latest snapshot) |
+| `POST /api/imports/planner` | Upload + preview a planner backup (fallback to direct sync) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (planner shape: `{ id, source: "PLANNER_JSON", formatVersion, status, expiresAt, counts: { holdings, assets, liabilities, inflows, outflows, goals }, totals: { totalAssets, totalLiabilities, liquidAssets, netWorth }, notices }`; `status: "UNCHANGED"` and `id: null` when identical to the latest snapshot, nothing saved). Confirm returns `{ batchId, status: "CREATED" \| "UNCHANGED", snapshotId, takenAt }` |
 | `POST /api/imports/lifeboard` | Upload + preview a Life-Board backup (onboarding) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (counts per area: pillars, journal days, visions, projects, inbox, reviews) |
 | `GET /api/imports/:id` | Current preview | — | `ImportPreview` |
 | `PATCH /api/imports/:id/mappings` | Map source categories (CSV only) | `{ mappings: [{ sourceName, categoryId, class? } \| { sourceName, newCategory: { name, class } }] }` (`class` changes that category's class, as `PATCH /api/finance/categories/:id`) | Recomputed `ImportPreview`; aliases saved |
