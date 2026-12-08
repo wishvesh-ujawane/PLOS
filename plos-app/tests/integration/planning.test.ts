@@ -495,3 +495,64 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
     expect((await apply(p.proposalId!, [p.changes[0]!.changeId], "other")).status).toBe(404);
   });
 });
+
+describe("routine (FR-PLN-02, Settings → Profile & routine)", () => {
+  interface Template {
+    id: string;
+    workMode: string;
+    startMin: number;
+    endMin: number;
+    title: string;
+    movable: boolean;
+    locked: boolean;
+  }
+  const list = async (workMode: string) =>
+    (await call<Template[]>(templatesGet, {})).json.data.filter((t) => t.workMode === workMode);
+
+  it("seeds the starter routine once, edits blocks, and keeps opened days unchanged", async () => {
+    expect((await list("SUNDAY")).map((t) => t.title)).toEqual(
+      STARTER_TEMPLATES.SUNDAY.map((t) => t.title),
+    );
+    expect(await prisma.templateBlock.count({ where: { userId } })).toBe(
+      Object.values(STARTER_TEMPLATES).flat().length,
+    );
+
+    const created = await call<Template>(templatePost, {
+      method: "POST",
+      params: { workMode: "SUNDAY" },
+      body: {
+        startMin: 1290,
+        endMin: 1320,
+        title: "Journal",
+        kind: "RITUAL",
+        locked: true,
+        movable: true,
+      },
+    });
+    expect(created.status).toBe(201);
+    expect(created.json.data).toMatchObject({ workMode: "SUNDAY", locked: true, movable: false });
+
+    const bad = await call(templatePost, {
+      method: "POST",
+      params: { workMode: "SUNDAY" },
+      body: { startMin: 1320, endMin: 1290, title: "x", kind: "RITUAL" },
+    });
+    expect(bad.status).toBe(422);
+    expect(
+      (
+        await call(templatePost, {
+          method: "POST",
+          params: { workMode: "HOLIDAY" },
+          body: { startMin: 60, endMin: 90, title: "x", kind: "RITUAL" },
+        })
+      ).status,
+    ).toBe(422);
+
+    const sunday = "2027-01-10";
+    const opened = await getDay(sunday);
+    expect(opened.blocks.map((b) => b.title)).toContain("Journal");
+    await call(templateDelete, { method: "DELETE", params: { id: created.json.data.id } });
+    expect((await getDay(sunday)).blocks.map((b) => b.title)).toContain("Journal");
+    expect((await list("SUNDAY")).map((t) => t.title)).not.toContain("Journal");
+  });
+});

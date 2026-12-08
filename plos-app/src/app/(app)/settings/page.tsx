@@ -43,6 +43,20 @@ export default function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>Profile &amp; routine</CardTitle>
+          <CardDescription>Your work week and the default day for each type.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/settings/routine"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Edit routine
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Connections</CardTitle>
           <CardDescription>Access tokens for the Master Planner sync.</CardDescription>
         </CardHeader>
