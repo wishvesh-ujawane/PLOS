@@ -1,5 +1,6 @@
 import type { Severity } from "@/generated/prisma/client";
 import { diffDays, formatDay, istDayRange, weekStart } from "@/lib/dates";
+import { EXAM_ALERT_DAYS, VOUCHER_ALERT_DAYS, daysWithin } from "@/lib/learning";
 
 /**
  * Pure nudge rules (PRD §8.6). Each takes rows loaded by its detector and
@@ -308,6 +309,59 @@ export function visionDateRule(visions: VisionRow[], ctx: DetectorContext): Nudg
       entityType: "vision",
       entityId: v.id,
       expiresAt: defaultExpiry(ctx),
+    };
+    return [draft];
+  });
+}
+
+export interface LearningDateRow {
+  id: string;
+  title: string;
+  pillarId: string | null;
+  /** The voucher expiry or exam date, by rule. */
+  date: string;
+}
+
+/**
+ * Voucher expiring within 30 days (PRD FR-LRN-02). One nudge per item per
+ * expiry date; it lapses after the date.
+ */
+export function voucherExpiryRule(items: LearningDateRow[], ctx: DetectorContext): NudgeDraft[] {
+  return items.flatMap((item) => {
+    const days = daysWithin(item.date, ctx.today, VOUCHER_ALERT_DAYS);
+    if (days === null) return [];
+    const draft: NudgeDraft = {
+      kind: "voucher_expiry",
+      dedupeKey: `voucher_expiry:${item.id}:${item.date}`,
+      severity: days <= 7 ? "WARN" : "INFO",
+      title: "A voucher expires soon",
+      body: `The voucher for ${item.title} expires ${whenText(days)} (${formatDay(item.date, { today: ctx.today })}). Book the exam before then.`,
+      linkUrl: "/learning",
+      entityType: "learning_item",
+      entityId: item.id,
+      pillarId: item.pillarId,
+      expiresAt: istDayRange(item.date).end,
+    };
+    return [draft];
+  });
+}
+
+/** Exam within 14 days (PRD FR-LRN-02). One nudge per item per exam date. */
+export function examDateRule(items: LearningDateRow[], ctx: DetectorContext): NudgeDraft[] {
+  return items.flatMap((item) => {
+    const days = daysWithin(item.date, ctx.today, EXAM_ALERT_DAYS);
+    if (days === null) return [];
+    const draft: NudgeDraft = {
+      kind: "exam_date",
+      dedupeKey: `exam_date:${item.id}:${item.date}`,
+      severity: days <= 3 ? "WARN" : "INFO",
+      title: days === 0 ? "An exam is today" : "An exam is coming up",
+      body: `${item.title} is ${whenText(days)} (${formatDay(item.date, { weekday: true, today: ctx.today })}). Plan your revision.`,
+      linkUrl: "/learning",
+      entityType: "learning_item",
+      entityId: item.id,
+      pillarId: item.pillarId,
+      expiresAt: istDayRange(item.date).end,
     };
     return [draft];
   });

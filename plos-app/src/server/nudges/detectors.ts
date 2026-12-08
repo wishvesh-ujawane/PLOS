@@ -13,10 +13,12 @@ import {
   focusCountRule,
   focusEndedRule,
   keyDateRule,
+  examDateRule,
   outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
   visionDateRule,
+  voucherExpiryRule,
   type DetectorContext,
   type NudgeDraft,
 } from "./rules";
@@ -207,6 +209,38 @@ const visionDate: Detector = {
   },
 };
 
+/** Open (active or paused, unarchived) learning items with `field` set from today on. */
+async function learningDates(ctx: DetectorContext, field: "examDate" | "voucherExpiresOn") {
+  const items = await prisma.learningItem.findMany({
+    where: {
+      userId: ctx.userId,
+      archivedAt: null,
+      status: { in: ["ACTIVE", "PAUSED"] },
+      [field]: { gte: toDbDate(ctx.today) },
+    },
+    select: { id: true, title: true, pillarId: true, examDate: true, voucherExpiresOn: true },
+  });
+  return items.map((i) => ({
+    id: i.id,
+    title: i.title,
+    pillarId: i.pillarId,
+    date: fromDbDate(i[field] as Date),
+  }));
+}
+
+const voucherExpiry: Detector = {
+  kind: "voucher_expiry",
+  async run(ctx) {
+    return voucherExpiryRule(await learningDates(ctx, "voucherExpiresOn"), ctx);
+  },
+};
+
+const examDate: Detector = {
+  kind: "exam_date",
+  async run(ctx) {
+    return examDateRule(await learningDates(ctx, "examDate"), ctx);
+  },
+};
 export const DETECTORS: readonly Detector[] = [
   staleGoal,
   brokenStreak,
@@ -217,4 +251,6 @@ export const DETECTORS: readonly Detector[] = [
   visionDate,
   keyDate,
   outOfTouch,
+  voucherExpiry,
+  examDate,
 ];

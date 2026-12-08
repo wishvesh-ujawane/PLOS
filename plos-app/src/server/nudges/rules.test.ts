@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   brokenStreakRule,
   emptyPlanRule,
+  examDateRule,
   focusCountRule,
   focusEndedRule,
   keyDateRule,
@@ -10,6 +11,7 @@ import {
   overdueTasksRule,
   staleGoalRule,
   visionDateRule,
+  voucherExpiryRule,
   type DetectorContext,
 } from "./rules";
 
@@ -235,5 +237,50 @@ describe("visionDateRule", () => {
     ]);
     expect(out[1]!.body).toContain("today");
     expect(out[0]!.body).toContain("in 7 days");
+  });
+});
+
+describe("voucherExpiryRule", () => {
+  const row = (id: string, date: string) => ({ id, title: "Cloud cert", pillarId: "p1", date });
+  it("alerts within 30 days, warning in the last week", () => {
+    const out = voucherExpiryRule(
+      [
+        row("far", "2027-01-12"),
+        row("in30", "2027-01-11"),
+        row("in7", "2026-12-19"),
+        row("gone", "2026-12-11"),
+      ],
+      ctx(),
+    );
+    expect(out.map((n) => [n.dedupeKey, n.severity])).toEqual([
+      ["voucher_expiry:in30:2027-01-11", "INFO"],
+      ["voucher_expiry:in7:2026-12-19", "WARN"],
+    ]);
+    expect(out[0]).toMatchObject({
+      pillarId: "p1",
+      linkUrl: "/learning",
+      entityType: "learning_item",
+    });
+    expect(out[0]!.expiresAt).toEqual(new Date("2027-01-11T18:30:00Z"));
+  });
+});
+
+describe("examDateRule", () => {
+  const row = (id: string, date: string) => ({ id, title: "Cloud cert", pillarId: null, date });
+  it("alerts within 14 days, warning in the last 3", () => {
+    const out = examDateRule(
+      [
+        row("far", "2026-12-27"),
+        row("in14", "2026-12-26"),
+        row("in3", "2026-12-15"),
+        row("today", "2026-12-12"),
+      ],
+      ctx(),
+    );
+    expect(out.map((n) => [n.dedupeKey, n.severity, n.title])).toEqual([
+      ["exam_date:in14:2026-12-26", "INFO", "An exam is coming up"],
+      ["exam_date:in3:2026-12-15", "WARN", "An exam is coming up"],
+      ["exam_date:today:2026-12-12", "WARN", "An exam is today"],
+    ]);
   });
 });

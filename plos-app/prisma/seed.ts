@@ -16,6 +16,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import bcrypt from "bcryptjs";
 import { createPrismaClient } from "@/lib/prisma-client";
+import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 
 const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
@@ -478,7 +479,8 @@ async function main() {
         progress: 35,
         totalUnits: 600,
         doneUnits: 210,
-        startedAt: daysAgo(20),
+        pillarId: pillarIds.LEARNING,
+        startedOn: daysAgo(20),
       },
       {
         userId: user.id,
@@ -491,7 +493,8 @@ async function main() {
         totalUnits: 12,
         doneUnits: 7,
         level: "Advanced",
-        startedAt: daysAgo(14),
+        pillarId: pillarIds.CAREER,
+        startedOn: daysAgo(14),
       },
       {
         userId: user.id,
@@ -501,15 +504,22 @@ async function main() {
         provider: "Duolingo",
         progress: 25,
         level: "Beginner",
-        startedAt: daysAgo(60),
+        pillarId: pillarIds.LEARNING,
+        startedOn: daysAgo(60),
       },
       {
         userId: user.id,
         title: "AWS Solutions Architect Associate",
         type: "CERTIFICATION",
         status: "PAUSED",
+        pillarId: pillarIds.CAREER,
         progress: 40,
-        startedAt: daysAgo(90),
+        startedOn: daysAgo(90),
+        // Fake values that trigger the exam and voucher alerts (FR-LRN-02).
+        examDate: toDbDate(addDays(todayIst(), 10)),
+        voucherValue: 150,
+        voucherCurrency: "USD",
+        voucherExpiresOn: toDbDate(addDays(todayIst(), 25)),
       },
     ],
   });

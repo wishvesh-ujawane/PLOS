@@ -40,6 +40,17 @@ interface Vision {
 const FOCUS_KEY = ["focus"] as const;
 const VISIONS_KEY = ["visions"] as const;
 
+/** One idempotency key per opening of a dialog, so a retried save is not applied twice. */
+function useKeyOnOpen(open: boolean): string {
+  const [key, setKey] = React.useState(newIdempotencyKey);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setKey(newIdempotencyKey());
+  }
+  return key;
+}
+
 function message(err: unknown): string {
   return err instanceof ApiError
     ? err.message
@@ -131,6 +142,7 @@ function StartFocusDialog({
 }) {
   const client = useQueryClient();
   const [form, patch] = useFormOnOpen(open, () => ({ text: "", why: "", startDate: todayIst() }));
+  const key = useKeyOnOpen(open);
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
 
@@ -141,7 +153,7 @@ function StartFocusDialog({
       await apiFetch("/api/focus", {
         method: "POST",
         body: form,
-        idempotencyKey: newIdempotencyKey(),
+        idempotencyKey: key,
       });
       await client.invalidateQueries({ queryKey: FOCUS_KEY });
       notify("Focus set");
@@ -357,6 +369,7 @@ function VisionDialog({
   vision: Vision | null;
 }) {
   const client = useQueryClient();
+  const key = useKeyOnOpen(open);
   const [form, patch] = useFormOnOpen(open, () => ({
     title: vision?.title ?? "",
     icon: vision?.icon ?? "",
@@ -397,7 +410,7 @@ function VisionDialog({
         await apiFetch("/api/visions", {
           method: "POST",
           body,
-          idempotencyKey: newIdempotencyKey(),
+          idempotencyKey: key,
         });
       await client.invalidateQueries({ queryKey: VISIONS_KEY });
       notify(vision ? "Saved" : "Vision added");

@@ -270,7 +270,7 @@ Each task follows the same steps:
 **Dependencies:** Phases 4–5. 6.1–6.8 can be done in any order after 6.1 *(parallel)*, but each is a separate pull request.
 **Phase done when:** every Do module passes its v2 spec in both viewports and both themes, with ownership tests and no open `v1-bug` issues for these modules.
 
-**Phase 6 outcome notes (added per module):**
+**Phase 6 outcome notes (8 Dec 2026; Phase 6 complete, commits 6.1–6.8):**
 - **6.1 Tasks (8 Dec 2026):**
   - `tasks`, `subtasks` and `ranking_feedback` now match DATABASE §6.8, §6.9 and §9.7. `business_id` comes with Businesses (Phase 9).
   - The v1 `SubTask` table now only holds project checklist items, as the Prisma model `ProjectSubTask` (Windows can't hold `Subtask.ts` and `SubTask.ts` side by side). It is reshaped in 6.2.
@@ -335,6 +335,13 @@ Each task follows the same steps:
   - UI: a 90-day Focus card (day X of 90, why, complete/abandon) and a Vision board (emoji or picture, target date, edit/archive/delete) on the current dashboard. They move to the Board in Phase 8.
   - Owner step: picture uploads need a private `plos-private` bucket and three Vercel settings (RUNBOOK §2.7). Without them uploads show an error; emoji visions still work.
   - Tests: unit (file sniffing, focus dates, the two rules), 9 integration tests with Storage mocked (one active focus, day number, CHECKs, ownership, 415/413, owner-path and sniff checks, image removal, nudges), and E2E `p6-focus`.
+- **6.8 Learning (8 Dec 2026):**
+  - `learning_items` now matches DATABASE §8.9 (PD1: drop + create, no data kept): pillar (Learning or Career only; other pillars get a 422), dates as calendar days (`started_on`, `completed_on`), exam date (certifications only) and voucher value, currency (INR or USD) and expiry. CHECKs cover progress, units, exam and voucher rules.
+  - The API returns `examInDays` and `voucherExpiresInDays` when inside the alert window (exam ≤14 days, voucher ≤30 days) for active or paused items. Marking complete sets progress 100 and today's completion date; reopening clears it.
+  - Nudges: `exam_date` (warning in the last 3 days) and `voucher_expiry` (warning in the last 7), one per item per date, linked to the item's pillar. They clear when the item is completed, dropped or archived.
+  - The page has Active / Certifications / Completed views (DESIGN §14.9); certification rows show the exam and voucher countdowns in the attention colour. The v1 `LearningView` and `useLearning` hook are removed.
+  - Also fixed in 6.7's dialogs: one idempotency key per opened dialog, so a retried save isn't applied twice.
+  - Tests: unit (alert window, rules), 5 integration tests (countdowns, status changes, field errors, filters/archive/ownership, CHECKs, nudges), and a v2 E2E spec replacing `m09`.
 ---
 
 ## Phase 7: Planning rebuild (D6)

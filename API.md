@@ -359,6 +359,10 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | `GET /api/key-dates/upcoming` | Upcoming | `?days=14\|30` | `[{ keyDate, nextOccurrence, daysAway }]` |
 | `GET /api/learning` · `POST` · `PATCH/DELETE /api/learning/:id` | Learning items | `?status&pillarId` / `{ title, type, status?, pillarId?, provider?, url?, notes?, level?, progress?, totalUnits?, doneUnits?, startedOn?, completedOn?, examDate?, voucherValue?, voucherCurrency?, voucherExpiresOn? }` | `LearningItem` |
 
+**Implementation notes (6.8, learning):**
+- `LearningItem` adds `examInDays` and `voucherExpiresInDays`: days left while inside the alert window (exam ≤14, voucher ≤30) for active or paused, unarchived items; otherwise `null`.
+- `voucherValue` is a money string (`"150.00"`); `voucherCurrency` is `INR` or `USD` and is required with a value. `examDate` is only allowed for `CERTIFICATION`. `pillarId` must be the Learning or Career pillar. Each rule fails with `422` and a field error.
+- `status: "COMPLETED"` sets `progress` to 100 and `completedOn` to today unless given; moving back to another status clears `completedOn`. `archived` in `PATCH` archives or restores; `GET` hides archived items unless `?includeArchived=true`.
 ### 7.15 Chat
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|

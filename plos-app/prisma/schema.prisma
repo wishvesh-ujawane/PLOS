@@ -703,28 +703,39 @@ model HealthLog {
 
 // --- Learning -----------------------------------------------------------------
 
+/// Learning items (DATABASE §8.9, PRD FR-LRN-01..02). Pillar is Learning or Career.
+/// CHECKs (raw SQL): progress 0–100; done_units ≤ total_units; exam date only for
+/// certifications; voucher value ≥ 0 with a currency (INR or USD).
 model LearningItem {
-  id          String         @id @default(cuid())
-  userId      String
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title       String
-  type        LearningType   @default(COURSE)
-  status      LearningStatus @default(ACTIVE)
-  provider    String? // "Frontend Masters", "Duolingo"
-  url         String?
-  notes       String?
-  progress    Int            @default(0) // 0-100
-  totalUnits  Int? // total lessons/pages/etc.
-  doneUnits   Int?
-  level       String? // "Beginner" | "Intermediate" | "Advanced"
-  startedAt   DateTime?
-  completedAt DateTime?
-  archivedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id               String         @id @default(cuid())
+  userId           String         @map("user_id")
+  pillarId         String?        @map("pillar_id")
+  title            String
+  type             LearningType   @default(COURSE)
+  status           LearningStatus @default(ACTIVE)
+  provider         String?
+  url              String?
+  notes            String?
+  level            String?
+  progress         Int            @default(0) @db.SmallInt
+  totalUnits       Int?           @map("total_units")
+  doneUnits        Int?           @map("done_units")
+  startedOn        DateTime?      @map("started_on") @db.Date
+  completedOn      DateTime?      @map("completed_on") @db.Date
+  examDate         DateTime?      @map("exam_date") @db.Date
+  voucherValue     Decimal?       @map("voucher_value") @db.Decimal(10, 2)
+  voucherCurrency  String?        @map("voucher_currency") @db.Char(3)
+  voucherExpiresOn DateTime?      @map("voucher_expires_on") @db.Date
+  archivedAt       DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, archivedAt])
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
   @@index([userId, status])
+  @@index([pillarId])
+  @@map("learning_items")
 }
 
 // --- Time Blocks --------------------------------------------------------------
@@ -1024,6 +1035,7 @@ model Pillar {
   projects Project[]
   habits   Habit[]
   goals    Goal[]
+  learning LearningItem[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
