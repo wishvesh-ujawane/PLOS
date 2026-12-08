@@ -58,10 +58,10 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 |---|---|---|---|
 | B1 | Rotate the Notion integration token (it was stored in plain text in the old workspace file) | Notion | — |
 | B2 | Fast-forward `main` to `production-main`, then switch Vercel's production branch to `main` (RUNBOOK §2.1) | Git, Vercel | Production releases from `main` |
-| B3 | Create the Supabase `plos-stage` project, load the schema, add branch-scoped Preview env vars and the stable stage URL (RUNBOOK §2.2–2.5) | Supabase, Vercel, DNS | Stage website; Phase 2.4 stage reset |
+| B3 | ✅ **Done 8 Dec 2026.** Create the Supabase `plos-stage` project, load the schema, add branch-scoped Preview env vars and the stable stage URL (RUNBOOK §2.2–2.5). Stage URL: `https://plos-stage.vercel.app` | Supabase, Vercel, DNS | Stage website; Phase 2.4 stage reset |
 | B4 | Confirm Vercel's generic Preview env vars don't point at the production database | Vercel | Safe branch previews |
 | B5 | Create GitHub issues for the v1 defects found in task 0.6 (static list in the session report) | GitHub | — |
-| B6 | Add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL) | GitHub | Stage migrations from CI (Phase 2) |
+| B6 | ✅ **Done 8 Dec 2026.** Add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL) | GitHub | Stage migrations from CI (Phase 2) |
 | B7 | Approve or change PD1 (migration approach) and PD2 (build order); agents follow the recommendations until told otherwise | — | — |
 
 ---
