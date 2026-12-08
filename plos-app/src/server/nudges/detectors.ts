@@ -82,7 +82,7 @@ const overdueTasks: Detector = {
     const count = await prisma.task.count({
       where: {
         userId: ctx.userId,
-        completed: false,
+        completedAt: null,
         dueDate: { lt: toDbDate(ctx.today) },
         priority: { in: ["P1", "P2"] },
       },

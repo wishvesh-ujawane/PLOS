@@ -14,7 +14,7 @@
  *   - create_habit             → Habit
  *   - log_habit                → HabitLog (upsert)
  *   - add_task_to_today        → Task.todayFlag = true
- *   - complete_task            → Task.completed = true
+ *   - complete_task            → completes the task (tasks service)
  *   - log_expense              → FinanceTransaction (EXPENSE)
  *   - log_income               → FinanceTransaction (INCOME)
  *   - set_budget               → Budget (upsert per category+month)

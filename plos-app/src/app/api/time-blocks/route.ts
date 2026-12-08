@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
       orderBy: { startMin: "asc" },
       include: {
         project: { select: { id: true, title: true, emoji: true, color: true } },
-        task: { select: { id: true, title: true, completed: true } },
+        task: { select: { id: true, title: true, completedAt: true } },
         habit: { select: { id: true, title: true } },
       },
     });

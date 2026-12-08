@@ -86,8 +86,7 @@ test.describe("App shell — desktop", () => {
     await field.fill("Renew the car insurance");
     await page.keyboard.press("Enter");
     await expect(page.getByText("Captured to Tasks")).toBeVisible();
-    await page.goto("/tasks");
-    await page.getByRole("button", { name: "Inbox" }).click();
+    await page.goto("/tasks?view=INBOX");
     await expect(page.getByText("Renew the car insurance")).toBeVisible();
   });
 

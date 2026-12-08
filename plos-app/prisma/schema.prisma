@@ -213,6 +213,26 @@ enum JobStatus {
   FAILED
 }
 
+enum TaskSource {
+  MANUAL
+  AI
+  IMPORT
+  REVIEW
+}
+
+enum RepeatRule {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum FeedbackKind {
+  SNOOZE
+  NOT_RELEVANT
+}
+
 enum SourceType {
   CHAT_MESSAGE
   JOURNAL
@@ -290,6 +310,8 @@ model User {
   people          Person[]
   contactLogs     ContactLog[]
   keyDates        KeyDate[]
+  subtasks        Subtask[]
+  rankingFeedback RankingFeedback[]
 
   @@map("users")
 }
@@ -374,44 +396,98 @@ model Project {
   updatedAt   DateTime      @updatedAt
 
   tasks      Task[]
-  subtasks   SubTask[]
+  subtasks   ProjectSubTask[]
   timeBlocks TimeBlock[]
 
   @@index([userId, status])
   @@index([userId, updatedAt])
 }
 
-// ─── Tasks ────────────────────────────────────────────────────────────────────
+// ─── Tasks (DATABASE §6.8–6.9, §9.7) ──────────────────────────────────────────
 
+/// Done = completed_at IS NOT NULL. `planned_for` is "Add to Today" for a date.
+/// Tier-2 AI tasks don't exist here until approved (they wait in ai_actions).
+/// CHECKs (raw SQL): estimate_min 1–1440; undo_until needs ai_action_id.
+/// business_id arrives with Businesses (Phase 9).
 model Task {
-  id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  pillarId    String?    @map("pillar_id")
+  projectId   String?    @map("project_id")
+  goalId      String?    @map("goal_id")
+  personId    String?    @map("person_id")
   title       String
   notes       String?
-  priority    Priority  @default(P3)
-  dueDate     DateTime?
-  todayFlag   Boolean   @default(false)
-  completed   Boolean   @default(false)
-  completedAt DateTime?
-  order       Int       @default(0)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  priority    Priority   @default(P3)
+  dueDate     DateTime?  @map("due_date") @db.Date
+  plannedFor  DateTime?  @map("planned_for") @db.Date
+  estimateMin Int?       @map("estimate_min") @db.SmallInt
+  repeatRule  RepeatRule @default(NONE) @map("repeat_rule")
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int        @default(0) @map("sort_order")
+  source      TaskSource @default(MANUAL)
+  aiActionId  String?    @map("ai_action_id")
+  undoUntil   DateTime?  @map("undo_until") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  subtasks   SubTask[]
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar   Pillar?   @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  goal     Goal?     @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  person   Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  aiAction AiAction? @relation(fields: [aiActionId], references: [id], onDelete: SetNull)
+
+  subtasks   Subtask[]
   timeBlocks TimeBlock[]
 
-  @@index([userId, completed, dueDate])
-  @@index([userId, todayFlag])
+  @@index([userId, dueDate], map: "tasks_open_due_idx", where: raw("completed_at IS NULL"))
+  @@index([userId, plannedFor], map: "tasks_open_planned_idx", where: raw("completed_at IS NULL"))
+  @@index([userId, completedAt(sort: Desc)], map: "tasks_done_idx", where: raw("completed_at IS NOT NULL"))
   @@index([projectId])
+  @@index([goalId])
+  @@index([pillarId])
+  @@index([personId])
+  @@index([aiActionId])
+  @@map("tasks")
 }
 
-model SubTask {
+model Subtask {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  taskId      String    @map("task_id")
+  title       String
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, sortOrder])
+  @@index([userId])
+  @@map("subtasks")
+}
+
+/// Snooze / "not relevant" for ranked candidates (DATABASE §9.7), append-only.
+model RankingFeedback {
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  candidateKey String       @map("candidate_key")
+  kind         FeedbackKind
+  untilDate    DateTime     @map("until_date") @db.Date
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, untilDate])
+  @@map("ranking_feedback")
+}
+
+/// v1 project checklist items (table "SubTask"); reshaped with Projects (6.2).
+model ProjectSubTask {
   id        String   @id @default(cuid())
-  taskId    String?
-  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   title     String
@@ -420,8 +496,8 @@ model SubTask {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([taskId])
   @@index([projectId])
+  @@map("SubTask")
 }
 
 // ─── Habits & Rituals ─────────────────────────────────────────────────────────
@@ -519,6 +595,8 @@ model Goal {
   color        String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
+
+  tasks Task[]
 
   @@index([userId, archivedAt])
   @@index([userId, category])
@@ -877,6 +955,7 @@ model Pillar {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   nudges Nudge[]
+  tasks  Task[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
@@ -947,6 +1026,7 @@ model Person {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   contactLogs ContactLog[]
   keyDates    KeyDate[]
+  tasks       Task[]
 
   @@index([userId])
   @@map("people")
@@ -1017,6 +1097,8 @@ model AiAction {
   updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tasks Task[]
 
   @@index([userId, expiresAt], map: "ai_actions_pending_idx", where: raw("status = 'PENDING'"))
   @@index([userId, sourceType, sourceId])

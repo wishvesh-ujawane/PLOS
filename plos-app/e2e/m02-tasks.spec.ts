@@ -1,57 +1,90 @@
 /**
- * M2 — Task Manager.
+ * 6.1 Tasks (v2; replaces the v1 m02 spec). PRD FR-TSK-01..03, DESIGN §8.4,
+ * §14.3: views, create, details with subtasks, complete with undo, repeats.
  */
-import { test, expect } from "../e2e/fixtures";
-import { prismaTest } from "../e2e/helpers/db";
+import AxeBuilder from "@axe-core/playwright";
+import { addDays, todayIst } from "../src/lib/dates";
+import { expect, test } from "./fixtures";
 
-test.describe("M2 — Tasks", () => {
-  test("tasks page renders heading and empty state", async ({ authedPage }) => {
-    // Cold /tasks route compile + Playwright context teardown after the
-    // shared session setup can exceed the default 30s budget on the home
-    // PC under load. Give it room.
-    test.setTimeout(60_000);
-    await authedPage.goto("/tasks");
-    await expect(authedPage.getByRole("heading", { name: "Tasks" })).toBeVisible();
-  });
+test.describe("Tasks", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop layout");
 
-  test("can create a task via API and see it on the page", async ({
-    authedPage,
-    authedRequest,
-    e2eUserId,
+  test("create, open details, add a subtask and complete with undo", async ({
+    authedPage: page,
   }) => {
-    // The Tasks page defaults to the TODAY view, which only matches tasks that
-    // either have todayFlag=true OR a dueDate of today. We set todayFlag so the
-    // newly created task is visible without flipping tabs.
-    const res = await authedRequest.post("/api/tasks", {
-      data: { title: "E2E created task", priority: "P2", todayFlag: true },
-    });
-    expect(res.ok()).toBe(true);
+    await page.goto("/tasks");
+    await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    await expect(page.getByText("Nothing for today.")).toBeVisible();
 
-    await authedPage.goto("/tasks");
-    await expect(authedPage.getByText("E2E created task")).toBeVisible({ timeout: 5_000 });
+    await page.getByRole("button", { name: "New task" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "New task" });
+    await dialog.getByLabel("Title").fill("Book dentist");
+    await expect(dialog.getByRole("switch", { name: "Add to Today" })).toBeChecked();
+    await dialog.getByLabel("Priority").selectOption("P1");
+    await dialog.getByRole("button", { name: "Add task" }).click();
+    await expect(dialog).toBeHidden();
 
-    // Verify DB row exists
-    const row = await prismaTest().task.findFirst({
-      where: { userId: e2eUserId, title: "E2E created task" },
-    });
-    expect(row).not.toBeNull();
+    const today = page.getByRole("list", { name: "Today tasks" });
+    await expect(today.getByText("Book dentist")).toBeVisible();
+    await expect(today.getByText("P1")).toBeVisible();
+
+    await today.getByText("Book dentist").click();
+    const sheet = page.getByRole("dialog", { name: "Book dentist" });
+    await sheet.getByLabel("New subtask").fill("Find the clinic number");
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(sheet.getByRole("list", { name: "Subtasks" })).toContainText(
+      "Find the clinic number",
+    );
+    await page.keyboard.press("Escape");
+    await expect(today.getByText("0/1 subtasks")).toBeVisible();
+
+    await today.getByRole("checkbox", { name: "Mark 'Book dentist' done" }).check({ force: true });
+    await expect(page.getByText("Done", { exact: true })).toBeVisible();
+    await expect(today.getByText("Book dentist")).toBeHidden({ timeout: 10_000 });
+
+    await page.getByRole("link", { name: "Done" }).click();
+    await expect(page).toHaveURL(/view=DONE/);
+    await expect(
+      page.getByRole("list", { name: "Done tasks" }).getByText("Book dentist"),
+    ).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
   });
 
-  test("can complete a task", async ({ authedRequest, e2eUserId }) => {
-    // Seed via API
-    const created = await authedRequest.post("/api/tasks", {
-      data: { title: "Task to complete", priority: "P3" },
+  test("overdue tasks are flagged and a repeating task creates the next one", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const today = todayIst();
+    await authedRequest.post("/api/tasks", {
+      data: { title: "Pay electricity bill", dueDate: addDays(today, -2) },
     });
-    const { id } = await created.json();
-
-    const done = await authedRequest.patch(`/api/tasks/${id}`, {
-      data: { completed: true },
+    await authedRequest.post("/api/tasks", {
+      data: { title: "Water plants", dueDate: today, repeatRule: "WEEKLY" },
     });
-    expect(done.ok()).toBe(true);
 
-    const row = await prismaTest().task.findUnique({ where: { id } });
-    expect(row?.completed).toBe(true);
-    expect(row?.completedAt).not.toBeNull();
-    expect(row?.userId).toBe(e2eUserId);
+    await page.goto("/tasks?view=OVERDUE");
+    const overdue = page.getByRole("list", { name: "Overdue tasks" });
+    await expect(overdue.getByText("Pay electricity bill")).toBeVisible();
+    await expect(overdue.getByText(/^Overdue · /)).toBeVisible();
+
+    await page.goto("/tasks?view=TODAY");
+    await page
+      .getByRole("list", { name: "Today tasks" })
+      .getByRole("checkbox", { name: "Mark 'Water plants' done" })
+      // The input is visually hidden behind the round check (DESIGN §8.4).
+      .check({ force: true });
+    await expect(page.getByText("Done. Next one in 7 days")).toBeVisible();
+
+    await page.goto("/tasks?view=ALL");
+    await expect(
+      page.getByRole("list", { name: "Later tasks" }).getByText("Water plants"),
+    ).toBeVisible();
   });
 });

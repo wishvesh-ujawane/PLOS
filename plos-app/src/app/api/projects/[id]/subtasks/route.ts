@@ -19,7 +19,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const userId = await requireUserId();
     const { id: projectId } = await params;
     await ensureProjectOwned(userId, projectId);
-    const subtasks = await prisma.subTask.findMany({
+    const subtasks = await prisma.projectSubTask.findMany({
       where: { projectId },
       orderBy: [{ order: "asc" }, { createdAt: "asc" }],
     });
@@ -36,11 +36,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     await ensureProjectOwned(userId, projectId);
 
     const data = subtaskCreateSchema.parse(await req.json());
-    const max = await prisma.subTask.aggregate({
+    const max = await prisma.projectSubTask.aggregate({
       where: { projectId },
       _max: { order: true },
     });
-    const subtask = await prisma.subTask.create({
+    const subtask = await prisma.projectSubTask.create({
       data: { projectId, title: data.title, order: (max._max.order ?? 0) + 1 },
     });
     return NextResponse.json(subtask, { status: 201 });

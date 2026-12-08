@@ -270,6 +270,25 @@ Each task follows the same steps:
 **Dependencies:** Phases 4–5. 6.1–6.8 can be done in any order after 6.1 *(parallel)*, but each is a separate pull request.
 **Phase done when:** every Do module passes its v2 spec in both viewports and both themes, with ownership tests and no open `v1-bug` issues for these modules.
 
+**Phase 6 outcome notes (added per module):**
+- **6.1 Tasks (8 Dec 2026):**
+  - `tasks`, `subtasks` and `ranking_feedback` now match DATABASE §6.8, §6.9 and §9.7. `business_id` comes with Businesses (Phase 9).
+  - The v1 `SubTask` table now only holds project checklist items, as the Prisma model `ProjectSubTask` (Windows can't hold `Subtask.ts` and `SubTask.ts` side by side). It is reshaped in 6.2.
+  - View rules are in API §7.5:
+    - Today now includes overdue tasks, so they stay visible.
+    - "Add to Today" (`planned_for`) lapses the next day instead of going stale.
+    - All lists open tasks.
+  - AI-created tasks carry `source`, `ai_action_id` and `undo_until`. The row shows an AI badge with "Why this?" and "Undo" while the undo window is open.
+  - The v1 chat tools now use the new columns; "complete task" goes through the tasks service, so repeats work from chat too.
+  - **v1 defects fixed** (owner backlog B5 can skip these):
+    - day boundaries used the server's time zone instead of IST;
+    - the Today flag never reset;
+    - another user's task returned 403 instead of 404;
+    - no pagination;
+    - due dates were sent as date-times and could shift by a day;
+    - the dashboard's "done today" count was always 0.
+  - Tests: unit (repeat dates, grouping), 15 integration tests (views, pagination, ownership, repeats incl. parallel completes, AI badge/undo, feedback), and a v2 E2E spec replacing `m02`.
+
 ---
 
 ## Phase 7: Planning rebuild (D6)

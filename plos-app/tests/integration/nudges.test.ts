@@ -107,13 +107,13 @@ describe("runNudgeDetectors", () => {
   it("expires an open nudge once its condition is gone, and reopens it if it returns", async () => {
     await addOverdueTasks(3);
     await runNudgeDetectors(userId);
-    await prisma.task.updateMany({ where: { userId }, data: { completed: true } });
+    await prisma.task.updateMany({ where: { userId }, data: { completedAt: new Date() } });
     const run = await runNudgeDetectors(userId);
     expect(run.resolved).toBe(1);
     const list = await call<{ kind: string }[]>(nudgesGet, "/api/nudges", { method: "GET" });
     expect(list.json.data.map((n) => n.kind)).toEqual(["empty_plan"]);
 
-    await prisma.task.updateMany({ where: { userId }, data: { completed: false } });
+    await prisma.task.updateMany({ where: { userId }, data: { completedAt: null } });
     expect(await runNudgeDetectors(userId)).toMatchObject({ created: 0, updated: 2 });
     expect(await prisma.nudge.count({ where: { userId } })).toBe(2);
   });

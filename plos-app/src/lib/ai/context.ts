@@ -10,6 +10,7 @@
  * Designed to stay under ~1500 tokens — tight enough to inject every turn,
  * rich enough to feel personal.
  */
+import { fromDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { todayIsoIst } from "@/lib/utils";
 
@@ -77,14 +78,18 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
       },
     }),
     prisma.task.findMany({
-      where: { userId, completed: false },
-      orderBy: [{ todayFlag: "desc" }, { dueDate: "asc" }, { priority: "asc" }],
+      where: { userId, completedAt: null },
+      orderBy: [
+        { plannedFor: { sort: "desc", nulls: "last" } },
+        { dueDate: "asc" },
+        { priority: "asc" },
+      ],
       take: MAX_TASKS,
       select: {
         title: true,
         priority: true,
         dueDate: true,
-        todayFlag: true,
+        plannedFor: true,
         project: { select: { title: true } },
       },
     }),
@@ -162,7 +167,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
     lines.push(`Open tasks (top ${tasks.length}):`);
     for (const t of tasks) {
       const due = t.dueDate ? ` due ${fmtDate(t.dueDate)}` : "";
-      const today = t.todayFlag ? " [today]" : "";
+      const today = t.plannedFor && fromDbDate(t.plannedFor) === todayIsoIst() ? " [today]" : "";
       const proj = t.project?.title ? ` <${t.project.title}>` : "";
       lines.push(`- [${t.priority}] ${t.title}${due}${today}${proj}`);
     }

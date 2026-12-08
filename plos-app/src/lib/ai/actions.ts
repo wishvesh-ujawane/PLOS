@@ -5,7 +5,9 @@
  * Returns a parallel array of "savedAs" receipts describing what landed
  * where, so the chat UI can render confirmation chips.
  */
+import { toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { completeTask } from "@/server/tasks/service";
 import { istCurrentMonth, todayIsoIst, utcMonthStartDate } from "@/lib/utils";
 import type { AiAction, LogExpenseAction, LogIncomeAction } from "./envelope";
 import type {
@@ -166,6 +168,7 @@ export async function applyAction(opts: {
             notes: action.description || null,
             priority: action.priority as Priority,
             dueDate: parseLooseDate(action.dueDate) ?? null,
+            source: "AI",
           },
           select: { id: true, title: true },
         });
@@ -311,13 +314,9 @@ export async function applyAction(opts: {
         if (!task) {
           return { kind: "error", error: `No open task found matching "${action.taskTitle}".` };
         }
-        if (task.todayFlag) {
-          // Already on today — return success without rewriting.
-          return { kind: "task_today", id: task.id, title: task.title };
-        }
         const updated = await prisma.task.update({
           where: { id: task.id },
-          data: { todayFlag: true },
+          data: { plannedFor: toDbDate(todayIst()) },
           select: { id: true, title: true },
         });
         return { kind: "task_today", id: updated.id, title: updated.title };
@@ -328,12 +327,8 @@ export async function applyAction(opts: {
         if (!task) {
           return { kind: "error", error: `No open task found matching "${action.taskTitle}".` };
         }
-        const updated = await prisma.task.update({
-          where: { id: task.id },
-          data: { completed: true, completedAt: new Date() },
-          select: { id: true, title: true },
-        });
-        return { kind: "task_done", id: updated.id, title: updated.title };
+        const { task: done } = await completeTask(userId, task.id);
+        return { kind: "task_done", id: done.id, title: done.title };
       }
 
       // ─── ADL #38 — Finance Tracker ────────────────────────────────────
@@ -450,8 +445,8 @@ async function findUserTask(
   userId: string,
   title: string,
   opts: { onlyOpen: boolean },
-): Promise<{ id: string; title: string; todayFlag: boolean; completed: boolean } | null> {
-  const completedFilter = opts.onlyOpen ? { completed: false } : {};
+): Promise<{ id: string; title: string } | null> {
+  const completedFilter = opts.onlyOpen ? { completedAt: null } : {};
   const exact = await prisma.task.findFirst({
     where: {
       userId,
@@ -459,7 +454,7 @@ async function findUserTask(
       title: { equals: title, mode: "insensitive" },
     },
     orderBy: { updatedAt: "desc" },
-    select: { id: true, title: true, todayFlag: true, completed: true },
+    select: { id: true, title: true },
   });
   if (exact) return exact;
   return prisma.task.findFirst({
@@ -469,7 +464,7 @@ async function findUserTask(
       title: { contains: title, mode: "insensitive" },
     },
     orderBy: { updatedAt: "desc" },
-    select: { id: true, title: true, todayFlag: true, completed: true },
+    select: { id: true, title: true },
   });
 }
 

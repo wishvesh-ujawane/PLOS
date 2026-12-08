@@ -58,9 +58,7 @@ function plusDays(n: number): Date {
 
 async function wipeDemoUserData(userId: string) {
   // Order matters — children before parents (FK)
-  await prisma.subTask.deleteMany({
-    where: { OR: [{ task: { userId } }, { project: { userId } }] },
-  });
+  await prisma.projectSubTask.deleteMany({ where: { project: { userId } } });
   await prisma.timeBlock.deleteMany({ where: { userId } });
   await prisma.timeBlockTemplate.deleteMany({ where: { userId } });
   await prisma.task.deleteMany({ where: { userId } });
@@ -159,7 +157,7 @@ async function main() {
       projectId: projPLOS.id,
       title: "Wire AI multi-provider client",
       priority: "P1",
-      todayFlag: true,
+      plannedFor: today(),
       dueDate: today(),
     },
     {
@@ -167,7 +165,6 @@ async function main() {
       projectId: projPLOS.id,
       title: "Replace placeholder chat UI",
       priority: "P2",
-      todayFlag: false,
       dueDate: plusDays(2),
     },
     {
@@ -175,7 +172,6 @@ async function main() {
       projectId: projPLOS.id,
       title: "Persona engine spec",
       priority: "P2",
-      todayFlag: false,
       dueDate: plusDays(5),
     },
     {
@@ -183,15 +179,12 @@ async function main() {
       projectId: projPLOS.id,
       title: "Set up Vercel deploy",
       priority: "P3",
-      todayFlag: false,
     },
     {
       userId: user.id,
       projectId: projPLOS.id,
       title: "Seed dev data (done)",
       priority: "P3",
-      todayFlag: false,
-      completed: true,
       completedAt: daysAgo(0),
     },
     // Fitness
@@ -200,7 +193,6 @@ async function main() {
       projectId: projFitness.id,
       title: "Buy resistance bands",
       priority: "P3",
-      todayFlag: false,
       dueDate: plusDays(3),
     },
     {
@@ -208,7 +200,7 @@ async function main() {
       projectId: projFitness.id,
       title: "Book gym induction",
       priority: "P2",
-      todayFlag: true,
+      plannedFor: today(),
       dueDate: today(),
     },
     {
@@ -216,8 +208,6 @@ async function main() {
       projectId: projFitness.id,
       title: "Week 1 weigh-in",
       priority: "P3",
-      todayFlag: false,
-      completed: true,
       completedAt: daysAgo(2),
     },
     // Kitchen (paused)
@@ -226,7 +216,6 @@ async function main() {
       projectId: projHomeReno.id,
       title: "Collect 3 quotes from contractors",
       priority: "P4",
-      todayFlag: false,
       dueDate: plusDays(14),
     },
     {
@@ -234,7 +223,6 @@ async function main() {
       projectId: projHomeReno.id,
       title: "Finalise countertop material",
       priority: "P4",
-      todayFlag: false,
     },
     // OKR
     {
@@ -242,7 +230,7 @@ async function main() {
       projectId: projOKRId(projWriting),
       title: "Draft Q3 OKR document",
       priority: "P1",
-      todayFlag: true,
+      plannedFor: today(),
       dueDate: today(),
     },
     {
@@ -250,7 +238,6 @@ async function main() {
       projectId: projOKRId(projWriting),
       title: "Sync with engineering leads",
       priority: "P2",
-      todayFlag: false,
       dueDate: plusDays(1),
     },
     {
@@ -258,7 +245,6 @@ async function main() {
       projectId: projOKRId(projWriting),
       title: "Submit budget proposal",
       priority: "P1",
-      todayFlag: false,
       dueDate: plusDays(7),
     },
     // Inbox (no project)
@@ -266,11 +252,16 @@ async function main() {
       userId: user.id,
       title: "Renew driver's license",
       priority: "P2",
-      todayFlag: false,
       dueDate: plusDays(10),
     },
-    { userId: user.id, title: "Call dentist", priority: "P3", todayFlag: false },
-    { userId: user.id, title: "Reply to mom", priority: "P2", todayFlag: true, dueDate: today() },
+    { userId: user.id, title: "Call dentist", priority: "P3" },
+    {
+      userId: user.id,
+      title: "Reply to mom",
+      priority: "P2",
+      plannedFor: today(),
+      dueDate: today(),
+    },
   ];
 
   await prisma.task.createMany({ data: tasksData });
@@ -281,12 +272,13 @@ async function main() {
     where: { userId: user.id, title: "Wire AI multi-provider client" },
   });
   if (aiTask) {
-    await prisma.subTask.createMany({
+    const sub = { userId: user.id, taskId: aiTask.id };
+    await prisma.subtask.createMany({
       data: [
-        { taskId: aiTask.id, title: "Provider interface", order: 0 },
-        { taskId: aiTask.id, title: "Ollama adapter", order: 1 },
-        { taskId: aiTask.id, title: "Streaming completions", order: 2, completed: true },
-        { taskId: aiTask.id, title: "Retry + cost telemetry", order: 3 },
+        { ...sub, title: "Provider interface", sortOrder: 0 },
+        { ...sub, title: "Ollama adapter", sortOrder: 1 },
+        { ...sub, title: "Streaming completions", sortOrder: 2, completedAt: new Date() },
+        { ...sub, title: "Retry + cost telemetry", sortOrder: 3 },
       ],
     });
     console.log("   ✓ subtasks  4 (on AI task)");

@@ -1,8 +1,8 @@
 import "server-only";
 import { z, type ZodType } from "zod";
-import type { Prisma } from "@/generated/prisma/client";
+import type { PillarKey, Prisma, SourceType } from "@/generated/prisma/client";
 import { AppError } from "@/lib/errors";
-import { isIsoDate, toDbDate } from "@/lib/dates";
+import { isIsoDate, toDbDate, todayIst } from "@/lib/dates";
 
 /**
  * Action registry (ARCHITECTURE §9.5). Each type declares its payload schema,
@@ -16,6 +16,10 @@ export interface ApplyContext {
   userId: string;
   actionId: string;
   tx: Prisma.TransactionClient;
+  /** Where the proposal came from (a REVIEW source marks created tasks as REVIEW). */
+  sourceType: SourceType;
+  /** Tier-1 undo window end; null once approved by the owner (tier 2). */
+  undoUntil: Date | null;
 }
 
 export interface Applied {
@@ -70,7 +74,7 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
         : HEALTH_HINT.test(p.title)
           ? "HEALTH"
           : "TASK",
-  apply: async ({ userId, tx }, p) => {
+  apply: async ({ userId, actionId, tx, sourceType, undoUntil }, p) => {
     if (p.projectId) {
       const project = await tx.project.findFirst({
         where: { id: p.projectId, userId },
@@ -78,15 +82,33 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
       });
       if (!project) throw new AppError("NOT_FOUND", "The project for this task doesn't exist.");
     }
+    if (p.personId) {
+      const person = await tx.person.findFirst({
+        where: { id: p.personId, userId },
+        select: { id: true },
+      });
+      if (!person) throw new AppError("NOT_FOUND", "The person for this task doesn't exist.");
+    }
+    const pillar = p.pillarKey
+      ? await tx.pillar.findFirst({
+          where: { userId, key: p.pillarKey as PillarKey },
+          select: { id: true },
+        })
+      : null;
     const task = await tx.task.create({
       data: {
         userId,
         title: p.title,
         notes: p.notes ?? null,
         projectId: p.projectId ?? null,
+        personId: p.personId ?? null,
+        pillarId: pillar?.id ?? null,
         dueDate: p.dueDate ? toDbDate(p.dueDate) : null,
-        todayFlag: p.today ?? false,
+        plannedFor: p.today ? toDbDate(todayIst()) : null,
         priority: p.priority ?? "P3",
+        source: sourceType === "REVIEW" ? "REVIEW" : "AI",
+        aiActionId: actionId,
+        undoUntil,
       },
       select: { id: true, updatedAt: true },
     });

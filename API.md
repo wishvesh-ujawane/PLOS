@@ -210,7 +210,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 ### 7.5 Tasks and ranking feedback
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/tasks` | Task views | `?view=TODAY\|WEEK\|OVERDUE\|INBOX\|ALL\|DONE&pillarId&projectId&goalId&businessId&source&cursor&limit`. Order: DONE by `completedAt` desc; others by due date, then priority, then `sortOrder` | `Task[]` + `meta.nextCursor`; each task has `isOverdue`, `aiBadge` (`{ actionId, undoUntil }` or null), `subtaskCounts` |
+| `GET /api/tasks` | Task views | `?view=TODAY\|WEEK\|OVERDUE\|INBOX\|ALL\|DONE&pillarId&projectId&goalId&source&cursor&limit` (default `TODAY`; `businessId` arrives with Businesses in Phase 9). Order: DONE by `completedAt` desc; others by due date (no date last), then priority, then `sortOrder` | `Task[]` + `meta.nextCursor`; each task has `isOverdue`, `aiBadge` (`{ actionId, undoUntil }` or null), `subtaskCounts` (`{ done, total }`), `project` (`{ id, title }` or null) |
 | `POST /api/tasks` | Create | `{ title, notes?, priority?, dueDate?, plannedFor?, estimateMin?, repeatRule?, pillarId?, projectId?, goalId?, businessId?, personId? }` | `201 Task` |
 | `GET /api/tasks/:id` | Detail | — | `Task` + `subtasks` |
 | `PATCH /api/tasks/:id` | Edit | Partial create fields + `sortOrder?` | `Task` |
@@ -221,6 +221,19 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/tasks/:id/subtasks` · `PATCH /api/subtasks/:id` · `DELETE /api/subtasks/:id` | Subtasks | `{ title, completed?, sortOrder? }` | `Subtask` / `null` |
 | `POST /api/ranking/feedback` | Snooze / not relevant (Board) | `{ candidateKey, kind: "SNOOZE"\|"NOT_RELEVANT", untilDate? }` (`untilDate` required for SNOOZE) | `201 { id }`; Board re-ranks |
 | `DELETE /api/ranking/feedback/:id` | Undo snooze / not relevant | — | `null` |
+
+**View rules** (open = not completed; days are IST; a plan for a past day has lapsed):
+
+| View | Tasks |
+|---|---|
+| `TODAY` | Open, and due today or earlier, or planned for today |
+| `WEEK` | Open, and due or planned within today + 6 days |
+| `OVERDUE` | Open, due before today |
+| `INBOX` | Open, no due date, no project, and not planned for today or later |
+| `ALL` | Every open task |
+| `DONE` | Completed |
+
+Completing a repeating task creates the next one from the task's own date, skipping past dates (a long-overdue daily task's next one is tomorrow). Completing twice, or again after "uncomplete", doesn't create a second repeat.
 
 ### 7.6 Projects, goals, habits and inbox
 | Method & path | Purpose | Request | Response |

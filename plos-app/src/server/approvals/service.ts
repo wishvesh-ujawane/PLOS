@@ -140,22 +140,21 @@ export async function proposeAction(
     return toActionDto(row);
   }
 
+  const undoUntil = tier === 1 ? new Date(now.getTime() + UNDO_WINDOW_MS) : null;
   const row = await prisma.$transaction(async (tx) => {
     const action = await tx.aiAction.create({
       data: { ...base, status: "APPLIED", decidedBy: "AUTO", decidedAt: now },
     });
-    const applied = await def.apply({ userId, actionId: action.id, tx }, payload.data);
+    const applied = await def.apply(
+      { userId, actionId: action.id, tx, sourceType: input.sourceType, undoUntil },
+      payload.data,
+    );
     return tx.aiAction.update({
       where: { id: action.id },
       data: {
         targetType: applied.targetType,
         targetId: applied.targetId,
-        ...(tier === 1
-          ? {
-              undoData: applied.undoData ?? {},
-              undoUntil: new Date(now.getTime() + UNDO_WINDOW_MS),
-            }
-          : {}),
+        ...(undoUntil ? { undoData: applied.undoData ?? {}, undoUntil } : {}),
       },
     });
   });
@@ -238,7 +237,10 @@ export async function approveAction(
         },
       });
       if (claimed.count !== 1) throw new AppError("CONFLICT", "This proposal was already decided.");
-      const applied = await def.apply({ userId, actionId: id, tx }, parsed.data);
+      const applied = await def.apply(
+        { userId, actionId: id, tx, sourceType: action.sourceType, undoUntil: null },
+        parsed.data,
+      );
       return tx.aiAction.update({
         where: { id },
         data: { targetType: applied.targetType, targetId: applied.targetId },
@@ -292,7 +294,7 @@ export async function undoAction(userId: string, id: string, now = new Date()): 
     });
     if (claimed.count !== 1) throw new AppError("CONFLICT", "This action was already undone.");
     await def.undo!(
-      { userId, actionId: id, tx },
+      { userId, actionId: id, tx, sourceType: action.sourceType, undoUntil: null },
       { targetId: action.targetId, undoData: action.undoData },
     );
     return tx.aiAction.findUniqueOrThrow({ where: { id } });

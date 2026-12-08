@@ -7,7 +7,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Donut } from "@/components/dashboard/Donut";
 import { MiniBarChart, type BarDatum } from "@/components/dashboard/MiniBarChart";
-import { useTasks } from "@/hooks/useTasks";
+import { useTaskList } from "@/features/tasks/use-tasks";
+import { todayIst } from "@/lib/dates";
 import { useHabits } from "@/hooks/useHabits";
 import { useProjects } from "@/hooks/useProjects";
 import { cn } from "@/lib/utils";
@@ -25,13 +26,22 @@ const STALL_DAYS = 14;
  * lift to feel less static.
  */
 export function DashboardStats() {
-  const { data: todayTasks, isLoading: tLoad } = useTasks({ view: "TODAY" });
-  const { data: overdueTasks } = useTasks({ view: "OVERDUE" });
+  const todayList = useTaskList("TODAY");
+  const doneList = useTaskList("DONE");
+  const overdueList = useTaskList("OVERDUE");
+  const tLoad = todayList.isLoading || doneList.isLoading;
+  const today = todayIst();
+  const doneToday =
+    doneList.data?.pages[0]?.items.filter(
+      (t) => t.completedAt && todayIst(new Date(t.completedAt)) === today,
+    ) ?? [];
+  const openToday = todayList.data?.pages[0]?.items ?? [];
+  const overdueTasks = overdueList.data?.pages[0]?.items;
   const { data: habitsData, isLoading: hLoad } = useHabits(7);
   const { data: projects, isLoading: pLoad } = useProjects({ status: "ACTIVE" });
 
-  const tasksDone = todayTasks?.filter((t) => t.completed).length ?? 0;
-  const tasksTotal = todayTasks?.length ?? 0;
+  const tasksDone = doneToday.length;
+  const tasksTotal = openToday.length + doneToday.length;
 
   const habits = habitsData?.habits ?? [];
   const days = habitsData?.days ?? [];

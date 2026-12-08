@@ -41,7 +41,7 @@ export interface TimeBlockItem {
   habitId: string | null;
   templateSlotId: string | null;
   project: { id: string; title: string; emoji: string | null; color: string | null } | null;
-  task: { id: string; title: string; completed: boolean } | null;
+  task: { id: string; title: string; completedAt: string | null } | null;
   habit: { id: string; title: string } | null;
   createdAt: string;
   updatedAt: string;
