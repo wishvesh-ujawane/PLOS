@@ -5,7 +5,7 @@
  * `N` and `X` are page-specific and registered by the pages that use them.
  */
 export const GO_TARGETS: Record<string, string> = {
-  b: "/dashboard",
+  b: "/board",
   t: "/tasks",
   p: "/planning",
   f: "/finance",

@@ -1,6 +1,6 @@
 /**
  * 7.7 Plan your day (PRD FR-PLN-10): the first home-page visit of the day opens
- * the flow; finishing saves the One Thing and returns to the dashboard; it
+ * the flow; finishing saves the One Thing and returns to the Board; it
  * doesn't open again that day. Skipping works the same way.
  */
 import AxeBuilder from "@axe-core/playwright";
@@ -22,7 +22,7 @@ test.describe("Plan your day", () => {
     });
     expect(res.ok()).toBe(true);
 
-    await page.goto("/dashboard");
+    await page.goto("/board");
     await expect(page).toHaveURL(/\/today$/);
     await expect(page.getByRole("heading", { level: 1, name: "Plan your day" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Today at a glance" })).toBeVisible();
@@ -50,7 +50,7 @@ test.describe("Plan your day", () => {
 
     await expect(page.getByRole("region", { name: "Your day" })).toBeVisible();
     await page.getByRole("button", { name: "Start my day" }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/board$/);
 
     const entry = await prismaTest().dailyEntry.findUniqueOrThrow({
       where: { userId_date: { userId: e2eUserId, date: toDbDate(todayIst()) } },
@@ -58,19 +58,19 @@ test.describe("Plan your day", () => {
     expect(entry.oneThing).toBe("Finish the planner");
     expect(entry.dayStartedAt).not.toBeNull();
 
-    await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await page.goto("/board");
+    await expect(page).toHaveURL(/\/board$/);
   });
 
-  test("Skip for today goes to the dashboard and records the skip", async ({
+  test("Skip for today goes to the Board and records the skip", async ({
     authedPage: page,
     e2eUserId,
   }) => {
     await markDayStarted(e2eUserId, false);
-    await page.goto("/dashboard");
+    await page.goto("/board");
     await expect(page).toHaveURL(/\/today$/);
     await page.getByRole("button", { name: "Skip for today" }).click();
-    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page).toHaveURL(/\/board$/);
     const entry = await prismaTest().dailyEntry.findUniqueOrThrow({
       where: { userId_date: { userId: e2eUserId, date: toDbDate(todayIst()) } },
     });

@@ -172,7 +172,7 @@ export function PlanYourDay({ date }: { date: string }) {
         client.invalidateQueries({ queryKey: PLANNING_KEY }),
         client.invalidateQueries({ queryKey: ["tasks"] }),
       ]);
-      router.push("/dashboard");
+      router.push("/board");
       router.refresh();
     } catch (err) {
       setError(message(err));
@@ -267,8 +267,8 @@ export function PlanYourDay({ date }: { date: string }) {
         <Notice tone="success">
           {data.skipped ? "You skipped planning today." : "Today is already planned."} You can plan
           again below, or{" "}
-          <Link href="/dashboard" className="font-semibold underline">
-            go to the dashboard
+          <Link href="/board" className="font-semibold underline">
+            go to the Board
           </Link>
           .
         </Notice>

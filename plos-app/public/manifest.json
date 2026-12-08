@@ -3,7 +3,7 @@
   "name": "PLOS — Personal Life OS",
   "short_name": "PLOS",
   "description": "Your second brain. Projects, habits, journal, AI coach.",
-  "start_url": "/dashboard",
+  "start_url": "/board",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

@@ -87,7 +87,7 @@ describe("sign-up (#1–#3)", () => {
   it("#1 creates the owner when there are no users and starts a session", async () => {
     const res = await signUp({ ...OWNER, email: " Owner@Example.TEST ", firstName: "Asha" });
     expect(res.status).toBe(201);
-    expect(res.json.data?.redirectTo).toBe("/dashboard");
+    expect(res.json.data?.redirectTo).toBe("/board");
     expect((res.json.data?.user as { email: string }).email).toBe("owner@example.test");
     expect(res.json.data?.user).not.toHaveProperty("passwordHash");
     expect(res.token).toBeTruthy();
@@ -261,9 +261,9 @@ describe("sign-in and sessions (#4–#10, #17, #18, #20)", () => {
     ).toBe("/tasks?view=today");
     expect(
       (await signIn({ ...OWNER, callbackUrl: "https://evil.example/x" })).json.data?.redirectTo,
-    ).toBe("/dashboard");
+    ).toBe("/board");
     expect((await signIn({ ...OWNER, callbackUrl: "//evil.example" })).json.data?.redirectTo).toBe(
-      "/dashboard",
+      "/board",
     );
   });
 });

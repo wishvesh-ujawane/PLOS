@@ -30,7 +30,7 @@ describe("navigation config (DESIGN §7.1)", () => {
   });
 
   it("derives titles and parents for detail pages", () => {
-    expect(titleFor("/dashboard")).toBe("Board");
+    expect(titleFor("/board")).toBe("Board");
     expect(titleFor("/reviews/weekly")).toBe("Reviews");
     expect(titleFor("/projects/p1")).toBe("Projects");
     expect(parentFor("/projects/p1")?.href).toBe("/projects");

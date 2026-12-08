@@ -51,7 +51,7 @@ export interface ApprovalDto {
 const SOURCE_LINKS: Partial<Record<SourceType, string>> = {
   CHAT_MESSAGE: "/chat",
   JOURNAL: "/journal",
-  DAILY_ENTRY: "/dashboard",
+  DAILY_ENTRY: "/board",
   REVIEW: "/reviews/weekly",
 };
 

@@ -2,7 +2,7 @@
  * Where to go after signing in (ARCHITECTURE §7.5 #20). Only same-site paths
  * are honoured, so a crafted `callbackUrl` can't send the user to another site.
  */
-export const HOME_PATH = "/dashboard";
+export const HOME_PATH = "/board";
 
 const BASE = "http://plos.invalid";
 

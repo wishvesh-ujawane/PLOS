@@ -10,7 +10,7 @@ test.describe("Focus and visions", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
 
   test("set a 90-day focus and add a vision", async ({ authedPage: page }) => {
-    await page.goto("/dashboard");
+    await page.goto("/board");
     const focus = page.getByRole("region", { name: "90-day Focus" });
     await expect(focus.getByText("No focus set.", { exact: false })).toBeVisible();
 

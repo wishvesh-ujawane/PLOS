@@ -61,12 +61,12 @@ test.describe("M0 — Auth @mobile", () => {
 
   test("an off-site callbackUrl is ignored", async ({ page }) => {
     await page.goto("/login?callbackUrl=https%3A%2F%2Fevil.example%2Fsteal");
-    await loginViaForm(page, /\/dashboard$/);
+    await loginViaForm(page, /\/board$/);
   });
 
   test("a made-up session cookie is sent back to sign-in", async ({ page, context }) => {
     await context.addCookies([{ name: "plos_session", value: "made-up-token", url: BASE_URL }]);
-    await page.goto("/dashboard");
+    await page.goto("/board");
     await expect(page).toHaveURL(/\/login\?reason=expired/);
   });
 

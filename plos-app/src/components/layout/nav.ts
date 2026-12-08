@@ -46,8 +46,7 @@ export interface NavGroup {
 }
 
 export const BOARD: NavItem = {
-  // `/board` replaces the v1 dashboard in Phase 8.
-  href: "/dashboard",
+  href: "/board",
   label: "Board",
   icon: LayoutGrid,
   match: ["/board"],

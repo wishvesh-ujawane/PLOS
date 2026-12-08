@@ -275,7 +275,7 @@ export function focusEndedRule(
       severity: "WARN",
       title: "Your 90-day focus has ended",
       body: "Close it as completed or abandoned, and choose what to focus on next.",
-      linkUrl: "/dashboard",
+      linkUrl: "/board",
       entityType: "focus",
       entityId: focus.id,
       expiresAt: defaultExpiry(ctx),
@@ -304,7 +304,7 @@ export function visionDateRule(visions: VisionRow[], ctx: DetectorContext): Nudg
         stage === "passed"
           ? "Review it: mark it done, give it a new date, or let it go."
           : `It's due ${days === 0 ? "today" : `in ${plural(days, "day")}`}. Is it on track?`,
-      linkUrl: "/dashboard",
+      linkUrl: "/board",
       entityType: "vision",
       entityId: v.id,
       expiresAt: defaultExpiry(ctx),

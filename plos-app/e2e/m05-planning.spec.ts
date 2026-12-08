@@ -17,7 +17,10 @@ async function noBlockingAxe(page: import("@playwright/test").Page) {
     (v) => v.impact === "serious" || v.impact === "critical",
   );
   expect(
-    blocking.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.failureSummary ?? ""}`).join(" | ")}`),
+    blocking.map(
+      (v) =>
+        `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.failureSummary ?? ""}`).join(" | ")}`,
+    ),
   ).toEqual([]);
 }
 
