@@ -327,35 +327,6 @@ Each action is one of:
   // For "mark X as done", "I finished Y". Match against an existing OPEN
   // task — the server fuzzy matches.
 
-{ "type": "log_expense",
-  "amount": "<positive number, up to 2 decimals, e.g. 250 or 1499.50>",
-  "account": "<optional account name, e.g. HDFC Savings — defaults to most-recently-used>",
-  "category": "<optional EXPENSE category name, e.g. Food, Transport — null on no match (uncategorised)>",
-  "note": "<optional short note, max 500 chars>",
-  "occurredAt": "<YYYY-MM-DD or natural date, optional, defaults to today>",
-  "tags": ["<optional short tag>", ...] }
-  // For "I spent 250 on lunch", "log 1500 expense for groceries". The
-  // amount is ALWAYS positive — the kind (EXPENSE) encodes the sign.
-  // Use this for money LEAVING the user's accounts.
-
-{ "type": "log_income",
-  "amount": "<positive number, up to 2 decimals>",
-  "account": "<optional account name>",
-  "category": "<optional INCOME category name, e.g. Salary, Freelance>",
-  "note": "<optional short note>",
-  "occurredAt": "<YYYY-MM-DD or natural date, optional, defaults to today>",
-  "tags": ["<optional short tag>", ...] }
-  // For "got 50000 salary today", "received 5000 from client". Money
-  // ENTERING the user's accounts.
-
-{ "type": "set_budget",
-  "category": "<EXPENSE category name — created automatically if missing>",
-  "amount": "<positive monthly cap, up to 2 decimals>",
-  "month": "<optional YYYY-MM, defaults to current month>" }
-  // For "set my food budget to 10000 this month", "budget transport at
-  // 5000". One row per (category, month); re-running upserts (replaces
-  // the prior amount). Category is auto-created as EXPENSE on first use.
-
 HARD RULES:
 - Return { "actions": [] } if nothing is being requested.
 - NEVER invent actions the user didn't ask for.
@@ -363,6 +334,5 @@ HARD RULES:
 - Do not duplicate: one user request = at most one action of that type.
 - Prefer the most specific action: use create_task for new to-dos, not feature_request; use log_habit for "I did it", not create_journal_entry.
 - For log_habit / add_task_to_today / complete_task: only emit when the user is clearly referring to an EXISTING habit or task by name. If unsure, skip.
-- For log_expense / log_income: amount is ALWAYS the absolute positive value. Never include a minus sign — the kind encodes the direction. If the user says "spent -250" treat it as 250 and an EXPENSE.
 - Output ONLY JSON. No markdown, no fences, no commentary.
 `.trim();

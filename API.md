@@ -320,7 +320,7 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/finance/overview` | Overview tab | `?month=YYYY-MM` (default the current month) | `{ freshness: { lastCsvImportAt, lastPlannerSnapshotAt }, netWorth, liquidAssets, monthSpend, monthPlanned, emergencyFund: { current, target }, savingsCorrections: { increase, spent, transfer }, goalFunding: GoalFunding[], loans: LoanSummary[] }` |
-| `GET /api/finance/transactions` | Transactions (read-only) | `?from&to&categoryId&class&businessId&paymentMethod&direction&cursor&limit` (`occurredOn` desc, then `id`) | `Transaction[]` + cursor |
+| `GET /api/finance/transactions` | Transactions (read-only) | `?from&to&categoryId&class&businessId&paymentMethod&direction&cursor&limit` (`occurredOn` desc, then `id`; `businessId` arrives with businesses, task 11.2) | `Transaction[]` + cursor |
 | `GET /api/finance/budgets` | Budget vs actual per planned line | `?month=YYYY-MM` | `[{ planLineKey, name, planned, actual, difference, categoryIds }]` |
 | `GET /api/finance/net-worth` | Trend across snapshots | `?from&to` | `[{ takenAt, totalAssets, totalLiabilities, netWorth, liquidAssets }]` |
 | `GET /api/finance/holdings` | Latest snapshot details | — | `{ snapshot: { id, takenAt }, holdings, assets, liabilities, inflows, outflows, goals }` |

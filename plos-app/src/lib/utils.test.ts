@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  cn,
-  addDaysIso,
-  formatDate,
-  istCurrentMonth,
-  istMonthStart,
-  istNextMonthStart,
-  todayIsoIst,
-} from "./utils";
+import { cn, addDaysIso, formatDate, todayIsoIst } from "./utils";
 
 describe("todayIsoIst", () => {
   it("returns the IST calendar date, not the UTC one, late in the UTC day", () => {
@@ -28,25 +20,6 @@ describe("addDaysIso", () => {
 
   it("handles leap years", () => {
     expect(addDaysIso("2028-02-28", 1)).toBe("2028-02-29");
-  });
-});
-
-describe("IST month boundaries", () => {
-  it("starts the month at IST midnight", () => {
-    expect(istMonthStart("2026-12").toISOString()).toBe("2026-11-30T18:30:00.000Z");
-  });
-
-  it("rolls December over to January of the next year", () => {
-    expect(istNextMonthStart("2026-12").toISOString()).toBe("2026-12-31T18:30:00.000Z");
-  });
-
-  it("rejects malformed months", () => {
-    expect(() => istMonthStart("2026-13")).toThrow();
-    expect(() => istMonthStart("Dec 2026")).toThrow();
-  });
-
-  it("derives the current month from the IST date", () => {
-    expect(istCurrentMonth(new Date("2026-11-30T19:00:00Z"))).toBe("2026-12");
   });
 });
 

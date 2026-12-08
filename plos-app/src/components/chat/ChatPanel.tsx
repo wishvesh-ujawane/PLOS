@@ -32,8 +32,6 @@ import {
   Sun,
   CheckCircle2,
   RotateCw,
-  TrendingUp,
-  TrendingDown,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -422,46 +420,8 @@ const SAVED_META: Record<
   habit_log: { label: "logged", icon: CalendarCheck, href: () => "/habits", variant: "outline" },
   task_today: { label: "today", icon: Sun, href: () => "/tasks", variant: "outline" },
   task_done: { label: "done", icon: CheckCircle2, href: () => "/tasks", variant: "outline" },
-  expense: {
-    label: "expense",
-    icon: TrendingDown,
-    href: () => "/finance?tab=transactions",
-    variant: "outline",
-  },
-  income: {
-    label: "income",
-    icon: TrendingUp,
-    href: () => "/finance?tab=transactions",
-    variant: "outline",
-  },
-  budget: { label: "budget", icon: Target, href: () => "/finance?tab=budgets", variant: "outline" },
   error: { label: "error", icon: AlertCircle, variant: "secondary" },
 };
-
-function formatMoneyForChip(amount: string, currency: string): string {
-  const n = Number(amount);
-  if (!Number.isFinite(n)) return `${currency} ${amount}`;
-  try {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency,
-      maximumFractionDigits: 2,
-      minimumFractionDigits: 2,
-    }).format(n);
-  } catch {
-    return `${currency} ${n.toFixed(2)}`;
-  }
-}
-
-function formatBudgetMonth(month: string): string {
-  const [y, m] = month.split("-").map(Number);
-  if (!y || !m) return month;
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("en-US", {
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
 
 function SavedChip({ saved }: { saved: SavedAs }) {
   const meta = SAVED_META[saved.kind];
@@ -479,13 +439,7 @@ function SavedChip({ saved }: { saved: SavedAs }) {
               ? `Today: ${saved.title}`
               : saved.kind === "task_done"
                 ? `Done: ${saved.title}`
-                : saved.kind === "expense"
-                  ? `Logged ${formatMoneyForChip(saved.amount, saved.currency)} — ${saved.account}${saved.category ? ` · ${saved.category}` : " · uncategorised"}`
-                  : saved.kind === "income"
-                    ? `Logged ${formatMoneyForChip(saved.amount, saved.currency)} — ${saved.account}${saved.category ? ` · ${saved.category}` : " · uncategorised"}`
-                    : saved.kind === "budget"
-                      ? `Budget · ${saved.category} · ${formatMoneyForChip(saved.amount, "INR")} for ${formatBudgetMonth(saved.month)}`
-                      : `${meta.label}: ${saved.title}`;
+                : `${meta.label}: ${saved.title}`;
   const body = (
     <Badge variant={meta.variant} className="gap-1 max-w-full truncate text-[11px]" title={label}>
       <Icon className="h-3 w-3 shrink-0" />

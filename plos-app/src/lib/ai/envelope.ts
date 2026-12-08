@@ -3,7 +3,9 @@
  * Defensive — providers occasionally wrap output in code fences or include
  * extra prose. We attempt graceful recovery before giving up.
  *
- * Action types supported (M2.5 + ADL #38 finance slice):
+ * Action types supported (M2.5). Finance has no chat actions: spending is
+ * entered only in Finance Clarity (PRD D4, FR-FIN-12).
+ *
  *   - feature_request          → BacklogItem (source: CHAT)
  *   - create_task              → Task
  *   - create_goal              → Goal
@@ -15,9 +17,6 @@
  *   - log_habit                → HabitLog (upsert)
  *   - add_task_to_today        → Task.todayFlag = true
  *   - complete_task            → completes the task (tasks service)
- *   - log_expense              → FinanceTransaction (EXPENSE)
- *   - log_income               → FinanceTransaction (INCOME)
- *   - set_budget               → Budget (upsert per category+month)
  */
 import { z } from "zod";
 
@@ -128,45 +127,6 @@ export const completeTaskActionSchema = z.object({
   taskTitle: z.string().trim().min(1).max(200),
 });
 
-// ─── ADL #38 — Finance Tracker intent vocabulary ──────────────────────────
-
-export const logExpenseActionSchema = z.object({
-  type: z.literal("log_expense"),
-  amount: z
-    .string()
-    .regex(/^\d+(\.\d{1,2})?$/, "Amount must be a positive number with up to 2 decimals"),
-  account: z.string().trim().max(80).optional(),
-  category: z.string().trim().max(50).optional(),
-  note: z.string().trim().max(500).optional(),
-  occurredAt: z.string().trim().optional(),
-  tags: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
-});
-
-export const logIncomeActionSchema = z.object({
-  type: z.literal("log_income"),
-  amount: z
-    .string()
-    .regex(/^\d+(\.\d{1,2})?$/, "Amount must be a positive number with up to 2 decimals"),
-  account: z.string().trim().max(80).optional(),
-  category: z.string().trim().max(50).optional(),
-  note: z.string().trim().max(500).optional(),
-  occurredAt: z.string().trim().optional(),
-  tags: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
-});
-
-export const setBudgetActionSchema = z.object({
-  type: z.literal("set_budget"),
-  category: z.string().trim().min(1).max(50),
-  amount: z
-    .string()
-    .regex(/^\d+(\.\d{1,2})?$/, "Amount must be a positive number with up to 2 decimals"),
-  month: z
-    .string()
-    .trim()
-    .regex(/^\d{4}-\d{2}$/)
-    .optional(),
-});
-
 export type FeatureRequestAction = z.infer<typeof featureRequestActionSchema>;
 export type CreateTaskAction = z.infer<typeof createTaskActionSchema>;
 export type CreateGoalAction = z.infer<typeof createGoalActionSchema>;
@@ -178,9 +138,6 @@ export type CreateHabitAction = z.infer<typeof createHabitActionSchema>;
 export type LogHabitAction = z.infer<typeof logHabitActionSchema>;
 export type AddTaskToTodayAction = z.infer<typeof addTaskToTodayActionSchema>;
 export type CompleteTaskAction = z.infer<typeof completeTaskActionSchema>;
-export type LogExpenseAction = z.infer<typeof logExpenseActionSchema>;
-export type LogIncomeAction = z.infer<typeof logIncomeActionSchema>;
-export type SetBudgetAction = z.infer<typeof setBudgetActionSchema>;
 
 // Discriminated union of all action types the AI may emit.
 export const aiActionSchema = z.discriminatedUnion("type", [
@@ -195,9 +152,6 @@ export const aiActionSchema = z.discriminatedUnion("type", [
   logHabitActionSchema,
   addTaskToTodayActionSchema,
   completeTaskActionSchema,
-  logExpenseActionSchema,
-  logIncomeActionSchema,
-  setBudgetActionSchema,
 ]);
 
 export type AiAction = z.infer<typeof aiActionSchema>;

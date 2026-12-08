@@ -532,7 +532,7 @@ No manual entry (PRD D4). Every row comes from an import batch and is read-only 
 | payment_method | PaymentMethod | yes | CHECK (payment_method NOT IN ('CREDIT_CARD','CREDIT_CARD_PAYMENT') OR direction = 'EXPENSE') | v2 only |
 | savings_correction | SavingsCorrection | yes | CHECK (savings_correction IS NULL OR class = 'RECONCILIATION'); CHECK (savings_correction <> 'INCREASE' OR direction = 'INCOME'); CHECK (savings_correction NOT IN ('SPENT','TRANSFER') OR direction = 'EXPENSE') | FR-FIN-01a/01b/01e |
 | note | varchar(500) | yes | | S3 sensitive |
-| business_id | text | yes | FK businesses SET NULL | From a `#biz-<slug>` tag (FR-FIN-13) |
+| business_id | text | yes | FK businesses SET NULL | From a `#biz-<slug>` tag (FR-FIN-13). Added with the `businesses` table (task 11.2), which links existing rows by the tags kept in `note` |
 | fingerprint | text | no | UNIQUE (user_id, fingerprint) | FR-FIN-05; duplicates are blocked by the database too |
 
 `updated_at` changes only on re-classification.

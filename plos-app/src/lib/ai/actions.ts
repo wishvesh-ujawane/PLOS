@@ -10,14 +10,13 @@ import { CATEGORY_PILLAR } from "@/lib/goals";
 import { docToText, textToDoc } from "@/lib/tiptap";
 import { prisma } from "@/lib/db";
 import { completeTask } from "@/server/tasks/service";
-import { istCurrentMonth, todayIsoIst, utcMonthStartDate } from "@/lib/utils";
-import type { AiAction, LogExpenseAction, LogIncomeAction } from "./envelope";
+import { todayIsoIst } from "@/lib/utils";
+import type { AiAction } from "./envelope";
 import type {
   PillarKey,
   Prisma,
   BacklogSource,
   BacklogStatus,
-  FinanceTransactionKind,
   Priority,
   ProjectType,
   WorkMode,
@@ -55,23 +54,6 @@ export type SavedAs =
   | { kind: "habit_log"; id: string; title: string; date: string; completed: boolean }
   | { kind: "task_today"; id: string; title: string }
   | { kind: "task_done"; id: string; title: string }
-  | {
-      kind: "expense";
-      id: string;
-      amount: string;
-      currency: string;
-      account: string;
-      category: string | null;
-    }
-  | {
-      kind: "income";
-      id: string;
-      amount: string;
-      currency: string;
-      account: string;
-      category: string | null;
-    }
-  | { kind: "budget"; id: string; amount: string; category: string; month: string }
   | { kind: "error"; error: string };
 
 function parseLooseDate(input: string | undefined): Date | undefined {
@@ -324,68 +306,6 @@ export async function applyAction(opts: {
         const { task: done } = await completeTask(userId, task.id);
         return { kind: "task_done", id: done.id, title: done.title };
       }
-
-      // ─── ADL #38 — Finance Tracker ────────────────────────────────────
-
-      case "log_expense":
-        return applyTransaction({ userId, action, kind: "EXPENSE" });
-
-      case "log_income":
-        return applyTransaction({ userId, action, kind: "INCOME" });
-
-      case "set_budget": {
-        let category = await prisma.financeCategory.findFirst({
-          where: {
-            userId,
-            kind: "EXPENSE",
-            name: { equals: action.category, mode: "insensitive" },
-          },
-          select: { id: true, name: true },
-        });
-        if (!category) {
-          // ADL #38: budgets may auto-create their EXPENSE category on first use.
-          category = await prisma.financeCategory.create({
-            data: {
-              userId,
-              name: action.category.trim(),
-              kind: "EXPENSE",
-              color: "#64748b",
-              icon: "circle",
-            },
-            select: { id: true, name: true },
-          });
-        }
-        const month = action.month ?? istCurrentMonth();
-        // Budget.monthStart is `@db.Date` — store as UTC midnight of the 1st
-        // (matches the Finance API route which writes `utcMonthStartDate`).
-        const monthStart = utcMonthStartDate(month);
-        const row = await prisma.budget.upsert({
-          where: {
-            userId_categoryId_monthStart: {
-              userId,
-              categoryId: category.id,
-              monthStart,
-            },
-          },
-          create: {
-            userId,
-            categoryId: category.id,
-            monthStart,
-            amount: action.amount,
-          },
-          update: {
-            amount: action.amount,
-          },
-          select: { id: true, amount: true },
-        });
-        return {
-          kind: "budget",
-          id: row.id,
-          amount: row.amount.toFixed(2),
-          category: category.name,
-          month,
-        };
-      }
     }
   } catch (err) {
     console.warn(`[ai] applyAction(${action.type}) failed:`, err);
@@ -451,87 +371,4 @@ async function findUserTask(
     orderBy: { updatedAt: "desc" },
     select: { id: true, title: true },
   });
-}
-
-/**
- * Shared writer for log_expense / log_income (ADL #38).
- *
- * Account resolution: named lookup → most-recently-used → error.
- * Category resolution: best-effort name + kind match; null on miss
- *   (uncategorised). Categories are NEVER auto-created here — only the
- *   `set_budget` action may create categories on the fly.
- * Currency is always copied from the resolved account, never trusted from
- *   the action.
- */
-async function applyTransaction(opts: {
-  userId: string;
-  action: LogExpenseAction | LogIncomeAction;
-  kind: FinanceTransactionKind;
-}): Promise<SavedAs> {
-  const { userId, action, kind } = opts;
-
-  let account: { id: string; name: string; currency: string } | null = null;
-  if (action.account) {
-    account = await prisma.financeAccount.findFirst({
-      where: {
-        userId,
-        archived: false,
-        name: { equals: action.account, mode: "insensitive" },
-      },
-      select: { id: true, name: true, currency: true },
-    });
-  }
-  if (!account) {
-    account = await prisma.financeAccount.findFirst({
-      where: { userId, archived: false },
-      orderBy: { updatedAt: "desc" },
-      select: { id: true, name: true, currency: true },
-    });
-  }
-  if (!account) {
-    return {
-      kind: "error",
-      error: "No accounts yet. Create one in the Finance module first.",
-    };
-  }
-
-  let category: { id: string; name: string } | null = null;
-  if (action.category) {
-    category = await prisma.financeCategory.findFirst({
-      where: {
-        userId,
-        archived: false,
-        kind: kind === "EXPENSE" ? "EXPENSE" : "INCOME",
-        name: { equals: action.category, mode: "insensitive" },
-      },
-      select: { id: true, name: true },
-    });
-  }
-
-  const occurredAt =
-    parseLooseDate(action.occurredAt) ?? new Date(`${todayIsoIst()}T00:00:00.000Z`);
-
-  const row = await prisma.financeTransaction.create({
-    data: {
-      userId,
-      accountId: account.id,
-      categoryId: category?.id ?? null,
-      kind,
-      amount: action.amount,
-      currency: account.currency,
-      occurredAt,
-      note: action.note?.trim() || null,
-      tags: action.tags?.map((t) => t.toLowerCase()) ?? [],
-    },
-    select: { id: true, amount: true },
-  });
-
-  return {
-    kind: kind === "EXPENSE" ? "expense" : "income",
-    id: row.id,
-    amount: row.amount.toFixed(2),
-    currency: account.currency,
-    account: account.name,
-    category: category?.name ?? null,
-  };
 }
