@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   brokenStreakRule,
   emptyPlanRule,
+  eveningCloseoutRule,
   examDateRule,
   focusCountRule,
   focusEndedRule,
+  inboxWaitingRule,
   keyDateRule,
   keyDateStage,
   outOfTouchRule,
@@ -279,5 +281,38 @@ describe("examDateRule", () => {
       ["exam_date:in3:2026-12-15", "WARN", "An exam is coming up"],
       ["exam_date:today:2026-12-12", "WARN", "An exam is today"],
     ]);
+  });
+});
+
+describe("inboxWaitingRule", () => {
+  it("nudges weekly for 5+ items or one waiting a week", () => {
+    expect(inboxWaitingRule({ count: 0, oldestOn: null }, ctx())).toEqual([]);
+    expect(inboxWaitingRule({ count: 4, oldestOn: "2026-12-10" }, ctx())).toEqual([]);
+    expect(inboxWaitingRule({ count: 5, oldestOn: "2026-12-12" }, ctx())[0]).toMatchObject({
+      dedupeKey: "inbox_waiting:2026-12-07",
+      linkUrl: "/inbox",
+    });
+    expect(inboxWaitingRule({ count: 1, oldestOn: "2026-12-05" }, ctx())[0]!.body).toContain(
+      "1 item to sort",
+    );
+  });
+});
+
+describe("eveningCloseoutRule", () => {
+  const evening = ctx({ minutesIst: 20 * 60 });
+  it("after 8 PM, asks to close the day until the One Thing is ticked and the day noted", () => {
+    expect(eveningCloseoutRule(null, ctx({ minutesIst: 19 * 60 + 59 }))).toEqual([]);
+    expect(eveningCloseoutRule(null, evening)[0]).toMatchObject({
+      dedupeKey: "evening_closeout:2026-12-12",
+      expiresAt: END_OF_TODAY,
+    });
+    const open = eveningCloseoutRule(
+      { oneThing: "Ship", oneThingDone: false, did: "Lots" },
+      evening,
+    );
+    expect(open[0]!.body).toContain("One Thing");
+    expect(
+      eveningCloseoutRule({ oneThing: "Ship", oneThingDone: true, did: "Shipped it" }, evening),
+    ).toEqual([]);
   });
 });

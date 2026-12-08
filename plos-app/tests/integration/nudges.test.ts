@@ -48,6 +48,9 @@ async function addOverdueTasks(n: number) {
   }
 }
 
+/** 10:00 AM IST today, so evening-only detectors stay quiet whenever the suite runs. */
+const morning = () => new Date(`${todayIst()}T04:30:00Z`);
+
 const openNudges = () =>
   prisma.nudge.findMany({ where: { userId, dismissedAt: null, actedAt: null } });
 
@@ -68,9 +71,9 @@ afterAll(async () => {
 describe("runNudgeDetectors", () => {
   it("stores drafts and a repeat run creates no duplicates", async () => {
     await addOverdueTasks(3);
-    const first = await runNudgeDetectors(userId);
+    const first = await runNudgeDetectors(userId, { now: morning() });
     expect(first).toMatchObject({ created: 2, updated: 0, failed: [] });
-    const second = await runNudgeDetectors(userId);
+    const second = await runNudgeDetectors(userId, { now: morning() });
     expect(second).toMatchObject({ created: 0, updated: 2 });
     const rows = await prisma.nudge.findMany({ where: { userId } });
     expect(rows.map((r) => r.kind).sort()).toEqual(["empty_plan", "overdue_tasks"]);
@@ -78,15 +81,18 @@ describe("runNudgeDetectors", () => {
 
   it("parallel runs still keep one nudge per dedupe key", async () => {
     await addOverdueTasks(3);
-    await Promise.all([runNudgeDetectors(userId), runNudgeDetectors(userId)]);
+    await Promise.all([
+      runNudgeDetectors(userId, { now: morning() }),
+      runNudgeDetectors(userId, { now: morning() }),
+    ]);
     expect(await prisma.nudge.count({ where: { userId } })).toBe(2);
   });
 
   it("refreshes the open nudge when the condition changes", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     await addOverdueTasks(2);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const overdue = await prisma.nudge.findMany({ where: { userId, kind: "overdue_tasks" } });
     expect(overdue).toHaveLength(1);
     expect(overdue[0]).toMatchObject({ severity: "ALERT" });
@@ -95,32 +101,35 @@ describe("runNudgeDetectors", () => {
 
   it("never recreates a dismissed or acted-on key", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const [a, b] = await openNudges();
     await prisma.nudge.update({ where: { id: a.id }, data: { dismissedAt: new Date() } });
     await prisma.nudge.update({ where: { id: b.id }, data: { actedAt: new Date() } });
-    const again = await runNudgeDetectors(userId);
+    const again = await runNudgeDetectors(userId, { now: morning() });
     expect(again.created).toBe(0);
     expect(await prisma.nudge.count({ where: { userId } })).toBe(2);
   });
 
   it("expires an open nudge once its condition is gone, and reopens it if it returns", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     await prisma.task.updateMany({ where: { userId }, data: { completedAt: new Date() } });
-    const run = await runNudgeDetectors(userId);
+    const run = await runNudgeDetectors(userId, { now: morning() });
     expect(run.resolved).toBe(1);
     const list = await call<{ kind: string }[]>(nudgesGet, "/api/nudges", { method: "GET" });
     expect(list.json.data.map((n) => n.kind)).toEqual(["empty_plan"]);
 
     await prisma.task.updateMany({ where: { userId }, data: { completedAt: null } });
-    expect(await runNudgeDetectors(userId)).toMatchObject({ created: 0, updated: 2 });
+    expect(await runNudgeDetectors(userId, { now: morning() })).toMatchObject({
+      created: 0,
+      updated: 2,
+    });
     expect(await prisma.nudge.count({ where: { userId } })).toBe(2);
   });
 
   it("a failing detector is reported, the others still run, and its open nudges are kept", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const broken: Detector = {
       kind: "overdue_tasks",
       run: () => Promise.reject(new Error("boom")),
@@ -136,7 +145,7 @@ describe("runNudgeDetectors", () => {
 describe("nudge endpoints", () => {
   it("lists open nudges, most severe first, with a total", async () => {
     await addOverdueTasks(5);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const res = await call<{ kind: string; severity: string }[]>(nudgesGet, "/api/nudges?limit=1", {
       method: "GET",
     });
@@ -149,7 +158,7 @@ describe("nudge endpoints", () => {
 
   it("dismiss and act close a nudge and are repeat-safe", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const [a, b] = await openNudges();
     const dismissed = await call<{ dismissedAt: string | null }>(
       dismissRoute,
@@ -175,7 +184,7 @@ describe("nudge endpoints", () => {
 
   it("another user's nudge is 404 and an anonymous call is 401", async () => {
     await addOverdueTasks(3);
-    await runNudgeDetectors(userId);
+    await runNudgeDetectors(userId, { now: morning() });
     const [mine] = await openNudges();
     const other = await prisma.user.create({
       data: { email: "other@example.test", passwordHash: "x" },

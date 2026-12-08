@@ -10,8 +10,10 @@ import {
   STREAK_CHECK_FROM_MINUTES,
   brokenStreakRule,
   emptyPlanRule,
+  eveningCloseoutRule,
   focusCountRule,
   focusEndedRule,
+  inboxWaitingRule,
   keyDateRule,
   examDateRule,
   outOfTouchRule,
@@ -235,6 +237,37 @@ const examDate: Detector = {
     return examDateRule(await learningDates(ctx, "examDate"), ctx);
   },
 };
+const inboxWaiting: Detector = {
+  kind: "inbox_waiting",
+  async run(ctx) {
+    const [count, oldest] = await Promise.all([
+      prisma.inboxItem.count({ where: { userId: ctx.userId, state: "NEW" } }),
+      prisma.inboxItem.findFirst({
+        where: { userId: ctx.userId, state: "NEW" },
+        orderBy: { createdAt: "asc" },
+        select: { createdAt: true },
+      }),
+    ]);
+    return inboxWaitingRule({ count, oldestOn: oldest ? todayIst(oldest.createdAt) : null }, ctx);
+  },
+};
+
+const eveningCloseout: Detector = {
+  kind: "evening_closeout",
+  async run(ctx) {
+    const entry = await prisma.dailyEntry.findUnique({
+      where: { userId_date: { userId: ctx.userId, date: toDbDate(ctx.today) } },
+      select: { oneThing: true, oneThingDoneAt: true, did: true },
+    });
+    return eveningCloseoutRule(
+      entry
+        ? { oneThing: entry.oneThing, oneThingDone: !!entry.oneThingDoneAt, did: entry.did }
+        : null,
+      ctx,
+    );
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   staleGoal,
   brokenStreak,
@@ -247,4 +280,6 @@ export const DETECTORS: readonly Detector[] = [
   outOfTouch,
   voucherExpiry,
   examDate,
+  inboxWaiting,
+  eveningCloseout,
 ];

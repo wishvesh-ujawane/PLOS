@@ -365,3 +365,63 @@ export function examDateRule(items: LearningDateRow[], ctx: DetectorContext): Nu
     return [draft];
   });
 }
+
+export const INBOX_WAITING_COUNT = 5;
+export const INBOX_WAITING_DAYS = 7;
+
+/**
+ * Inbox waiting (PRD §8.6, FR-INB-03): 5+ new items, or one waiting a week.
+ * Once a week; Phase 11 also ties it to the weekly review.
+ */
+export function inboxWaitingRule(
+  inbox: { count: number; oldestOn: string | null },
+  ctx: DetectorContext,
+): NudgeDraft[] {
+  if (inbox.count === 0 || !inbox.oldestOn) return [];
+  const age = diffDays(inbox.oldestOn, ctx.today);
+  if (inbox.count < INBOX_WAITING_COUNT && age < INBOX_WAITING_DAYS) return [];
+  return [
+    {
+      kind: "inbox_waiting",
+      dedupeKey: `inbox_waiting:${weekStart(ctx.today)}`,
+      severity: "INFO",
+      title: "Your inbox is waiting",
+      body: `${plural(inbox.count, "item")} to sort. Turn each into a task or project, park it, or let it go.`,
+      linkUrl: "/inbox",
+      entityType: null,
+      entityId: null,
+      expiresAt: defaultExpiry(ctx),
+    },
+  ];
+}
+
+export const CLOSEOUT_FROM_MINUTES = 20 * 60;
+
+/**
+ * Evening close-out (FR-BRD-07): after 8 PM, if today's One Thing isn't ticked
+ * or "What I did" is empty. It lapses at midnight.
+ */
+export function eveningCloseoutRule(
+  entry: { oneThing: string | null; oneThingDone: boolean; did: string | null } | null,
+  ctx: DetectorContext,
+): NudgeDraft[] {
+  if (ctx.minutesIst < CLOSEOUT_FROM_MINUTES) return [];
+  const openOneThing = !!entry?.oneThing && !entry.oneThingDone;
+  const noRecap = !entry?.did?.trim();
+  if (!openOneThing && !noRecap) return [];
+  return [
+    {
+      kind: "evening_closeout",
+      dedupeKey: `evening_closeout:${ctx.today}`,
+      severity: "INFO",
+      title: "Close out your day",
+      body: openOneThing
+        ? "Was today's One Thing done? Tick it and note what you did."
+        : "Two lines on what you did today keeps tomorrow's plan honest.",
+      linkUrl: "/journal",
+      entityType: "plan",
+      entityId: null,
+      expiresAt: endOfToday(ctx),
+    },
+  ];
+}
