@@ -101,11 +101,11 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
     }),
     prisma.habit.findMany({
       where: { userId, archivedAt: null },
-      orderBy: { order: "asc" },
-      select: { id: true, title: true, isRitual: true },
+      orderBy: { sortOrder: "asc" },
+      select: { id: true, title: true, ritualType: true },
     }),
     prisma.habitLog.findMany({
-      where: { userId, date: { gte: daysAgoIst(7) }, completed: true },
+      where: { userId, date: { gte: daysAgoIst(7) } },
       select: { habitId: true },
     }),
     prisma.journal.findFirst({

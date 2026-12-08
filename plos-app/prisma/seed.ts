@@ -286,9 +286,7 @@ async function main() {
         userId: user.id,
         title: "Drink 2 L water",
         workModes: ["WFH", "WFO"],
-        isRitual: false,
-        color: "#0ea5e9",
-        order: 0,
+        sortOrder: 0,
       },
     }),
     prisma.habit.create({
@@ -296,9 +294,7 @@ async function main() {
         userId: user.id,
         title: "30 min exercise",
         workModes: ["WFH", "WFO", "SATURDAY"],
-        isRitual: false,
-        color: "#ef4444",
-        order: 1,
+        sortOrder: 1,
       },
     }),
     prisma.habit.create({
@@ -306,9 +302,7 @@ async function main() {
         userId: user.id,
         title: "Read 20 pages",
         workModes: ["WFH", "WFO", "SATURDAY", "SUNDAY"],
-        isRitual: false,
-        color: "#a855f7",
-        order: 2,
+        sortOrder: 2,
       },
     }),
     prisma.habit.create({
@@ -316,9 +310,7 @@ async function main() {
         userId: user.id,
         title: "No screens after 10pm",
         workModes: ["WFH", "WFO"],
-        isRitual: false,
-        color: "#64748b",
-        order: 3,
+        sortOrder: 3,
       },
     }),
     prisma.habit.create({
@@ -326,10 +318,8 @@ async function main() {
         userId: user.id,
         title: "Morning meditation 10 min",
         workModes: ["WFH", "WFO", "SATURDAY", "SUNDAY"],
-        isRitual: true,
-        ritualType: "morning",
-        color: "#10b981",
-        order: 4,
+        ritualType: "MORNING",
+        sortOrder: 4,
       },
     }),
     prisma.habit.create({
@@ -337,10 +327,8 @@ async function main() {
         userId: user.id,
         title: "Evening journal",
         workModes: ["WFH", "WFO", "SATURDAY", "SUNDAY"],
-        isRitual: true,
-        ritualType: "evening",
-        color: "#f59e0b",
-        order: 5,
+        ritualType: "EVENING",
+        sortOrder: 5,
       },
     }),
   ]);
@@ -351,7 +339,7 @@ async function main() {
       // ~75% completion rate, weighted by recency
       const rate = 0.6 + (30 - d) * 0.01;
       if (Math.random() < rate) {
-        habitLogs.push({ userId: user.id, habitId: habit.id, date: daysAgo(d), completed: true });
+        habitLogs.push({ userId: user.id, habitId: habit.id, date: daysAgo(d) });
       }
     }
   }

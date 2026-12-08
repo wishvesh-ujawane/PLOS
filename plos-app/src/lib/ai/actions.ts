@@ -271,8 +271,12 @@ export async function applyAction(opts: {
             title: action.title,
             description: action.description || null,
             workModes: action.workModes as WorkMode[],
-            isRitual: action.isRitual,
-            ritualType: action.ritualType || null,
+            ritualType:
+              action.isRitual && action.ritualType
+                ? action.ritualType === "morning"
+                  ? "MORNING"
+                  : "EVENING"
+                : null,
           },
           select: { id: true, title: true },
         });
@@ -411,28 +415,19 @@ async function logHabitInternal(
   const dateOnly = new Date(
     Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate()),
   );
+  // v2 (DATABASE §6.11): a log row means done; "not done" deletes the row.
+  const date = dateOnly.toISOString().slice(0, 10);
+  if (!completed) {
+    await prisma.habitLog.deleteMany({ where: { userId, habitId: habit.id, date: dateOnly } });
+    return { kind: "habit_log", id: habit.id, title: habit.title, date, completed: false };
+  }
   const row = await prisma.habitLog.upsert({
     where: { habitId_date: { habitId: habit.id, date: dateOnly } },
-    create: {
-      userId,
-      habitId: habit.id,
-      date: dateOnly,
-      completed,
-      note: note || null,
-    },
-    update: {
-      completed,
-      ...(note ? { note } : {}),
-    },
-    select: { id: true, date: true, completed: true },
+    create: { userId, habitId: habit.id, date: dateOnly, note: note || null },
+    update: note ? { note } : {},
+    select: { id: true },
   });
-  return {
-    kind: "habit_log",
-    id: row.id,
-    title: habit.title,
-    date: row.date.toISOString().slice(0, 10),
-    completed: row.completed,
-  };
+  return { kind: "habit_log", id: row.id, title: habit.title, date, completed: true };
 }
 
 /**

@@ -1,15 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, Flame, Target, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Donut } from "@/components/dashboard/Donut";
 import { MiniBarChart, type BarDatum } from "@/components/dashboard/MiniBarChart";
 import { useTaskList } from "@/features/tasks/use-tasks";
-import { todayIst } from "@/lib/dates";
-import { useHabits } from "@/hooks/useHabits";
+import { addDays, todayIst } from "@/lib/dates";
+import { useHabitList, useHabitLogs } from "@/features/habits/use-habits";
 import { useProjectList } from "@/features/projects/use-projects";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +36,9 @@ export function DashboardStats() {
     ) ?? [];
   const openToday = todayList.data?.pages[0]?.items ?? [];
   const overdueTasks = overdueList.data?.pages[0]?.items;
-  const { data: habitsData, isLoading: hLoad } = useHabits(7);
+  const habitList = useHabitList();
+  const habitLogs = useHabitLogs(addDays(todayIst(), -6), todayIst());
+  const hLoad = habitList.isLoading;
   const projectList = useProjectList();
   const pLoad = projectList.isLoading;
   const projects = projectList.data?.items.filter((p) => p.stage === "FOCUS" || p.stage === "LIVE");
@@ -45,24 +46,22 @@ export function DashboardStats() {
   const tasksDone = doneToday.length;
   const tasksTotal = openToday.length + doneToday.length;
 
-  const habits = habitsData?.habits ?? [];
-  const days = habitsData?.days ?? [];
-  const habitsDone = habits.filter((h) => h.completedToday).length;
+  const habits = habitList.data ?? [];
+  const logs = habitLogs.data;
+  // Newest first, like the v1 response; reversed below for the chart.
+  const days = Array.from({ length: 7 }, (_, i) => addDays(today, -i));
+  const habitsDone = habits.filter((h) => h.doneToday).length;
   const longestStreak = habits.reduce((max, h) => Math.max(max, h.streak), 0);
 
   // For each of the last N dates (oldest → today), count how many habits were
   // completed on that date. The API returns `days` newest-first, so reverse
   // for the chart to read left-to-right chronologically.
-  const weekBars: BarDatum[] = useMemo(() => {
+  const weekBars: BarDatum[] = (() => {
     if (!days.length || !habits.length) return [];
     const ordered = [...days].reverse();
     const todayIso = ordered[ordered.length - 1];
     return ordered.map((iso) => {
-      let done = 0;
-      for (const h of habits) {
-        const entry = h.history.find((e) => e.date === iso);
-        if (entry?.completed) done += 1;
-      }
+      const done = (logs ?? []).filter((l) => l.date === iso).length;
       const dt = new Date(iso + "T00:00:00Z");
       const label = dt.toLocaleDateString("en-GB", {
         timeZone: "Asia/Kolkata",
@@ -75,7 +74,7 @@ export function DashboardStats() {
         highlight: iso === todayIso,
       };
     });
-  }, [days, habits]);
+  })();
 
   const now = Date.now();
   const stalled = (projects ?? []).filter(

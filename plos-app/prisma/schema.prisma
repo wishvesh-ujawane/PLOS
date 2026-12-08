@@ -29,6 +29,11 @@ enum WorkMode {
   SUNDAY
 }
 
+enum RitualType {
+  MORNING
+  EVENING
+}
+
 enum ProjectType {
   OFFICIAL
   PERSONAL
@@ -492,40 +497,47 @@ model RankingFeedback {
 
 // ─── Habits & Rituals ─────────────────────────────────────────────────────────
 
+/// Habits and rituals (DATABASE §6.10). `work_modes` empty = every day;
+/// `ritual_type` NULL = a normal habit.
 model Habit {
-  id          String     @id @default(cuid())
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String      @id @default(cuid())
+  userId      String      @map("user_id")
+  pillarId    String?     @map("pillar_id")
   title       String
   description String?
-  workModes   WorkMode[] @default([])
-  isRitual    Boolean    @default(false)
-  ritualType  String? // "morning" | "evening"
-  color       String?
-  order       Int        @default(0)
-  archivedAt  DateTime?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  workModes   WorkMode[]  @default([]) @map("work_modes")
+  ritualType  RitualType? @map("ritual_type")
+  sortOrder   Int         @default(0) @map("sort_order")
+  archivedAt  DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
 
   logs       HabitLog[]
   timeBlocks TimeBlock[]
 
   @@index([userId, archivedAt])
+  @@index([pillarId])
+  @@map("habits")
 }
 
+/// A row means the habit was done that IST day (DATABASE §6.11), append-only.
 model HabitLog {
   id        String   @id @default(cuid())
-  habitId   String
-  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  habitId   String   @map("habit_id")
   date      DateTime @db.Date
-  completed Boolean  @default(true)
   note      String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
   @@unique([habitId, date])
   @@index([userId, date])
+  @@map("habit_logs")
 }
 
 // ─── Journal ──────────────────────────────────────────────────────────────────
@@ -947,6 +959,7 @@ model Pillar {
   nudges   Nudge[]
   tasks    Task[]
   projects Project[]
+  habits   Habit[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])

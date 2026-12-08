@@ -8,7 +8,6 @@ import {
   outOfTouchRule,
   overdueTasksRule,
   staleGoalRule,
-  streakEndingYesterday,
   type DetectorContext,
 } from "./rules";
 
@@ -63,16 +62,12 @@ describe("staleGoalRule", () => {
 });
 
 describe("brokenStreakRule", () => {
-  const habit = (doneDays: string[]) => [{ id: "h1", title: "Meditate", doneDays }];
-  const threeDays = ["2026-12-11", "2026-12-10", "2026-12-09"];
-
-  it("counts consecutive days ending yesterday", () => {
-    expect(streakEndingYesterday([...threeDays, "2026-12-07"], "2026-12-12")).toBe(3);
-    expect(streakEndingYesterday(["2026-12-10"], "2026-12-12")).toBe(0);
-  });
+  const habit = (over: Partial<{ streak: number; doneToday: boolean; dueToday: boolean }> = {}) => [
+    { id: "h1", title: "Meditate", streak: 3, doneToday: false, dueToday: true, ...over },
+  ];
 
   it("flags a 3+ day streak with no check-in today, from 6 PM IST", () => {
-    const [draft] = brokenStreakRule(habit(threeDays), ctx());
+    const [draft] = brokenStreakRule(habit(), ctx());
     expect(draft).toMatchObject({
       kind: "broken_streak",
       dedupeKey: "broken_streak:h1:2026-12-12",
@@ -82,13 +77,13 @@ describe("brokenStreakRule", () => {
     expect(draft.body).toContain("3-day streak");
   });
 
-  it("stays quiet before 6 PM, when done today, or for short streaks", () => {
-    expect(brokenStreakRule(habit(threeDays), ctx({ minutesIst: 17 * 60 + 59 }))).toEqual([]);
-    expect(brokenStreakRule(habit([...threeDays, "2026-12-12"]), ctx())).toEqual([]);
-    expect(brokenStreakRule(habit(["2026-12-11", "2026-12-10"]), ctx())).toEqual([]);
+  it("stays quiet before 6 PM, when done or not due today, or for short streaks", () => {
+    expect(brokenStreakRule(habit(), ctx({ minutesIst: 17 * 60 + 59 }))).toEqual([]);
+    expect(brokenStreakRule(habit({ doneToday: true }), ctx())).toEqual([]);
+    expect(brokenStreakRule(habit({ dueToday: false }), ctx())).toEqual([]);
+    expect(brokenStreakRule(habit({ streak: 2 }), ctx())).toEqual([]);
   });
 });
-
 describe("overdueTasksRule", () => {
   it("needs at least 3 overdue P1/P2 tasks", () => {
     expect(overdueTasksRule(2, ctx())).toEqual([]);

@@ -1,32 +1,61 @@
 import { z } from "zod";
+import { isIsoDate } from "@/lib/dates";
+import { RITUAL_TYPES, WORK_MODES } from "@/lib/habits";
 
-export const WorkModeEnum = z.enum(["WFH", "WFO", "SATURDAY", "SUNDAY"]);
+/** Habits and habit logs (API §7.6, §4). Unknown fields are rejected. */
+const id = z.string().min(1);
+const isoDate = z.string().refine(isIsoDate, "Enter a real date.");
 
-export const habitCreateSchema = z.object({
-  title: z.string().trim().min(1).max(120),
-  description: z.string().max(1000).optional().or(z.literal("")),
-  workModes: z.array(WorkModeEnum).max(4).optional().default([]),
-  isRitual: z.boolean().optional().default(false),
-  ritualType: z.enum(["morning", "evening"]).nullable().optional(),
-  color: z
+const habitFields = {
+  title: z.string().trim().min(1, "Enter a title.").max(200, "Keep it under 200 characters."),
+  description: z
     .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional()
-    .or(z.literal("")),
-  order: z.number().int().optional(),
-});
+    .trim()
+    .max(500, "Keep it under 500 characters.")
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
+  pillarId: id.nullable().optional(),
+  workModes: z
+    .array(z.enum(WORK_MODES))
+    .max(4)
+    .refine((v) => new Set(v).size === v.length, "Pick each work mode once.")
+    .optional(),
+  ritualType: z.enum(RITUAL_TYPES).nullable().optional(),
+  sortOrder: z.number().int().optional(),
+};
 
-export const habitUpdateSchema = habitCreateSchema.partial().extend({
-  archived: z.boolean().optional(),
-});
+export const habitCreateSchema = z.object(habitFields).strict();
 
-export const habitLogToggleSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  completed: z.boolean().optional(), // if omitted, toggles
-  note: z.string().max(500).optional(),
-});
+export const habitUpdateSchema = z
+  .object({ ...habitFields, title: habitFields.title.optional(), archived: z.boolean().optional() })
+  .strict();
+
+export const habitsQuerySchema = z
+  .object({ includeArchived: z.enum(["true", "false"]).optional() })
+  .strict();
+
+export const habitLogsQuerySchema = z.object({ from: isoDate, to: isoDate }).strict();
+
+export const habitParamsSchema = z.object({ id });
+
+export const habitLogParamsSchema = z.object({ id, date: isoDate });
+
+export const habitLogBodySchema = z
+  .object({
+    note: z
+      .string()
+      .trim()
+      .max(500, "Keep it under 500 characters.")
+      .transform((v) => v || null)
+      .nullable()
+      .optional(),
+  })
+  .strict();
 
 export type HabitCreateInput = z.infer<typeof habitCreateSchema>;
 export type HabitUpdateInput = z.infer<typeof habitUpdateSchema>;
-export type HabitLogToggleInput = z.infer<typeof habitLogToggleSchema>;
+
+/** Work modes, still imported by the v1 planning code (rebuilt in Phase 7). */
+export const WorkModeEnum = z.enum(WORK_MODES);
 export type WorkMode = z.infer<typeof WorkModeEnum>;

@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { addDays, fromDbDate, istDayRange, toDbDate, todayIst } from "@/lib/dates";
 import { nextOccurrence, reachOutStatus } from "@/lib/relations";
+import { habitStatuses } from "@/server/habits/service";
 import { lastContactDays } from "@/server/relations/service";
 import {
   STALE_GOAL_DAYS,
@@ -29,8 +30,6 @@ export interface Detector {
   run(ctx: DetectorContext): Promise<NudgeDraft[]>;
 }
 
-const STREAK_LOOKBACK_DAYS = 60;
-
 const staleGoal: Detector = {
   kind: "stale_goal",
   async run(ctx) {
@@ -52,31 +51,19 @@ const brokenStreak: Detector = {
   kind: "broken_streak",
   async run(ctx) {
     if (ctx.minutesIst < STREAK_CHECK_FROM_MINUTES) return [];
-    const habits = await prisma.habit.findMany({
-      where: { userId: ctx.userId, archivedAt: null },
-      select: {
-        id: true,
-        title: true,
-        logs: {
-          where: {
-            completed: true,
-            date: { gte: toDbDate(addDays(ctx.today, -STREAK_LOOKBACK_DAYS)) },
-          },
-          select: { date: true },
-        },
-      },
-    });
+    const statuses = await habitStatuses(ctx.userId, { today: ctx.today });
     return brokenStreakRule(
-      habits.map((h) => ({
-        id: h.id,
-        title: h.title,
-        doneDays: h.logs.map((l) => fromDbDate(l.date)),
+      statuses.map((s) => ({
+        id: s.habit.id,
+        title: s.habit.title,
+        streak: s.before,
+        doneToday: s.doneToday,
+        dueToday: s.dueToday,
       })),
       ctx,
     );
   },
 };
-
 const overdueTasks: Detector = {
   kind: "overdue_tasks",
   async run(ctx) {

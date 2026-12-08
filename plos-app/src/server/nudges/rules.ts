@@ -1,5 +1,5 @@
 import type { Severity } from "@/generated/prisma/client";
-import { addDays, diffDays, formatDay, istDayRange, weekStart } from "@/lib/dates";
+import { diffDays, formatDay, istDayRange, weekStart } from "@/lib/dates";
 
 /**
  * Pure nudge rules (PRD §8.6). Each takes rows loaded by its detector and
@@ -81,41 +81,30 @@ export function staleGoalRule(goals: GoalRow[], ctx: DetectorContext): NudgeDraf
 export interface HabitRow {
   id: string;
   title: string;
-  /** IST calendar days with a completed log (any order). */
-  doneDays: string[];
+  /** Streak ending yesterday (`streakBefore`, src/lib/habits.ts). */
+  streak: number;
+  doneToday: boolean;
+  /** False on days the habit's work modes don't cover. */
+  dueToday: boolean;
 }
 
-/** Count of consecutive done days ending yesterday. */
-export function streakEndingYesterday(doneDays: string[], today: string): number {
-  const done = new Set(doneDays);
-  let streak = 0;
-  for (let day = addDays(today, -1); done.has(day); day = addDays(day, -1)) streak++;
-  return streak;
-}
-
-/** From 6 PM IST: habits with a 3+ day streak and no check-in today. One per habit per day. */
+/** From 6 PM IST: habits due today with a 3+ day streak and no check-in yet. One per habit per day. */
 export function brokenStreakRule(habits: HabitRow[], ctx: DetectorContext): NudgeDraft[] {
   if (ctx.minutesIst < STREAK_CHECK_FROM_MINUTES) return [];
-  const drafts: NudgeDraft[] = [];
-  for (const h of habits) {
-    if (h.doneDays.includes(ctx.today)) continue;
-    const streak = streakEndingYesterday(h.doneDays, ctx.today);
-    if (streak < STREAK_MIN_DAYS) continue;
-    drafts.push({
+  return habits
+    .filter((h) => h.dueToday && !h.doneToday && h.streak >= STREAK_MIN_DAYS)
+    .map((h) => ({
       kind: "broken_streak",
       dedupeKey: `broken_streak:${h.id}:${ctx.today}`,
       severity: "WARN",
       title: "A streak is at risk",
-      body: `"${h.title}" has a ${streak}-day streak. A quick check-in today keeps it going.`,
+      body: `"${h.title}" has a ${h.streak}-day streak. A quick check-in today keeps it going.`,
       linkUrl: "/habits",
       entityType: "habit",
       entityId: h.id,
       expiresAt: endOfToday(ctx),
-    });
-  }
-  return drafts;
+    }));
 }
-
 /** Three or more overdue P1/P2 tasks: one roll-up per day (alert from five). */
 export function overdueTasksRule(count: number, ctx: DetectorContext): NudgeDraft[] {
   if (count < OVERDUE_MIN_COUNT) return [];

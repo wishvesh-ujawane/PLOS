@@ -296,6 +296,13 @@ Each task follows the same steps:
   - The project page shows stage, milestones, notes and open tasks, and has "Add task" (the reusable `NewTaskDialog`). Deleting a project keeps its tasks.
   - **v1 defects fixed:** ownership errors returned 403 instead of 404; two overlapping status fields.
   - Tests: unit (focus rules), 5 integration tests (ordering, counts, ownership, delete keeps tasks, the focus nudge), and a v2 E2E spec replacing `m03`. The route auth sweep got a 20 s per-test limit because the first route import can take more than 5 s.
+- **6.3 Habits (8 Dec 2026):**
+  - `habits` and `habit_logs` now match DATABASE §6.10–6.11. A log row means done (the v1 `completed` flag is gone); `isRitual`, `ritualType` and `color` became `ritual_type`.
+  - Streaks skip days the habit's work modes don't cover, using the owner's weekday work modes (`src/lib/habits.ts`). The broken-streak nudge uses the same rule and ignores habits that aren't due today.
+  - The page groups Morning ritual, Evening ritual and Habits. Each row has an instant today check-off, a 7-day strip (each day can be toggled) and a menu with Edit, Archive/Restore and Delete.
+  - The v1 chat tools map rituals to `MORNING`/`EVENING`; logging "not done" deletes the row.
+  - **v1 defects fixed:** a `completed: false` row could still count as a log; weekend days broke office-only streaks; ownership errors returned 403 instead of 404; logs could be added for future days.
+  - Tests: unit (work modes, streaks), 7 integration tests, and a v2 E2E spec replacing `m04`.
 
 ---
 

@@ -1,0 +1,241 @@
+import "server-only";
+import type { Habit } from "@/generated/prisma/client";
+import { addDays, diffDays, fromDbDate, toDbDate, todayIst } from "@/lib/dates";
+import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { STREAK_LOOKBACK_DAYS, appliesOn, streakBefore, type WeekdayModes } from "@/lib/habits";
+import type { HabitCreateInput, HabitUpdateInput } from "@/lib/validations/habit";
+
+/**
+ * Habits and habit logs (PRD FR-HAB-01, API §7.6). A log row means "done"
+ * that IST day. Every id is looked up with the owner (API §2.2).
+ */
+const HABIT_NOT_FOUND = "This habit doesn't exist.";
+export const MAX_LOG_RANGE_DAYS = 92;
+
+export interface HabitDto {
+  id: string;
+  title: string;
+  description: string | null;
+  pillarId: string | null;
+  workModes: Habit["workModes"];
+  ritualType: Habit["ritualType"];
+  sortOrder: number;
+  archivedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Derived (API §7.6). */
+  streak: number;
+  doneToday: boolean;
+  /** False on days the habit's work modes don't cover. */
+  dueToday: boolean;
+}
+
+export interface HabitLogDto {
+  habitId: string;
+  date: string;
+  note: string | null;
+}
+
+export interface HabitStatus {
+  habit: Habit;
+  /** Streak ending yesterday. */
+  before: number;
+  doneToday: boolean;
+  dueToday: boolean;
+}
+
+export async function weekdayModes(userId: string): Promise<WeekdayModes> {
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { workModeByWeekday: true },
+  });
+  return (user.workModeByWeekday ?? {}) as WeekdayModes;
+}
+
+async function doneDaysByHabit(
+  userId: string,
+  habitIds: string[],
+  today: string,
+): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>(habitIds.map((id) => [id, []]));
+  if (habitIds.length === 0) return map;
+  const logs = await prisma.habitLog.findMany({
+    where: {
+      userId,
+      habitId: { in: habitIds },
+      date: { gte: toDbDate(addDays(today, -STREAK_LOOKBACK_DAYS)), lte: toDbDate(today) },
+    },
+    select: { habitId: true, date: true },
+  });
+  for (const l of logs) map.get(l.habitId)?.push(fromDbDate(l.date));
+  return map;
+}
+
+async function statusesFor(userId: string, habits: Habit[], today: string): Promise<HabitStatus[]> {
+  const [modes, done] = await Promise.all([
+    weekdayModes(userId),
+    doneDaysByHabit(
+      userId,
+      habits.map((h) => h.id),
+      today,
+    ),
+  ]);
+  return habits.map((habit) => {
+    const applies = (day: string) => appliesOn(habit.workModes, day, modes);
+    const doneDays = done.get(habit.id) ?? [];
+    return {
+      habit,
+      before: streakBefore(doneDays, today, applies),
+      doneToday: doneDays.includes(today),
+      dueToday: applies(today),
+    };
+  });
+}
+
+/** Streak inputs for habits (also used by the broken-streak nudge). */
+export async function habitStatuses(
+  userId: string,
+  options: { includeArchived?: boolean; today?: string } = {},
+): Promise<HabitStatus[]> {
+  const habits = await prisma.habit.findMany({
+    where: { userId, ...(options.includeArchived ? {} : { archivedAt: null }) },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+  });
+  return statusesFor(userId, habits, options.today ?? todayIst());
+}
+
+function toHabitDto(s: HabitStatus): HabitDto {
+  const h = s.habit;
+  return {
+    id: h.id,
+    title: h.title,
+    description: h.description,
+    pillarId: h.pillarId,
+    workModes: h.workModes,
+    ritualType: h.ritualType,
+    sortOrder: h.sortOrder,
+    archivedAt: h.archivedAt?.toISOString() ?? null,
+    createdAt: h.createdAt.toISOString(),
+    updatedAt: h.updatedAt.toISOString(),
+    streak: s.before + (s.doneToday ? 1 : 0),
+    doneToday: s.doneToday,
+    dueToday: s.dueToday,
+  };
+}
+
+export async function listHabits(
+  userId: string,
+  options: { includeArchived?: boolean } = {},
+): Promise<HabitDto[]> {
+  return (await habitStatuses(userId, options)).map(toHabitDto);
+}
+
+async function ownedHabit(userId: string, id: string): Promise<Habit> {
+  const habit = await prisma.habit.findFirst({ where: { id, userId } });
+  if (!habit) throw new AppError("NOT_FOUND", HABIT_NOT_FOUND);
+  return habit;
+}
+
+async function habitDto(userId: string, habit: Habit): Promise<HabitDto> {
+  const [status] = await statusesFor(userId, [habit], todayIst());
+  return toHabitDto(status);
+}
+
+async function checkPillar(userId: string, pillarId: string | null | undefined) {
+  if (!pillarId) return;
+  const found = await prisma.pillar.findFirst({
+    where: { id: pillarId, userId },
+    select: { id: true },
+  });
+  if (!found) throw new AppError("NOT_FOUND", "This pillar doesn't exist.");
+}
+
+export async function createHabit(userId: string, input: HabitCreateInput): Promise<HabitDto> {
+  await checkPillar(userId, input.pillarId);
+  const last = await prisma.habit.aggregate({ where: { userId }, _max: { sortOrder: true } });
+  const habit = await prisma.habit.create({
+    data: {
+      userId,
+      title: input.title,
+      description: input.description ?? null,
+      pillarId: input.pillarId ?? null,
+      workModes: input.workModes ?? [],
+      ritualType: input.ritualType ?? null,
+      sortOrder: input.sortOrder ?? (last._max.sortOrder ?? -1) + 1,
+    },
+  });
+  return habitDto(userId, habit);
+}
+
+export async function updateHabit(
+  userId: string,
+  id: string,
+  input: HabitUpdateInput,
+): Promise<HabitDto> {
+  const current = await ownedHabit(userId, id);
+  await checkPillar(userId, input.pillarId);
+  const { archived, ...fields } = input;
+  const archivedAt =
+    archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
+  const habit = await prisma.habit.update({
+    where: { id },
+    data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
+  });
+  return habitDto(userId, habit);
+}
+
+/** Deletes the habit and its history. Archiving keeps the history. */
+export async function deleteHabit(userId: string, id: string): Promise<null> {
+  const { count } = await prisma.habit.deleteMany({ where: { id, userId } });
+  if (count === 0) throw new AppError("NOT_FOUND", HABIT_NOT_FOUND);
+  return null;
+}
+
+/** Done days for every habit in a range (at most 92 days, `from ≤ to`). */
+export async function listLogs(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Array<{ habitId: string; date: string }>> {
+  const span = diffDays(from, to);
+  if (span < 0 || span >= MAX_LOG_RANGE_DAYS) {
+    throw new AppError("VALIDATION_FAILED", "Pick a range of at most 92 days.", {
+      fields: { to: "Pick a range of at most 92 days." },
+    });
+  }
+  const logs = await prisma.habitLog.findMany({
+    where: { userId, date: { gte: toDbDate(from), lte: toDbDate(to) } },
+    orderBy: [{ date: "asc" }, { habitId: "asc" }],
+    select: { habitId: true, date: true },
+  });
+  return logs.map((l) => ({ habitId: l.habitId, date: fromDbDate(l.date) }));
+}
+
+/** Marks a day done; marking again only updates the note (repeat-safe). */
+export async function markDone(
+  userId: string,
+  habitId: string,
+  date: string,
+  note: string | null | undefined,
+): Promise<HabitLogDto> {
+  await ownedHabit(userId, habitId);
+  if (date > todayIst()) {
+    throw new AppError("VALIDATION_FAILED", "You can't mark a future day done.", {
+      fields: { date: "You can't mark a future day done." },
+    });
+  }
+  const log = await prisma.habitLog.upsert({
+    where: { habitId_date: { habitId, date: toDbDate(date) } },
+    create: { userId, habitId, date: toDbDate(date), note: note ?? null },
+    update: note === undefined ? {} : { note },
+  });
+  return { habitId, date, note: log.note };
+}
+
+/** Marks a day not done (repeat-safe). */
+export async function markUndone(userId: string, habitId: string, date: string): Promise<null> {
+  await ownedHabit(userId, habitId);
+  await prisma.habitLog.deleteMany({ where: { userId, habitId, date: toDbDate(date) } });
+  return null;
+}

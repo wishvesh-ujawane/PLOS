@@ -242,10 +242,10 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `POST /api/projects` · `GET/PATCH/DELETE /api/projects/:id` | CRUD. `DELETE` keeps the tasks, without a project | `{ title, description?, notes?, type?, stage?, pillarId?, businessId?, milestones?, emoji? }` | `Project` (detail adds open `tasks` ≤50) |
 | `GET /api/goals` | List | `?pillarId&includeArchived=false` | `Goal[]` with `status: ON_TRACK\|AT_RISK\|OFF_TRACK\|null`, `progress` |
 | `POST /api/goals` · `GET/PATCH/DELETE /api/goals/:id` | CRUD (`archived: true` in PATCH archives the goal) | `{ title, description?, pillarId?, horizon?, targetDate?, measure, unit?, targetValue?, currentValue?, progress?, plannerGoalKey?, businessKpiId?, habitId?, healthMetric?, milestones?, archived? }`. The reference must match `measure` | `Goal` |
-| `GET /api/habits` | Habits with streaks | `?includeArchived=false` | `Habit[]` + `streak`, `doneToday` |
-| `POST /api/habits` · `PATCH/DELETE /api/habits/:id` | CRUD | `{ title, description?, pillarId?, workModes?, ritualType?, sortOrder?, archived? }` | `Habit` |
+| `GET /api/habits` | Habits with streaks | `?includeArchived=false` | `Habit[]` + `streak`, `doneToday`, `dueToday` (false on days the habit's work modes don't cover; streaks skip those days) |
+| `POST /api/habits` · `PATCH/DELETE /api/habits/:id` | CRUD (`DELETE` removes the history; `archived: true` keeps it) | `{ title, description?, pillarId?, workModes?, ritualType?, sortOrder?, archived? }` | `Habit` |
 | `GET /api/habits/logs` | Logs for a range | `?from&to` (≤ 92 days) | `[{ habitId, date }]` |
-| `PUT /api/habits/:id/logs/:date` · `DELETE …` | Mark done / undone | `{ note? }` | `HabitLog` / `null` |
+| `PUT /api/habits/:id/logs/:date` · `DELETE …` | Mark done / undone (repeat-safe; no future days) | `{ note? }` | `HabitLog` / `null` |
 | `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]` |
 | `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }` | `InboxItem` |
 | `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }` |
