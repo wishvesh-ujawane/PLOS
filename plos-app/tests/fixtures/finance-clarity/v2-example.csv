@@ -1,0 +1,6 @@
+Date,Category,Amount,Note,Type,Savings correction,Payment method
+"2026-12-05","Groceries","1250.5","Weekly shopping","expense","","credit-card"
+"2026-12-01","Salary","85000","","income","",""
+"2026-11-28","Credit card bill","12000","","expense","","credit-card-payment"
+"2026-11-25","Emergency fund","5000","","expense","",""
+"2026-11-20","Savings correction","2000","Interest not logged","income","increase",""
