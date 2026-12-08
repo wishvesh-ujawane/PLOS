@@ -221,14 +221,14 @@ Client mutation (shown done straight away) → `PATCH /api/tasks/:id` → `requi
 Then: response envelope → client invalidates `['tasks']` and `['board']` → `after()` re-ranks Today.
 
 ### 5.3 Finance Clarity CSV import
-1. `POST /api/imports/finance-clarity/preview` (multipart, ≤4 MB, (AD4)).
+1. `POST /api/imports/finance-clarity` (multipart, ≤4 MB, (AD4)).
 2. The server:
    - checks the size and the UTF-8 encoding, and strips the BOM;
    - detects the version from the header row;
    - parses the CSV (quoting, `""`, line breaks inside cells, formula-guard removal);
    - validates every row (FR-FIN-01a), classifies rows (FR-FIN-01b), applies saved mappings, and computes fingerprints and duplicates;
    - creates an `ImportBatch` (status `PREVIEW`, the parsed rows in a JSON column, expiry 24 h, content hash). **The raw file is not stored.**
-3. The client shows the preview and the mapping step (DESIGN §9.5). Mapping edits → `PATCH /api/imports/:batchId/mappings` (saved as `CategoryMapping` rows, and the batch preview is recomputed).
+3. The client shows the preview and the mapping step (DESIGN §9.5). Mapping edits → `PATCH /api/imports/:batchId/mappings` (saved as `finance_category_aliases` rows, and the batch preview is recomputed).
 4. `POST /api/imports/:batchId/confirm`, in one transaction:
    - re-checks that every row is valid and mapped;
    - inserts only the transactions that are new by fingerprint;

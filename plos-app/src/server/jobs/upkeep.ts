@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { expirePendingActions } from "@/server/approvals/service";
+import { expirePreviews } from "@/server/imports/service";
 
 /**
  * Daily upkeep: the DATABASE §16 retention rules for the tables that exist so
@@ -42,6 +43,7 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
   const jobRuns = await prisma.jobRun.deleteMany({
     where: { startedAt: { lt: ago(180 * DAY_MS) } },
   });
+  const importPreviews = await expirePreviews(now);
 
   return {
     sessions: sessions.count,
@@ -52,5 +54,6 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     aiActionsExpired,
     aiActionsDeleted: aiActionsDeleted.count,
     jobRuns: jobRuns.count,
+    importPreviews,
   };
 }

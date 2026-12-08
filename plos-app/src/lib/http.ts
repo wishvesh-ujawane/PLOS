@@ -199,6 +199,42 @@ async function readJson(req: NextRequest): Promise<unknown> {
   }
 }
 
+/**
+ * Reads the `file` field of a `multipart/form-data` upload as UTF-8 text
+ * (API §2.6). The size is checked before and after reading; the content must
+ * decode as UTF-8, whatever the file name says. The file is never stored.
+ */
+export async function readUploadedText(
+  req: NextRequest,
+  maxBytes: number,
+): Promise<{ name: string; text: string }> {
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) {
+    throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Upload the file as a form with a 'file' field.");
+  }
+  // The form adds a little overhead around the file itself.
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > maxBytes + 64 * 1024) throw new AppError("PAYLOAD_TOO_LARGE");
+  let form: FormData;
+  try {
+    form = await req.formData();
+  } catch {
+    throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Upload the file as a form with a 'file' field.");
+  }
+  const file = form.get("file");
+  if (!(file instanceof Blob)) {
+    throw new AppError("VALIDATION_FAILED", "Choose a file to upload.", {
+      fields: { file: "Choose a file to upload." },
+    });
+  }
+  if (file.size > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE");
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    return { name: file instanceof File ? file.name : "upload", text };
+  } catch {
+    throw new AppError("UNSUPPORTED_MEDIA_TYPE", "The file must be UTF-8 text.");
+  }
+}
+
 export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unknown>(
   options: RouteOptions<P, Q, B>,
   handler: (ctx: RouteContext<P, Q, B>) => Promise<R | WithMeta<R>>,

@@ -340,12 +340,12 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | `POST /api/imports/planner` | Upload + preview a planner backup (fallback to direct sync) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (`status: "UNCHANGED"` when identical to the latest snapshot) |
 | `POST /api/imports/lifeboard` | Upload + preview a Life-Board backup (onboarding) | `multipart` `file` (≤ 1 MB) | `201 ImportPreview` (counts per area: pillars, journal days, visions, projects, inbox, reviews) |
 | `GET /api/imports/:id` | Current preview | — | `ImportPreview` |
-| `PATCH /api/imports/:id/mappings` | Map source categories (CSV only) | `{ mappings: [{ sourceName, categoryId } \| { sourceName, newCategory: { name, class } }] }` | Recomputed `ImportPreview`; aliases saved |
+| `PATCH /api/imports/:id/mappings` | Map source categories (CSV only) | `{ mappings: [{ sourceName, categoryId, class? } \| { sourceName, newCategory: { name, class } }] }` (`class` changes that category's class, as `PATCH /api/finance/categories/:id`) | Recomputed `ImportPreview`; aliases saved |
 | `POST /api/imports/:id/confirm` | Apply | — | `{ batchId, status: "APPLIED", newCount, duplicateCount, totals }`. `IMPORT_INVALID_ROWS` / `IMPORT_UNMAPPED` / `IMPORT_EXPIRED` → nothing written |
 | `DELETE /api/imports/:id` | Discard a preview | — | `null` |
 | `GET /api/imports` | History | `?source&cursor&limit` (`createdAt` desc) | `ImportBatch[]` (no preview data) |
 
-`ImportPreview` = `{ id, source, formatVersion, status, expiresAt, counts: { rows, new, duplicate, invalid }, invalidRows: [{ row, column, reason }] (≤200), autoClassified: [{ rule, count }], unmappedSources: [{ sourceName, rowCount, isUnknownCategory }], totals: { SPEND, INCOME, SAVING_TRANSFER, DEBT_PAYMENT, RECONCILIATION }, sample: Row[≤20], notices: string[] }` (e.g. the `card-purchase` alias notice).
+`ImportPreview` = `{ id, source, formatVersion, status, expiresAt, counts: { rows, new, duplicate, invalid }, invalidRows: [{ row, column, reason }] (≤200), autoClassified: [{ rule, count }], unmappedSources: [{ sourceName, rowCount, isUnknownCategory }], sources: [{ sourceName, rowCount, isUnknownCategory, categoryId, categoryName, categoryClass, autoClassified: [{ rule, count }], mapped }] (unmapped first; the wizard's mapping step), totals: { SPEND, INCOME, SAVING_TRANSFER, DEBT_PAYMENT, RECONCILIATION } (new rows only), sample: Row[≤20], notices: string[] }` (e.g. the `card-purchase` alias notice). Classes, mappings and duplicates are recomputed on every read, so a mapping saved elsewhere shows at once.
 
 ### 7.12 Businesses
 | Method & path | Purpose | Request | Response |

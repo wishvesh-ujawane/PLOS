@@ -1,0 +1,179 @@
+import "server-only";
+import { Prisma, type ImportBatch } from "@/generated/prisma/client";
+import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import type { MappingsBody } from "@/lib/validations/finance";
+import { createCategory, updateCategory, upsertAlias } from "@/server/finance/categories";
+import {
+  buildCsvPreview,
+  confirmCsv,
+  type ConfirmResult,
+  type CsvImportPreview,
+} from "./finance-clarity/pipeline";
+
+/**
+ * Import batches for every source (API §7.11): current preview, mappings,
+ * confirm, discard, history and the 24-hour preview expiry (DATABASE §16).
+ */
+const NOT_FOUND = "This import doesn't exist.";
+const DEFAULT_LIMIT = 20;
+
+export type ImportPreview = CsvImportPreview;
+
+export interface ImportBatchDto {
+  id: string;
+  source: ImportBatch["source"];
+  formatVersion: string | null;
+  status: ImportBatch["status"];
+  counts: { rows: number; new: number; duplicate: number; invalid: number };
+  totals: Prisma.JsonValue;
+  errorCode: string | null;
+  expiresAt: string | null;
+  appliedAt: string | null;
+  createdAt: string;
+}
+
+function toBatchDto(b: ImportBatch): ImportBatchDto {
+  return {
+    id: b.id,
+    source: b.source,
+    formatVersion: b.formatVersion,
+    status: b.status,
+    counts: {
+      rows: b.rowCount,
+      new: b.newCount,
+      duplicate: b.duplicateCount,
+      invalid: b.invalidCount,
+    },
+    totals: b.totals,
+    errorCode: b.errorCode,
+    expiresAt: b.expiresAt?.toISOString() ?? null,
+    appliedAt: b.appliedAt?.toISOString() ?? null,
+    createdAt: b.createdAt.toISOString(),
+  };
+}
+
+async function ownedBatch(userId: string, id: string): Promise<ImportBatch> {
+  const batch = await prisma.importBatch.findFirst({ where: { id, userId } });
+  if (!batch) throw new AppError("NOT_FOUND", NOT_FOUND);
+  return batch;
+}
+
+/** A batch still in preview and not past its 24 hours; an expired one is closed now. */
+async function openPreview(userId: string, id: string, now: Date): Promise<ImportBatch> {
+  const batch = await ownedBatch(userId, id);
+  if (batch.status !== "PREVIEW") throw new AppError("IMPORT_EXPIRED");
+  if (batch.expiresAt && batch.expiresAt <= now) {
+    await prisma.importBatch.updateMany({
+      where: { id, userId, status: "PREVIEW" },
+      data: { status: "EXPIRED", preview: Prisma.DbNull },
+    });
+    throw new AppError("IMPORT_EXPIRED");
+  }
+  return batch;
+}
+
+function previewOf(userId: string, batch: ImportBatch): Promise<ImportPreview> {
+  switch (batch.source) {
+    case "FINANCE_CLARITY_CSV":
+      return buildCsvPreview(userId, batch);
+    case "PLANNER_JSON":
+    case "PLANNER_SYNC":
+    case "LIFEBOARD_JSON":
+    case "PROFILE_MD":
+    case "PLOS_EXPORT":
+      throw new AppError("IMPORT_INVALID_FORMAT", "This import has no preview.");
+    default: {
+      const unreachable: never = batch.source;
+      throw new AppError("INTERNAL", String(unreachable));
+    }
+  }
+}
+
+export async function getImport(userId: string, id: string, now = new Date()) {
+  return previewOf(userId, await openPreview(userId, id, now));
+}
+
+/** Saves category mappings (and any new categories), then returns the fresh preview. */
+export async function applyMappings(
+  userId: string,
+  id: string,
+  body: MappingsBody,
+  now = new Date(),
+): Promise<ImportPreview> {
+  const batch = await openPreview(userId, id, now);
+  if (batch.source !== "FINANCE_CLARITY_CSV") {
+    throw new AppError("VALIDATION_FAILED", "Only CSV imports have categories to map.");
+  }
+  for (const m of body.mappings) {
+    let categoryId: string;
+    if ("newCategory" in m) {
+      categoryId = (await createCategory(userId, m.newCategory)).id;
+    } else {
+      categoryId = m.categoryId;
+      if (m.class) await updateCategory(userId, categoryId, { class: m.class });
+    }
+    await upsertAlias(userId, m.sourceName, categoryId);
+  }
+  const preview = await buildCsvPreview(userId, batch);
+  await prisma.importBatch.update({
+    where: { id },
+    data: { newCount: preview.counts.new, duplicateCount: preview.counts.duplicate },
+  });
+  return preview;
+}
+
+export async function confirmImport(
+  userId: string,
+  id: string,
+  now = new Date(),
+): Promise<ConfirmResult> {
+  const batch = await openPreview(userId, id, now);
+  switch (batch.source) {
+    case "FINANCE_CLARITY_CSV":
+      return confirmCsv(userId, batch);
+    default:
+      throw new AppError("IMPORT_INVALID_FORMAT", "This import can't be confirmed here.");
+  }
+}
+
+/** Discards a preview; applied imports stay (their rows are history). */
+export async function discardImport(userId: string, id: string): Promise<null> {
+  const batch = await ownedBatch(userId, id);
+  if (batch.status === "APPLIED") {
+    throw new AppError("CONFLICT", "An applied import can't be discarded.");
+  }
+  await prisma.importBatch.deleteMany({ where: { id, userId, status: { not: "APPLIED" } } });
+  return null;
+}
+
+export async function listImports(
+  userId: string,
+  query: {
+    source?: ImportBatch["source"] | undefined;
+    cursor?: string | undefined;
+    limit?: number | undefined;
+  },
+): Promise<{ items: ImportBatchDto[]; nextCursor: string | null }> {
+  const limit = query.limit ?? DEFAULT_LIMIT;
+  const offset = query.cursor ? Number(query.cursor) : 0;
+  const rows = await prisma.importBatch.findMany({
+    where: { userId, ...(query.source ? { source: query.source } : {}) },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: offset,
+    take: limit + 1,
+  });
+  return {
+    items: rows.slice(0, limit).map(toBatchDto),
+    nextCursor: rows.length > limit ? String(offset + limit) : null,
+  };
+}
+
+/** Daily upkeep: previews past their 24 hours become EXPIRED and lose their rows. */
+export async function expirePreviews(now: Date): Promise<number> {
+  const { count } = await prisma.importBatch.updateMany({
+    where: { status: "PREVIEW", expiresAt: { lte: now } },
+    data: { status: "EXPIRED", preview: Prisma.DbNull },
+  });
+  return count;
+}
