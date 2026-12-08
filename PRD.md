@@ -399,10 +399,22 @@ v1 Planning doesn't work. It is refactored, tested thoroughly and rebuilt in the
 
 ---
 
+### 7.21 About me profile (`/profile`) (added 8 Dec 2026, owner request)
+A living profile so PLOS knows you well. Facts come from your data (Phase 8); the AI writes and keeps the summary up to date (Phase 10). You can always review and change it as your life changes.
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-PRF-01 | **Sections:** Basics (routine, work week, day types); one per pillar (Health, Finance, Career, Business, Relationships, Learning, Mind, Home); How I work best (energy times, focus length, what helps); Goals and priorities; People and dates; Patterns over time (what derails me, streaks, spending habits) | MUST |
+| FR-PRF-02 | **Facts from data:** each section lists facts computed by rules from the modules (for example: work week, current streaks, active goals, upcoming key dates, recent spending trend) and refreshed when the page opens | MUST |
+| FR-PRF-03 | **AI summary:** the AI rewrites each section's summary every night and when you press "Refresh profile", using the facts, approved memories, life events and your notes. Health and Finance details are included (owner decision) through Portkey; money is rounded (§8.1) | MUST |
+| FR-PRF-04 | **Applied automatically, with history:** every summary change is saved as a revision showing what changed and why; any earlier version can be restored (undo) | MUST |
+| FR-PRF-05 | **Your edits win:** each section has "My notes" that only you write; you can also edit the summary. The AI treats your notes and edits as true and never removes them | MUST |
+| FR-PRF-06 | **Life events:** add dated events (for example "Our second child was born", "Bought a home", "Changed jobs") with a kind and pillar. They appear in the profile at once, trigger an AI refresh of the affected sections, and the AI may propose follow-ups (routine, goals, tasks, key dates) through Approvals | MUST |
+| FR-PRF-07 | **Used everywhere:** chat, ranking wording, the morning brief and the weekly review receive the profile as context (§8.1) | MUST |
 ## 8. AI requirements
 
 ### 8.1 Context the AI receives
-- **Always:** pinned memories, profile memories, today's date and time (IST), the routine, the 90-day focus, and pillar names with their latest scores.
+- **Always:** pinned memories, profile memories, the About me profile summaries (FR-PRF-07), today's date and time (IST), the routine, the 90-day focus, and pillar names with their latest scores.
 - **Per question:** memories with the highest salience for the relevant pillar(s) (up to a set limit), plus summaries of the relevant module data. Raw data tables are never dumped into the prompt.
 - **Data minimisation:** money is sent as rounded amounts and health values only when the question needs them. Lab files are never sent once their values have been extracted.
 
@@ -440,6 +452,7 @@ Every AI action is stored with: tier, proposal content, source, resulting state,
 | Evening prompt | 9:00 PM daily | Prompts the check-in; recaps the One Thing |
 | Weekly review draft | Sunday 5:00 PM | Drafts per-pillar summaries so they're ready at the prompt |
 | Memory upkeep | Daily | Expire, merge duplicates |
+| Profile refresh | Nightly (2:00 AM) and on "Refresh profile" | Rewrites the About me summaries that have new facts, memories, life events or notes (FR-PRF-03) |
 
 All jobs are safe to re-run (running one twice produces no duplicates) and are triggered by a scheduler protected by a secret.
 
@@ -488,6 +501,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | Route | Screen | Key content | Release |
 |---|---|---|---|
 | `/login`, `/forgot`, `/reset` | Auth | Sign in; password reset; sign-up hidden after the owner exists **[D3]** | MVP |
+| `/profile` | About me | Profile sections (facts, AI summary, my notes, history) and life events (§7.21) | MVP |
 | `/onboarding` | First-run wizard | Pillars, Life-Board import, profile import, routine, finance imports | MVP |
 | `/board` | Life Board (home) | §7.1 | MVP |
 | `/pillars/[slug]` | Pillar detail | §7.2 | MVP |
@@ -690,10 +704,10 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 |---|---|
 | 0. Foundation | Framework upgrade **[D2]**; Portkey adapter (others off) **[D5]**; clean database **[D11]**; closed sign-up **[D3]**; Auth bug-fix pass + tests; CI with end-to-end tests |
 | 1. Core model | Pillars, routine settings, key dates, AI action log, personal access tokens |
-| 2. Board + onboarding | Board, pillar pages, 90-day focus, vision, Life-Board import, profile import |
+| 2. Board + onboarding | Board, pillar pages, About me profile (facts, notes, life events), 90-day focus, vision, Life-Board import, profile import |
 | 3. Do | Tasks (repeating, AI review states), projects (stages), habits, inbox, daily entry + journal; **Planning refactor/rebuild [D6]** |
 | 4. Finance | CSV import (v2 + v1, §7.9.1), planner direct sync + file fallback **[A5]**, mapping, net worth, budget vs actual, goal funding, loans, alerts |
-| 5. AI brain | Memory extraction + approvals, ranking engine, risk tiers, detectors, scheduled jobs, chat with data tools, weekly review |
+| 5. AI brain | Memory extraction + approvals, AI-written About me profile, ranking engine, risk tiers, detectors, scheduled jobs, chat with data tools, weekly review |
 | 6. Life modules | Businesses (stages, checklists, KPIs, profit and loss, coach); Health (check-in, trends, medicines, checkups, coach); Relationships; Learning/certifications; goal measures |
 | 7. Notifications + release | In-app, email, Web Push **[D8]**; settings; data export/restore; account deletion; accessibility checks; domain cutover **[D9, D14]** |
 

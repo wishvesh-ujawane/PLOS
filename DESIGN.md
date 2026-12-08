@@ -691,6 +691,12 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Details:** side panel (desktop) / sheet (mobile).
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 
+### 14.2b About me (`/profile`)
+- **Reading width (720 px).** Opened from Settings → About me and from each pillar page ("What PLOS knows").
+- **Header:** title + "Refresh profile" (secondary; Phase 10) + "Add life event" (primary).
+- **Life events:** a short timeline (newest first) with kind icon, date and title; edit or delete from each row's menu.
+- **Sections** as cards in PRD order: "From your data" (fact list), "Summary" (with "Updated by AI · 2 days ago" or "Edited by you", and "History"), "My notes" (autosave, labelled "Only you write this; PLOS treats it as true").
+- **History:** side panel / sheet listing revisions (author, time, reason) with "Restore this version".
 ### 14.4 Journal (`/journal`)
 - **Reading width (720 px).**
 - **Order:** day navigator (§8.25) → Daily entry card (One Thing + done, What I did, What pulled me off track, Mood, Energy; autosave) → Journal card (rich text, autosave) → recent days list.

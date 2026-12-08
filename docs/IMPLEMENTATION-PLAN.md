@@ -386,6 +386,7 @@ Each task follows the same steps:
 | 8.5 | **Pillar detail** `GET /api/pillars/:key` + page (DESIGN §14.2) | `src/server/pillars/*`, `src/app/(app)/pillars/[slug]` | Signals, score history (empty until reviews), autosaved status text |
 | 8.6 | **Remaining "all pillars" detectors:** focus ended, Focus-now project count, vision date, inbox waiting, scheduler not running, backup older than 35 days | `src/server/nudges/detectors/*` | Unit tests per detector |
 | 8.7 | **Remove the v1 Dashboard** (`/dashboard` redirects to `/board`; v1 dashboard components deleted) | `src/app/(app)/dashboard`, `src/components/dashboard/*` | `m01` replaced by the Board spec |
+| 8.8 | **About me profile, foundations** (PRD §7.21, owner request 8 Dec 2026): `profile_sections`, `profile_revisions`, `life_events`; facts from data per section; "My notes" and summary edits with versions, history and restore; life events CRUD; `/profile` page | Migration, `src/server/profile/*`, `src/app/api/profile*`, `src/app/api/life-events*`, `src/features/profile/*` | Integration tests (versions/409, restore, ownership, CHECKs, life events); E2E with the phase |
 
 **Dependencies:** Phases 5–7. **Database changes:** `daily_rankings`. **API changes:** `GET /api/board`, `GET /api/pillars/:key`. **Tests:** ranking unit tests, Board integration (one request), E2E J2.
 **Phase done when:** FR-BRD-01…09 pass with rule-based content, and the Board loads in one request.
@@ -427,6 +428,7 @@ Each task follows the same steps:
 | 10.6 | **AI wording for ranking + morning brief** (small model, batched, stored in `daily_rankings`); Board `aiStatus: OK` | `src/server/ranking/ai.ts`, `src/server/jobs/morning.ts` | The Board never waits for AI; reasons are replaced only when the AI succeeds |
 | 10.7 | **AI planning re-plan** (replaces the 7.5 stub) | `src/server/planning/ai.ts` | Proposal validated; only movable blocks change; fallback path is tested |
 | 10.8 | **Nudge AI rewording** (optional rewording, v1 behaviour kept) | `src/server/nudges/*` | Neutral titles kept (no sensitive values) |
+| 10.9 | **AI-written profile** (FR-PRF-03..07): nightly job + "Refresh profile"; rewrites only sections with new inputs; applied as AI revisions with "what changed and why"; owner notes/edits and life events treated as true; life events can propose follow-ups via Approvals; profile summaries added to the AI context | `src/server/profile/ai.ts`, `src/server/jobs/*` | Unit + integration tests with the fake provider; owner text never removed |
 
 **Dependencies:** Phases 5–9 (the data the AI reads). The Portkey credentials are set in the staging/production env (owner). **Database changes:** `ai_usage`, `ai_memories` reshaped, `chat_sessions`/`chat_messages` slimmed. **API changes:** API §7.15, §7.16 memories. **Tests:** fake-provider tests in CI only; a manual check with Portkey on staging.
 **Phase done when:** PRD §8 behaviour works with Portkey on staging, every AI path has a tested fallback, and the AI tests run in CI with the fake provider only.

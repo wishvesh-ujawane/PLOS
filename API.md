@@ -189,6 +189,18 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/nudges/:id/dismiss` | Hide a nudge; its dedupe key isn't recreated. Repeat-safe | — | `Nudge` |
 | `POST /api/nudges/:id/act` | The owner followed the nudge's link. Repeat-safe | — | `Nudge` |
 
+**About me profile (PRD §7.21):**
+
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/profile` | All sections with facts, plus life events | — | `{ sections: ProfileSection[], lifeEvents: LifeEvent[], aiStatus }` |
+| `PATCH /api/profile/sections/:id` | Edit the summary or "My notes" | `{ summary?, ownerNotes?, expectedVersion }` | `ProfileSection`; `409` if the version moved on |
+| `GET /api/profile/sections/:id/revisions` | History | — | `ProfileRevision[]` (newest first, ≤50) |
+| `POST /api/profile/sections/:id/revisions/:revisionId/restore` | Undo to an earlier version (a new revision) | — | `ProfileSection` |
+| `POST /api/profile/refresh` | "Refresh profile" (FR-PRF-03) | — | `202 { aiStatus }`; until Phase 10 `aiStatus: "FALLBACK"` and only facts refresh |
+| `GET /api/life-events` · `POST` · `PATCH/DELETE /api/life-events/:id` | Life events (FR-PRF-06) | `{ date, title, kind, pillarId?, notes? }` | `LifeEvent` |
+
+- `ProfileSection` = `{ id, key, pillarKey, title, facts: [{ code, text, link? }], summary, summaryAuthor, summaryUpdatedAt, ownerNotes, version }`
 **Derived shapes:**
 - `RankedItem` = `{ candidateKey, kind, refId, title, pillarKey, reason, firstStep, effortMin, reasonSource: "RULE"|"AI", dueDate?, aiBadge? }`
 - `PillarCard` = `{ key, name, icon, score, scoreDelta, headlineSignal, nextText }`

@@ -84,6 +84,9 @@
 | `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
 | `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL` |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
+| `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
+| `ProfileAuthor` | `RULES`, `AI`, `OWNER` |
+| `LifeEventKind` | `FAMILY`, `HOME`, `WORK`, `HEALTH`, `MONEY`, `EDUCATION`, `MOVE`, `OTHER` |
 | `DecidedBy` | `AUTO`, `OWNER`, `SYSTEM` |
 | `Severity` | `INFO`, `WARN`, `ALERT` |
 | `NudgeSource` | `SYSTEM`, `AI` |
@@ -794,6 +797,40 @@ The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a
 
 No prompts or outputs are stored here.
 
+### 9.9 `profile_sections` [std]
+The About me profile (PRD §7.21). One row per section; pillar sections carry `pillar_id`.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| key | ProfileSectionKey | no | | |
+| pillar_id | text | yes | FK pillars CASCADE; CHECK (key = 'PILLAR') = (pillar_id IS NOT NULL) | |
+| summary | text | yes | | Written by the AI (Phase 10) or edited by the owner |
+| summary_author | ProfileAuthor | yes | | |
+| summary_updated_at | timestamptz | yes | | |
+| owner_notes | text | yes | | Only the owner writes these; the AI treats them as true (FR-PRF-05) |
+| version | integer | no | 1 | Bumped on every summary or notes change; edits send the version they started from (409 when stale) |
+
+Partial unique indexes: `(user_id, key) WHERE pillar_id IS NULL` and `(user_id, pillar_id) WHERE key = 'PILLAR'`. Facts (FR-PRF-02) are computed when read, not stored.
+
+### 9.10 `profile_revisions` [std-ro]
+History and undo (FR-PRF-04).
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| section_id | text | no | FK profile_sections CASCADE | |
+| version | integer | no | UNIQUE (section_id, version) | The version this revision created |
+| summary, owner_notes | text | yes | | Full text after the change |
+| author | ProfileAuthor | no | | |
+| reason | text | yes | | "What changed and why" (AI) or "Edited by you" / "Restored version N" |
+
+### 9.11 `life_events` [std]
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| date | date | no | | When it happened (or will) |
+| title | text | no | | e.g. "Our second child was born" |
+| kind | LifeEventKind | no | | |
+| pillar_id | text | yes | FK pillars SET NULL | |
+| notes | text | yes | | |
 ---
 
 ## 10. Notifications and operations
