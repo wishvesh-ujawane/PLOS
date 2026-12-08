@@ -1,16 +1,13 @@
-import { EmptyState } from "@/components/ui/states";
+import { PlanningPage } from "@/features/planning/PlanningPage";
+import { isIsoDate, todayIst } from "@/lib/dates";
 
 export const metadata = { title: "Planning · PLOS" };
 
-/** Replaced by the v2 planner in Phase 7.4 (PRD §7.20). */
-export default function Planning() {
-  return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <h1 className="text-title font-semibold">Planning</h1>
-      <EmptyState
-        title="The planner is being rebuilt."
-        description="Your routine and day plans are ready on the server; the new timeline arrives in the next update."
-      />
-    </div>
-  );
+export default async function Planning({
+  searchParams,
+}: {
+  searchParams: Promise<{ date?: string }>;
+}) {
+  const { date } = await searchParams;
+  return <PlanningPage initialDate={date && isIsoDate(date) ? date : todayIst()} />;
 }

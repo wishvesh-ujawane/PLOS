@@ -2,6 +2,7 @@ import { getPageSession } from "@/server/auth/require";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { NudgePanel } from "@/components/dashboard/NudgePanel";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
+import { TodayCard } from "@/features/planning/TodayCard";
 import { formatDateWithWeekday } from "@/lib/utils";
 
 export default async function DashboardPage() {
@@ -55,8 +56,9 @@ export default async function DashboardPage() {
 
       {/* Side rail — sticky on lg+, scrolls with the page on smaller screens. */}
       <aside className="lg:col-span-1">
-        {/* Today's timeline (Now / Next) returns here in Phase 7.4. */}
-        <div className="lg:sticky lg:top-4" />
+        <div className="lg:sticky lg:top-4">
+          <TodayCard />
+        </div>
       </aside>
     </div>
   );

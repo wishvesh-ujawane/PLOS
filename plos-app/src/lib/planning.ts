@@ -186,3 +186,7 @@ export function canMove(b: Pick<PlanBlock, "locked" | "movable">, by: "user" | "
   if (b.locked) return false;
   return by === "user" || b.movable;
 }
+
+/** Minutes a task takes on the timeline: its estimate (or the default), in 5-minute steps. */
+export const taskMinutes = (minutes: number | null) =>
+  roundUp(minutes && minutes > 0 ? minutes : DEFAULT_TASK_MINUTES);

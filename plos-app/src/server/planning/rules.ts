@@ -1,8 +1,7 @@
 import {
-  DEFAULT_TASK_MINUTES,
   findOverlaps,
   freeSegments,
-  roundUp,
+  taskMinutes,
   validRange,
   type BlockKind,
   type PlanBlock,
@@ -113,6 +112,8 @@ export function blocksFromTemplate(template: readonly TemplateRow[]): DayBlockDr
     }));
 }
 
+export { taskMinutes };
+
 export interface FillTask {
   id: string;
   title: string;
@@ -136,10 +137,6 @@ export interface FillResult {
   changes: PlacementChange[];
   unplaced: string[];
 }
-
-/** Minutes a task takes on the timeline: its estimate (or the default), in 5-minute steps. */
-export const taskMinutes = (minutes: number | null) =>
-  roundUp(minutes && minutes > 0 ? minutes : DEFAULT_TASK_MINUTES);
 
 /**
  * Rule-based fill (FR-PLN-06, FR-PLN-10): tasks in the given order, each at the
