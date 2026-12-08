@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canRetry, jobContext, nudgesKey, tickKey, upkeepKey } from "./schedule";
+import { canRetry, jobContext, nudgesKey, rankingKey, tickKey, upkeepKey } from "./schedule";
 
 describe("job schedule", () => {
   it("tick keys are 5-minute UTC slots", () => {
@@ -31,6 +31,15 @@ describe("job schedule", () => {
     expect(canRetry({ status: "RUNNING", attempts: 2, startedAt: minutesAgo(11) }, now)).toBe(true);
     expect(canRetry({ status: "SUCCEEDED", attempts: 1, startedAt: minutesAgo(60) }, now)).toBe(
       false,
+    );
+  });
+});
+
+describe("ranking job", () => {
+  it("runs once per user and day from 6:00 AM IST", () => {
+    expect(rankingKey(jobContext(new Date("2026-12-12T00:25:00Z")), "u1")).toBeNull(); // 5:55 AM IST
+    expect(rankingKey(jobContext(new Date("2026-12-12T00:30:00Z")), "u1")).toBe(
+      "ranking:u1:2026-12-12",
     );
   });
 });

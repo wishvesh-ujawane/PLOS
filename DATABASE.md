@@ -769,7 +769,7 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | dismissed_at, acted_at, expires_at | timestamptz | yes | | |
 
 ### 9.6 `daily_rankings` [std]
-The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a derived cache, so it's stored as `jsonb`.
+The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a derived cache, so it's stored as `jsonb`. The morning job computes it; a read recomputes it when module data changed after `computed_at`.
 
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|

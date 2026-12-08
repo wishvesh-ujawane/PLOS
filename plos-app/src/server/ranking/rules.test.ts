@@ -139,7 +139,7 @@ describe("wording", () => {
     );
     expect(ruleFirstStep(task("x", { firstSubtask: "Outline" }))).toBe("Start with: Outline");
     expect(ruleFirstStep(task("x"))).toBe("Spend the first 10 minutes on it");
-    expect(effortFactor(5)).toBe(0.5);
+    expect(effortFactor(5)).toBe(0.75);
     expect(effortFactor(600)).toBe(4);
   });
 });

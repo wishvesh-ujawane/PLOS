@@ -60,17 +60,18 @@ describe("POST /api/cron/tick", () => {
 describe("runTick", () => {
   it("runs each due job once, however many ticks arrive", async () => {
     const first = await runTick(NOW);
-    expect(first).toEqual({ ran: 2, skipped: 0, failed: 0 });
+    expect(first).toEqual({ ran: 3, skipped: 0, failed: 0 });
     const keys = (await prisma.jobRun.findMany({ orderBy: { key: "asc" } })).map((r) => r.key);
     expect(keys).toEqual([
       `nudges:${userId}:2026-12-07T10`,
+      `ranking:${userId}:2026-12-07`,
       "tick:2026-12-07T04:30Z",
       "upkeep:2026-12-07",
     ]);
 
     expect(await runTick(new Date(NOW.getTime() + 5 * 60_000))).toEqual({
       ran: 0,
-      skipped: 2,
+      skipped: 3,
       failed: 0,
     });
     const overlapping = await Promise.all([runTick(NOW), runTick(NOW)]);

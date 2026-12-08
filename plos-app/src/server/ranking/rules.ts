@@ -117,9 +117,9 @@ export function importance(c: Candidate): number {
 const effortOf = (c: Candidate) =>
   c.effortMin && c.effortMin > 0 ? c.effortMin : DEFAULT_EFFORT_MIN;
 
-/** Effort divisor: 30 minutes = 1, clamped to 0.5–4 so long tasks still surface. */
+/** Effort divisor: 30 minutes = 1, clamped to 0.75–4 so quick items get only a small boost and long tasks still surface. */
 export function effortFactor(minutes: number): number {
-  return Math.min(4, Math.max(0.5, minutes / DEFAULT_EFFORT_MIN));
+  return Math.min(4, Math.max(0.75, minutes / DEFAULT_EFFORT_MIN));
 }
 
 /** A short rule-based reason (under 15 words). */

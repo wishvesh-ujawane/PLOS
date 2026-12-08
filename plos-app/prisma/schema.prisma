@@ -337,6 +337,7 @@ model User {
   keyDates        KeyDate[]
   subtasks        Subtask[]
   rankingFeedback RankingFeedback[]
+  dailyRankings   DailyRanking[]
 
   @@map("users")
 }
@@ -498,6 +499,24 @@ model Subtask {
   @@index([taskId, sortOrder])
   @@index([userId])
   @@map("subtasks")
+}
+
+/// The day's ranked "Do now / Today" list (DATABASE §9.6): a derived cache,
+/// recomputed by the morning job and whenever module data changed since `computed_at`.
+model DailyRanking {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  date       DateTime @db.Date
+  /// Zod `RankedItems`, best first; the first 3 are "Do now".
+  items      Json
+  computedAt DateTime @map("computed_at") @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_rankings")
 }
 
 /// Snooze / "not relevant" for ranked candidates (DATABASE §9.7), append-only.

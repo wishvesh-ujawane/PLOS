@@ -1,7 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { runNudgeDetectors } from "@/server/nudges/service";
-import { nudgesKey, upkeepKey, type JobContext } from "./schedule";
+import { computeRanking } from "@/server/ranking/service";
+import { nudgesKey, rankingKey, upkeepKey, type JobContext } from "./schedule";
 import { runUpkeep } from "./upkeep";
 
 /**
@@ -47,6 +48,15 @@ export const JOBS: readonly JobDefinition[] = [
         resolved: r.resolved,
         failed: r.failed.length,
       };
+    },
+  },
+  {
+    name: "ranking",
+    scope: "user",
+    key: rankingKey,
+    async run(ctx, userId) {
+      const r = await computeRanking(userId, ctx.today, ctx.now);
+      return { doNow: r.doNow.length, today: r.today.length };
     },
   },
 ];
