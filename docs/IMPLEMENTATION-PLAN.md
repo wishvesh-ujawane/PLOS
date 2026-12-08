@@ -391,6 +391,14 @@ Each task follows the same steps:
 **Dependencies:** Phases 5–7. **Database changes:** `daily_rankings`. **API changes:** `GET /api/board`, `GET /api/pillars/:key`. **Tests:** ranking unit tests, Board integration (one request), E2E J2.
 **Phase done when:** FR-BRD-01…09 pass with rule-based content, and the Board loads in one request.
 
+**Phase 8 outcome notes (8 Dec 2026; Phase 8 complete, commits 8.1–8.9):**
+- **Ranking (8.1–8.2):** PRD §8.3 score with candidates from tasks, goal gaps, key dates (14 days) and actionable nudges; neglected pillars (score ≤4 or no activity for 7 days) and the next free slot from today's plan feed the score. The effort divisor's floor is 0.75 so quick items don't outrank overdue P1 work. `daily_rankings` is computed by the 6:00 AM job and recomputed on read when module data changed after `computed_at` (no per-write hooks).
+- **Board (8.3–8.4, 8.7):** `GET /api/board` builds every section in one request (the day is created first, then the rest in parallel). `/board` is home (sign-in, `/`, PWA start URL, nav, G B); `/dashboard` redirects; the v1 dashboard is gone. Ticking an item shows it done at once. Opening the Board on a new day goes to "Plan your day" first.
+- **Pillars (8.5):** `GET /api/pillars/:key` with signals, goals, habits, open tasks; Now/Target/Next save on blur. Score history comes with reviews (Phase 11) and related memories with Phase 10.
+- **Detectors (8.6):** inbox waiting and evening close-out added; scheduler-not-running and backup age move to Phase 13 diagnostics.
+- **About me (8.8, owner request):** sections with facts from data, owner summary and notes with versions, history and restore, life events; the AI writer is task 10.9.
+- **Also:** request logs now include the Prisma error code (e.g. `P2002`) for unhandled errors; no data values.
+- **E2E (8.9, once for the phase):** v2 `m01` Board (J2: One Thing, Do now/Today, snooze, done, capture; pillar page), `p8-profile`. Full suite: 88 passed, 20 skipped. **Local note:** with the in-memory PGlite test database, run E2E with `connection_limit=1` in `DATABASE_URL`; PGlite is a single session, so parallel transactions from a pool interleave. CI's real Postgres doesn't need this.
 ---
 
 ## Phase 9: Finance (imports, planner sync, views)

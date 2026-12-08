@@ -54,6 +54,10 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.keyDate.deleteMany({ where: { userId } });
   await p.person.deleteMany({ where: { userId } });
   await p.nudge.deleteMany({ where: { userId } });
+  // Phase 8: rankings, feedback, About me profile and life events.
+  await p.dailyRanking.deleteMany({ where: { userId } });
+  await p.profileSection.deleteMany({ where: { userId } });
+  await p.lifeEvent.deleteMany({ where: { userId } });
   // Sessions cleared so the cookie set in a previous test doesn't bleed.
   await markDayStarted(userId);
 }

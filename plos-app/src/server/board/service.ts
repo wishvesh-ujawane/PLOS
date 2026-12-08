@@ -58,12 +58,13 @@ export async function getBoard(
   now = new Date(),
 ): Promise<BoardDto> {
   const isToday = date === todayIst(now);
-  const [ranking, nudges, entry, day, approvals, pillars, focus, visions, keyDates, pending] =
+  // The day is created first: creating it updates the daily entry read below.
+  const day = await getDay(userId, date);
+  const [ranking, nudges, entry, approvals, pillars, focus, visions, keyDates, pending] =
     await Promise.all([
       getRanking(userId, date, now),
       listOpenNudges(userId, { limit: 50, now }),
       getEntry(userId, date),
-      getDay(userId, date),
       listApprovals(userId, { limit: APPROVAL_LIMIT }, now),
       listPillars(userId),
       getActiveFocus(userId),

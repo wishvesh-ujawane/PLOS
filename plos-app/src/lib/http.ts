@@ -300,13 +300,22 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       status = mapped.status;
       errorCode = mapped.code;
       if (mapped.code === "INTERNAL") {
-        // Error name only: messages and stacks can contain data values (ARCHITECTURE §13).
+        // Error name (and a Prisma code such as P2002) only: messages and stacks
+        // can contain data values (ARCHITECTURE §13).
+        const code =
+          err &&
+          typeof err === "object" &&
+          "code" in err &&
+          typeof err.code === "string" &&
+          /^P\d{4}$/.test(err.code)
+            ? `:${err.code}`
+            : "";
         logger.error("unhandled_error", {
           requestId,
           route,
           method: req.method,
           userId,
-          outcome: err instanceof Error ? err.name : typeof err,
+          outcome: (err instanceof Error ? err.name : typeof err) + code,
         });
       }
       const res = NextResponse.json(mapped.body, { status: mapped.status });

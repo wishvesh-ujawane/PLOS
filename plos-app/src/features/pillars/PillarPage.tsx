@@ -135,7 +135,7 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
             {d.goals.length === 0 ? (
               <p className="text-body text-ink-muted">
                 No goals in this pillar.{" "}
-                <Link href="/goals" className="text-accent hover:underline">
+                <Link href="/goals" className="text-accent underline">
                   Add one
                 </Link>
               </p>

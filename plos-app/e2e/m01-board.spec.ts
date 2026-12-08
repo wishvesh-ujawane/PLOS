@@ -1,0 +1,103 @@
+/**
+ * 8.9 Board (v2; replaces the v1 m01 dashboard spec). PRD J2 "Morning plan":
+ * the Board shows the One Thing, Do now (≤3) and Today (≤5); accept the
+ * suggestion, finish and snooze items, and capture to the Inbox.
+ */
+import AxeBuilder from "@axe-core/playwright";
+import { addDays, todayIst } from "@/lib/dates";
+import { expect, test } from "./fixtures";
+
+test.describe("Board", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+  test("morning plan: One Thing, Do now, Today, snooze, done and capture", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const today = todayIst();
+    const tasks: Array<[string, Record<string, unknown>]> = [
+      ["Pay electricity bill", { priority: "P1", dueDate: addDays(today, -1) }],
+      ["Send the proposal", { priority: "P1", dueDate: today }],
+      ["Call the bank", { priority: "P2", dueDate: today }],
+      ...Array.from({ length: 6 }, (_, i): [string, Record<string, unknown>] => [
+        `Small task ${i + 1}`,
+        { plannedFor: today },
+      ]),
+    ];
+    for (const [title, extra] of tasks) {
+      const res = await authedRequest.post("/api/tasks", { data: { title, ...extra } });
+      expect(res.ok()).toBe(true);
+    }
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/board$/);
+    const doNow = page.getByRole("list", { name: "Do now" });
+    await expect(doNow.getByRole("listitem")).toHaveCount(3);
+    await expect(doNow.getByRole("listitem").first()).toContainText("Pay electricity bill");
+    await expect(page.getByRole("list", { name: "Today" }).getByRole("listitem")).toHaveCount(5);
+
+    // Accept the suggested One Thing.
+    const oneThing = page.getByRole("region", { name: "One Thing today" });
+    await expect(oneThing.getByText("Pay electricity bill")).toBeVisible();
+    await oneThing.getByRole("button", { name: "Accept" }).click();
+    await expect(
+      oneThing.getByRole("checkbox", { name: "Mark 'Pay electricity bill' done" }),
+    ).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(
+      blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
+    ).toEqual([]);
+
+    // Snooze one, finish another.
+    await page.getByRole("button", { name: "Snooze 'Call the bank'" }).click();
+    await page.getByRole("menuitem", { name: "Tomorrow" }).click();
+    await expect(page.getByText(/^Snoozed until/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Snooze 'Call the bank'" })).toHaveCount(0);
+
+    await doNow
+      .getByRole("checkbox", { name: "Mark 'Send the proposal' done" })
+      .click({ force: true });
+    await expect(page.getByText("Done", { exact: true })).toBeVisible();
+    await expect(doNow.getByText("Send the proposal")).toHaveCount(0);
+
+    // Capture to the Inbox.
+    await page.getByLabel("Capture to Inbox").fill("Look into solar panels");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved to Inbox")).toBeVisible();
+  });
+
+  test("a pillar card opens the pillar page, where status text saves", async ({
+    authedPage: page,
+  }) => {
+    await page.goto("/board");
+    await page
+      .getByRole("region", { name: "Pillars" })
+      .getByRole("link", { name: "Health", exact: true })
+      .click();
+    await expect(page).toHaveURL(/\/pillars\/health$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+    await page.getByLabel("Now").fill("Walking 3 times a week");
+    await page.getByLabel("Target").click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Now")).toHaveValue("Walking 3 times a week");
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    expect(
+      results.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map(
+          (v) =>
+            `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} ${n.failureSummary ?? ""}`).join(" | ")}`,
+        ),
+    ).toEqual([]);
+  });
+});

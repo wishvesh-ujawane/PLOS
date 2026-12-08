@@ -87,6 +87,8 @@ export function BoardPage() {
   });
   const [error, setError] = React.useState<string | null>(null);
   const [snoozing, setSnoozing] = React.useState<RankedItem | null>(null);
+  // Ticked items show as done straight away; the refreshed ranking then drops them.
+  const [finished, setFinished] = React.useState<ReadonlySet<string>>(new Set());
 
   const refresh = () =>
     Promise.all([
@@ -128,9 +130,16 @@ export function BoardPage() {
   }
 
   function complete(item: RankedItem) {
-    if (item.kind === "TASK") {
-      void run(() => apiFetch(`/api/tasks/${item.refId}/complete`, { method: "POST" }), "Done");
-    } else open(item);
+    if (item.kind !== "TASK") return open(item);
+    setFinished((prev) => new Set(prev).add(item.candidateKey));
+    void run(() => apiFetch(`/api/tasks/${item.refId}/complete`, { method: "POST" }), "Done").then(
+      () =>
+        setFinished((prev) => {
+          const next = new Set(prev);
+          next.delete(item.candidateKey);
+          return next;
+        }),
+    );
   }
 
   const list = (rows: RankedItem[], label: string, offset = 0) => (
@@ -143,7 +152,7 @@ export function BoardPage() {
           reason={item.reason}
           pillar={item.pillarKey && isPillarKey(item.pillarKey) ? item.pillarKey : undefined}
           effort={durationLabel(item.effortMin)}
-          done={false}
+          done={finished.has(item.candidateKey)}
           onToggle={() => complete(item)}
           onWhy={item.linkUrl ? () => open(item) : undefined}
           onSnooze={(choice) => snooze(item, choice)}

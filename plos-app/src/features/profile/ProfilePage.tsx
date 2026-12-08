@@ -186,7 +186,7 @@ export function ProfilePage() {
 
           {data.sections.map((s) => (
             <SectionCard
-              key={`${s.id}-${s.version}`}
+              key={s.id}
               section={s}
               onSaved={() => void refresh()}
               onHistory={() => setHistory(s)}
@@ -239,6 +239,13 @@ function SectionCard({
 }) {
   const [notes, setNotes] = React.useState(section.ownerNotes ?? "");
   const [summary, setSummary] = React.useState(section.summary ?? "");
+  const [seenVersion, setSeenVersion] = React.useState(section.version);
+  // A new version (a save, a restore, an AI update) refreshes the fields.
+  if (section.version !== seenVersion) {
+    setSeenVersion(section.version);
+    setNotes(section.ownerNotes ?? "");
+    setSummary(section.summary ?? "");
+  }
   const [editingSummary, setEditingSummary] = React.useState(false);
   const [status, setStatus] = React.useState<string | null>(null);
   const headingId = `section-${section.id}`;
