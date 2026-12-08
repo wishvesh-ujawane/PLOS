@@ -469,6 +469,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
   - Done blocks: `ink-muted` text + check icon.
   - Locked blocks: `lock` icon; they can't be dragged.
 - **Overlaps:** overlapping blocks sit side by side in the same time column with an `attention` outline and the chip "Overlap".
+- **Tasks inside a focus block:** a task block fully inside an unlinked deep work, learning, admin or flex block is listed inside it (indented rows with time and check), not flagged as an overlap.
 - **Proposed (AI re-plan):** shown as before/after. The original is a faded outline, the proposed block uses the dashed proposal style (§3.5), and each change has a checkbox for accepting it on its own.
 - **Moving without dragging:** every block's menu has "Move earlier 15 min / Move later 15 min / Change time…" (WCAG 2.5.7).
 - **Current time:** a 2 px `accent` horizontal line with a dot, labelled "Now" for screen readers.
@@ -702,6 +703,12 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Mobile:** the timeline is full width. The unscheduled tasks sit in a sheet opened by a "Tasks (N)" button; tapping a free slot offers "Add block / Schedule a task".
 - **Re-plan review:** a full-height sheet (mobile) or side panel (desktop) showing the before/after comparison, a checkbox per change, and "Apply selected" (primary) / "Discard" (ghost). If the AI is unavailable, the panel offers "Fill free slots with Today tasks" (rule-based) instead.
 - **Templates:** edited in Settings → Profile & routine, using the same timeline component for a single generic day per work mode.
+
+### 14.4b Plan your day (`/today`)
+- **Full screen** (no sidebar), reading width 720 px, shown on the first open of the home page each day until finished or skipped (FR-PLN-10). "Skip for today" (ghost) sits in the header.
+- **Morning brief card** at the top: greeting and date, day type, first fixed commitment, and chips for overdue tasks, habits due and key dates; up to 3 nudge titles. Later phases add the ranked One Thing (Phase 8) and AI wording (Phase 10).
+- **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun) → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field, quick add) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list).
+- **Finish:** "Start my day" (primary) applies the ticked changes and opens the dashboard. Back is always available; nothing is saved until "Start my day", except a day-type change.
 
 ### 14.5 Finance (`/finance`)
 - **Tabs:** Overview · Transactions · Budgets · Investments & loans · Imports.

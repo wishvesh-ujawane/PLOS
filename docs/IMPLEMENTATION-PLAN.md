@@ -352,15 +352,17 @@ Each task follows the same steps:
 
 | # | Task | Files / modules | Done when |
 |---|---|---|---|
-| 7.1 | **Pure planning engine:** create a day from the template once; overlap detection; free-slot calculation; applying a proposal (only movable, unlocked blocks); rule-based fill with Today tasks | `src/server/planning/rules.ts` | Unit tests cover all FR-PLN rules and edge cases (0/1440 bounds, locked blocks, overlaps) |
-| 7.2 | **Schema:** `template_blocks` (replaces `time_block_templates`), `time_blocks` reshaped (CHECKs), `daily_entries.work_mode/plan_created_at` used | Migration | Schema guards pass |
-| 7.3 | **Templates API + Settings → Profile & routine editor** (same timeline component) | `src/app/api/planning/templates*`, `src/app/(app)/settings/routine` | E2E: edit a WFH template |
-| 7.4 | **Day API:** get day (creates it once), blocks CRUD, complete (completes the linked task too), schedule-task, work-mode change, reset | `src/server/planning/*`, `src/app/api/planning/days/*`, `blocks/*` | Integration tests incl. the two-way task/block completion |
-| 7.5 | **Proposals:** `fill` (rule-based) and `replan` stub (returns the fill proposal with `aiStatus: FALLBACK` until Phase 10); apply selected changes through `ai_actions` | `src/app/api/planning/{days/:date/fill,days/:date/replan,proposals/*}` | Accepting some changes applies only those; overlaps block re-planning (409) |
-| 7.6 | **Planning UI** (DESIGN §8.26, §14.4a): timeline, drag + keyboard/menu moves, overlap chips, unscheduled list/sheet, before/after review panel | `src/features/planning/*`, `src/app/(app)/planning` | E2E (FR-PLN-09): create day → edit block → schedule task → fill/re-plan → accept some → reload and verify; axe clean |
+| 7.0 | **Docs:** "Plan your day" (FR-PLN-10, owner request 8 Dec 2026), container blocks, start/skip API, `daily_entries` columns, DESIGN §14.4b | PRD, API, DATABASE, DESIGN | Docs agree |
+| 7.1 | **Pure planning engine:** work mode for a date; a day from the template once; overlap detection with container blocks; free time (gaps + unlinked focus blocks); rule-based fill with Today tasks (estimate or 5 min); applying a proposal (only movable, unlocked blocks); starter templates | `src/server/planning/rules.ts`, `src/lib/planning.ts` | Unit tests cover all FR-PLN rules and edge cases (0/1440 bounds, locked blocks, overlaps, containers, "now") |
+| 7.2 | **Schema + day API:** `template_blocks` (replaces `time_block_templates`), `time_blocks` reshaped (CHECKs), `daily_entries` planning columns; `daily_plans` and `users.work_mode` dropped. Get day (creates it once), blocks CRUD, complete (two-way with the task), schedule-task, work-mode change, reset, templates. v1 planning code removed | Migration, `src/server/planning/*`, `src/app/api/planning/*` | Integration tests incl. two-way completion; schema guards pass |
+| 7.3 | **Proposals:** `fill` (rule-based) and `replan` stub (the fill proposal with `aiStatus: FALLBACK` until Phase 10); apply selected changes through `ai_actions`; kept out of the Approvals inbox | `src/app/api/planning/{days/:date/fill,days/:date/replan,proposals/*}` | Accepting some changes applies only those; overlaps block re-planning (409) |
+| 7.4 | **Planning UI** (DESIGN §8.26, §14.4a): timeline with container blocks, move menu, overlap chips, unscheduled list/sheet, review panel; dashboard Now/Next | `src/features/planning/*`, `src/app/(app)/planning` | Type check, lint, build (E2E in 7.7) |
+| 7.5 | **Settings → Profile & routine:** weekday → work-mode map and the template editor (same timeline component) | `src/app/(app)/settings/routine`, templates API | Integration tests |
+| 7.6 | **Plan your day** (`/today`, FR-PLN-10): morning brief, 4 steps, start/skip API, home-page redirect until done or skipped; empty-plan nudge becomes "Plan your day" | `src/features/today/*`, `src/app/today`, `src/server/planning/start.ts` | Unit + integration tests |
+| 7.7 | **E2E once for the whole phase** (owner request): v2 `m05` (create day → edit block → schedule task → fill/re-plan → accept some → reload and verify), `p7-today`, routine edit; axe clean; full suite green | `e2e/*` | Full E2E suite green |
 
-**Dependencies:** 6.1 (tasks), 6.3 (habits), 6.5 (daily entries), 5.2 (proposals). **Database changes:** `template_blocks`, `time_blocks`. **API changes:** API §7.8. **Tests:** FR-PLN-09 unit + integration + E2E.
-**Phase done when:** FR-PLN-01…09 pass and `m05` is replaced by the v2 spec.
+**Dependencies:** 6.1 (tasks), 6.3 (habits), 6.5 (daily entries), 5.2 (proposals). **Database changes:** `template_blocks`, `time_blocks`, `daily_entries` planning columns. **API changes:** API §7.8. **Tests:** FR-PLN-09 unit + integration + E2E.
+**Phase done when:** FR-PLN-01…10 pass and `m05` is replaced by the v2 spec.
 
 ---
 

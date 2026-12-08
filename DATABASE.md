@@ -383,6 +383,9 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | mood, energy | smallint | yes | CHECK 1–5 | |
 | work_mode | WorkMode | yes | | NULL = weekday default |
 | plan_created_at | timestamptz | yes | | Set when the time blocks were created from the template (once, FR-PLN-03) |
+| plan_edited_at | timestamptz | yes | | First manual change to that day's blocks; after it, a work-mode change needs a reset |
+| day_started_at | timestamptz | yes | | "Plan your day" finished or skipped (FR-PLN-10) |
+| day_start_skipped | boolean | no | false | |
 
 ### 6.14 `journals` [std]
 | Column | Type | Null | Constraint | Notes |
@@ -442,7 +445,7 @@ These are the routine (FR-PLN-02). Each row is a block in one work mode's defaul
 | habit_id, project_id | text | yes | FK SET NULL | |
 | notes | text | yes | | |
 
-Overlapping blocks are **allowed** and flagged by the app (FR-PLN-04), so there's no constraint against overlaps. AI re-plan proposals are stored as `ai_actions` (type `planning.replan`), not as blocks.
+Overlapping blocks are **allowed** and flagged by the app (FR-PLN-04), so there's no constraint against overlaps. A task block fully inside an unlinked focus block (deep work, learning, admin, flex) isn't an overlap: the app shows it inside that block. AI re-plan proposals are stored as `ai_actions` (type `planning.replan`), not as blocks.
 
 ### 6.18 `reviews` [std]
 | Column | Type | Null | Constraint | Notes |
