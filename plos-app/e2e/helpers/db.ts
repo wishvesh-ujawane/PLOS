@@ -42,11 +42,14 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.project.deleteMany({ where: { userId } });
   await p.focus.deleteMany({ where: { userId } });
   await p.vision.deleteMany({ where: { userId } });
-  // Phase 9: finance. Transactions first (their batch and category are RESTRICT).
+  // Phase 9: finance. Transactions and snapshots first (their batch and category are RESTRICT).
   await p.financeTransaction.deleteMany({ where: { userId } });
+  await p.plannerSnapshot.deleteMany({ where: { userId } });
   await p.importBatch.deleteMany({ where: { userId } });
   await p.financeNoteRule.deleteMany({ where: { userId } });
   await p.financeCategory.deleteMany({ where: { userId } });
+  await p.liabilityTerm.deleteMany({ where: { userId } });
+  await p.apiToken.deleteMany({ where: { userId } });
   // Phase 5: people cascade to contact logs; key dates and nudges are separate.
   await p.keyDate.deleteMany({ where: { userId } });
   await p.person.deleteMany({ where: { userId } });

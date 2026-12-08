@@ -200,9 +200,9 @@ export function ImportWizard() {
             ) : null}
             {step === 0 ? (
               <FileDrop
-                label="Finance Clarity CSV or Master Planner backup"
+                label="Choose file"
                 accept=".csv,.json,text/csv,application/json"
-                acceptLabel="CSV or JSON"
+                acceptLabel="Finance Clarity CSV or Master Planner backup (JSON)"
                 maxBytes={CSV_MAX}
                 onFile={(file) => {
                   if (file.name.toLowerCase().endsWith(".json") && file.size > PLANNER_MAX) {
@@ -262,7 +262,7 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
           </CardContent>
         </Card>
       ) : null}
-      <dl className="grid grid-cols-2 gap-4 tablet:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 tablet:grid-cols-4">
         {(
           [
             ["Rows", p.counts.rows],
@@ -275,7 +275,7 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
             <Stat label={label} value={n} />
           </div>
         ))}
-      </dl>
+      </div>
       <Card as="section" aria-labelledby="totals">
         <CardHeader>
           <CardTitle as="h2" id="totals">
@@ -370,12 +370,12 @@ function PlannerPreviewStep({ p }: { p: PlannerPreview }) {
           Already up to date. This is the same as your latest planner data.
         </Notice>
       ) : null}
-      <dl className="grid grid-cols-2 gap-4 tablet:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 tablet:grid-cols-4">
         <Stat label="Net worth" value={<Money value={p.totals.netWorth} />} />
         <Stat label="Assets" value={<Money value={p.totals.totalAssets} />} />
         <Stat label="Liabilities" value={<Money value={p.totals.totalLiabilities} />} />
         <Stat label="Liquid" value={<Money value={p.totals.liquidAssets} />} />
-      </dl>
+      </div>
       <p className="text-body text-ink-muted">
         {p.counts.holdings} holdings, {p.counts.assets} assets, {p.counts.liabilities} liabilities,{" "}
         {p.counts.inflows + p.counts.outflows} plan lines and {p.counts.goals} goals.

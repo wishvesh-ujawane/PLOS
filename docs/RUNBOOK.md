@@ -221,3 +221,27 @@ Vision board pictures are kept in a private Supabase Storage bucket. You only ne
 - The bucket stays private. The app gives the browser short-lived links (1 hour to view, 60 seconds to upload).
 - Only JPEG, PNG and WebP up to 5 MB are accepted. The app checks the file itself, not just its name.
 - Deleting a vision deletes its picture.
+
+### 2.8 Connect the Master Planner (stage)
+The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it up once.
+
+1. Merge the planner's pull request from branch `feat/sync-to-plos` (repo `master-financial-planner`), so `https://finance.wishveshujawane.in` has the **Sync to PLOS** panel.
+2. In PLOS (stage), open **Settings → Connections → New token** (tokens made here can only import planner data):
+   - Name: `Master Planner`
+   - Allowed site: `https://finance.wishveshujawane.in` (exactly, no path)
+   Click **Create token**.
+3. Copy the token. PLOS shows it **once**.
+4. In the planner, open **Privacy & backup → Sync to PLOS**. Paste:
+   - PLOS address: your stage address, e.g. `https://plos-stage.vercel.app`
+   - Access token: the token from step 3
+   Then click **Connect**.
+5. Make sure the planner isn't showing its sample data (PLOS refuses sample data), then click **Sync to PLOS**.
+
+**Check:** the planner says "Synced. Snapshot saved." PLOS → Finance shows your net worth, and Finance → Imports lists a "Planner sync".
+
+**Good to know:**
+- Syncing again with no changes says "Already up to date." Nothing is added.
+- "Reconnect PLOS: the token is invalid or revoked" means the token was revoked or mistyped. Make a new one (step 2) and paste it again.
+- No planner sync yet? Finance → **Import** also takes the planner's JSON backup file.
+- For spending, export the CSV in Finance Clarity and use Finance → **Import**. Map each category once; PLOS remembers the mapping.
+- When the domain changes at go-live, only the PLOS address in the planner changes. The token stays.

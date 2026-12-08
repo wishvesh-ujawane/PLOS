@@ -422,6 +422,15 @@ Each task follows the same steps:
 **Dependencies:** Phases 5–6 (tokens, nudges, goals). 9.8 needs 9.7 deployed to staging.
 **Phase done when:** FR-FIN-01…14 (MVP parts) pass, J5 E2E passes for both CSV and planner sync, and imported totals match the source exactly.
 
+**Phase 9 outcome notes (9 Dec 2026; Phase 9 complete):**
+- **Schema (9.1, 9.6):** import-only finance tables plus planner snapshots and `liability_terms`; v1 `FinanceAccount`/`Budget` dropped, and the v1 finance pages, routes and chat actions (`log_expense`, `log_income`, `set_budget`) removed in the same change (9.11), since they depended on the dropped tables. `planner_snapshots.content_hash` is indexed, not unique: a sync is skipped only when it equals the **latest** snapshot (API §8.1), so A → B → A still records the return to A. `finance_transactions.business_id` arrives with businesses (11.2), which links rows by the `#biz-` tags kept in notes.
+- **CSV (9.2–9.4):** the preview stores only parsed rows; classes, mappings and duplicates are recomputed on every read. Confirm inserts new rows in one transaction (`skipDuplicates` as the race guard) and clears the preview. Previews expire in daily upkeep.
+- **Planner (9.6–9.8):** totals and liquidity mirror the planner's own `plan-metrics.ts`, so PLOS shows the same numbers. Direct sync checks token, scope and origin, with CORS only for an active token's origin. The planner's "Sync to PLOS" is on branch `feat/sync-to-plos` in `master-financial-planner` (tests use Node's built-in runner, no new dependency); the owner opens and merges that pull request.
+- **Views (9.9):** Overview, Transactions, Budgets (with category links to plan lines and planner goals), Investments & loans (EMI/rate dialog, prepayment what-if), Imports. Owner decisions (9 Dec 2026): emergency fund = "Cash & deposits" holdings vs 6 months of the planner's monthly expenses; a goal's monthly need = the planner goal's SIP.
+- **Detectors and goals (9.10):** budget line ≥90%/over, no salary, unplanned-spending spike (1.5× the last three months), savings spent, stale CSV (>7 days), stale planner (>30 days), goal funding behind, emergency fund low; they run after each import or new snapshot. Goals can be measured by a planner goal.
+- **Also:** `nudges.test.ts` no longer fails between 00:00 and 10:00 IST (it compared an expiry at the run's 10 AM clock with the real clock).
+- **E2E (once for the phase):** `m13-finance` (J5: wizard with invalid file, Unknown category, mapping, confirm, re-import; planner sync, budgets, loans, planner-measured goal; unchanged planner file; phone).
+
 ---
 
 ## Phase 10: AI brain (Portkey)
