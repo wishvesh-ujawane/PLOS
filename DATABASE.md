@@ -306,7 +306,7 @@ The last contact date is `max(contacted_on)` per person (indexed). It isn't copi
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
 | pillar_id | text | yes | FK pillars SET NULL | |
-| business_id | text | yes | FK businesses SET NULL | |
+| business_id | text | yes | FK businesses SET NULL | Added with the `businesses` table (Phase 9) |
 | title | text | no | | |
 | description, notes | text | yes | | |
 | type | ProjectType | no | `PERSONAL` | |

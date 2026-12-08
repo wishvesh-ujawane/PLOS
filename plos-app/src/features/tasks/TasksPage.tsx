@@ -13,10 +13,10 @@ import { EmptyState } from "@/components/ui/states";
 import { TabLinks } from "@/components/ui/tabs";
 import { notify, notifyUndo } from "@/components/ui/toast";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { DUE_GROUP_LABELS, dueGroup, type DueGroup, type TaskView } from "@/lib/tasks";
 import { TaskDetailSheet } from "./TaskDetailSheet";
-import { TaskFormFields, bodyFromForm, formFromTask, useFormOnOpen } from "./TaskForm";
+import { NewTaskDialog } from "./NewTaskDialog";
 import {
   usePillarOptions,
   useRefreshTasks,
@@ -285,7 +285,11 @@ export function TasksPage({ view }: { view: TaskView }) {
         )}
       </QueryRegion>
 
-      <NewTaskDialog open={creating} onOpenChange={setCreating} view={view} />
+      <NewTaskDialog
+        open={creating}
+        onOpenChange={setCreating}
+        defaults={{ today: view === "TODAY" }}
+      />
       <TaskDetailSheet
         taskId={openId}
         onClose={() => setOpenId(null)}
@@ -305,82 +309,5 @@ export function TasksPage({ view }: { view: TaskView }) {
         </p>
       </Dialog>
     </div>
-  );
-}
-
-function NewTaskDialog({
-  open,
-  onOpenChange,
-  view,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  view: TaskView;
-}) {
-  const refresh = useRefreshTasks();
-  const [form, patch] = useFormOnOpen(open, () => formFromTask(null, { today: view === "TODAY" }));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
-
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    try {
-      await apiFetch("/api/tasks", {
-        method: "POST",
-        body: bodyFromForm(form),
-        idempotencyKey: key,
-      });
-      await refresh();
-      notify(`Added '${form.title.trim()}'`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: errorMessage(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title="New task"
-      dirty={form.title.trim() !== "" || form.notes.trim() !== ""}
-      footer={
-        <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button loading={saving} onClick={() => void submit()}>
-            Add task
-          </Button>
-        </>
-      }
-    >
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <TaskFormFields form={form} onChange={patch} fields={fields} />
-        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
-      </form>
-    </Dialog>
   );
 }

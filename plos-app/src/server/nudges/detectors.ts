@@ -9,6 +9,7 @@ import {
   STREAK_CHECK_FROM_MINUTES,
   brokenStreakRule,
   emptyPlanRule,
+  focusCountRule,
   keyDateRule,
   outOfTouchRule,
   overdueTasksRule,
@@ -176,11 +177,25 @@ const outOfTouch: Detector = {
   },
 };
 
+const focusCount: Detector = {
+  kind: "focus_count",
+  async run(ctx) {
+    const [focus, active] = await Promise.all([
+      prisma.project.count({ where: { userId: ctx.userId, stage: "FOCUS" } }),
+      prisma.project.count({
+        where: { userId: ctx.userId, stage: { in: ["FOCUS", "LIVE", "IDEA"] } },
+      }),
+    ]);
+    return focusCountRule(focus, active, ctx);
+  },
+};
+
 export const DETECTORS: readonly Detector[] = [
   staleGoal,
   brokenStreak,
   overdueTasks,
   emptyPlan,
+  focusCount,
   keyDate,
   outOfTouch,
 ];

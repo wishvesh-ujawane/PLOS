@@ -34,11 +34,12 @@ enum ProjectType {
   PERSONAL
 }
 
-enum ProjectStatus {
-  ACTIVE
-  PAUSED
+enum ProjectStage {
+  IDEA
+  FOCUS
+  LIVE
+  PARKED
   ARCHIVED
-  ABANDONED
 }
 
 enum Priority {
@@ -380,27 +381,31 @@ model IdempotencyKey {
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
 
+/// Projects (DATABASE §6.7). "Exactly one FOCUS" is a nudge, not a constraint
+/// (PRD FR-PRJ-02). business_id arrives with Businesses (Phase 9).
 model Project {
-  id          String        @id @default(cuid())
-  userId      String
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  pillarId    String?      @map("pillar_id")
   title       String
   description String?
-  type        ProjectType
-  status      ProjectStatus @default(ACTIVE)
-  milestones  String[]      @default([])
   notes       String?
-  color       String?
+  type        ProjectType  @default(PERSONAL)
+  stage       ProjectStage @default(IDEA)
+  milestones  String[]     @default([])
   emoji       String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
 
   tasks      Task[]
-  subtasks   ProjectSubTask[]
   timeBlocks TimeBlock[]
 
-  @@index([userId, status])
-  @@index([userId, updatedAt])
+  @@index([userId, stage])
+  @@index([pillarId])
+  @@map("projects")
 }
 
 // ─── Tasks (DATABASE §6.8–6.9, §9.7) ──────────────────────────────────────────
@@ -483,21 +488,6 @@ model RankingFeedback {
 
   @@index([userId, untilDate])
   @@map("ranking_feedback")
-}
-
-/// v1 project checklist items (table "SubTask"); reshaped with Projects (6.2).
-model ProjectSubTask {
-  id        String   @id @default(cuid())
-  projectId String?
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title     String
-  completed Boolean  @default(false)
-  order     Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([projectId])
-  @@map("SubTask")
 }
 
 // ─── Habits & Rituals ─────────────────────────────────────────────────────────
@@ -954,8 +944,9 @@ model Pillar {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  nudges Nudge[]
-  tasks  Task[]
+  nudges   Nudge[]
+  tasks    Task[]
+  projects Project[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])

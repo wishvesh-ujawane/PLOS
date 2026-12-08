@@ -244,3 +244,31 @@ export function outOfTouchRule(
       expiresAt: defaultExpiry(ctx),
     }));
 }
+
+/**
+ * "Focus now" count (PRD FR-PRJ-02, §8.6): one nudge per week while the count
+ * isn't exactly 1, if there are active projects at all.
+ */
+export function focusCountRule(
+  focusCount: number,
+  activeCount: number,
+  ctx: DetectorContext,
+): NudgeDraft[] {
+  if (focusCount === 1 || activeCount === 0) return [];
+  return [
+    {
+      kind: "focus_count",
+      dedupeKey: `focus_count:${weekStart(ctx.today)}`,
+      severity: "WARN",
+      title: focusCount === 0 ? "No project is in Focus now" : "Too many projects in Focus now",
+      body:
+        focusCount === 0
+          ? "Pick the one project that matters most right now and move it to Focus now."
+          : `${focusCount} projects are in Focus now. Keep just one and park or schedule the rest.`,
+      linkUrl: "/projects",
+      entityType: "project",
+      entityId: null,
+      expiresAt: defaultExpiry(ctx),
+    },
+  ];
+}

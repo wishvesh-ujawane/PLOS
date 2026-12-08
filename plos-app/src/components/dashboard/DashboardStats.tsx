@@ -10,7 +10,7 @@ import { MiniBarChart, type BarDatum } from "@/components/dashboard/MiniBarChart
 import { useTaskList } from "@/features/tasks/use-tasks";
 import { todayIst } from "@/lib/dates";
 import { useHabits } from "@/hooks/useHabits";
-import { useProjects } from "@/hooks/useProjects";
+import { useProjectList } from "@/features/projects/use-projects";
 import { cn } from "@/lib/utils";
 
 const STALL_DAYS = 14;
@@ -38,7 +38,9 @@ export function DashboardStats() {
   const openToday = todayList.data?.pages[0]?.items ?? [];
   const overdueTasks = overdueList.data?.pages[0]?.items;
   const { data: habitsData, isLoading: hLoad } = useHabits(7);
-  const { data: projects, isLoading: pLoad } = useProjects({ status: "ACTIVE" });
+  const projectList = useProjectList();
+  const pLoad = projectList.isLoading;
+  const projects = projectList.data?.items.filter((p) => p.stage === "FOCUS" || p.stage === "LIVE");
 
   const tasksDone = doneToday.length;
   const tasksTotal = openToday.length + doneToday.length;

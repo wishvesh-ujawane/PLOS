@@ -288,6 +288,14 @@ Each task follows the same steps:
     - due dates were sent as date-times and could shift by a day;
     - the dashboard's "done today" count was always 0.
   - Tests: unit (repeat dates, grouping), 15 integration tests (views, pagination, ownership, repeats incl. parallel completes, AI badge/undo, feedback), and a v2 E2E spec replacing `m02`.
+- **6.2 Projects (8 Dec 2026):**
+  - `projects` now matches DATABASE §6.7. `status` became `stage`: v1 Active became Focus now or Live, Paused became Parked, Archived and Abandoned became Archived.
+  - The v1 project checklist (`SubTask`) was removed (DATABASE §19); milestones cover it. `color` was removed (DESIGN tokens).
+  - The list is grouped by stage, Focus now first and highlighted, with Archived hidden behind "Show archived". Each row has a "Move to" menu, and the page shows a notice when Focus now isn't exactly one.
+  - New `focus_count` nudge (PRD §8.6): weekly while Focus now isn't exactly one, and only if there are active projects.
+  - The project page shows stage, milestones, notes and open tasks, and has "Add task" (the reusable `NewTaskDialog`). Deleting a project keeps its tasks.
+  - **v1 defects fixed:** ownership errors returned 403 instead of 404; two overlapping status fields.
+  - Tests: unit (focus rules), 5 integration tests (ordering, counts, ownership, delete keeps tasks, the focus nudge), and a v2 E2E spec replacing `m03`. The route auth sweep got a 20 s per-test limit because the first route import can take more than 5 s.
 
 ---
 

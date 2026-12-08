@@ -238,8 +238,8 @@ Completing a repeating task creates the next one from the task's own date, skipp
 ### 7.6 Projects, goals, habits and inbox
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects` | List | `?stage&pillarId&businessId` (ordered FOCUS first, then by `updatedAt` desc) | `Project[]` + `focusCount` |
-| `POST /api/projects` · `GET/PATCH/DELETE /api/projects/:id` | CRUD | `{ title, description?, notes?, type?, stage?, pillarId?, businessId?, milestones?, emoji? }` | `Project` (detail adds `tasks` ≤50) |
+| `GET /api/projects` | List | `?stage&pillarId` (ordered FOCUS, LIVE, IDEA, PARKED, ARCHIVED, then by `updatedAt` desc; `businessId` arrives with Businesses in Phase 9) | `Project[]` (each with derived `taskCounts: { open, done }`) + `meta.focusCount` |
+| `POST /api/projects` · `GET/PATCH/DELETE /api/projects/:id` | CRUD. `DELETE` keeps the tasks, without a project | `{ title, description?, notes?, type?, stage?, pillarId?, businessId?, milestones?, emoji? }` | `Project` (detail adds open `tasks` ≤50) |
 | `GET /api/goals` | List | `?pillarId&includeArchived=false` | `Goal[]` with `status: ON_TRACK\|AT_RISK\|OFF_TRACK\|null`, `progress` |
 | `POST /api/goals` · `GET/PATCH/DELETE /api/goals/:id` | CRUD (`archived: true` in PATCH archives the goal) | `{ title, description?, pillarId?, horizon?, targetDate?, measure, unit?, targetValue?, currentValue?, progress?, plannerGoalKey?, businessKpiId?, habitId?, healthMetric?, milestones?, archived? }`. The reference must match `measure` | `Goal` |
 | `GET /api/habits` | Habits with streaks | `?includeArchived=false` | `Habit[]` + `streak`, `doneToday` |

@@ -257,7 +257,6 @@ export async function applyAction(opts: {
             title: action.title,
             description: action.description || null,
             type: action.projectType as ProjectType,
-            color: action.color || null,
             emoji: action.emoji || null,
           },
           select: { id: true, title: true },

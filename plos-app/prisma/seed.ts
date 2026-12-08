@@ -58,7 +58,6 @@ function plusDays(n: number): Date {
 
 async function wipeDemoUserData(userId: string) {
   // Order matters — children before parents (FK)
-  await prisma.projectSubTask.deleteMany({ where: { project: { userId } } });
   await prisma.timeBlock.deleteMany({ where: { userId } });
   await prisma.timeBlockTemplate.deleteMany({ where: { userId } });
   await prisma.task.deleteMany({ where: { userId } });
@@ -106,9 +105,8 @@ async function main() {
         title: "Ship PLOS v1",
         description: "Build the personal life operating system end-to-end",
         type: "PERSONAL",
-        status: "ACTIVE",
+        stage: "FOCUS",
         emoji: "🚀",
-        color: "#6366f1",
         milestones: ["Foundation done", "AI module live", "First 30 day usage"],
       },
     }),
@@ -118,9 +116,8 @@ async function main() {
         title: "12-week Fitness Plan",
         description: "Strength + cardio progression",
         type: "PERSONAL",
-        status: "ACTIVE",
+        stage: "LIVE",
         emoji: "💪",
-        color: "#ef4444",
         milestones: ["Baseline measurements", "Week 4 checkpoint", "Final assessment"],
       },
     }),
@@ -130,9 +127,8 @@ async function main() {
         title: "Kitchen Renovation",
         description: "Quotes, design, contractor selection, execution",
         type: "PERSONAL",
-        status: "PAUSED",
+        stage: "PARKED",
         emoji: "🏠",
-        color: "#f59e0b",
       },
     }),
     prisma.project.create({
@@ -141,9 +137,8 @@ async function main() {
         title: "Q3 OKR Planning",
         description: "Roadmap, hiring plan, budget for next quarter",
         type: "OFFICIAL",
-        status: "ACTIVE",
+        stage: "LIVE",
         emoji: "📈",
-        color: "#0ea5e9",
       },
     }),
   ]);

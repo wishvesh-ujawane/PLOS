@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   brokenStreakRule,
   emptyPlanRule,
+  focusCountRule,
   keyDateRule,
   keyDateStage,
   outOfTouchRule,
@@ -191,5 +192,22 @@ describe("outOfTouchRule", () => {
 
   it("words the body for someone never contacted", () => {
     expect(outOfTouchRule([person("a", 9, 7, false)], ctx())[0].body).toContain("haven't logged");
+  });
+});
+
+describe("focusCountRule", () => {
+  it("is quiet with exactly one project in focus or no active projects", () => {
+    expect(focusCountRule(1, 4, ctx())).toEqual([]);
+    expect(focusCountRule(0, 0, ctx())).toEqual([]);
+  });
+
+  it("warns once a week when none or several are in focus", () => {
+    expect(focusCountRule(0, 2, ctx())[0]).toMatchObject({
+      kind: "focus_count",
+      dedupeKey: "focus_count:2026-12-07",
+      title: "No project is in Focus now",
+      linkUrl: "/projects",
+    });
+    expect(focusCountRule(3, 5, ctx())[0].body).toContain("3 projects are in Focus now");
   });
 });

@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
       where: { userId, date: new Date(date) },
       orderBy: { startMin: "asc" },
       include: {
-        project: { select: { id: true, title: true, emoji: true, color: true } },
+        project: { select: { id: true, title: true, emoji: true } },
         task: { select: { id: true, title: true, completedAt: true } },
         habit: { select: { id: true, title: true } },
       },

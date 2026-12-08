@@ -94,7 +94,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
       },
     }),
     prisma.project.findMany({
-      where: { userId, status: "ACTIVE" },
+      where: { userId, stage: { in: ["FOCUS", "LIVE"] } },
       orderBy: { updatedAt: "desc" },
       take: MAX_PROJECTS,
       select: { id: true, title: true, type: true },

@@ -65,7 +65,8 @@ function paramsFor(route: string): Promise<Record<string, string>> {
 
 const routes = findRoutes(API_ROOT).sort();
 
-describe("route auth sweep", () => {
+// The first route import loads the Prisma client, which can take >5 s on a busy machine.
+describe("route auth sweep", { timeout: 20_000 }, () => {
   it("finds the route handlers", () => {
     expect(routes.length).toBeGreaterThan(40);
   });

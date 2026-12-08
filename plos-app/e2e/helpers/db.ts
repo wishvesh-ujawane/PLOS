@@ -26,7 +26,6 @@ export function prismaTest(): PrismaClient {
 export async function wipeUserData(userId: string): Promise<void> {
   const p = prismaTest();
   // Order matters: children before parents (FKs).
-  await p.projectSubTask.deleteMany({ where: { project: { userId } } });
   await p.rankingFeedback.deleteMany({ where: { userId } });
   await p.task.deleteMany({ where: { userId } });
   await p.timeBlock.deleteMany({ where: { userId } });
