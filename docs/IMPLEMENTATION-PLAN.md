@@ -56,16 +56,16 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 
 | # | Item | Where | Blocks |
 |---|---|---|---|
-| B1 | Rotate the Notion integration token (it was stored in plain text in the old workspace file) | Notion | — |
+| B1 | ✅ **Done 8 Dec 2026.** The plain-text Notion token was removed from the old workspace backup; none is in the repo or its history. Revoke it in Notion if the integration is still in use | Notion | — |
 | B2 | Fast-forward `main` to `production-main`, then switch Vercel's production branch to `main` (RUNBOOK §2.1) | Git, Vercel | Production releases from `main` |
 | B3 | ✅ **Done 8 Dec 2026.** Create the Supabase `plos-stage` project, load the schema, add branch-scoped Preview env vars and the stable stage URL (RUNBOOK §2.2–2.5). Stage URL: `https://plos-stage.vercel.app` | Supabase, Vercel, DNS | Stage website; Phase 2.4 stage reset |
-| B4 | Confirm Vercel's generic Preview env vars don't point at the production database | Vercel | Safe branch previews |
+| B4 | ✅ **Done 8 Dec 2026.** Preview env vars apply to `stage` only | Vercel | Safe branch previews |
 | B5 | Create GitHub issues for the v1 defects found in task 0.6 (static list in the session report) | GitHub | — |
 | B6 | ✅ **Done 8 Dec 2026.** Add the GitHub Actions secret `DIRECT_URL_STAGING` (stage direct URL) | GitHub | Stage migrations from CI (Phase 2) |
-| B7 | Approve or change PD1 (migration approach) and PD2 (build order); agents follow the recommendations until told otherwise | — | — |
+| B7 | ✅ **Done 8 Dec 2026.** PD1 (migration approach) and PD2 (build order) approved | — | — |
 | B8 | ✅ **Done 8 Dec 2026.** Supabase Data API is off on `plos-stage` (the app reaches the database only through Prisma) | Supabase | — |
-| B9 | Turn on picture uploads on stage: private bucket `plos-private` and the three Storage settings in Vercel (RUNBOOK §2.7) | Supabase, Vercel | Vision pictures on stage (emoji visions work without it) |
-| B10 | Find out which database production (`plos.cloud101.in`) uses (RUNBOOK §2.0) | Vercel, Supabase | Safe production setup before B2 |
+| B9 | *Optional.* Turn on picture uploads on stage: private bucket `plos-private` and the three Storage settings in Vercel (RUNBOOK §2.7) | Supabase, Vercel | Vision pictures on stage (emoji visions work without it) |
+| B10 | ✅ **Done 8 Dec 2026.** Production used Neon; its Vercel production env vars have been removed. A new production database is set up at go-live (Phase 14) | Vercel | — |
 
 ---
 
