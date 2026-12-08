@@ -327,17 +327,20 @@ model User {
   financeTransactions FinanceTransaction[]
   budgets             Budget[]
 
-  idempotencyKeys IdempotencyKey[]
-  pillars         Pillar[]
-  apiTokens       ApiToken[]
-  aiActions       AiAction[]
-  jobRuns         JobRun[]
-  people          Person[]
-  contactLogs     ContactLog[]
-  keyDates        KeyDate[]
-  subtasks        Subtask[]
-  rankingFeedback RankingFeedback[]
-  dailyRankings   DailyRanking[]
+  idempotencyKeys  IdempotencyKey[]
+  pillars          Pillar[]
+  apiTokens        ApiToken[]
+  aiActions        AiAction[]
+  jobRuns          JobRun[]
+  people           Person[]
+  contactLogs      ContactLog[]
+  keyDates         KeyDate[]
+  subtasks         Subtask[]
+  rankingFeedback  RankingFeedback[]
+  dailyRankings    DailyRanking[]
+  profileSections  ProfileSection[]
+  profileRevisions ProfileRevision[]
+  lifeEvents       LifeEvent[]
 
   @@map("users")
 }
@@ -1049,12 +1052,14 @@ model Pillar {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  nudges   Nudge[]
-  tasks    Task[]
-  projects Project[]
-  habits   Habit[]
-  goals    Goal[]
-  learning LearningItem[]
+  nudges          Nudge[]
+  tasks           Task[]
+  projects        Project[]
+  habits          Habit[]
+  goals           Goal[]
+  learning        LearningItem[]
+  profileSections ProfileSection[]
+  lifeEvents      LifeEvent[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
@@ -1242,4 +1247,99 @@ model Vision {
 
   @@index([userId, sortOrder])
   @@map("visions")
+}
+
+// --- About me profile (DATABASE §9.9–9.11, PRD §7.21) --------------------------
+
+enum ProfileSectionKey {
+  BASICS
+  PILLAR
+  WORK_STYLE
+  GOALS
+  PEOPLE
+  PATTERNS
+}
+
+enum ProfileAuthor {
+  RULES
+  AI
+  OWNER
+}
+
+enum LifeEventKind {
+  FAMILY
+  HOME
+  WORK
+  HEALTH
+  MONEY
+  EDUCATION
+  MOVE
+  OTHER
+}
+
+/// One section of the About me profile. Facts are computed when read; the
+/// summary is written by the AI (Phase 10) or the owner; notes only by the owner.
+/// CHECK (raw SQL): pillar_id is set exactly when key = 'PILLAR'.
+model ProfileSection {
+  id               String            @id @default(cuid())
+  userId           String            @map("user_id")
+  key              ProfileSectionKey
+  pillarId         String?           @map("pillar_id")
+  summary          String?
+  summaryAuthor    ProfileAuthor?    @map("summary_author")
+  summaryUpdatedAt DateTime?         @map("summary_updated_at") @db.Timestamptz(3)
+  ownerNotes       String?           @map("owner_notes")
+  version          Int               @default(1)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: Cascade)
+
+  revisions ProfileRevision[]
+
+  @@unique([userId, key], map: "profile_sections_general_key", where: raw("pillar_id IS NULL"))
+  @@unique([userId, pillarId], map: "profile_sections_pillar_key", where: raw("key = 'PILLAR'"))
+  @@index([pillarId])
+  @@map("profile_sections")
+}
+
+/// History and undo for a profile section (append-only).
+model ProfileRevision {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  sectionId  String        @map("section_id")
+  version    Int
+  summary    String?
+  ownerNotes String?       @map("owner_notes")
+  author     ProfileAuthor
+  reason     String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section ProfileSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, version])
+  @@index([userId])
+  @@map("profile_revisions")
+}
+
+/// Dated life events the owner adds ("Our second child was born", "Bought a home").
+model LifeEvent {
+  id        String        @id @default(cuid())
+  userId    String        @map("user_id")
+  date      DateTime      @db.Date
+  title     String
+  kind      LifeEventKind
+  pillarId  String?       @map("pillar_id")
+  notes     String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([pillarId])
+  @@map("life_events")
 }

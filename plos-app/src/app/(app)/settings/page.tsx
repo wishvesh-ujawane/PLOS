@@ -43,6 +43,20 @@ export default function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>About me</CardTitle>
+          <CardDescription>What PLOS knows about you, your notes and life events.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/profile"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Open About me
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Profile &amp; routine</CardTitle>
           <CardDescription>Your work week and the default day for each type.</CardDescription>
         </CardHeader>
