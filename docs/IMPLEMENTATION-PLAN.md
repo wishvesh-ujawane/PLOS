@@ -57,7 +57,7 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 | # | Item | Where | Blocks |
 |---|---|---|---|
 | B1 | ✅ **Done 8 Dec 2026.** The plain-text Notion token was removed from the old workspace backup; none is in the repo or its history. Revoke it in Notion if the integration is still in use | Notion | — |
-| B2 | Fast-forward `main` to `production-main`, then switch Vercel's production branch to `main` (RUNBOOK §2.1) | Git, Vercel | Production releases from `main` |
+| B2 | ✅ **Done 8 Dec 2026.** Vercel's production branch is `main`; `main` fast-forwarded to `production-main` (`7d452eb`). Production builds are skipped (Ignored Build Step) until go-live, so the live site keeps its last build. Don't merge `stage` into `main` before Phase 14 | Git, Vercel | Production releases from `main` |
 | B3 | ✅ **Done 8 Dec 2026.** Create the Supabase `plos-stage` project, load the schema, add branch-scoped Preview env vars and the stable stage URL (RUNBOOK §2.2–2.5). Stage URL: `https://plos-stage.vercel.app` | Supabase, Vercel, DNS | Stage website; Phase 2.4 stage reset |
 | B4 | ✅ **Done 8 Dec 2026.** Preview env vars apply to `stage` only | Vercel | Safe branch previews |
 | B5 | Create GitHub issues for the v1 defects found in task 0.6 (static list in the session report) | GitHub | — |
