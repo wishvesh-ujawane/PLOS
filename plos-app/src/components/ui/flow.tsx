@@ -21,6 +21,8 @@ export function Stepper({
   onContinue,
   continueLabel,
   continueLoading = false,
+  continueDisabled = false,
+  continueHint,
   children,
 }: {
   steps: string[];
@@ -31,9 +33,14 @@ export function Stepper({
   /** Defaults to "Continue"; pass the real action on the last step ("Import 214 rows"). */
   continueLabel?: string;
   continueLoading?: boolean;
+  /** Only where DESIGN allows it (§9.5 import confirm); always with `continueHint`. */
+  continueDisabled?: boolean;
+  /** Why the action is disabled, e.g. "Map 3 categories to continue". */
+  continueHint?: string;
   children: React.ReactNode;
 }) {
   const label = `Step ${current + 1} of ${steps.length} · ${steps[current] ?? ""}`;
+  const hintId = React.useId();
   return (
     <div className="space-y-6">
       <div className="space-y-2">
@@ -57,9 +64,21 @@ export function Stepper({
         ) : (
           <span />
         )}
-        <Button onClick={onContinue} loading={continueLoading}>
-          {continueLabel ?? "Continue"}
-        </Button>
+        <div className="flex flex-col items-stretch gap-1 tablet:items-end">
+          <Button
+            onClick={onContinue}
+            loading={continueLoading}
+            disabled={continueDisabled}
+            aria-describedby={continueHint ? hintId : undefined}
+          >
+            {continueLabel ?? "Continue"}
+          </Button>
+          {continueHint ? (
+            <p id={hintId} className="text-small text-ink-muted">
+              {continueHint}
+            </p>
+          ) : null}
+        </div>
       </div>
     </div>
   );

@@ -436,7 +436,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 
 ### 8.20 Stepper (multi-step flows)
 - **Top:** "Step 2 of 4 · Map categories" with a linear progress bar.
-- **Footer:** Back (secondary) · Continue (primary). The last step's primary button uses the real action name ("Import 214 rows").
+- **Footer:** Back (secondary) · Continue (primary). The last step's primary button uses the real action name ("Import 214 rows"). Where a step can't continue yet (only the import confirm, §9.5), the button is disabled with a `small` `ink-muted` hint under it, linked by `aria-describedby`.
 - Leaving mid-flow asks for confirmation if data would be lost. Steps already done can be reopened from the step list on desktop.
 
 ### 8.21 Chat
@@ -732,10 +732,11 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
   - Budget vs actual bar chart.
   - Goal funding list (progress bars with target markers).
   - Loans list.
-- **Transactions:** read-only table (desktop) / list (mobile) with filters (month, category, class, business); class shown as a status chip; rows link to the import batch.
-- **Budgets:** one row per planned line: planned, actual, difference, progress bar.
-- **Investments & loans:** holdings table (value, invested, return %, monthly SIP), liabilities table, net-worth trend chart.
-- **Import** (`/finance/import`) is a full-screen stepper (§9.5).
+- **Transactions:** read-only table (desktop) / list (mobile) with filters (month, category, class, payment method; business arrives with businesses, 11.2); class shown as a status chip; rows link to the import history. Newer / Older paging.
+- **Budgets:** month picker; spending plan and income plan, one row per planned line: planned, actual, difference, progress bar (`attention` when over plan). Below, **Categories**: each category with its class, the plan line it counts toward and, for savings categories, the planner goal it funds (selects that save on change; a class change re-classifies its rows, shown in the toast). An "Add category" row at the end.
+- **Investments & loans:** net-worth trend line (with liquid assets), holdings table (value, invested, return %, monthly SIP; planner assets listed under the holdings), loans list. Each loan opens a dialog to enter the EMI and rate once, then a prepayment what-if ("Ends Mar 2029, 14 months sooner, saving about ₹1,20,000 in interest"; nothing is saved).
+- **Imports:** import history (source, time, new vs already imported, status chip) + "Import a file".
+- **Import** (`/finance/import`) is a full-screen stepper (§9.5) outside the app shell. One file picker takes a Finance Clarity CSV or a Master Planner backup (`.json`); a planner backup has no mapping step and shows net worth, assets, liabilities and liquid assets in its preview ("Already up to date" when it equals the latest planner data).
 
 ### 14.6 Businesses
 - **List:** cards (grid) with name, stage chip, north-star KPI vs target (sparkline), last 30 days' profit, last activity date. Second-income stat at the top.

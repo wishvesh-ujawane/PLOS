@@ -15,10 +15,12 @@ import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { useHoldings } from "@/features/finance/use-finance";
 import { useHabitList } from "@/features/habits/use-habits";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
+import { formatMoney } from "@/lib/money";
 import {
   GOAL_HORIZONS,
   HORIZON_LABELS,
@@ -42,6 +44,7 @@ interface Goal {
   currentValue: number | null;
   progress: number;
   habitId: string | null;
+  plannerGoalKey: string | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -94,6 +97,11 @@ export function GoalsPage() {
   function measureText(g: Goal): string | null {
     if (g.measure === "HABIT_STREAK") {
       return `Streak: ${g.currentValue ?? 0} of ${g.targetValue ?? 0} days (${habitName.get(g.habitId ?? "") ?? "habit"})`;
+    }
+    if (g.measure === "PLANNER_GOAL") {
+      return g.targetValue === null
+        ? "Planner goal not in the latest planner data"
+        : `Planner: ${formatMoney(g.currentValue ?? 0)} of ${formatMoney(g.targetValue)}`;
     }
     if (g.targetValue !== null) {
       return `${g.currentValue ?? 0} of ${g.targetValue}${g.unit ? ` ${g.unit}` : ""}`;
@@ -248,8 +256,9 @@ interface GoalForm {
   pillarId: string;
   horizon: GoalHorizon;
   targetDate: string;
-  measure: "MANUAL" | "HABIT_STREAK";
+  measure: "MANUAL" | "HABIT_STREAK" | "PLANNER_GOAL";
   habitId: string;
+  plannerGoalKey: string;
   unit: string;
   targetValue: string;
   currentValue: string;
@@ -263,13 +272,16 @@ function formFrom(g?: Goal | null): GoalForm {
     pillarId: g?.pillarId ?? "",
     horizon: g?.horizon ?? "MEDIUM",
     targetDate: g?.targetDate ?? "",
-    measure: g?.measure === "HABIT_STREAK" ? "HABIT_STREAK" : "MANUAL",
+    measure: g?.measure === "HABIT_STREAK" || g?.measure === "PLANNER_GOAL" ? g.measure : "MANUAL",
     habitId: g?.habitId ?? "",
+    plannerGoalKey: g?.plannerGoalKey ?? "",
     unit: g?.unit ?? "",
     targetValue:
-      g?.targetValue !== null && g?.targetValue !== undefined ? String(g.targetValue) : "",
+      g?.measure !== "PLANNER_GOAL" && g?.targetValue !== null && g?.targetValue !== undefined
+        ? String(g.targetValue)
+        : "",
     currentValue:
-      g?.measure !== "HABIT_STREAK" && g?.currentValue !== null && g?.currentValue !== undefined
+      g?.measure === "MANUAL" && g?.currentValue !== null && g?.currentValue !== undefined
         ? String(g.currentValue)
         : "",
     progress: g ? String(g.progress) : "0",
@@ -289,6 +301,7 @@ function GoalFormDialog({
   const client = useQueryClient();
   const pillars = usePillarOptions();
   const habits = useHabitList();
+  const plan = useHoldings();
   const [form, patch] = useFormOnOpen(open, () => formFrom(goal));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
@@ -314,8 +327,9 @@ function GoalFormDialog({
       targetDate: form.targetDate || null,
       measure: form.measure,
       habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
+      plannerGoalKey: form.measure === "PLANNER_GOAL" ? form.plannerGoalKey || null : null,
       unit: form.measure === "MANUAL" ? form.unit : null,
-      targetValue: number(form.targetValue),
+      targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
       currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
       ...(form.measure === "MANUAL" && number(form.targetValue) === null
         ? { progress: Number(form.progress) || 0 }
@@ -422,10 +436,34 @@ function GoalFormDialog({
             >
               <option value="MANUAL">My own numbers</option>
               <option value="HABIT_STREAK">A habit streak</option>
+              <option value="PLANNER_GOAL">A Master Planner goal</option>
             </Select>
           )}
         </Field>
-        {form.measure === "HABIT_STREAK" ? (
+        {form.measure === "PLANNER_GOAL" ? (
+          <Field
+            label="Planner goal"
+            hint="Saved and target amounts come from your latest planner data."
+            error={fields.plannerGoalKey}
+          >
+            {(p) => (
+              <Select
+                {...p}
+                value={form.plannerGoalKey}
+                onChange={(e) => patch({ plannerGoalKey: e.target.value })}
+              >
+                <option value="">
+                  {plan.data?.goals.length ? "Pick a planner goal" : "Sync the planner first"}
+                </option>
+                {(plan.data?.goals ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        ) : form.measure === "HABIT_STREAK" ? (
           <div className="grid gap-4 tablet:grid-cols-2">
             <Field label="Habit" error={fields.habitId}>
               {(p) => (
