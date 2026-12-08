@@ -289,6 +289,7 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 - Overlap flags ignore a task block that sits fully inside an unlinked, not-done `DEEP_WORK`, `LEARNING`, `ADMIN` or `FLEX` block (a "container"); the response marks it with `containerId`.
 - Planning proposals (`planning.fill`, `planning.replan`) are reviewed inline on Planning and "Plan your day", so they don't appear in `GET /api/approvals`; they expire at the end of their day. `apply` re-checks each selected change and skips ones that are no longer valid (`skipped: changeId[]`).
 - `PUT …/work-mode` re-creates the blocks only while `plan_edited_at` is empty.
+- `aiStatus` is `RULES` for `fill` and `FALLBACK` for `replan` until the AI re-plan ships (Phase 10). Fill places tasks from the current time on today, and proposes nothing for past days (`proposalId: null`).
 
 ### 7.9 Reviews
 | Method & path | Purpose | Request | Response |

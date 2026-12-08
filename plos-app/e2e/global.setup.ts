@@ -14,6 +14,7 @@ import { execSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { toDbDate, todayIst } from "@/lib/dates";
 import { createPrismaClient } from "@/lib/prisma-client";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import bcrypt from "bcryptjs";
@@ -51,6 +52,10 @@ export default async function globalSetup() {
     });
     // Sign-up creates the 8 pillars; this user is created directly, so add them here.
     await ensureDefaultPillars(prisma, user.id);
+    // Today counts as planned, so the home page doesn't open "Plan your day" (FR-PLN-10).
+    await prisma.dailyEntry.create({
+      data: { userId: user.id, date: toDbDate(todayIst()), dayStartedAt: new Date() },
+    });
 
     // One shared session for every spec, created directly in the test database
     // (same format as the session module: only the token's SHA-256 is stored).

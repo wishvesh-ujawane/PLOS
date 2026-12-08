@@ -1,0 +1,79 @@
+/**
+ * 7.7 Plan your day (PRD FR-PLN-10): the first home-page visit of the day opens
+ * the flow; finishing saves the One Thing and returns to the dashboard; it
+ * doesn't open again that day. Skipping works the same way.
+ */
+import AxeBuilder from "@axe-core/playwright";
+import { toDbDate, todayIst } from "@/lib/dates";
+import { expect, test } from "./fixtures";
+import { markDayStarted, prismaTest } from "./helpers/db";
+
+test.describe("Plan your day", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+  test("opens on the first visit, walks the four steps and starts the day", async ({
+    authedPage: page,
+    authedRequest,
+    e2eUserId,
+  }) => {
+    await markDayStarted(e2eUserId, false);
+    const res = await authedRequest.post("/api/tasks", {
+      data: { title: "Renew passport", estimateMin: 20, priority: "P1", plannedFor: todayIst() },
+    });
+    expect(res.ok()).toBe(true);
+
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/today$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Plan your day" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Today at a glance" })).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("Step 2 of 4 · One Thing")).toBeVisible();
+    const oneThing = page.getByRole("textbox", { name: "One Thing" });
+    await expect(oneThing).toHaveValue("Renew passport");
+    await oneThing.fill("Finish the planner");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page.getByRole("checkbox", { name: "Plan 'Renew passport' today" })).toBeChecked();
+    await page.getByLabel("Add a task for today").fill("Water plants");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: "Plan 'Water plants' today" })).toBeChecked();
+    await page.getByRole("button", { name: "Place my tasks" }).click();
+
+    await expect(page.getByRole("region", { name: "Your day" })).toBeVisible();
+    await page.getByRole("button", { name: "Start my day" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const entry = await prismaTest().dailyEntry.findUniqueOrThrow({
+      where: { userId_date: { userId: e2eUserId, date: toDbDate(todayIst()) } },
+    });
+    expect(entry.oneThing).toBe("Finish the planner");
+    expect(entry.dayStartedAt).not.toBeNull();
+
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+
+  test("Skip for today goes to the dashboard and records the skip", async ({
+    authedPage: page,
+    e2eUserId,
+  }) => {
+    await markDayStarted(e2eUserId, false);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/today$/);
+    await page.getByRole("button", { name: "Skip for today" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const entry = await prismaTest().dailyEntry.findUniqueOrThrow({
+      where: { userId_date: { userId: e2eUserId, date: toDbDate(todayIst()) } },
+    });
+    expect(entry.dayStartSkipped).toBe(true);
+  });
+});

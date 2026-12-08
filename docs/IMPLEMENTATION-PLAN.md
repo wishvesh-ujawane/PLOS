@@ -364,6 +364,14 @@ Each task follows the same steps:
 **Dependencies:** 6.1 (tasks), 6.3 (habits), 6.5 (daily entries), 5.2 (proposals). **Database changes:** `template_blocks`, `time_blocks`, `daily_entries` planning columns. **API changes:** API §7.8. **Tests:** FR-PLN-09 unit + integration + E2E.
 **Phase done when:** FR-PLN-01…10 pass and `m05` is replaced by the v2 spec.
 
+**Phase 7 outcome notes (8 Dec 2026; Phase 7 complete, commits 7.0–7.7):**
+- **Owner request:** "Plan your day" (FR-PLN-10) opens full screen on the first home-page visit each day until finished or skipped; tasks without an estimate take 5 minutes; tasks are placed in free gaps and inside unlinked deep work, learning, admin or flex blocks ("container" blocks, which aren't overlaps).
+- **Schema (7.2):** `template_blocks` replaces the v1 JSON templates; `time_blocks` reshaped with range and lock CHECKs; `daily_entries` gained `plan_edited_at`, `day_started_at`, `day_start_skipped`; `daily_plans`, `time_block_templates` and `users.work_mode` dropped (PD1). Each user gets the starter routine once. Days are created from the template once, safely under parallel requests.
+- **Proposals (7.3):** `planning.fill` / `planning.replan` rows in `ai_actions`, reviewed inline and kept out of the Approvals inbox; `aiStatus` is `RULES` for fill and `FALLBACK` for re-plan until Phase 10. Apply re-checks every ticked change and skips stale ones.
+- **UI (7.4–7.6):** timeline per DESIGN §8.26 (drag in 5-minute steps plus a move menu), Planning page, Settings → Profile & routine, `/today` with a rule-based morning brief, and a dashboard Today card (Now / Next). The empty-plan nudge now says "Plan your day" and links to `/today`.
+- **Fixed on the way:** `cn()` (tailwind-merge) dropped the text colour when a type-scale size followed it, so small primary buttons had dark text; the scale is now registered as font sizes. Menus inside timeline blocks no longer start a drag.
+- **E2E (7.7, run once for the phase as the owner asked):** v2 `m05` (create day → edit block → schedule task → re-plan → accept some → reload), routine and work week, `p7-today` (finish and skip); E2E setup marks the test user's day as started. Full suite: 87 passed, 20 skipped.
+- **Later phases:** the Board shows Now/Next and ranks the One Thing (Phase 8); AI re-plan and brief wording (Phase 10); the 6:30 AM morning brief links to `/today` (Phase 12).
 ---
 
 ## Phase 8: Board, pillar pages and ranking (rule-based)

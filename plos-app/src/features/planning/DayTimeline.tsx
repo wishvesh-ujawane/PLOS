@@ -93,7 +93,10 @@ export function DayTimeline({
 
   function startDrag(e: React.PointerEvent, block: TimelineBlock) {
     if (!onMove || block.locked || e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button, a, input, label")) return;
+    const target = e.target as HTMLElement;
+    // React bubbles events from portals (menus, dialogs) through this item; ignore them.
+    if (!e.currentTarget.contains(target)) return;
+    if (target.closest("button, a, input, label")) return;
     const col = columnRef.current;
     if (!col) return;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -144,7 +147,7 @@ export function DayTimeline({
             />
           ))}
 
-          <ol aria-label={label} className="contents">
+          <ol aria-label={label} className="absolute inset-0">
             {top.map((b) => {
               const lane = lanes.get(b.id) ?? { lane: 0, lanes: 1 };
               const meta = KIND_META[b.kind];
@@ -239,8 +242,10 @@ export function DayTimeline({
                             <li
                               key={p.id}
                               className={cn(
-                                "flex items-center gap-1 rounded-sm border border-dashed border-accent px-1 text-small",
-                                !p.selected && "opacity-40",
+                                "flex items-center gap-1 rounded-sm border border-dashed px-1 text-small",
+                                p.selected
+                                  ? "border-accent"
+                                  : "border-line text-ink-muted line-through",
                               )}
                             >
                               <span className="tabular">{formatMinutes(p.startMin)}</span>
@@ -260,8 +265,10 @@ export function DayTimeline({
               <li
                 key={p.id}
                 className={cn(
-                  "absolute inset-x-1 overflow-hidden rounded-sm border-2 border-dashed border-accent bg-accent-soft/60 p-1.5 text-small",
-                  !p.selected && "opacity-40",
+                  "absolute inset-x-1 overflow-hidden rounded-sm border-2 border-dashed p-1.5 text-small",
+                  p.selected
+                    ? "border-accent bg-accent-soft"
+                    : "border-line bg-surface text-ink-muted line-through",
                 )}
                 style={{
                   top: px(p.startMin - startHour),

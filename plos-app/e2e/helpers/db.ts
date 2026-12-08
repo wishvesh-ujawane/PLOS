@@ -5,6 +5,7 @@
  * Use these in test.beforeEach to keep specs independent.
  */
 import type { PrismaClient } from "@/generated/prisma/client";
+import { toDbDate, todayIst } from "@/lib/dates";
 import { createPrismaClient } from "@/lib/prisma-client";
 
 let _prisma: PrismaClient | null = null;
@@ -54,6 +55,21 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.person.deleteMany({ where: { userId } });
   await p.nudge.deleteMany({ where: { userId } });
   // Sessions cleared so the cookie set in a previous test doesn't bleed.
+  await markDayStarted(userId);
+}
+
+/**
+ * The home page opens "Plan your day" until today is started (FR-PLN-10).
+ * Specs start with today marked done; `p7-today` clears it to test the flow.
+ */
+export async function markDayStarted(userId: string, started = true): Promise<void> {
+  const date = toDbDate(todayIst());
+  const dayStartedAt = started ? new Date() : null;
+  await prismaTest().dailyEntry.upsert({
+    where: { userId_date: { userId, date } },
+    create: { userId, date, dayStartedAt },
+    update: { dayStartedAt, dayStartSkipped: false },
+  });
 }
 
 /**

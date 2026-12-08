@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cn,
   addDaysIso,
   formatDate,
   istCurrentMonth,
@@ -53,5 +54,15 @@ describe("formatDate", () => {
   it("uses ordinal days in IST", () => {
     expect(formatDate(new Date("2026-12-01T20:00:00Z"))).toBe("2nd December, 2026");
     expect(formatDate(new Date("2026-12-11T06:00:00Z"))).toBe("11th December, 2026");
+  });
+});
+
+describe("cn", () => {
+  it("keeps a text colour next to a type-scale size, and merges sizes with sizes", () => {
+    expect(cn("bg-accent text-on-accent", "text-small")).toBe(
+      "bg-accent text-on-accent text-small",
+    );
+    expect(cn("text-small", "text-body")).toBe("text-body");
+    expect(cn("text-ink", "text-accent")).toBe("text-accent");
   });
 });
