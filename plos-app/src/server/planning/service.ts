@@ -325,6 +325,15 @@ async function dayBlocks(userId: string, date: string): Promise<BlockRow[]> {
   });
 }
 
+/** The day's blocks, creating them from the template first if needed. */
+export async function prepareDay(userId: string, date: string): Promise<TimeBlock[]> {
+  await ensureDayCreated(userId, date);
+  return prisma.timeBlock.findMany({
+    where: { userId, date: toDbDate(date) },
+    orderBy: [{ startMin: "asc" }, { endMin: "asc" }, { id: "asc" }],
+  });
+}
+
 /** The day plan (API §7.8): creates it from the template once (FR-PLN-03). */
 export async function getDay(userId: string, date: string): Promise<DayDto> {
   await ensureDayCreated(userId, date);

@@ -177,7 +177,13 @@ export async function listApprovals(
   now = new Date(),
 ): Promise<{ items: ApprovalDto[]; nextCursor: string | null; total: number }> {
   const limit = Math.min(MAX_LIMIT, Math.max(1, options.limit ?? 20));
-  const where = { userId, status: "PENDING" as const, expiresAt: { gt: now } };
+  // Planning proposals are reviewed on the Planning page, not here (API §7.8).
+  const where = {
+    userId,
+    status: "PENDING" as const,
+    expiresAt: { gt: now },
+    NOT: { type: { startsWith: "planning." } },
+  };
   const rows = await prisma.aiAction.findMany({
     where,
     orderBy: [{ expiresAt: "asc" }, { id: "asc" }],

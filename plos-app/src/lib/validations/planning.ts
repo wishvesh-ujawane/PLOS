@@ -70,6 +70,35 @@ export const templateBlockUpdateSchema = templateBlockCreateSchema.partial().str
 
 export const templatesQuerySchema = z.object({ workMode: workModeSchema.optional() }).strict();
 
+export const fillSchema = z
+  .object({
+    tasks: z
+      .array(
+        z
+          .object({
+            taskId: id,
+            minutes: z
+              .number()
+              .int()
+              .min(1, "Use 1 minute or more.")
+              .max(720)
+              .nullable()
+              .optional(),
+          })
+          .strict(),
+      )
+      .max(50)
+      .optional(),
+  })
+  .strict();
+
+export const applyProposalSchema = z
+  .object({ changeIds: z.array(z.string().min(1).max(20)).max(100) })
+  .strict();
+
+export const proposalParamsSchema = z.object({ proposalId: id });
+
+export type FillInput = z.infer<typeof fillSchema>;
 export type BlockCreateInput = z.infer<typeof blockCreateSchema>;
 export type BlockUpdateInput = z.infer<typeof blockUpdateSchema>;
 export type ScheduleTaskInput = z.infer<typeof scheduleTaskSchema>;

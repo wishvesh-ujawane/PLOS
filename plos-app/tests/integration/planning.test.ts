@@ -4,7 +4,10 @@ import { POST as taskComplete } from "@/app/api/tasks/[id]/complete/route";
 import { DELETE as blockDelete, PATCH as blockPatch } from "@/app/api/planning/blocks/[id]/route";
 import { POST as blockComplete } from "@/app/api/planning/blocks/[id]/complete/route";
 import { POST as blocksPost } from "@/app/api/planning/days/[date]/blocks/route";
+import { POST as dayFill } from "@/app/api/planning/days/[date]/fill/route";
+import { POST as dayReplan } from "@/app/api/planning/days/[date]/replan/route";
 import { POST as dayReset } from "@/app/api/planning/days/[date]/reset/route";
+import { POST as proposalApply } from "@/app/api/planning/proposals/[proposalId]/apply/route";
 import { GET as dayGet } from "@/app/api/planning/days/[date]/route";
 import { POST as scheduleTask } from "@/app/api/planning/days/[date]/schedule-task/route";
 import { PUT as workModePut } from "@/app/api/planning/days/[date]/work-mode/route";
@@ -16,6 +19,7 @@ import { POST as templatePost } from "@/app/api/planning/templates/[workMode]/bl
 import { GET as templatesGet } from "@/app/api/planning/templates/route";
 import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { listApprovals } from "@/server/approvals/service";
 import { createSession } from "@/server/auth/session";
 import { STARTER_TEMPLATES } from "@/server/planning/rules";
 
@@ -355,5 +359,139 @@ describe("ownership", () => {
       as: "other",
     });
     expect(linked.status).toBe(404);
+  });
+});
+
+interface Proposal {
+  proposalId: string | null;
+  changes: Array<{
+    changeId: string;
+    taskId: string;
+    startMin: number;
+    endMin: number;
+    containerId: string | null;
+  }>;
+  unplaced: string[];
+  aiStatus: string;
+}
+
+describe("fill, re-plan and apply (FR-PLN-06)", () => {
+  const plannedTask = (title: string, estimateMin: number | null, priority: "P1" | "P3" = "P3") =>
+    prisma.task.create({
+      data: { userId, title, estimateMin, priority, plannedFor: toDbDate(SAT) },
+    });
+  const fill = (body: Record<string, unknown> = {}, as?: "other") =>
+    call<Proposal>(dayFill, { method: "POST", params: { date: SAT }, body, as });
+  const apply = (proposalId: string, changeIds: string[], as?: "other") =>
+    call<Day & { skipped: string[] }>(proposalApply, {
+      method: "POST",
+      params: { proposalId },
+      body: { changeIds },
+      as,
+    });
+
+  it("places Today tasks in focus time and gaps, and applies only the ticked changes", async () => {
+    const a = await plannedTask("Plan trip", 60, "P1");
+    const b = await plannedTask("Pay bills", null);
+    const res = await fill();
+    expect(res.status).toBe(200);
+    const p = res.json.data;
+    expect(p.aiStatus).toBe("RULES");
+    // Saturday: 9:30–10:00 gap first (30 min), then the 11:00–13:00 learning block.
+    expect(p.changes.map((c) => [c.taskId, c.startMin, c.endMin])).toEqual([
+      [a.id, 660, 720],
+      [b.id, 570, 575],
+    ]);
+    const learning = (await getDay(SAT)).blocks.find((x) => x.title === "Learning block")!;
+    expect(p.changes[0]!.containerId).toBe(learning.id);
+    expect(p.changes[1]!.containerId).toBeNull();
+
+    // Planning proposals stay out of the Approvals inbox, and nothing changed yet.
+    expect((await listApprovals(userId, {})).total).toBe(0);
+    expect(await prisma.timeBlock.count({ where: { userId, taskId: { not: null } } })).toBe(0);
+
+    const applied = await apply(p.proposalId!, [p.changes[0]!.changeId]);
+    expect(applied.status).toBe(200);
+    expect(applied.json.data.skipped).toEqual([]);
+    const placed = applied.json.data.blocks.filter((x) => x.taskId);
+    expect(placed.map((x) => [x.taskId, x.source, x.containerId])).toEqual([
+      [a.id, "AI", learning.id],
+    ]);
+    expect(applied.json.data.unscheduledTasks.map((t) => t.id)).toEqual([b.id]);
+    expect((await prisma.aiAction.findUniqueOrThrow({ where: { id: p.proposalId! } })).status).toBe(
+      "APPROVED",
+    );
+    expect((await apply(p.proposalId!, [p.changes[1]!.changeId])).status).toBe(409);
+  });
+
+  it("skips changes that went stale and rejects an empty selection", async () => {
+    const a = await plannedTask("Call bank", 30);
+    const first = (await fill()).json.data;
+    await call(scheduleTask, {
+      method: "POST",
+      params: { date: SAT },
+      body: { taskId: a.id, startMin: 1260, endMin: 1290 },
+    });
+    // Filling again leaves the scheduled task out.
+    expect((await fill()).json.data.changes).toEqual([]);
+    const res = await apply(first.proposalId!, [first.changes[0]!.changeId]);
+    expect(res.json.data.skipped).toEqual([first.changes[0]!.changeId]);
+
+    const b = await plannedTask("Water plants", 10);
+    const second = (await fill()).json.data;
+    expect(second.changes.map((c) => c.taskId)).toEqual([b.id]);
+    await apply(second.proposalId!, []);
+    expect(
+      (await prisma.aiAction.findUniqueOrThrow({ where: { id: second.proposalId! } })).status,
+    ).toBe("REJECTED");
+    expect(await prisma.timeBlock.count({ where: { userId, taskId: b.id } })).toBe(0);
+  });
+
+  it("takes chosen tasks with their minutes, and lists what doesn't fit", async () => {
+    const big = await plannedTask("Big", null);
+    const small = await plannedTask("Small", 120);
+    const res = await fill({
+      tasks: [
+        { taskId: small.id, minutes: 10 },
+        { taskId: big.id, minutes: 600 },
+      ],
+    });
+    expect(res.json.data.changes.map((c) => [c.taskId, c.endMin - c.startMin])).toEqual([
+      [small.id, 10],
+    ]);
+    expect(res.json.data.unplaced).toEqual([big.id]);
+    expect((await fill({ tasks: [{ taskId: small.id }] }, "other")).status).toBe(404);
+  });
+
+  it("re-plan needs overlaps resolved and falls back to rules", async () => {
+    await getDay(SAT);
+    const clash = await addBlock(SAT, {
+      startMin: 1230,
+      endMin: 1260,
+      title: "Movie",
+      kind: "PERSONAL",
+    });
+    const replan = () =>
+      call<Proposal>(dayReplan, { method: "POST", params: { date: SAT }, body: { scope: "DAY" } });
+    expect((await replan()).status).toBe(409);
+    await call(blockDelete, { method: "DELETE", params: { id: clash.json.data.id } });
+    await plannedTask("Read", 30);
+    const ok = await replan();
+    expect(ok.status).toBe(200);
+    expect(ok.json.data.aiStatus).toBe("FALLBACK");
+    expect(ok.json.data.changes).toHaveLength(1);
+  });
+
+  it("proposes nothing for a past day and hides proposals from other users", async () => {
+    const past = await call<Proposal>(dayFill, {
+      method: "POST",
+      params: { date: "2020-01-04" },
+      body: {},
+    });
+    expect(past.json.data.proposalId).toBeNull();
+
+    await plannedTask("Mine", 15);
+    const p = (await fill()).json.data;
+    expect((await apply(p.proposalId!, [p.changes[0]!.changeId], "other")).status).toBe(404);
   });
 });
