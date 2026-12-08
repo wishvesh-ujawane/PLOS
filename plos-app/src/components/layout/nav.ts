@@ -9,7 +9,6 @@ import {
   HeartPulse,
   Inbox,
   LayoutGrid,
-  Lightbulb,
   MessageSquare,
   Repeat,
   Settings,
@@ -76,9 +75,8 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/planning", label: "Planning", icon: CalendarDays },
       { href: "/projects", label: "Projects", icon: FolderKanban },
       { href: "/habits", label: "Habits", icon: Repeat },
-      { href: "/inbox", label: "Inbox", icon: Inbox, hidden: true },
+      { href: "/inbox", label: "Inbox", icon: Inbox },
       { href: "/goals", label: "Goals", icon: Target, interim: true },
-      { href: "/ideas", label: "Ideas", icon: Lightbulb, interim: true },
     ],
   },
   {

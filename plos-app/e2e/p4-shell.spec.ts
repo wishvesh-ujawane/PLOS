@@ -85,8 +85,8 @@ test.describe("App shell — desktop", () => {
     await expect(field).toBeFocused();
     await field.fill("Renew the car insurance");
     await page.keyboard.press("Enter");
-    await expect(page.getByText("Captured to Tasks")).toBeVisible();
-    await page.goto("/tasks?view=INBOX");
+    await expect(page.getByText("Captured to Inbox")).toBeVisible();
+    await page.goto("/inbox");
     await expect(page.getByText("Renew the car insurance")).toBeVisible();
   });
 

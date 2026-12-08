@@ -196,12 +196,9 @@ export async function applyAction(opts: {
         const body = action.content?.trim()
           ? `${action.title}\n\n${action.content.trim()}`
           : action.title;
-        const row = await prisma.idea.create({
-          data: {
-            userId,
-            content: body,
-            tags: action.tags ?? [],
-          },
+        // v1 Ideas merged into the Inbox (Phase 6.4); tags have no v2 column.
+        const row = await prisma.inboxItem.create({
+          data: { userId, content: body.slice(0, 500) },
           select: { id: true, content: true },
         });
         return { kind: "idea", id: row.id, title: action.title };

@@ -414,7 +414,7 @@ const SAVED_META: Record<
   backlog: { label: "backlog", icon: Bookmark, href: () => "/backlog", variant: "outline" },
   task: { label: "task", icon: CheckSquare, href: () => "/tasks", variant: "outline" },
   goal: { label: "goal", icon: Target, href: () => "/goals", variant: "outline" },
-  idea: { label: "idea", icon: Lightbulb, href: () => "/ideas", variant: "outline" },
+  idea: { label: "inbox item", icon: Lightbulb, href: () => "/inbox", variant: "outline" },
   journal: { label: "journal", icon: BookOpen, href: () => "/journal", variant: "outline" },
   memory: { label: "memory", icon: Brain, href: () => "/settings", variant: "secondary" },
   project: { label: "project", icon: FolderKanban, href: () => "/projects", variant: "outline" },
@@ -859,7 +859,7 @@ export function ChatPanel() {
                 if (a.kind === "backlog") qc.invalidateQueries({ queryKey: ["backlog"] });
                 if (a.kind === "task") qc.invalidateQueries({ queryKey: ["tasks"] });
                 if (a.kind === "goal") qc.invalidateQueries({ queryKey: ["goals"] });
-                if (a.kind === "idea") qc.invalidateQueries({ queryKey: ["ideas"] });
+                if (a.kind === "idea") qc.invalidateQueries({ queryKey: ["inbox"] });
                 if (a.kind === "journal") qc.invalidateQueries({ queryKey: ["journal"] });
                 if (a.kind === "memory") qc.invalidateQueries({ queryKey: ["ai-memory"] });
               }

@@ -34,6 +34,12 @@ enum RitualType {
   EVENING
 }
 
+enum InboxState {
+  NEW
+  PARKED
+  CONVERTED
+}
+
 enum ProjectType {
   OFFICIAL
   PERSONAL
@@ -291,7 +297,7 @@ model User {
   journals           Journal[]
   dailyPlans         DailyPlan[]
   goals              Goal[]
-  ideas              Idea[]
+  inboxItems         InboxItem[]
   healthLogs         HealthLog[]
   learningItems      LearningItem[]
   timeBlocks         TimeBlock[]
@@ -606,19 +612,23 @@ model Goal {
 
 // --- Ideas --------------------------------------------------------------------
 
-model Idea {
-  id                  String    @id @default(cuid())
-  userId              String
-  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  content             String
-  tags                String[]  @default([])
-  promotedToProjectId String?
-  archivedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+/// Capture inbox (DATABASE §6.12); replaces v1 Ideas. Converted items keep
+/// `converted_type`/`converted_id` as provenance only.
+/// CHECKs (raw SQL): CONVERTED ⇔ converted_type set; converted_type is task or project.
+model InboxItem {
+  id            String     @id @default(cuid())
+  userId        String     @map("user_id")
+  content       String
+  state         InboxState @default(NEW)
+  convertedType String?    @map("converted_type")
+  convertedId   String?    @map("converted_id")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, archivedAt])
-  @@index([userId, createdAt(sort: Desc)])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, state, createdAt(sort: Desc)])
+  @@map("inbox_items")
 }
 
 // --- Health -------------------------------------------------------------------

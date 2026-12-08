@@ -10,8 +10,7 @@ import { notify } from "@/components/ui/toast";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 
 /**
- * Quick capture (DESIGN §7.2–§7.3). Saves a title-only task, which lands in
- * the Tasks inbox view; the dedicated Inbox (PRD §7.7) replaces this in Phase 6.
+ * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01). Saves to the Inbox for sorting later.
  * One idempotency key per capture, so a retry never creates a duplicate.
  */
 export function CaptureForm({ onDone }: { onDone: () => void }) {
@@ -33,15 +32,15 @@ export function CaptureForm({ onDone }: { onDone: () => void }) {
     setNotice(null);
     setBusy(true);
     try {
-      await apiFetch("/api/tasks", {
+      await apiFetch("/api/inbox", {
         method: "POST",
-        body: { title: text },
+        body: { content: text },
         idempotencyKey: key.current,
       });
       key.current = newIdempotencyKey();
       setTitle("");
-      await client.invalidateQueries({ queryKey: ["tasks"] });
-      notify("Captured to Tasks");
+      await client.invalidateQueries({ queryKey: ["inbox"] });
+      notify("Captured to Inbox");
       onDone();
     } catch (err) {
       if (err instanceof ApiError && err.fields?.title) setError(err.fields.title);

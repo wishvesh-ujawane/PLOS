@@ -36,7 +36,7 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.journal.deleteMany({ where: { userId } });
   await p.healthLog.deleteMany({ where: { userId } });
   await p.learningItem.deleteMany({ where: { userId } });
-  await p.idea.deleteMany({ where: { userId } });
+  await p.inboxItem.deleteMany({ where: { userId } });
   await p.goal.deleteMany({ where: { userId } });
   await p.project.deleteMany({ where: { userId } });
   // ADL #38 — Finance Tracker. Order: budget → transaction → category → account.

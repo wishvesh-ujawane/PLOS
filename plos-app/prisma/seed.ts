@@ -67,7 +67,7 @@ async function wipeDemoUserData(userId: string) {
   await prisma.journal.deleteMany({ where: { userId } });
   await prisma.healthLog.deleteMany({ where: { userId } });
   await prisma.learningItem.deleteMany({ where: { userId } });
-  await prisma.idea.deleteMany({ where: { userId } });
+  await prisma.inboxItem.deleteMany({ where: { userId } });
   await prisma.goal.deleteMany({ where: { userId } });
   await prisma.project.deleteMany({ where: { userId } });
   await prisma.session.deleteMany({ where: { userId } });
@@ -403,36 +403,31 @@ async function main() {
   console.log("   ✓ goals     5 across CAREER/HEALTH/LEARNING/FINANCE/RELATIONS");
 
   // 6. Ideas ──────────────────────────────────────────────────────────────────
-  await prisma.idea.createMany({
+  await prisma.inboxItem.createMany({
     data: [
       {
         userId: user.id,
         content: "PLOS browser extension to capture web articles → Ideas",
-        tags: ["plos", "tooling"],
       },
       {
         userId: user.id,
         content: "Weekly review auto-generated from journal + habit logs",
-        tags: ["plos", "reviews"],
       },
       {
         userId: user.id,
         content: "Voice journal — record 30s, transcribe with Whisper",
-        tags: ["plos", "ai"],
       },
       {
         userId: user.id,
         content: "Side project: minimal HN reader with offline read-later",
-        tags: ["sideproject"],
       },
-      { userId: user.id, content: "Try cold showers for 30 days", tags: ["experiment"] },
+      { userId: user.id, content: "Try cold showers for 30 days" },
       {
         userId: user.id,
         content: "Newsletter: monthly summary of what I learned",
-        tags: ["writing"],
       },
-      { userId: user.id, content: "Buy a standing desk converter", tags: ["purchase"] },
-      { userId: user.id, content: "Photography weekend trip — Coorg or Hampi?", tags: ["travel"] },
+      { userId: user.id, content: "Buy a standing desk converter" },
+      { userId: user.id, content: "Photography weekend trip — Coorg or Hampi?" },
     ],
   });
   console.log("   ✓ ideas     8");

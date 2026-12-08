@@ -188,7 +188,7 @@ async function assertActionLanded(
       return row ? { ok: true } : { ok: false, reason: `goal ${id} not found` };
     }
     case "idea": {
-      const row = await p.idea.findFirst({ where: { id, userId } });
+      const row = await p.inboxItem.findFirst({ where: { id, userId } });
       return row ? { ok: true } : { ok: false, reason: `idea ${id} not found` };
     }
     case "journal": {
@@ -714,7 +714,7 @@ test.describe("M12.F — Action persistence by kind (smoke per type)", () => {
       userId: e2eUserId,
       prompt: "Capture this idea: 'PLOS weekly retrospective email digest.'",
       expectedKind: "idea",
-      expectedModel: () => prismaTest().idea.count({ where: { userId: e2eUserId } }),
+      expectedModel: () => prismaTest().inboxItem.count({ where: { userId: e2eUserId } }),
     });
   });
 

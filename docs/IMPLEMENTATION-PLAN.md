@@ -303,6 +303,14 @@ Each task follows the same steps:
   - The v1 chat tools map rituals to `MORNING`/`EVENING`; logging "not done" deletes the row.
   - **v1 defects fixed:** a `completed: false` row could still count as a log; weekend days broke office-only streaks; ownership errors returned 403 instead of 404; logs could be added for future days.
   - Tests: unit (work modes, streaks), 7 integration tests, and a v2 E2E spec replacing `m04`.
+- **6.4 Inbox (8 Dec 2026):**
+  - `inbox_items` (DATABASE §6.12) replaces the v1 `Idea` table. Tags had no v2 column and were dropped.
+  - Capture in the shell (top-bar button and `C`), the inbox page and the v1 chat "idea" tool now all save to the Inbox.
+  - Each item can become a task or a project idea (Idea stage), be parked, or be deleted. Converting first marks the item, so parallel converts create only one target; if creating the target fails, the item goes back to where it was.
+  - Navigation: Inbox is shown and Ideas is gone. `/ideas` redirects to `/inbox`.
+  - FR-INB-03 ("inbox waiting" alert when the weekly review is due) needs reviews, so it moves to Phase 11.
+  - **Defect fixed:** text typed while a capture was saving was wiped when the save finished.
+  - Tests: 5 integration tests (pagination, park, convert once, failed convert rolls back, ownership, CHECKs), and a v2 E2E spec `m10-inbox` replacing `m10-ideas`.
 
 ---
 
