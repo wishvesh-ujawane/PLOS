@@ -84,7 +84,6 @@ export async function seedBaseline(userId: string): Promise<void> {
     data: {
       userId,
       title: "Baseline goal",
-      category: "PERSONAL",
       horizon: "MEDIUM",
     },
   });

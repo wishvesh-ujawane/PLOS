@@ -1,0 +1,531 @@
+"use client";
+
+import * as React from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MoreHorizontal, Plus } from "lucide-react";
+import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { StatusChip } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
+import { Field } from "@/components/ui/field";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { ListRow } from "@/components/ui/list-row";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Notice } from "@/components/ui/notice";
+import { ProgressBar } from "@/components/ui/progress";
+import { EmptyState } from "@/components/ui/states";
+import { notify } from "@/components/ui/toast";
+import { useHabitList } from "@/features/habits/use-habits";
+import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { usePillarOptions } from "@/features/tasks/use-tasks";
+import { formatDay, todayIst } from "@/lib/dates";
+import {
+  GOAL_HORIZONS,
+  HORIZON_LABELS,
+  STATUS_LABELS,
+  type GoalHorizon,
+  type GoalStatus,
+} from "@/lib/goals";
+import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+
+/** Mirrors `GoalDto` (src/server/goals/service.ts, API §7.6). */
+interface Goal {
+  id: string;
+  title: string;
+  description: string | null;
+  pillarId: string | null;
+  horizon: GoalHorizon;
+  targetDate: string | null;
+  measure: string;
+  unit: string | null;
+  targetValue: number | null;
+  currentValue: number | null;
+  progress: number;
+  habitId: string | null;
+  milestones: string[];
+  completedAt: string | null;
+  archivedAt: string | null;
+  status: GoalStatus | null;
+}
+
+const GOALS_KEY = ["goals"] as const;
+const STATUS_TONE: Record<GoalStatus, "ok" | "attention" | "danger"> = {
+  ON_TRACK: "ok",
+  AT_RISK: "attention",
+  OFF_TRACK: "danger",
+};
+
+function errorFields(err: unknown): Record<string, string> {
+  if (err instanceof ApiError) return err.fields ?? { _root: err.message };
+  return { _root: "Couldn't save. Check your connection and try again." };
+}
+
+/** Goals (PRD FR-GOL-01..02, DESIGN §14.3): grouped by pillar, with progress and status. */
+export function GoalsPage() {
+  const client = useQueryClient();
+  const pillars = usePillarOptions();
+  const habits = useHabitList();
+  const [showArchived, setShowArchived] = React.useState(false);
+  const goals = useQuery({
+    queryKey: [...GOALS_KEY, "list", { showArchived }],
+    queryFn: () => apiFetch<Goal[]>(`/api/goals${showArchived ? "?includeArchived=true" : ""}`),
+  });
+  const [creating, setCreating] = React.useState(false);
+  const [editing, setEditing] = React.useState<Goal | null>(null);
+  const [deleting, setDeleting] = React.useState<Goal | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const today = todayIst();
+  const habitName = new Map((habits.data ?? []).map((h) => [h.id, h.title]));
+
+  async function run(action: () => Promise<unknown>, message: string) {
+    setError(null);
+    try {
+      await action();
+      notify(message);
+      await client.invalidateQueries({ queryKey: GOALS_KEY });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
+    }
+  }
+
+  const patch = (g: Goal, body: Record<string, unknown>, message: string) =>
+    run(() => apiFetch(`/api/goals/${g.id}`, { method: "PATCH", body }), message);
+
+  function measureText(g: Goal): string | null {
+    if (g.measure === "HABIT_STREAK") {
+      return `Streak: ${g.currentValue ?? 0} of ${g.targetValue ?? 0} days (${habitName.get(g.habitId ?? "") ?? "habit"})`;
+    }
+    if (g.targetValue !== null) {
+      return `${g.currentValue ?? 0} of ${g.targetValue}${g.unit ? ` ${g.unit}` : ""}`;
+    }
+    return null;
+  }
+
+  function row(g: Goal) {
+    const done = g.completedAt !== null;
+    return (
+      <ListRow
+        key={g.id}
+        muted={done || g.archivedAt !== null}
+        title={g.title}
+        secondary={
+          <>
+            <span>{HORIZON_LABELS[g.horizon]}</span>
+            {g.targetDate ? <span>By {formatDay(g.targetDate, { today })}</span> : null}
+            {measureText(g) ? <span>{measureText(g)}</span> : null}
+          </>
+        }
+        meta={
+          <div className="flex w-40 flex-col items-end gap-1">
+            {done ? (
+              <StatusChip tone="ok">Done</StatusChip>
+            ) : g.status ? (
+              <StatusChip tone={STATUS_TONE[g.status]}>{STATUS_LABELS[g.status]}</StatusChip>
+            ) : null}
+            <ProgressBar
+              value={g.progress}
+              label={`${g.title} progress`}
+              valueText={`${g.progress}%`}
+              behind={g.status === "AT_RISK" || g.status === "OFF_TRACK"}
+              className="w-full"
+            />
+          </div>
+        }
+        actions={
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`More for '${g.title}'`}>
+                <MoreHorizontal aria-hidden="true" />
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              <MenuItem onSelect={() => setEditing(g)}>Edit</MenuItem>
+              <MenuItem
+                onSelect={() =>
+                  void patch(g, { completed: !done }, done ? "Goal reopened" : "Goal completed")
+                }
+              >
+                {done ? "Reopen" : "Mark complete"}
+              </MenuItem>
+              <MenuItem
+                onSelect={() =>
+                  void patch(
+                    g,
+                    { archived: g.archivedAt === null },
+                    g.archivedAt ? "Goal restored" : "Goal archived",
+                  )
+                }
+              >
+                {g.archivedAt ? "Restore" : "Archive"}
+              </MenuItem>
+              <MenuSeparator />
+              <MenuItem destructive onSelect={() => setDeleting(g)}>
+                Delete
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        }
+      />
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-[720px] space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="text-title font-semibold">Goals</h1>
+        <Button onClick={() => setCreating(true)}>
+          <Plus aria-hidden="true" />
+          New goal
+        </Button>
+      </div>
+
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      <QueryRegion
+        query={goals}
+        loadingLabel="Loading goals"
+        isEmpty={(list) => list.length === 0}
+        empty={
+          <EmptyState
+            title="No goals yet."
+            description="Set a goal with a target date and PLOS shows whether you're on track."
+            action={<Button onClick={() => setCreating(true)}>New goal</Button>}
+          />
+        }
+      >
+        {(list) => {
+          const groups = [
+            ...(pillars.data ?? []).map((p) => ({
+              label: p.name,
+              items: list.filter((g) => g.pillarId === p.id),
+            })),
+            { label: "No pillar", items: list.filter((g) => g.pillarId === null) },
+          ].filter((g) => g.items.length > 0);
+          return (
+            <div className="space-y-4">
+              {groups.map((grp) => (
+                <section key={grp.label} aria-label={grp.label}>
+                  <h2 className="mb-1 text-eyebrow font-semibold uppercase text-ink-muted">
+                    {grp.label}
+                  </h2>
+                  <ul aria-label={`${grp.label} goals`}>{grp.items.map(row)}</ul>
+                </section>
+              ))}
+            </div>
+          );
+        }}
+      </QueryRegion>
+
+      <Button variant="ghost" size="sm" onClick={() => setShowArchived((v) => !v)}>
+        {showArchived ? "Hide archived" : "Show archived"}
+      </Button>
+
+      <GoalFormDialog open={creating} onOpenChange={setCreating} />
+      <GoalFormDialog
+        open={editing !== null}
+        onOpenChange={(open) => !open && setEditing(null)}
+        goal={editing}
+      />
+      <ConfirmDialog
+        open={deleting !== null}
+        onOpenChange={(open) => !open && setDeleting(null)}
+        title={`Delete '${deleting?.title ?? ""}'?`}
+        description="Its tasks stay, without a goal. This can't be undone."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          const g = deleting;
+          setDeleting(null);
+          if (g)
+            void run(() => apiFetch(`/api/goals/${g.id}`, { method: "DELETE" }), "Goal deleted");
+        }}
+      />
+    </div>
+  );
+}
+
+interface GoalForm {
+  title: string;
+  pillarId: string;
+  horizon: GoalHorizon;
+  targetDate: string;
+  measure: "MANUAL" | "HABIT_STREAK";
+  habitId: string;
+  unit: string;
+  targetValue: string;
+  currentValue: string;
+  progress: string;
+  description: string;
+}
+
+function formFrom(g?: Goal | null): GoalForm {
+  return {
+    title: g?.title ?? "",
+    pillarId: g?.pillarId ?? "",
+    horizon: g?.horizon ?? "MEDIUM",
+    targetDate: g?.targetDate ?? "",
+    measure: g?.measure === "HABIT_STREAK" ? "HABIT_STREAK" : "MANUAL",
+    habitId: g?.habitId ?? "",
+    unit: g?.unit ?? "",
+    targetValue:
+      g?.targetValue !== null && g?.targetValue !== undefined ? String(g.targetValue) : "",
+    currentValue:
+      g?.measure !== "HABIT_STREAK" && g?.currentValue !== null && g?.currentValue !== undefined
+        ? String(g.currentValue)
+        : "",
+    progress: g ? String(g.progress) : "0",
+    description: g?.description ?? "",
+  };
+}
+
+function GoalFormDialog({
+  open,
+  onOpenChange,
+  goal,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  goal?: Goal | null;
+}) {
+  const client = useQueryClient();
+  const pillars = usePillarOptions();
+  const habits = useHabitList();
+  const [form, patch] = useFormOnOpen(open, () => formFrom(goal));
+  const [fields, setFields] = React.useState<Record<string, string>>({});
+  const [saving, setSaving] = React.useState(false);
+  const [key, setKey] = React.useState(newIdempotencyKey);
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setFields({});
+      setKey(newIdempotencyKey());
+    }
+  }
+  const number = (v: string) => (v.trim() === "" ? null : Number(v));
+
+  async function submit() {
+    setSaving(true);
+    setFields({});
+    const body = {
+      title: form.title,
+      description: form.description,
+      pillarId: form.pillarId || null,
+      horizon: form.horizon,
+      targetDate: form.targetDate || null,
+      measure: form.measure,
+      habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
+      unit: form.measure === "MANUAL" ? form.unit : null,
+      targetValue: number(form.targetValue),
+      currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
+      ...(form.measure === "MANUAL" && number(form.targetValue) === null
+        ? { progress: Number(form.progress) || 0 }
+        : {}),
+    };
+    try {
+      if (goal) await apiFetch(`/api/goals/${goal.id}`, { method: "PATCH", body });
+      else await apiFetch("/api/goals", { method: "POST", body, idempotencyKey: key });
+      await client.invalidateQueries({ queryKey: GOALS_KEY });
+      notify(goal ? "Saved" : `Added '${form.title.trim()}'`);
+      onOpenChange(false);
+    } catch (err) {
+      setFields(errorFields(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={goal ? "Edit goal" : "New goal"}
+      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(goal))}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button loading={saving} onClick={() => void submit()}>
+            {goal ? "Save" : "Add goal"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        noValidate
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <Field label="Title" error={fields.title}>
+          {(p) => (
+            <Input
+              {...p}
+              value={form.title}
+              maxLength={200}
+              onChange={(e) => patch({ title: e.target.value })}
+            />
+          )}
+        </Field>
+        <div className="grid gap-4 tablet:grid-cols-3">
+          <Field label="Pillar" optional error={fields.pillarId}>
+            {(p) => (
+              <Select
+                {...p}
+                value={form.pillarId}
+                onChange={(e) => patch({ pillarId: e.target.value })}
+              >
+                <option value="">No pillar</option>
+                {(pillars.data ?? []).map((pillar) => (
+                  <option key={pillar.id} value={pillar.id}>
+                    {pillar.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Horizon" error={fields.horizon}>
+            {(p) => (
+              <Select
+                {...p}
+                value={form.horizon}
+                onChange={(e) => patch({ horizon: e.target.value as GoalHorizon })}
+              >
+                {GOAL_HORIZONS.map((h) => (
+                  <option key={h} value={h}>
+                    {HORIZON_LABELS[h]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Target date" optional error={fields.targetDate}>
+            {(p) => (
+              <Input
+                {...p}
+                type="date"
+                value={form.targetDate}
+                onChange={(e) => patch({ targetDate: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="Measured by" error={fields.measure}>
+          {(p) => (
+            <Select
+              {...p}
+              value={form.measure}
+              onChange={(e) => patch({ measure: e.target.value as GoalForm["measure"] })}
+            >
+              <option value="MANUAL">My own numbers</option>
+              <option value="HABIT_STREAK">A habit streak</option>
+            </Select>
+          )}
+        </Field>
+        {form.measure === "HABIT_STREAK" ? (
+          <div className="grid gap-4 tablet:grid-cols-2">
+            <Field label="Habit" error={fields.habitId}>
+              {(p) => (
+                <Select
+                  {...p}
+                  value={form.habitId}
+                  onChange={(e) => patch({ habitId: e.target.value })}
+                >
+                  <option value="">Pick a habit</option>
+                  {(habits.data ?? []).map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.title}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Streak to reach (days)" error={fields.targetValue}>
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  value={form.targetValue}
+                  onChange={(e) => patch({ targetValue: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
+        ) : (
+          <div className="grid gap-4 tablet:grid-cols-3">
+            <Field
+              label="Target value"
+              optional
+              hint="Leave empty to set progress by hand."
+              error={fields.targetValue}
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={form.targetValue}
+                  onChange={(e) => patch({ targetValue: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Current value" optional error={fields.currentValue}>
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={form.currentValue}
+                  onChange={(e) => patch({ currentValue: e.target.value })}
+                />
+              )}
+            </Field>
+            {form.targetValue.trim() === "" ? (
+              <Field label="Progress (%)" error={fields.progress}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={100}
+                    value={form.progress}
+                    onChange={(e) => patch({ progress: e.target.value })}
+                  />
+                )}
+              </Field>
+            ) : (
+              <Field label="Unit" optional error={fields.unit}>
+                {(p) => (
+                  <Input
+                    {...p}
+                    value={form.unit}
+                    maxLength={40}
+                    onChange={(e) => patch({ unit: e.target.value })}
+                  />
+                )}
+              </Field>
+            )}
+          </div>
+        )}
+        <Field label="Why it matters" optional error={fields.description}>
+          {(p) => (
+            <Textarea
+              {...p}
+              value={form.description}
+              onChange={(e) => patch({ description: e.target.value })}
+            />
+          )}
+        </Field>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
+    </Dialog>
+  );
+}

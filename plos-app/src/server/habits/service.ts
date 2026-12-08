@@ -185,9 +185,19 @@ export async function updateHabit(
   return habitDto(userId, habit);
 }
 
-/** Deletes the habit and its history. Archiving keeps the history. */
+/**
+ * Deletes the habit and its history (archiving keeps the history). Goals
+ * measured by its streak switch to a manual measure first, keeping their
+ * last progress; otherwise the goals CHECK would block the delete.
+ */
 export async function deleteHabit(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.habit.deleteMany({ where: { id, userId } });
+  const count = await prisma.$transaction(async (tx) => {
+    await tx.goal.updateMany({
+      where: { userId, habitId: id },
+      data: { measure: "MANUAL", habitId: null },
+    });
+    return (await tx.habit.deleteMany({ where: { id, userId } })).count;
+  });
   if (count === 0) throw new AppError("NOT_FOUND", HABIT_NOT_FOUND);
   return null;
 }

@@ -15,6 +15,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createPrismaClient } from "@/lib/prisma-client";
+import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import bcrypt from "bcryptjs";
 import { BASE_URL, STATE_FILE } from "./helpers/paths";
 
@@ -48,6 +49,8 @@ export default async function globalSetup() {
       update: { passwordHash },
       create: { email: E2E_EMAIL, firstName: "E2E", lastName: "User", passwordHash },
     });
+    // Sign-up creates the 8 pillars; this user is created directly, so add them here.
+    await ensureDefaultPillars(prisma, user.id);
 
     // One shared session for every spec, created directly in the test database
     // (same format as the session module: only the token's SHA-256 is stored).

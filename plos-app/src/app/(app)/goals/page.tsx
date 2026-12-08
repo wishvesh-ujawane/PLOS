@@ -1,5 +1,7 @@
-import { GoalList } from "@/components/goals/GoalList";
+import { GoalsPage } from "@/features/goals/GoalsPage";
 
-export default function GoalsPage() {
-  return <GoalList />;
+export const metadata = { title: "Goals · PLOS" };
+
+export default function Goals() {
+  return <GoalsPage />;
 }

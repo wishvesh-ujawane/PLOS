@@ -71,7 +71,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
       take: MAX_GOALS,
       select: {
         title: true,
-        category: true,
+        pillar: { select: { name: true } },
         horizon: true,
         progress: true,
         targetDate: true,
@@ -145,7 +145,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
     lines.push(`Active goals (${goals.length}):`);
     for (const g of goals) {
       lines.push(
-        `- [${g.category}/${g.horizon}] ${g.title} — ${g.progress}%${g.targetDate ? ` by ${fmtDate(g.targetDate)}` : ""}`,
+        `- [${g.pillar?.name ?? "No pillar"}/${g.horizon}] ${g.title} — ${g.progress}%${g.targetDate ? ` by ${fmtDate(g.targetDate)}` : ""}`,
       );
     }
   } else {

@@ -347,12 +347,15 @@ async function main() {
   console.log(`   ✓ habits    ${habits.length} (+ ${habitLogs.length} logs over 30 days)`);
 
   // 5. Goals ──────────────────────────────────────────────────────────────────
+  const pillarIds = Object.fromEntries(
+    (await prisma.pillar.findMany({ where: { userId: user.id } })).map((p) => [p.key, p.id]),
+  );
   await prisma.goal.createMany({
     data: [
       {
         userId: user.id,
         title: "Ship PLOS Phase 2",
-        category: "CAREER",
+        pillarId: pillarIds.CAREER,
         horizon: "SHORT",
         targetDate: plusDays(45),
         progress: 35,
@@ -361,7 +364,7 @@ async function main() {
       {
         userId: user.id,
         title: "Run a half marathon",
-        category: "HEALTH",
+        pillarId: pillarIds.HEALTH,
         horizon: "MEDIUM",
         targetDate: plusDays(120),
         progress: 20,
@@ -372,7 +375,7 @@ async function main() {
       {
         userId: user.id,
         title: "Read 24 books this year",
-        category: "LEARNING",
+        pillarId: pillarIds.LEARNING,
         horizon: "LONG",
         progress: 41,
         unit: "books",
@@ -382,7 +385,7 @@ async function main() {
       {
         userId: user.id,
         title: "Build 6-month emergency fund",
-        category: "FINANCE",
+        pillarId: pillarIds.FINANCE,
         horizon: "MEDIUM",
         targetDate: plusDays(180),
         progress: 60,
@@ -393,7 +396,7 @@ async function main() {
       {
         userId: user.id,
         title: "Weekly date night",
-        category: "RELATIONS",
+        pillarId: pillarIds.RELATIONSHIPS,
         horizon: "LONG",
         progress: 70,
         description: "52 weeks, one date night per week",

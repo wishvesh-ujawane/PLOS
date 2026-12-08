@@ -6,12 +6,14 @@
  * where, so the chat UI can render confirmation chips.
  */
 import { toDbDate, todayIst } from "@/lib/dates";
+import { CATEGORY_PILLAR } from "@/lib/goals";
 import { docToText, textToDoc } from "@/lib/tiptap";
 import { prisma } from "@/lib/db";
 import { completeTask } from "@/server/tasks/service";
 import { istCurrentMonth, todayIsoIst, utcMonthStartDate } from "@/lib/utils";
 import type { AiAction, LogExpenseAction, LogIncomeAction } from "./envelope";
 import type {
+  PillarKey,
   Prisma,
   BacklogSource,
   BacklogStatus,
@@ -166,12 +168,16 @@ export async function applyAction(opts: {
       }
 
       case "create_goal": {
+        const pillar = await prisma.pillar.findFirst({
+          where: { userId, key: CATEGORY_PILLAR[action.category] as PillarKey },
+          select: { id: true },
+        });
         const row = await prisma.goal.create({
           data: {
             userId,
             title: action.title,
             description: action.description || null,
-            category: action.category,
+            pillarId: pillar?.id ?? null,
             horizon: action.horizon,
             targetDate: parseLooseDate(action.targetDate) ?? null,
           },

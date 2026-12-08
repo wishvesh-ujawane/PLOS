@@ -1,40 +1,67 @@
 import { z } from "zod";
+import { isIsoDate } from "@/lib/dates";
+import { AVAILABLE_MEASURES, GOAL_HORIZONS } from "@/lib/goals";
 
-export const GoalCategoryEnum = z.enum([
-  "CAREER",
-  "HEALTH",
-  "LEARNING",
-  "FINANCE",
-  "RELATIONS",
-  "PERSONAL",
-]);
+/** Goals (API §7.6, §4). Unknown fields are rejected. */
+const id = z.string().min(1);
+const isoDate = z.string().refine(isIsoDate, "Enter a real date.");
+const value = z
+  .number()
+  .finite()
+  .min(0, "Use 0 or more.")
+  .max(999_999_999_999, "That number is too large.")
+  .nullable()
+  .optional();
 
-export const GoalHorizonEnum = z.enum(["SHORT", "MEDIUM", "LONG"]);
-
-export const goalCreateSchema = z.object({
-  title: z.string().trim().min(1).max(160),
-  description: z.string().max(2000).optional().or(z.literal("")),
-  category: GoalCategoryEnum.optional().default("PERSONAL"),
-  horizon: GoalHorizonEnum.optional().default("MEDIUM"),
-  targetDate: z.union([z.string(), z.date(), z.null()]).optional(),
-  progress: z.number().int().min(0).max(100).optional().default(0),
-  unit: z.string().max(40).optional().or(z.literal("")),
-  targetValue: z.number().nullable().optional(),
-  currentValue: z.number().nullable().optional(),
-  milestones: z.array(z.string().max(200)).optional().default([]),
-  color: z
+const goalFields = {
+  title: z.string().trim().min(1, "Enter a title.").max(200, "Keep it under 200 characters."),
+  description: z
     .string()
-    .regex(/^#[0-9a-fA-F]{6}$/)
-    .optional()
-    .or(z.literal("")),
-});
+    .trim()
+    .max(10_000)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
+  pillarId: id.nullable().optional(),
+  horizon: z.enum(GOAL_HORIZONS).optional(),
+  targetDate: isoDate.nullable().optional(),
+  measure: z
+    .string()
+    .refine(
+      (m) => (AVAILABLE_MEASURES as readonly string[]).includes(m),
+      "This measure arrives with its module. Use Manual or Habit streak for now.",
+    )
+    .optional(),
+  unit: z
+    .string()
+    .trim()
+    .max(40)
+    .transform((v) => v || null)
+    .nullable()
+    .optional(),
+  targetValue: value,
+  currentValue: value,
+  progress: z.number().int().min(0, "Use 0 to 100.").max(100, "Use 0 to 100.").optional(),
+  habitId: id.nullable().optional(),
+  milestones: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
+};
 
-export const goalUpdateSchema = goalCreateSchema.partial().extend({
-  archived: z.boolean().optional(),
-  completed: z.boolean().optional(),
-});
+export const goalCreateSchema = z.object(goalFields).strict();
+
+export const goalUpdateSchema = z
+  .object({
+    ...goalFields,
+    title: goalFields.title.optional(),
+    completed: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .strict();
+
+export const goalsQuerySchema = z
+  .object({ pillarId: id.optional(), includeArchived: z.enum(["true", "false"]).optional() })
+  .strict();
+
+export const goalParamsSchema = z.object({ id });
 
 export type GoalCreateInput = z.infer<typeof goalCreateSchema>;
 export type GoalUpdateInput = z.infer<typeof goalUpdateSchema>;
-export type GoalCategory = z.infer<typeof GoalCategoryEnum>;
-export type GoalHorizon = z.infer<typeof GoalHorizonEnum>;

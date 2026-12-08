@@ -319,6 +319,14 @@ Each task follows the same steps:
   - v1 journal search (`/api/journal?q=`) isn't in API.md and was removed. Chat journal entries are stored as Tiptap JSON.
   - **v1 defects fixed:** the "rich text" journal was a plain text box; saving was manual and could silently overwrite another device's edits.
   - Tests: unit (Tiptap schema, text derivation), 7 integration tests (versions/409, validation, isolation, HTML rejected, CHECKs), and a v2 E2E spec replacing `m07`.
+- **6.6 Goals (8 Dec 2026):**
+  - `goals` now matches DATABASE §6.15: `category` became `pillar_id`, with measure columns and CHECKs. `business_kpi_id` comes with Businesses (Phase 9); the measure CHECK gains `BUSINESS_KPI` then.
+  - Measures available now: Manual (progress by hand, or current/target values) and Habit streak (progress = streak ÷ target, worked out when read). Planner, health and KPI measures are refused with a 422 until their modules ship.
+  - Status (FR-GOL-02): actual progress compared with straight-line progress from the creation date to the target date. At risk when more than 10 points behind, off track when more than 25 behind or past the date.
+  - Deleting a habit switches goals measured by it to Manual in the same transaction; otherwise the measure CHECK would block the delete.
+  - The page groups goals by pillar, each row with a status chip and progress bar, and a menu for Edit, Mark complete/Reopen, Archive/Restore and Delete.
+  - The E2E test user now gets the 8 default pillars in the global setup, as sign-up does.
+  - Tests: unit (progress, status), 6 integration tests (measures, habit streak, habit delete, refused measures, lifecycle/ownership, CHECKs), and a v2 E2E spec replacing `m06`.
 
 ---
 
