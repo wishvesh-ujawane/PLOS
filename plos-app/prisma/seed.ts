@@ -541,7 +541,6 @@ async function main() {
       data: {
         userId: user.id,
         date: daysAgo(j.d),
-        mood: j.mood,
         contentText: j.text,
         contentJson: {
           type: "doc",

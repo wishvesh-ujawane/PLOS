@@ -1,5 +1,7 @@
-import { JournalView } from "@/components/journal/JournalView";
+import { JournalPage } from "@/features/journal/JournalPage";
 
-export default function JournalPage() {
-  return <JournalView />;
+export const metadata = { title: "Journal · PLOS" };
+
+export default function Journal() {
+  return <JournalPage />;
 }

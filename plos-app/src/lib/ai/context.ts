@@ -111,7 +111,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
     prisma.journal.findFirst({
       where: { userId },
       orderBy: { date: "desc" },
-      select: { date: true, mood: true, contentText: true },
+      select: { date: true, contentText: true },
     }),
     prisma.aiMemory.findMany({
       where: { userId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
@@ -191,9 +191,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   if (journal) {
     lines.push("");
     const snippet = (journal.contentText || "").trim().replace(/\s+/g, " ").slice(0, 240);
-    lines.push(
-      `Latest journal (${fmtDate(journal.date)}, mood: ${journal.mood ?? "—"}): ${snippet || "(no text)"}`,
-    );
+    lines.push(`Latest journal (${fmtDate(journal.date)}): ${snippet || "(no text)"}`);
   }
 
   lines.push("");

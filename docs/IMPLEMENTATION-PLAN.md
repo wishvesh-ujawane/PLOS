@@ -311,6 +311,14 @@ Each task follows the same steps:
   - FR-INB-03 ("inbox waiting" alert when the weekly review is due) needs reviews, so it moves to Phase 11.
   - **Defect fixed:** text typed while a capture was saving was wiped when the save finished.
   - Tests: 5 integration tests (pagination, park, convert once, failed convert rolls back, ownership, CHECKs), and a v2 E2E spec `m10-inbox` replacing `m10-ideas`.
+- **6.5 Daily entries and journal (8 Dec 2026):**
+  - New `daily_entries` table (DATABASE §6.13). `journals` now matches §6.14: Tiptap JSON plus server-derived text, and its mood moved to the daily entry.
+  - v1 `DailyPlan` still feeds v1 Planning and the empty-plan nudge; the Planning rebuild (Phase 7) moves them onto `daily_entries` and drops it.
+  - The Journal page has a day navigator with a 7-day strip (One Thing done or missed), the daily entry card (One Thing + done, what I did, what pulled me off track, mood, energy) and a rich-text journal (Tiptap with bold, italic and lists), plus recent days.
+  - Both cards autosave after a short pause with `expectedUpdatedAt`. A save from a stale tab gets a 409 and a "Reload" prompt instead of overwriting. Text typed during a save is queued, and a failed save keeps the text and retries on the next change.
+  - v1 journal search (`/api/journal?q=`) isn't in API.md and was removed. Chat journal entries are stored as Tiptap JSON.
+  - **v1 defects fixed:** the "rich text" journal was a plain text box; saving was manual and could silently overwrite another device's edits.
+  - Tests: unit (Tiptap schema, text derivation), 7 integration tests (versions/409, validation, isolation, HTML rejected, CHECKs), and a v2 E2E spec replacing `m07`.
 
 ---
 

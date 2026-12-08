@@ -295,6 +295,7 @@ model User {
   habits             Habit[]
   habitLogs          HabitLog[]
   journals           Journal[]
+  dailyEntries       DailyEntry[]
   dailyPlans         DailyPlan[]
   goals              Goal[]
   inboxItems         InboxItem[]
@@ -548,19 +549,45 @@ model HabitLog {
 
 // ─── Journal ──────────────────────────────────────────────────────────────────
 
+/// Rich-text journal per IST day (DATABASE §6.14). `content_text` is derived on
+/// the server from the Tiptap document; HTML is never stored.
 model Journal {
   id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String   @map("user_id")
   date        DateTime @db.Date
-  mood        String? // emoji or 1-5
-  contentJson Json // Tiptap doc
-  contentText String   @default("") // plain-text projection for FTS
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  contentJson Json     @map("content_json")
+  contentText String   @default("") @map("content_text")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
-  @@index([userId, date(sort: Desc)])
+  @@map("journals")
+}
+
+/// One row per IST day (DATABASE §6.13): One Thing, what I did, off track,
+/// mood and energy, and the day's work mode. Replaces v1 DailyPlan in Phase 7.
+/// CHECKs (raw SQL): mood and energy 1–5.
+model DailyEntry {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  date           DateTime  @db.Date
+  oneThing       String?   @map("one_thing")
+  oneThingDoneAt DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
+  did            String?
+  offTrack       String?   @map("off_track")
+  mood           Int?      @db.SmallInt
+  energy         Int?      @db.SmallInt
+  workMode       WorkMode? @map("work_mode")
+  planCreatedAt  DateTime? @map("plan_created_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_entries")
 }
 
 // ─── Daily Plan ───────────────────────────────────────────────────────────────

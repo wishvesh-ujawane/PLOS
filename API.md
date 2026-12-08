@@ -258,7 +258,9 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `PUT /api/daily-entries/:date` | Autosave (creates the row on first save) | `{ oneThing?, oneThingDone?, did?, offTrack?, mood?, energy?, expectedUpdatedAt? }` | `DailyEntry` |
 | `GET /api/journal/:date` · `PUT /api/journal/:date` | Rich-text journal | `{ contentJson, expectedUpdatedAt? }` (Tiptap JSON, ≤ 200 KB) | `Journal` |
 
-Saving a journal entry triggers memory extraction in the background **only** when `aiLearnFromJournal` is on.
+Saving a journal entry triggers memory extraction in the background **only** when `aiLearnFromJournal` is on (built with the AI phase, Phase 10).
+
+Both `PUT`s refuse future days (`422`). `content_text` is always derived on the server from the Tiptap JSON; the client never sends it.
 
 ### 7.8 Planning
 | Method & path | Purpose | Request | Response |

@@ -6,11 +6,13 @@
  * where, so the chat UI can render confirmation chips.
  */
 import { toDbDate, todayIst } from "@/lib/dates";
+import { docToText, textToDoc } from "@/lib/tiptap";
 import { prisma } from "@/lib/db";
 import { completeTask } from "@/server/tasks/service";
 import { istCurrentMonth, todayIsoIst, utcMonthStartDate } from "@/lib/utils";
 import type { AiAction, LogExpenseAction, LogIncomeAction } from "./envelope";
 import type {
+  Prisma,
   BacklogSource,
   BacklogStatus,
   FinanceTransactionKind,
@@ -110,18 +112,6 @@ function parseLooseDate(input: string | undefined): Date | undefined {
   return new Date(Date.UTC(istYear + 1, m, d));
 }
 
-function tiptapDocFromText(text: string) {
-  // Minimal Tiptap doc — a single paragraph with the text content.
-  const trimmed = text.trim();
-  if (!trimmed) {
-    return { type: "doc", content: [{ type: "paragraph" }] };
-  }
-  return {
-    type: "doc",
-    content: [{ type: "paragraph", content: [{ type: "text", text: trimmed }] }],
-  };
-}
-
 export async function applyAction(opts: {
   userId: string;
   action: AiAction;
@@ -215,15 +205,13 @@ export async function applyAction(opts: {
           create: {
             userId,
             date: dateOnly,
-            mood: action.mood ?? null,
-            contentJson: tiptapDocFromText(action.content) as object,
-            contentText: action.content,
+            contentJson: textToDoc(action.content) as unknown as Prisma.InputJsonValue,
+            contentText: docToText(textToDoc(action.content)),
           },
           update: {
-            // Append to existing entry's plain text + replace contentJson.
-            mood: action.mood ?? undefined,
-            contentText: action.content,
-            contentJson: tiptapDocFromText(action.content) as object,
+            // v2 journals have no mood (it lives on the daily entry).
+            contentText: docToText(textToDoc(action.content)),
+            contentJson: textToDoc(action.content) as unknown as Prisma.InputJsonValue,
           },
           select: { id: true, date: true },
         });
