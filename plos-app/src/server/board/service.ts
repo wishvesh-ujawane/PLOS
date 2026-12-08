@@ -1,8 +1,8 @@
 import "server-only";
-import { istMinutes, todayIst } from "@/lib/dates";
-import { nowAndNext } from "@/lib/planning";
+import { todayIst } from "@/lib/dates";
 import { listApprovals, type ApprovalDto } from "@/server/approvals/service";
 import { getActiveFocus, listVisions, type FocusDto, type VisionDto } from "@/server/focus/service";
+import { habitProgress, type HabitProgress } from "@/server/habits/service";
 import { getEntry, type DailyEntryDto } from "@/server/journal/service";
 import { listOpenNudges, type NudgeDto } from "@/server/nudges/service";
 import { listPillars } from "@/server/pillars/service";
@@ -11,6 +11,7 @@ import { needsDayStart } from "@/server/planning/start";
 import { getRanking } from "@/server/ranking/service";
 import type { RankedItem } from "@/server/ranking/rules";
 import { upcomingKeyDates, type UpcomingKeyDate } from "@/server/relations/service";
+import { taskDayCounts } from "@/server/tasks/service";
 
 /**
  * The Life Board in one request (PRD §7.1, API §7.3). Every section is read in
@@ -33,6 +34,15 @@ export interface PillarCard {
   nextText: string | null;
 }
 
+export interface BoardProgress {
+  tasks: { done: number; total: number };
+  overdue: number;
+  /** Day-plan blocks, sleep left out. */
+  blocks: { done: number; total: number };
+  habits: { done: number; due: number; longestStreak: number };
+  habitWeek: HabitProgress["week"];
+}
+
 export interface BoardDto {
   date: string;
   /** "Plan your day" still to do (FR-PLN-10). */
@@ -43,7 +53,9 @@ export interface BoardDto {
   oneThingSuggestion: string | null;
   doNow: RankedItem[];
   today: RankedItem[];
-  nowNextBlocks: BlockDto[];
+  /** The whole day plan for the "Your day" rail (FR-BRD-11). */
+  dayBlocks: BlockDto[];
+  progress: BoardProgress;
   approvals: { count: number; top: ApprovalDto[] };
   pillars: PillarCard[];
   focus: FocusDto | null;
@@ -60,20 +72,33 @@ export async function getBoard(
   const isToday = date === todayIst(now);
   // The day is created first: creating it updates the daily entry read below.
   const day = await getDay(userId, date);
-  const [ranking, nudges, entry, approvals, pillars, focus, visions, keyDates, pending] =
-    await Promise.all([
-      getRanking(userId, date, now),
-      listOpenNudges(userId, { limit: 50, now }),
-      getEntry(userId, date),
-      listApprovals(userId, { limit: APPROVAL_LIMIT }, now),
-      listPillars(userId),
-      getActiveFocus(userId),
-      listVisions(userId),
-      upcomingKeyDates(userId, KEY_DATE_DAYS, date),
-      isToday ? needsDayStart(userId, now) : Promise.resolve(false),
-    ]);
+  const [
+    ranking,
+    nudges,
+    entry,
+    approvals,
+    pillars,
+    focus,
+    visions,
+    keyDates,
+    pending,
+    tasks,
+    habits,
+  ] = await Promise.all([
+    getRanking(userId, date, now),
+    listOpenNudges(userId, { limit: 50, now }),
+    getEntry(userId, date),
+    listApprovals(userId, { limit: APPROVAL_LIMIT }, now),
+    listPillars(userId),
+    getActiveFocus(userId),
+    listVisions(userId),
+    upcomingKeyDates(userId, KEY_DATE_DAYS, date),
+    isToday ? needsDayStart(userId, now) : Promise.resolve(false),
+    taskDayCounts(userId, date),
+    habitProgress(userId, date),
+  ]);
 
-  const { now: current, next } = nowAndNext(day.blocks, isToday ? istMinutes(now) : 0);
+  const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
   const headline = new Map<string, string>();
   for (const n of nudges.items) {
     if (n.pillarId && !headline.has(n.pillarId)) headline.set(n.pillarId, n.title);
@@ -88,7 +113,14 @@ export async function getBoard(
     oneThingSuggestion: entry?.oneThing ? null : (ranking.doNow[0]?.title ?? null),
     doNow: ranking.doNow,
     today: ranking.today,
-    nowNextBlocks: [current, next].filter((b): b is BlockDto => b !== null),
+    dayBlocks: [...day.blocks].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin),
+    progress: {
+      tasks: { done: tasks.done, total: tasks.done + tasks.open },
+      overdue: tasks.overdue,
+      blocks: { done: planned.filter((b) => b.done).length, total: planned.length },
+      habits: { done: habits.done, due: habits.due, longestStreak: habits.longestStreak },
+      habitWeek: habits.week,
+    },
     approvals: { count: approvals.total, top: approvals.items },
     pillars: pillars.map((p) => ({
       id: p.id,

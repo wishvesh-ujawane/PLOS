@@ -72,15 +72,12 @@ async function doneDaysByHabit(
   return map;
 }
 
-async function statusesFor(userId: string, habits: Habit[], today: string): Promise<HabitStatus[]> {
-  const [modes, done] = await Promise.all([
-    weekdayModes(userId),
-    doneDaysByHabit(
-      userId,
-      habits.map((h) => h.id),
-      today,
-    ),
-  ]);
+function toStatuses(
+  habits: Habit[],
+  modes: WeekdayModes,
+  done: Map<string, string[]>,
+  today: string,
+): HabitStatus[] {
   return habits.map((habit) => {
     const applies = (day: string) => appliesOn(habit.workModes, day, modes);
     const doneDays = done.get(habit.id) ?? [];
@@ -93,6 +90,18 @@ async function statusesFor(userId: string, habits: Habit[], today: string): Prom
   });
 }
 
+async function statusesFor(userId: string, habits: Habit[], today: string): Promise<HabitStatus[]> {
+  const [modes, done] = await Promise.all([
+    weekdayModes(userId),
+    doneDaysByHabit(
+      userId,
+      habits.map((h) => h.id),
+      today,
+    ),
+  ]);
+  return toStatuses(habits, modes, done, today);
+}
+
 /** Streak inputs for habits (also used by the broken-streak nudge). */
 export async function habitStatuses(
   userId: string,
@@ -103,6 +112,47 @@ export async function habitStatuses(
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
   });
   return statusesFor(userId, habits, options.today ?? todayIst());
+}
+
+export interface HabitProgress {
+  done: number;
+  due: number;
+  longestStreak: number;
+  /** The last 7 days, oldest first; a habit counts only on days it applies and existed. */
+  week: Array<{ date: string; done: number; due: number }>;
+}
+
+const WEEK_DAYS = 7;
+
+/** Habits for the Board's "Today's progress" (FR-BRD-10). */
+export async function habitProgress(userId: string, date: string): Promise<HabitProgress> {
+  const habits = await prisma.habit.findMany({ where: { userId, archivedAt: null } });
+  const [modes, done] = await Promise.all([
+    weekdayModes(userId),
+    doneDaysByHabit(
+      userId,
+      habits.map((h) => h.id),
+      date,
+    ),
+  ]);
+  const statuses = toStatuses(habits, modes, done, date);
+  const week = Array.from({ length: WEEK_DAYS }, (_, i) => {
+    const day = addDays(date, i - (WEEK_DAYS - 1));
+    const due = habits.filter(
+      (h) => todayIst(h.createdAt) <= day && appliesOn(h.workModes, day, modes),
+    );
+    return {
+      date: day,
+      done: due.filter((h) => done.get(h.id)?.includes(day)).length,
+      due: due.length,
+    };
+  });
+  return {
+    done: statuses.filter((s) => s.dueToday && s.doneToday).length,
+    due: statuses.filter((s) => s.dueToday).length,
+    longestStreak: Math.max(0, ...statuses.map((s) => s.before + (s.doneToday ? 1 : 0))),
+    week,
+  };
 }
 
 function toHabitDto(s: HabitStatus): HabitDto {

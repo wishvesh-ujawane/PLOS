@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma, Subtask, Task } from "@/generated/prisma/client";
-import { addDays, fromDbDate, toDbDate, todayIst } from "@/lib/dates";
+import { addDays, fromDbDate, istDayRange, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { WEEK_DAYS, isOverdue, nextRepeatDate, type TaskView } from "@/lib/tasks";
@@ -202,6 +202,28 @@ export async function todayTasks(
   });
   const now = new Date();
   return rows.map((t) => toTaskDto(t, date, now));
+}
+
+export interface TaskDayCounts {
+  /** Completed during the IST day, whenever they were due. */
+  done: number;
+  /** Still open and due or planned that day (overdue ones are counted apart). */
+  open: number;
+  overdue: number;
+}
+
+/** Counts for the Board's "Today's progress" (FR-BRD-10). */
+export async function taskDayCounts(userId: string, date: string): Promise<TaskDayCounts> {
+  const t = toDbDate(date);
+  const { start, end } = istDayRange(date);
+  const [done, open, overdue] = await Promise.all([
+    prisma.task.count({ where: { userId, completedAt: { gte: start, lt: end } } }),
+    prisma.task.count({
+      where: { userId, completedAt: null, OR: [{ dueDate: t }, { plannedFor: t }] },
+    }),
+    prisma.task.count({ where: { userId, ...viewWhere("OVERDUE", date) } }),
+  ]);
+  return { done, open, overdue };
 }
 
 async function ownedTask(userId: string, id: string): Promise<TaskWithRelations> {

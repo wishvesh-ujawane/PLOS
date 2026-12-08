@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assignLanes,
+  dayRail,
   durationLabel,
   fromTimeInput,
   nowAndNext,
@@ -66,5 +67,48 @@ describe("nowAndNext", () => {
     expect(nowAndNext(blocks, 600)).toMatchObject({ now: { id: "deep" }, next: { id: "lunch" } });
     expect(nowAndNext(blocks, 785)).toMatchObject({ now: null, next: { id: "call" } });
     expect(nowAndNext(blocks, 900)).toEqual({ now: null, next: null });
+  });
+});
+
+describe("dayRail", () => {
+  const b = (
+    id: string,
+    s: number,
+    e: number,
+    over: Partial<{ containerId: string | null; done: boolean }> = {},
+  ) => ({ id, startMin: s, endMin: e, containerId: null, done: false, ...over });
+  const blocks = [
+    b("lunch", 720, 780),
+    b("deep", 540, 720),
+    b("task2", 600, 630, { containerId: "deep" }),
+    b("task1", 540, 570, { containerId: "deep" }),
+    b("call", 800, 830),
+  ];
+
+  it("lists top-level blocks in time order with their tasks and marks now and next", () => {
+    const rail = dayRail(blocks, 600);
+    expect(rail.rows.map((r) => [r.block.id, r.state])).toEqual([
+      ["deep", "now"],
+      ["lunch", "future"],
+      ["call", "future"],
+    ]);
+    expect(rail.rows[0]!.tasks.map((t) => t.id)).toEqual(["task1", "task2"]);
+    expect(rail.nextId).toBe("lunch");
+    expect(rail.lineAt).toBeNull();
+  });
+
+  it("puts the Now line in the gap between blocks, or after the last one", () => {
+    const gap = dayRail(blocks, 790);
+    expect(gap.rows.map((r) => r.state)).toEqual(["past", "past", "future"]);
+    expect(gap.lineAt).toBe(2);
+    expect(gap.nextId).toBe("call");
+    expect(dayRail(blocks, 900).lineAt).toBe(3);
+    expect(dayRail(blocks, 300).lineAt).toBe(0);
+  });
+
+  it("has no Now line or Next block on other days", () => {
+    const other = dayRail(blocks, null);
+    expect(other.rows.every((r) => r.state === "future")).toBe(true);
+    expect(other).toMatchObject({ nextId: null, lineAt: null });
   });
 });

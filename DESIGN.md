@@ -375,9 +375,9 @@ Each component lists its parts (anatomy), variants, rules and states. Every comp
 | Linear bar | 8 px, `line` track, `accent` fill, `radius-full`; `attention` fill when behind plan | Goals, budgets, 90-day focus, imports |
 | Target marker | 2 px `ink-muted` vertical tick on the bar | Expected progress ("where you should be") |
 | Score scale | 10 segments, filled up to the score | Pillar scores (read-only) |
-| Ring | **Not used** | — |
+| Ring | 72 px, 8 px stroke: `line` track, `accent` fill (round cap), value ("3/5") in `subheading` tabular in the middle, caption below in `small` `ink-muted`. No fill = "nothing due" | **Board "Today's progress" only** (tasks, day plan, habits). Never for money or goals |
 
-Every progress bar has a text value next to or below it ("62% · ₹62,000 of ₹1,00,000").
+Every progress bar has a text value next to or below it ("62% · ₹62,000 of ₹1,00,000"). Every ring has an accessible name with the full value ("Tasks today: 3 of 5 done").
 
 ### 8.11 Charts
 - **Types allowed:** line (trends), bar (monthly comparisons), stacked bar (only for actual vs plan by category), sparkline (inline, 120 × 28 px, no axes).
@@ -473,6 +473,11 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - **Proposed (AI re-plan):** shown as before/after. The original is a faded outline, the proposed block uses the dashed proposal style (§3.5), and each change has a checkbox for accepting it on its own.
 - **Moving without dragging:** every block's menu has "Move earlier 15 min / Move later 15 min / Change time…" (WCAG 2.5.7).
 - **Current time:** a 2 px `accent` horizontal line with a dot, labelled "Now" for screen readers.
+- **Day rail (Board, compact):** the same day as a short list instead of a scaled timeline, so the whole day fits in the side column. One row per block: start–end time (`small`, tabular), type icon, title (truncated), and the 3 px left rule in the type colour. Tasks inside a focus block are indented rows under it.
+  - Past blocks: `ink-muted` text (never lowered opacity). Done: check icon + `ink-muted` line-through.
+  - Current block: `accent-soft` background and an "Now" chip; the first later block gets a "Next" chip.
+  - When the current time falls between blocks, a "Now · 10:40 AM" line (2 px `accent` with a dot) sits between the rows.
+  - Scrolls inside its card (max 70% of the viewport height) and opens at the current time. Read-only; the card header links to Planning. Updates every minute.
 
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
@@ -661,16 +666,19 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 |---|---|---|---|
 | 1 | Alerts | Alert card (§8.2), max 5 items + "Show all (N)" | Main |
 | 2 | One Thing | §8.7 | Main |
-| 3 | Do now (≤3) | Action items (§8.6) | Main |
-| 4 | Today (≤5) | "Now / Next" time-block line (from Planning) + action items + "All tasks" link | Main |
-| 5 | Approvals | Count + top 3 compact approval rows + "Review all" | Side |
-| 6 | Key dates (14 days) | List rows with countdown | Side |
-| 7 | 90-day Focus | Focus card with progress bar and why | Side |
-| 8 | Pillars | Pillar card grid (§8.8) | Full width |
-| 9 | Vision | Vision cards (§8.23) | Full width |
+| 3 | Today's progress | Rings (§8.10) for tasks done / today's tasks, day-plan blocks done / planned and habits done / due (with longest streak), 3 in a row at every width; overdue count (`attention` when > 0, links to Tasks); One Thing done or not; "Habits, last 7 days" strip: 7 columns, each a 64 px `line` track filled `accent` by done ÷ due, "done/due" and the weekday (today in bold), with an accessible "Tue: 1 of 2 done". Shown only when a habit was due that week | Main |
+| 4 | Do now (≤3) | Action items (§8.6) | Main |
+| 5 | Today (≤5) | "Now / Next" time-block line (from Planning) + action items + "All tasks" link | Main |
+| 6 | Your day | Day rail (§8.26): the whole day plan, current time marked | Side (top) |
+| 7 | Approvals | Count + top 3 compact approval rows + "Review all" | Side |
+| 8 | Key dates (14 days) | List rows with countdown | Side |
+| 9 | 90-day Focus | Focus card with progress bar and why | Side |
+| 10 | Pillars | Pillar card grid (§8.8) | Full width |
+| 11 | Vision | Vision cards (§8.23) | Full width |
 
 - **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
-- Sections with no content are **hidden** on the Board (except One Thing and Pillars). The Board never shows empty-state cards for optional sections.
+- Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
+- On mobile the side column follows the main column, so Your day comes right after Today.
 
 ### 14.2 Pillar detail (`/pillars/[slug]`)
 - **Header:** icon + name, score with change, "Rate" (opens the weekly review if it's due).

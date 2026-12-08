@@ -180,7 +180,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 ### 7.3 Board and pillars
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], nowNextBlocks: TimeBlock[≤2], approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK" }` |
+| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], dayBlocks: TimeBlock[] (the whole day in time order, task blocks included), progress: { tasks: { done, total }, overdue, blocks: { done, total }, habits: { done, due, longestStreak }, habitWeek: [{ date, done, due }] (7 days, oldest first) }, approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK" }` |
 | `GET /api/pillars` | All 8 pillars | — | `Pillar[]` (with `score`, `nowText`, `targetText`, `nextText`) |
 | `GET /api/pillars/:key` | Pillar detail | `:key` = `PillarKey` | `{ pillar, scoreHistory: [{ weekStart, score }], signals: Signal[], goals, habits (+ streak), openTasks (≤20), memories (≤10) }` |
 | `PATCH /api/pillars/:id` | Rename / icon / status text | `{ name?, icon?, nowText?, targetText?, nextText?, expectedUpdatedAt? }` | `Pillar` |

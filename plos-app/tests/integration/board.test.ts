@@ -100,7 +100,10 @@ describe("GET /api/board", () => {
     expect(b.pillars).toHaveLength(8);
     expect(b.pillars.find((p) => p.key === "HEALTH")!.headlineSignal).toBe("A streak is at risk");
     expect(b.keyDates.map((k) => k.keyDate.title)).toEqual(["Anniversary"]);
-    expect(b.nowNextBlocks.length).toBeLessThanOrEqual(2);
+    expect(b.dayBlocks.length).toBeGreaterThan(0);
+    expect(b.dayBlocks.map((x) => x.startMin)).toEqual(
+      [...b.dayBlocks.map((x) => x.startMin)].sort((x, y) => x - y),
+    );
 
     // Once the One Thing is set, no suggestion is offered.
     await prisma.dailyEntry.update({
@@ -110,6 +113,49 @@ describe("GET /api/board", () => {
     const after = (await get()).json.data;
     expect(after).toMatchObject({ oneThingSuggestion: null, dayStarted: true });
     expect(after.dailyEntry?.oneThing).toBe("Rest");
+  });
+
+  it("counts today's progress for the caller only (FR-BRD-10)", async () => {
+    const yesterday = addDays(today, -1);
+    await prisma.task.createMany({
+      data: [
+        {
+          userId,
+          title: "Done today",
+          priority: "P2",
+          dueDate: toDbDate(yesterday),
+          completedAt: new Date(),
+        },
+        { userId, title: "Due today", priority: "P2", dueDate: toDbDate(today) },
+        { userId, title: "Planned today", priority: "P2", plannedFor: toDbDate(today) },
+        { userId, title: "Late", priority: "P2", dueDate: toDbDate(yesterday) },
+      ],
+    });
+    const created = new Date(Date.now() - 10 * 86_400_000);
+    const walk = await prisma.habit.create({ data: { userId, title: "Walk", createdAt: created } });
+    await prisma.habit.create({ data: { userId, title: "Read", createdAt: created } });
+    await prisma.habitLog.createMany({
+      data: [
+        { userId, habitId: walk.id, date: toDbDate(today) },
+        { userId, habitId: walk.id, date: toDbDate(yesterday) },
+      ],
+    });
+
+    const { progress, dayBlocks } = (await get()).json.data;
+    expect(progress).toMatchObject({
+      tasks: { done: 1, total: 3 },
+      overdue: 1,
+      habits: { done: 1, due: 2, longestStreak: 2 },
+    });
+    expect(progress.habitWeek).toHaveLength(7);
+    expect(progress.habitWeek.at(-1)).toEqual({ date: today, done: 1, due: 2 });
+    expect(progress.habitWeek.at(-2)).toEqual({ date: yesterday, done: 1, due: 2 });
+    const planned = dayBlocks.filter((x) => x.kind !== "SLEEP");
+    expect(progress.blocks).toEqual({ done: 0, total: planned.length });
+
+    const theirs = (await get("", "other")).json.data.progress;
+    expect(theirs).toMatchObject({ tasks: { done: 0, total: 0 }, overdue: 0 });
+    expect(theirs.habits).toEqual({ done: 0, due: 0, longestStreak: 0 });
   });
 
   it("shows only the caller's data and validates the date", async () => {

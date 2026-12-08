@@ -1,4 +1,5 @@
 import { formatMinutes } from "@/lib/dates";
+import { nowAndNext as nowAndNextOf } from "@/lib/planning";
 
 /** Layout and time helpers for the day timeline (DESIGN §8.26). Pure. */
 export const TIMELINE_START = 6 * 60;
@@ -67,3 +68,40 @@ export function durationLabel(minutes: number): string {
 }
 
 export { nowAndNext } from "@/lib/planning";
+
+export type RailState = "past" | "now" | "future";
+
+interface RailBlock extends Span {
+  containerId: string | null;
+  done: boolean;
+}
+
+/**
+ * The Board's day rail (DESIGN §8.26): top-level blocks in time order with the
+ * tasks inside them, where each sits against `nowMin` (`null` when the day
+ * isn't today), the "Next" block, and the row the "Now" line goes before when
+ * now falls between blocks (`rows.length` = after the last; `null` = no line).
+ */
+export function dayRail<T extends RailBlock>(blocks: readonly T[], nowMin: number | null) {
+  const byTime = (a: T, b: T) => a.startMin - b.startMin || a.endMin - b.endMin;
+  const rows = blocks
+    .filter((b) => !b.containerId)
+    .sort(byTime)
+    .map((block) => ({
+      block,
+      state: (nowMin === null || block.startMin > nowMin
+        ? "future"
+        : block.endMin <= nowMin
+          ? "past"
+          : "now") as RailState,
+      tasks: blocks.filter((b) => b.containerId === block.id).sort(byTime),
+    }));
+  if (nowMin === null) return { rows, nextId: null, lineAt: null };
+  const nextId = nowAndNextOf(blocks, nowMin).next?.id ?? null;
+  let lineAt: number | null = null;
+  if (!rows.some((r) => r.state === "now")) {
+    const i = rows.findIndex((r) => r.block.startMin > nowMin);
+    lineAt = i === -1 ? rows.length : i;
+  }
+  return { rows, nextId, lineAt };
+}

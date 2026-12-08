@@ -399,6 +399,7 @@ Each task follows the same steps:
 - **About me (8.8, owner request):** sections with facts from data, owner summary and notes with versions, history and restore, life events; the AI writer is task 10.9.
 - **Also:** request logs now include the Prisma error code (e.g. `P2002`) for unhandled errors; no data values.
 - **E2E (8.9, once for the phase):** v2 `m01` Board (J2: One Thing, Do now/Today, snooze, done, capture; pillar page), `p8-profile`. Full suite: 88 passed, 20 skipped. **Local note:** with the in-memory PGlite test database, run E2E with `connection_limit=1` in `DATABASE_URL`; PGlite is a single session, so parallel transactions from a pool interleave. CI's real Postgres doesn't need this.
+- **8.10 Board progress and day rail (owner request, 8 Dec 2026):** the v1 dashboard's progress and full-day timeline return inside the v2 Board (FR-BRD-10..11, DESIGN §8.10 rings, §8.26 day rail, §14.1). `GET /api/board` now returns `dayBlocks` (the whole day; replaces `nowNextBlocks`) and `progress` (tasks, overdue, blocks, habits, 7-day habits). The rail is read-only; edits stay on Planning. `m01` covers it (with axe).
 ---
 
 ## Phase 9: Finance (imports, planner sync, views)

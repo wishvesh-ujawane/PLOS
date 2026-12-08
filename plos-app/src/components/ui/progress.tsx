@@ -2,7 +2,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Progress (DESIGN §8.10): 8 px linear bar with an optional target marker and
- * a visible text value. `attention` fill when behind plan. No rings.
+ * a visible text value. `attention` fill when behind plan. Rings only on the
+ * Board's "Today's progress".
  */
 export function ProgressBar({
   value,
@@ -78,5 +79,67 @@ export function ScoreScale({
         />
       ))}
     </div>
+  );
+}
+
+const RING_SIZE = 72;
+const RING_STROKE = 8;
+
+/**
+ * Progress ring (DESIGN §8.10), only for the Board's "Today's progress": the
+ * value in the middle, a caption below, and the full value as its name.
+ */
+export function ProgressRing({
+  value,
+  total,
+  label,
+  caption,
+  className,
+}: {
+  value: number;
+  total: number;
+  /** Accessible name, e.g. "Tasks today: 3 of 5 done". */
+  label: string;
+  /** Visible text below the ring, e.g. "Tasks". */
+  caption: React.ReactNode;
+  className?: string;
+}) {
+  const r = (RING_SIZE - RING_STROKE) / 2;
+  const length = 2 * Math.PI * r;
+  const ratio = total > 0 ? Math.min(1, Math.max(0, value / total)) : 0;
+  return (
+    <figure className={cn("flex flex-col items-center gap-1", className)}>
+      <div role="img" aria-label={label} className="relative size-[72px]">
+        <svg viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} className="size-full -rotate-90">
+          <circle
+            cx={RING_SIZE / 2}
+            cy={RING_SIZE / 2}
+            r={r}
+            fill="none"
+            strokeWidth={RING_STROKE}
+            className="stroke-line"
+          />
+          {ratio > 0 ? (
+            <circle
+              cx={RING_SIZE / 2}
+              cy={RING_SIZE / 2}
+              r={r}
+              fill="none"
+              strokeWidth={RING_STROKE}
+              strokeLinecap="round"
+              strokeDasharray={`${ratio * length} ${length}`}
+              className="stroke-accent"
+            />
+          ) : null}
+        </svg>
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 flex items-center justify-center text-subheading font-semibold tabular"
+        >
+          {total > 0 ? `${value}/${total}` : "–"}
+        </span>
+      </div>
+      <figcaption className="text-center text-small text-ink-muted">{caption}</figcaption>
+    </figure>
   );
 }

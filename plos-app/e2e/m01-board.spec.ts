@@ -66,6 +66,21 @@ test.describe("Board", () => {
     await expect(page.getByText("Done", { exact: true })).toBeVisible();
     await expect(doNow.getByText("Send the proposal")).toHaveCount(0);
 
+    // Today's progress and the day rail (FR-BRD-10..11).
+    const progress = page.getByRole("region", { name: "Today's progress" });
+    await expect(progress.getByRole("img", { name: "Tasks today: 1 of 8 done" })).toBeVisible();
+    await expect(progress.getByRole("link", { name: "1 task" })).toHaveAttribute(
+      "href",
+      "/tasks?view=OVERDUE",
+    );
+    const rail = page.getByRole("region", { name: "Your day" });
+    await expect(rail.getByRole("listitem").first()).toBeVisible();
+    await expect(rail.getByText(/^Now( · .+)?$/)).toBeVisible();
+    await expect(rail.getByRole("link", { name: "Open Planning" })).toHaveAttribute(
+      "href",
+      "/planning",
+    );
+
     // Capture to the Inbox.
     await page.getByLabel("Capture to Inbox").fill("Look into solar panels");
     await page.getByRole("button", { name: "Save", exact: true }).click();

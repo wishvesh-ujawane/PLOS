@@ -13,11 +13,13 @@ import { ActionItem, RoundCheck, type SnoozeChoice } from "@/components/ui/list-
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
-import { durationLabel } from "@/features/planning/timeline";
+import { durationLabel, nowAndNext } from "@/features/planning/timeline";
 import { addDays, formatDay, formatMinutes, formatTime, istMinutes, todayIst } from "@/lib/dates";
 import { PILLARS, isPillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { cn } from "@/lib/utils";
+import { DayRail, type RailBlock } from "./DayRail";
+import { TodayProgress, type BoardProgress } from "./TodayProgress";
 
 /** Mirrors `BoardDto` (src/server/board/service.ts, API §7.3). */
 interface RankedItem {
@@ -51,7 +53,8 @@ interface Board {
   oneThingSuggestion: string | null;
   doNow: RankedItem[];
   today: RankedItem[];
-  nowNextBlocks: Array<{ id: string; title: string; startMin: number; endMin: number }>;
+  dayBlocks: RailBlock[];
+  progress: BoardProgress;
   approvals: { count: number; top: Array<{ id: string; title: string; reason: string | null }> };
   pillars: Array<{
     id: string;
@@ -179,9 +182,10 @@ export function BoardPage() {
   }
 
   const keyDates = b.keyDates.filter((k) => k.daysAway <= KEY_DATE_DAYS);
-  const nowMin = b.date === today ? istMinutes() : -1;
-  const current = b.nowNextBlocks.find((x) => x.startMin <= nowMin && nowMin < x.endMin) ?? null;
-  const upcoming = b.nowNextBlocks.find((x) => x !== current) ?? null;
+  const isToday = b.date === today;
+  const { now: current, next: upcoming } = isToday
+    ? nowAndNext(b.dayBlocks, istMinutes())
+    : { now: null, next: null };
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-5">
@@ -207,6 +211,13 @@ export function BoardPage() {
           <CaptureBox onSaved={() => void refresh()} />
           <AlertsCard board={b} onChange={() => void refresh()} />
           <OneThingCard board={b} onChange={() => void refresh()} />
+          <TodayProgress
+            progress={b.progress}
+            oneThing={{
+              text: b.dailyEntry?.oneThing ?? null,
+              done: !!b.dailyEntry?.oneThingDone,
+            }}
+          />
 
           {b.doNow.length > 0 ? (
             <Card as="section" aria-labelledby="do-now">
@@ -259,6 +270,7 @@ export function BoardPage() {
         </div>
 
         <aside aria-label="More for today" className="space-y-5">
+          <DayRail date={b.date} isToday={isToday} blocks={b.dayBlocks} />
           {b.approvals.count > 0 ? (
             <Card as="section" aria-labelledby="approvals-card">
               <CardHeader className="flex flex-row items-center justify-between gap-2">

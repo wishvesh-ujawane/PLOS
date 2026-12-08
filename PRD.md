@@ -157,7 +157,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.1 Life Board (home, `/board`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Do now (≤3) → Today (≤5) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days | MUST |
+| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days | MUST |
 | FR-BRD-02 | Pillar card shows: name, icon, latest score (1–10) with change since last week, one headline signal (e.g. "3 overdue", "Budget 92% used", "No workout in 5 days"), and the "Next" step. Tap opens the pillar page | MUST |
 | FR-BRD-03 | **One Thing:** the single must-do for today; editable; tick when done. If it's empty, the AI suggests one from the top Do-now item | MUST |
 | FR-BRD-04 | **Do now / Today** items come from the ranking engine (§8.3). Each shows title, pillar, reason, rough effort, and the actions Done / Snooze (choose a date) / Not relevant | MUST |
@@ -166,6 +166,8 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-BRD-07 | **Alerts** are built from rules (nudges, §8.6) plus Life-Board's existing rules: one focus set, One Thing set, evening close-out after 8 PM, weekly review due, exactly one "Focus now" project, vision dates | MUST |
 | FR-BRD-08 | Any "AI"-badged item undone within 24 hours is removed and the undo is recorded | MUST |
 | FR-BRD-09 | A capture box is always visible on the Board, saving to the Inbox | MUST |
+| FR-BRD-10 | **Today's progress:** tasks done today out of today's tasks, day-plan blocks done out of planned, habits done out of due (with the longest streak), overdue tasks, whether the One Thing is done, and habits done on each of the last 7 days | MUST |
+| FR-BRD-11 | **Your day:** the whole day plan as a short list (time, type, title), with done blocks ticked, the current block marked "Now" and a "Now" line in free time. It opens at the current time and is read-only; changes are made on Planning | MUST |
 
 ### 7.2 Pillars (`/pillars/[slug]`)
 | ID | Requirement | Pri |
