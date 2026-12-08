@@ -11,6 +11,7 @@ import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
 import { createCategory, createNoteRule, listNoteRules } from "@/server/finance/categories";
 import { getBudgets, getHoldings, getNetWorth } from "@/server/finance/service";
+import { createGoal, getGoal } from "@/server/goals/service";
 import { createCsvPreview } from "@/server/imports/finance-clarity/pipeline";
 import { ingestPlanner } from "@/server/imports/planner/service";
 import { applyMappings, confirmImport } from "@/server/imports/service";
@@ -318,5 +319,37 @@ describe("finance views", () => {
     await expect(
       createCategory(userId, { name: "Trip", class: "SPEND", plannerGoalKey: "g1" }),
     ).rejects.toMatchObject({ code: "VALIDATION_FAILED" });
+  });
+
+  it("raises finance nudges after an import (9.10)", async () => {
+    await seed();
+    const kinds = (await prisma.nudge.findMany({ where: { userId } })).map((n) => n.kind);
+    expect(kinds).toContain("savings_spent");
+    expect(kinds).toContain("emergency_fund");
+    const finance = await prisma.pillar.findFirst({ where: { userId, key: "FINANCE" } });
+    const spent = await prisma.nudge.findFirstOrThrow({ where: { userId, kind: "savings_spent" } });
+    expect(spent.pillarId).toBe(finance?.id ?? null);
+  });
+
+  it("measures a goal by its planner goal and follows new syncs (FR-GOL-01)", async () => {
+    await seed();
+    const goal = await createGoal(userId, {
+      title: "Own a home",
+      measure: "PLANNER_GOAL",
+      plannerGoalKey: "g1",
+    });
+    expect(goal).toMatchObject({ progress: 5, currentValue: 50000, targetValue: 1000000 });
+    await expect(
+      createGoal(userId, { title: "X", measure: "PLANNER_GOAL", plannerGoalKey: "nope" }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(createGoal(userId, { title: "X", measure: "PLANNER_GOAL" })).rejects.toMatchObject(
+      {
+        code: "VALIDATION_FAILED",
+      },
+    );
+
+    await ingestPlanner(userId, { ...plan, goals: [{ ...plan.goals[0]!, current: 250000 }] });
+    expect((await getGoal(userId, goal.id)).progress).toBe(25);
+    expect((await prisma.goal.findUniqueOrThrow({ where: { id: goal.id } })).progress).toBe(25);
   });
 });

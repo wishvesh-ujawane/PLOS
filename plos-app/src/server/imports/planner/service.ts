@@ -2,8 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { Prisma, type ImportBatch, type ImportSource } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { runAfterResponse } from "@/lib/http";
 import { AppError } from "@/lib/errors";
 import { fromPaise, toPaise } from "@/lib/money";
+import { afterFinanceChange } from "@/server/finance/after";
 import { PREVIEW_HOURS } from "../finance-clarity/pipeline";
 import {
   isLiquidCategory,
@@ -242,7 +244,15 @@ export async function ingestPlanner(
   body: unknown,
   now = new Date(),
 ): Promise<SnapshotResult> {
-  return applyPlan(userId, parseBackup(body, "VALIDATION_FAILED"), "PLANNER_SYNC", null, now);
+  const result = await applyPlan(
+    userId,
+    parseBackup(body, "VALIDATION_FAILED"),
+    "PLANNER_SYNC",
+    null,
+    now,
+  );
+  if (result.status === "CREATED") await runAfterResponse(() => afterFinanceChange(userId));
+  return result;
 }
 
 /** File upload: a preview, or UNCHANGED when it equals the latest snapshot. */

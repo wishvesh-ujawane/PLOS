@@ -116,8 +116,11 @@ describe("runNudgeDetectors", () => {
     await prisma.task.updateMany({ where: { userId }, data: { completedAt: new Date() } });
     const run = await runNudgeDetectors(userId, { now: morning() });
     expect(run.resolved).toBe(1);
-    const list = await call<{ kind: string }[]>(nudgesGet, "/api/nudges", { method: "GET" });
-    expect(list.json.data.map((n) => n.kind)).toEqual(["empty_plan"]);
+    // Judged at the same clock as the run: `morning()` can be later than now (00:00–10:00 IST).
+    const open = await prisma.nudge.findMany({
+      where: { userId, dismissedAt: null, actedAt: null, expiresAt: { gt: morning() } },
+    });
+    expect(open.map((n) => n.kind)).toEqual(["empty_plan"]);
 
     await prisma.task.updateMany({ where: { userId }, data: { completedAt: null } });
     expect(await runNudgeDetectors(userId, { now: morning() })).toMatchObject({

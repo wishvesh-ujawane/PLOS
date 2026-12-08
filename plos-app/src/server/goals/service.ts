@@ -5,12 +5,13 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { goalStatus, valueProgress, type GoalMeasure, type GoalStatus } from "@/lib/goals";
 import type { GoalCreateInput, GoalUpdateInput } from "@/lib/validations/goal";
+import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
 import { habitStatuses } from "@/server/habits/service";
 
 /**
  * Goals (PRD FR-GOL-01..02, API §7.6). Manual goals take a progress value or
  * current/target values; habit-streak goals are measured from the habit's
- * streak. Every id is looked up with the owner (API §2.2).
+ * streak; planner goals from the latest planner snapshot (saved vs target). Every id is looked up with the owner (API §2.2).
  */
 const GOAL_NOT_FOUND = "This goal doesn't exist.";
 
@@ -27,6 +28,7 @@ export interface GoalDto {
   currentValue: number | null;
   progress: number;
   habitId: string | null;
+  plannerGoalKey: string | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -38,21 +40,43 @@ export interface GoalDto {
 
 const num = (d: { toNumber(): number } | null) => (d === null ? null : d.toNumber());
 
-async function streaks(userId: string): Promise<Map<string, number>> {
-  const statuses = await habitStatuses(userId, { includeArchived: true });
-  return new Map(statuses.map((s) => [s.habit.id, s.before + (s.doneToday ? 1 : 0)]));
+interface Measures {
+  streaks: Map<string, number>;
+  planner: Map<string, PlannerGoalValue>;
 }
 
-function measuredProgress(g: Goal, habitStreaks: Map<string, number>): number {
-  if (g.completedAt) return 100;
+async function measures(userId: string): Promise<Measures> {
+  const [statuses, planner] = await Promise.all([
+    habitStatuses(userId, { includeArchived: true }),
+    plannerGoalValues(userId),
+  ]);
+  return {
+    streaks: new Map(statuses.map((s) => [s.habit.id, s.before + (s.doneToday ? 1 : 0)])),
+    planner,
+  };
+}
+
+function measuredValues(g: Goal, m: Measures): { target: number | null; current: number | null } {
   if (g.measure === "HABIT_STREAK" && g.habitId) {
-    return valueProgress(num(g.targetValue), habitStreaks.get(g.habitId) ?? 0) ?? g.progress;
+    return { target: num(g.targetValue), current: m.streaks.get(g.habitId) ?? 0 };
   }
-  return g.progress;
+  if (g.measure === "PLANNER_GOAL" && g.plannerGoalKey) {
+    const p = m.planner.get(g.plannerGoalKey);
+    return p ? { target: p.target, current: p.current } : { target: null, current: null };
+  }
+  return { target: num(g.targetValue), current: num(g.currentValue) };
 }
 
-function toGoalDto(g: Goal, habitStreaks: Map<string, number>, today: string): GoalDto {
-  const progress = measuredProgress(g, habitStreaks);
+function measuredProgress(g: Goal, m: Measures): number {
+  if (g.completedAt) return 100;
+  if (g.measure === "MANUAL") return g.progress;
+  const v = measuredValues(g, m);
+  return valueProgress(v.target, v.current) ?? g.progress;
+}
+
+function toGoalDto(g: Goal, m: Measures, today: string): GoalDto {
+  const progress = measuredProgress(g, m);
+  const values = measuredValues(g, m);
   const targetDate = g.targetDate ? fromDbDate(g.targetDate) : null;
   return {
     id: g.id,
@@ -63,13 +87,11 @@ function toGoalDto(g: Goal, habitStreaks: Map<string, number>, today: string): G
     targetDate,
     measure: g.measure,
     unit: g.unit,
-    targetValue: num(g.targetValue),
-    currentValue:
-      g.measure === "HABIT_STREAK" && g.habitId
-        ? (habitStreaks.get(g.habitId) ?? 0)
-        : num(g.currentValue),
+    targetValue: values.target,
+    currentValue: values.current,
     progress,
     habitId: g.habitId,
+    plannerGoalKey: g.plannerGoalKey,
     milestones: g.milestones,
     completedAt: g.completedAt?.toISOString() ?? null,
     archivedAt: g.archivedAt?.toISOString() ?? null,
@@ -83,7 +105,7 @@ export async function listGoals(
   userId: string,
   options: { pillarId?: string; includeArchived?: boolean } = {},
 ): Promise<GoalDto[]> {
-  const [rows, habitStreaks] = await Promise.all([
+  const [rows, m] = await Promise.all([
     prisma.goal.findMany({
       where: {
         userId,
@@ -97,10 +119,10 @@ export async function listGoals(
         { id: "asc" },
       ],
     }),
-    streaks(userId),
+    measures(userId),
   ]);
   const today = todayIst();
-  return rows.map((g) => toGoalDto(g, habitStreaks, today));
+  return rows.map((g) => toGoalDto(g, m, today));
 }
 
 async function ownedGoal(userId: string, id: string): Promise<Goal> {
@@ -111,7 +133,7 @@ async function ownedGoal(userId: string, id: string): Promise<Goal> {
 
 export async function getGoal(userId: string, id: string): Promise<GoalDto> {
   const goal = await ownedGoal(userId, id);
-  return toGoalDto(goal, await streaks(userId), todayIst());
+  return toGoalDto(goal, await measures(userId), todayIst());
 }
 
 function invalid(field: string, message: string): never {
@@ -120,7 +142,7 @@ function invalid(field: string, message: string): never {
 
 async function checkLinks(
   userId: string,
-  input: { pillarId?: string | null; habitId?: string | null },
+  input: { pillarId?: string | null; habitId?: string | null; plannerGoalKey?: string | null },
 ) {
   if (input.pillarId) {
     const pillar = await prisma.pillar.findFirst({
@@ -136,11 +158,15 @@ async function checkLinks(
     });
     if (!habit) throw new AppError("NOT_FOUND", "This habit doesn't exist.");
   }
+  if (input.plannerGoalKey && !(await plannerGoalValues(userId)).has(input.plannerGoalKey)) {
+    throw new AppError("NOT_FOUND", "This goal isn't in your latest planner data.");
+  }
 }
 
 interface MeasureFields {
   measure: GoalMeasure;
   habitId: string | null;
+  plannerGoalKey: string | null;
   targetValue: number | null;
   currentValue: number | null;
   progress: number;
@@ -153,10 +179,16 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
     if (!next.targetValue || next.targetValue < 1) {
       invalid("targetValue", "Enter the streak length to reach, in days.");
     }
-    return { ...next, currentValue: null };
+    return { ...next, plannerGoalKey: null, currentValue: null };
+  }
+  if (next.measure === "PLANNER_GOAL") {
+    if (!next.plannerGoalKey)
+      invalid("plannerGoalKey", "Pick the planner goal that measures this goal.");
+    // Saved and target amounts come from the latest planner snapshot.
+    return { ...next, habitId: null, targetValue: null, currentValue: null };
   }
   const fromValues = valueProgress(next.targetValue, next.currentValue);
-  return { ...next, habitId: null, progress: fromValues ?? next.progress };
+  return { ...next, habitId: null, plannerGoalKey: null, progress: fromValues ?? next.progress };
 }
 
 export async function createGoal(userId: string, input: GoalCreateInput): Promise<GoalDto> {
@@ -164,6 +196,7 @@ export async function createGoal(userId: string, input: GoalCreateInput): Promis
   const m = resolveMeasure({
     measure: (input.measure ?? "MANUAL") as GoalMeasure,
     habitId: input.habitId ?? null,
+    plannerGoalKey: input.plannerGoalKey ?? null,
     targetValue: input.targetValue ?? null,
     currentValue: input.currentValue ?? null,
     progress: input.progress ?? 0,
@@ -181,7 +214,7 @@ export async function createGoal(userId: string, input: GoalCreateInput): Promis
       ...m,
     },
   });
-  return toGoalDto(goal, await streaks(userId), todayIst());
+  return toGoalDto(goal, await measures(userId), todayIst());
 }
 
 export async function updateGoal(
@@ -197,6 +230,7 @@ export async function updateGoal(
     targetDate,
     measure,
     habitId,
+    plannerGoalKey,
     targetValue,
     currentValue,
     progress,
@@ -205,6 +239,7 @@ export async function updateGoal(
   const m = resolveMeasure({
     measure: (measure ?? current.measure) as GoalMeasure,
     habitId: habitId !== undefined ? habitId : current.habitId,
+    plannerGoalKey: plannerGoalKey !== undefined ? plannerGoalKey : current.plannerGoalKey,
     targetValue: targetValue !== undefined ? targetValue : num(current.targetValue),
     currentValue: currentValue !== undefined ? currentValue : num(current.currentValue),
     progress: progress ?? current.progress,
@@ -223,7 +258,7 @@ export async function updateGoal(
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
   });
-  return toGoalDto(goal, await streaks(userId), todayIst());
+  return toGoalDto(goal, await measures(userId), todayIst());
 }
 
 /** Deletes the goal; its tasks stay, without a goal. */
@@ -231,4 +266,28 @@ export async function deleteGoal(userId: string, id: string): Promise<null> {
   const { count } = await prisma.goal.deleteMany({ where: { id, userId } });
   if (count === 0) throw new AppError("NOT_FOUND", GOAL_NOT_FOUND);
   return null;
+}
+
+/**
+ * After a planner sync: stores the new progress of planner-measured goals, so
+ * readers of the stored value (ranking, detectors) see it. Unchanged goals
+ * aren't touched. Returns how many changed.
+ */
+export async function refreshPlannerGoals(userId: string): Promise<number> {
+  const [goals, planner] = await Promise.all([
+    prisma.goal.findMany({
+      where: { userId, measure: "PLANNER_GOAL", completedAt: null },
+      select: { id: true, plannerGoalKey: true, progress: true },
+    }),
+    plannerGoalValues(userId),
+  ]);
+  let changed = 0;
+  for (const g of goals) {
+    const p = g.plannerGoalKey ? planner.get(g.plannerGoalKey) : undefined;
+    const progress = p ? valueProgress(p.target, p.current) : null;
+    if (progress === null || progress === g.progress) continue;
+    await prisma.goal.update({ where: { id: g.id }, data: { progress } });
+    changed += 1;
+  }
+  return changed;
 }

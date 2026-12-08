@@ -28,9 +28,32 @@ export async function latestSnapshot(userId: string) {
     include: { holdings: true, lineItems: true, goals: true },
   });
 }
-type Snapshot = NonNullable<Awaited<ReturnType<typeof latestSnapshot>>>;
+export type Snapshot = NonNullable<Awaited<ReturnType<typeof latestSnapshot>>>;
 
 const sumAmounts = (rows: Array<{ amount: Prisma.Decimal }>) => sumMoney(rows.map((r) => r.amount));
+
+export interface PlannerGoalValue {
+  name: string;
+  current: number;
+  target: number;
+}
+
+/** Planner goals in the latest snapshot, by planner id (goal measure PLANNER_GOAL, FR-GOL-01). */
+export async function plannerGoalValues(userId: string): Promise<Map<string, PlannerGoalValue>> {
+  const snapshot = await prisma.plannerSnapshot.findFirst({
+    where: { userId },
+    orderBy: [{ takenAt: "desc" }, { id: "desc" }],
+    select: {
+      goals: { select: { externalId: true, name: true, currentAmount: true, targetAmount: true } },
+    },
+  });
+  return new Map(
+    (snapshot?.goals ?? []).map((g) => [
+      g.externalId,
+      { name: g.name, current: g.currentAmount.toNumber(), target: g.targetAmount.toNumber() },
+    ]),
+  );
+}
 
 // ── Transactions ────────────────────────────────────────────────────────────
 
@@ -115,7 +138,7 @@ export interface BudgetLine {
   categoryIds: string[];
 }
 
-async function budgetLines(
+export async function budgetLines(
   userId: string,
   snapshot: Snapshot,
   month: string,
@@ -344,10 +367,12 @@ export interface GoalFunding {
   monthlyNeeded: string;
   /** SAVING_TRANSFER rows this month in categories linked to the goal (FR-FIN-09). */
   monthContributions: string;
+  /** At least one category is linked to the goal, so contributions can be measured. */
+  linked: boolean;
   behind: boolean;
 }
 
-async function goalFunding(
+export async function goalFunding(
   userId: string,
   snapshot: Snapshot,
   month: string,
@@ -378,9 +403,23 @@ async function goalFunding(
       saved: toMoneyString(g.currentAmount),
       monthlyNeeded: toMoneyString(g.monthlySip),
       monthContributions: contributed,
-      behind: toPaise(contributed) < toPaise(g.monthlySip),
+      linked: ids.length > 0,
+      behind: ids.length > 0 && toPaise(contributed) < toPaise(g.monthlySip),
     };
   });
+}
+
+/** "Cash & deposits" holdings vs six months of the planner's expenses (owner decision, 9 Dec 2026). */
+export function emergencyFundOf(snapshot: Snapshot): { current: string; target: string } {
+  const profile = snapshot.profile as { monthlyExpenses?: number };
+  return {
+    current: sumMoney(
+      snapshot.holdings
+        .filter((h) => isEmergencyFundHolding(h.category))
+        .map((h) => h.currentValue),
+    ),
+    target: fromPaise(toPaise(profile.monthlyExpenses ?? 0) * EMERGENCY_FUND_MONTHS),
+  };
 }
 
 export async function getOverview(userId: string, month = currentMonth()) {
@@ -406,7 +445,6 @@ export async function getOverview(userId: string, month = currentMonth()) {
     toMoneyString(classSums.find((s) => s.class === c)?._sum.amount ?? 0);
   const correction = (c: string) =>
     toMoneyString(corrections.find((s) => s.savingsCorrection === c)?._sum.amount ?? 0);
-  const profile = snapshot?.profile as { monthlyExpenses?: number } | undefined;
 
   return {
     month,
@@ -423,16 +461,7 @@ export async function getOverview(userId: string, month = currentMonth()) {
     monthPlanned: snapshot
       ? sumAmounts(snapshot.lineItems.filter((l) => l.section === "OUTFLOW"))
       : null,
-    emergencyFund: snapshot
-      ? {
-          current: sumMoney(
-            snapshot.holdings
-              .filter((h) => isEmergencyFundHolding(h.category))
-              .map((h) => h.currentValue),
-          ),
-          target: fromPaise(toPaise(profile?.monthlyExpenses ?? 0) * EMERGENCY_FUND_MONTHS),
-        }
-      : null,
+    emergencyFund: snapshot ? emergencyFundOf(snapshot) : null,
     savingsCorrections: {
       increase: correction("INCREASE"),
       spent: correction("SPENT"),

@@ -1,8 +1,10 @@
 import "server-only";
 import { Prisma, type ImportBatch } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { runAfterResponse } from "@/lib/http";
 import { AppError } from "@/lib/errors";
 import type { MappingsBody } from "@/lib/validations/finance";
+import { afterFinanceChange } from "@/server/finance/after";
 import { createCategory, updateCategory, upsertAlias } from "@/server/finance/categories";
 import {
   buildCsvPreview,
@@ -136,14 +138,19 @@ export async function confirmImport(
   now = new Date(),
 ): Promise<ConfirmResult | (SnapshotResult & { batchId: string })> {
   const batch = await openPreview(userId, id, now);
+  let result: ConfirmResult | (SnapshotResult & { batchId: string });
   switch (batch.source) {
     case "FINANCE_CLARITY_CSV":
-      return confirmCsv(userId, batch);
+      result = await confirmCsv(userId, batch);
+      break;
     case "PLANNER_JSON":
-      return confirmPlanner(userId, batch, now);
+      result = await confirmPlanner(userId, batch, now);
+      break;
     default:
       throw new AppError("IMPORT_INVALID_FORMAT", "This import can't be confirmed here.");
   }
+  if (result.status !== "UNCHANGED") await runAfterResponse(() => afterFinanceChange(userId));
+  return result;
 }
 
 /** Discards a preview; applied imports stay (their rows are history). */

@@ -4,8 +4,8 @@ import { diffDays } from "./dates";
 export const GOAL_HORIZONS = ["SHORT", "MEDIUM", "LONG"] as const;
 export type GoalHorizon = (typeof GOAL_HORIZONS)[number];
 
-/** Measures that can be chosen today; planner, KPI and health measures come with Phases 9 and 11. */
-export const AVAILABLE_MEASURES = ["MANUAL", "HABIT_STREAK"] as const;
+/** Measures that can be chosen today; KPI and health measures come with Phase 11. */
+export const AVAILABLE_MEASURES = ["MANUAL", "HABIT_STREAK", "PLANNER_GOAL"] as const;
 export type GoalMeasure =
   "MANUAL" | "PLANNER_GOAL" | "BUSINESS_KPI" | "HABIT_STREAK" | "HEALTH_METRIC";
 
