@@ -165,6 +165,7 @@ jobs:
       APP_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       CRON_SECRET: ci-placeholder-cron-secret
+      APP_SECRET: ci-placeholder-app-secret-0123456789abcdef
       ENABLE_DESIGN_PAGE: "1"
     steps:
       - uses: actions/checkout@v4
@@ -179,6 +180,9 @@ jobs:
       - run: npx prisma generate
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      # The web server must answer before Playwright's global setup runs, and
+      # /login reads the users table, so the empty test database is migrated first.
+      - run: npx prisma migrate deploy
       - run: npx playwright test
 
       - name: Upload Playwright report
