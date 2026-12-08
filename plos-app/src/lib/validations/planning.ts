@@ -98,6 +98,20 @@ export const applyProposalSchema = z
 
 export const proposalParamsSchema = z.object({ proposalId: id });
 
+export const startDaySchema = z
+  .object({
+    oneThing: z
+      .string()
+      .trim()
+      .max(500, "Keep it under 500 characters.")
+      .transform((v) => v || null)
+      .nullable()
+      .optional(),
+    skip: z.boolean().optional(),
+  })
+  .strict();
+
+export type StartDayInput = z.infer<typeof startDaySchema>;
 export type FillInput = z.infer<typeof fillSchema>;
 export type BlockCreateInput = z.infer<typeof blockCreateSchema>;
 export type BlockUpdateInput = z.infer<typeof blockUpdateSchema>;

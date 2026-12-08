@@ -125,28 +125,27 @@ export function overdueTasksRule(count: number, ctx: DetectorContext): NudgeDraf
 }
 
 export interface PlanState {
-  priorityCount: number;
-  blockCount: number;
+  /** "Plan your day" finished or skipped today (FR-PLN-10). */
+  started: boolean;
 }
 
-/** Today has no top priorities and no time blocks. */
+/** Today hasn't been planned yet: points to "Plan your day". */
 export function emptyPlanRule(plan: PlanState, ctx: DetectorContext): NudgeDraft[] {
-  if (plan.priorityCount > 0 || plan.blockCount > 0) return [];
+  if (plan.started) return [];
   return [
     {
       kind: "empty_plan",
       dedupeKey: `empty_plan:${ctx.today}`,
       severity: "INFO",
-      title: "Today has no plan yet",
-      body: "No top priorities and no time blocks for today. Two minutes to pick your top three will help.",
-      linkUrl: "/planning",
+      title: "Plan your day",
+      body: "Two minutes: confirm the day, pick your One Thing and give today's tasks a time.",
+      linkUrl: "/today",
       entityType: "plan",
       entityId: null,
       expiresAt: endOfToday(ctx),
     },
   ];
 }
-
 export interface KeyDateRow {
   id: string;
   title: string;

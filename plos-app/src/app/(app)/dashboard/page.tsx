@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { getPageSession } from "@/server/auth/require";
+import { needsDayStart } from "@/server/planning/start";
 import { DashboardStats } from "@/components/dashboard/DashboardStats";
 import { NudgePanel } from "@/components/dashboard/NudgePanel";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
@@ -7,6 +9,8 @@ import { formatDateWithWeekday } from "@/lib/utils";
 
 export default async function DashboardPage() {
   const session = await getPageSession();
+  // The first visit each day opens "Plan your day" until it's done or skipped (FR-PLN-10).
+  if (session && (await needsDayStart(session.user.id))) redirect("/today");
   const hour = new Date().getHours();
   const greeting =
     hour < 5

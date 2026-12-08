@@ -104,20 +104,17 @@ describe("overdueTasksRule", () => {
 });
 
 describe("emptyPlanRule", () => {
-  it("flags a day with no priorities and no blocks", () => {
-    expect(emptyPlanRule({ priorityCount: 0, blockCount: 0 }, ctx())[0]).toMatchObject({
+  it("points to Plan your day until it's finished or skipped", () => {
+    expect(emptyPlanRule({ started: false }, ctx())[0]).toMatchObject({
       dedupeKey: "empty_plan:2026-12-12",
       severity: "INFO",
-      linkUrl: "/planning",
+      title: "Plan your day",
+      linkUrl: "/today",
+      expiresAt: END_OF_TODAY,
     });
-  });
-
-  it("is satisfied by either priorities or blocks", () => {
-    expect(emptyPlanRule({ priorityCount: 1, blockCount: 0 }, ctx())).toEqual([]);
-    expect(emptyPlanRule({ priorityCount: 0, blockCount: 2 }, ctx())).toEqual([]);
+    expect(emptyPlanRule({ started: true }, ctx())).toEqual([]);
   });
 });
-
 describe("keyDateRule", () => {
   const row = (nextOccurrence: string | null, leadDays = [14, 7, 1]) => [
     { id: "k1", title: "Asha's birthday", personId: "p1", nextOccurrence, leadDays },

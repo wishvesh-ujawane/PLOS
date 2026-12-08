@@ -86,20 +86,13 @@ const overdueTasks: Detector = {
 const emptyPlan: Detector = {
   kind: "empty_plan",
   async run(ctx) {
-    const date = toDbDate(ctx.today);
-    // Phase 7.6 turns this into the "Plan your day" nudge.
-    const [entry, blockCount] = await Promise.all([
-      prisma.dailyEntry.findUnique({
-        where: { userId_date: { userId: ctx.userId, date } },
-        select: { oneThing: true },
-      }),
-      prisma.timeBlock.count({ where: { userId: ctx.userId, date, taskId: { not: null } } }),
-    ]);
-    const priorityCount = entry?.oneThing ? 1 : 0;
-    return emptyPlanRule({ priorityCount, blockCount }, ctx);
+    const entry = await prisma.dailyEntry.findUnique({
+      where: { userId_date: { userId: ctx.userId, date: toDbDate(ctx.today) } },
+      select: { dayStartedAt: true },
+    });
+    return emptyPlanRule({ started: !!entry?.dayStartedAt }, ctx);
   },
 };
-
 async function relationshipsPillarId(userId: string): Promise<string | null> {
   const pillar = await prisma.pillar.findFirst({
     where: { userId, key: "RELATIONSHIPS" },

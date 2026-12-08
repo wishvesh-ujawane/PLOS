@@ -7,6 +7,7 @@ import { POST as blocksPost } from "@/app/api/planning/days/[date]/blocks/route"
 import { POST as dayFill } from "@/app/api/planning/days/[date]/fill/route";
 import { POST as dayReplan } from "@/app/api/planning/days/[date]/replan/route";
 import { POST as dayReset } from "@/app/api/planning/days/[date]/reset/route";
+import { GET as startGet, POST as startPost } from "@/app/api/planning/days/[date]/start/route";
 import { POST as proposalApply } from "@/app/api/planning/proposals/[proposalId]/apply/route";
 import { GET as dayGet } from "@/app/api/planning/days/[date]/route";
 import { POST as scheduleTask } from "@/app/api/planning/days/[date]/schedule-task/route";
@@ -17,11 +18,13 @@ import {
 } from "@/app/api/planning/template-blocks/[id]/route";
 import { POST as templatePost } from "@/app/api/planning/templates/[workMode]/blocks/route";
 import { GET as templatesGet } from "@/app/api/planning/templates/route";
-import { toDbDate } from "@/lib/dates";
+import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { listApprovals } from "@/server/approvals/service";
 import { createSession } from "@/server/auth/session";
+import { runNudgeDetectors } from "@/server/nudges/service";
 import { STARTER_TEMPLATES } from "@/server/planning/rules";
+import { needsDayStart } from "@/server/planning/start";
 
 /** IMPLEMENTATION-PLAN 7.2: templates, days, blocks and two-way completion (API §7.8). */
 const ORIGIN = "http://localhost:3000";
@@ -554,5 +557,97 @@ describe("routine (FR-PLN-02, Settings → Profile & routine)", () => {
     await call(templateDelete, { method: "DELETE", params: { id: created.json.data.id } });
     expect((await getDay(sunday)).blocks.map((b) => b.title)).toContain("Journal");
     expect((await list("SUNDAY")).map((t) => t.title)).not.toContain("Journal");
+  });
+});
+
+describe("Plan your day (FR-PLN-10)", () => {
+  interface Start {
+    started: boolean;
+    skipped: boolean;
+    workMode: string;
+    brief: {
+      firstFixed: { title: string; startMin: number } | null;
+      overdueCount: number;
+      habitsDue: number;
+      keyDatesToday: string[];
+      nudges: Array<{ title: string }>;
+    };
+    oneThing: string | null;
+    oneThingSuggestion: string | null;
+    candidates: Array<{ id: string; title: string }>;
+  }
+  const getStart = async (date: string) =>
+    (await call<Start>(startGet, { params: { date } })).json.data;
+
+  it("briefs the day and lists Today's unscheduled tasks, top task first", async () => {
+    await prisma.user.update({ where: { id: userId }, data: { firstName: "Asha" } });
+    await prisma.task.create({
+      data: { userId, title: "Late report", priority: "P1", dueDate: toDbDate(addDays(TUE, -2)) },
+    });
+    const planned = await prisma.task.create({
+      data: { userId, title: "Gym bag", plannedFor: toDbDate(TUE) },
+    });
+    await prisma.keyDate.create({
+      data: { userId, title: "Anniversary", date: toDbDate("2020-01-05"), repeatsYearly: true },
+    });
+    const s = await getStart(TUE);
+    expect(s).toMatchObject({ started: false, skipped: false, workMode: "WFO" });
+    expect(s.brief).toMatchObject({
+      overdueCount: 1,
+      keyDatesToday: ["Anniversary"],
+      firstFixed: { title: "Morning ritual", startMin: 360 },
+    });
+    expect(s.oneThingSuggestion).toBe("Late report");
+    expect(s.candidates.map((t) => t.title)).toEqual(["Late report", "Gym bag"]);
+
+    await call(scheduleTask, {
+      method: "POST",
+      params: { date: TUE },
+      body: { taskId: planned.id, startMin: 540, endMin: 570 },
+    });
+    expect((await getStart(TUE)).candidates.map((t) => t.title)).toEqual(["Late report"]);
+  });
+
+  it("finishing saves the One Thing once; skipping is recorded; the nudge clears", async () => {
+    const today = todayIst();
+    expect(await needsDayStart(userId)).toBe(true);
+    await runNudgeDetectors(userId);
+    const open = () =>
+      prisma.nudge.count({
+        where: { userId, kind: "empty_plan", dismissedAt: null, expiresAt: { gt: new Date() } },
+      });
+    expect(await open()).toBe(1);
+
+    const done = await call<{ started: boolean; skipped: boolean }>(startPost, {
+      method: "POST",
+      params: { date: today },
+      body: { oneThing: "Ship the planner" },
+    });
+    expect(done.json.data).toEqual({ started: true, skipped: false });
+    expect(await needsDayStart(userId)).toBe(false);
+    const first = await prisma.dailyEntry.findUniqueOrThrow({
+      where: { userId_date: { userId, date: toDbDate(today) } },
+    });
+    expect(first.oneThing).toBe("Ship the planner");
+
+    // A second finish changes the One Thing but not the start time.
+    await call(startPost, { method: "POST", params: { date: today }, body: { oneThing: "Rest" } });
+    const second = await prisma.dailyEntry.findUniqueOrThrow({ where: { id: first.id } });
+    expect(second.dayStartedAt).toEqual(first.dayStartedAt);
+    expect(second.oneThing).toBe("Rest");
+
+    await runNudgeDetectors(userId);
+    expect(await open()).toBe(0);
+
+    const skip = await call<{ skipped: boolean }>(startPost, {
+      method: "POST",
+      params: { date: TUE },
+      body: { skip: true },
+    });
+    expect(skip.json.data.skipped).toBe(true);
+    expect((await getStart(TUE)).started).toBe(true);
+    expect((await call(startGet, { params: { date: TUE }, as: "other" })).json.data).toMatchObject({
+      started: false,
+    });
   });
 });
