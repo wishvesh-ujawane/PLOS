@@ -1,121 +1,201 @@
 # PLOS Runbook
 
-Operational procedures for PLOS v2. Each section names the document it implements. Procedures for later phases are added by the task that introduces them (`docs/IMPLEMENTATION-PLAN.md`).
+Step-by-step instructions for running PLOS. Follow the steps in order. Each step ends with a **Check** so you know it worked.
 
-| Section | Status |
+| Section | What it covers | Status |
+|---|---|---|
+| 1. Your PC and testing | What you can run on the office PC | Ready |
+| 2. Stage website and production branch | One-time setup of the test website | Ready (do this now) |
+| 3. Scheduler | Running jobs every 5 minutes on production | Written in Phase 12 |
+| 4. Backups | Taking and restoring backups | Written in Phase 13 |
+| 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
+| 6. Changing secrets | Replacing passwords and keys | Not written yet |
+
+**Words used in this guide**
+
+| Word | Meaning |
 |---|---|
-| 1. Development PC and test database | Current |
-| 2. Stage environment and production branch (ADL #45) | Current |
-| 3. Scheduler setup (Supabase `pg_cron`, ARCHITECTURE §16.4) | Added in Phase 12 |
-| 4. Backups and restore drill (ARCHITECTURE §16.5, DATABASE §18) | Added in Phase 13 |
-| 5. Domain cutover (PRD §13.1) | Added in Phase 14 |
-| 6. Secret rotation (ARCHITECTURE §11.3) | Added in Phase 2 |
+| **Production** | The real website you use every day: `plos.cloud101.in` |
+| **Stage** | A private copy of the website for testing new work. It has its own database, so testing never touches your real data |
+| **Branch** | A line of code in GitHub. `main` feeds production; `stage` feeds the stage website |
+| **Environment variable** | A setting (like a password or address) stored in Vercel, not in the code |
+| **Secret** | Any password, key or connection string. Keep secrets only in your password manager, Vercel and GitHub. Never paste them into a file, chat or email |
 
 ---
 
-## 1. Development PC and test database
-Implements AGENTS.md §2 and §14.3 and ADL #43 (PD3).
+## 1. Your PC and testing
 
 ### 1.1 What runs where
-| Activity | Development PC (corporate Windows) | CI (GitHub Actions) |
+| Task | Office PC | GitHub (automatic, on every push) |
 |---|---|---|
-| Lint, format check, type check | ✔ | ✔ |
-| Unit tests (pure logic, no database) | ✔ | ✔ |
-| Build | ✔ | ✔ |
-| Integration tests (Postgres) | ✘ | ✔ (Postgres service container, database `plos_test`) |
-| E2E + accessibility tests | ✘ | ✔ |
-| Migrations against shared databases | ✘ | ✔ (staging/production jobs, ARCHITECTURE §16) |
+| Code checks, unit tests, build | Yes | Yes |
+| Database tests | No | Yes |
+| Full browser tests | No | Yes |
+| Updating the stage or production database | No | Yes |
 
-**Never** install Docker or a database service on the development PC, and never point a local `.env*` file at staging or production to "test quickly".
+**Rules:**
+- Don't install Docker or a database on the office PC.
+- Never put a stage or production database address in a file on the PC, not even "just to test".
 
-### 1.2 Development PC setup
-1. Node.js 24 LTS and npm.
-2. Clone with the personal account. The remote must be `https://wishvesh-ujawane@github.com/wishvesh-ujawane/PLOS.git`. Set the repo-level identity: `git config --local user.name "Wishvesh Ujawane"` and `git config --local user.email "wishvesh.ujawane@gmail.com"`. Never change the global git config (AGENTS.md §3.1).
-3. Work on `stage` (AGENTS.md §3.2).
-4. `cd plos-app` → `npm ci`.
-5. Behind the corporate proxy, set `$env:NODE_USE_ENV_PROXY = "1"` in the session before commands that make Node network calls.
-6. Copy `.env.example` to `.env.local` only if a command needs it. The placeholder database URL is never used for real data.
+### 1.2 Setting up the PC
+1. Install Node.js 24 LTS.
+2. Get the code with your personal GitHub account:
+   - The remote address must be `https://wishvesh-ujawane@github.com/wishvesh-ujawane/PLOS.git`.
+   - Set your name and email **for this repo only**:
+     `git config --local user.name "Wishvesh Ujawane"`
+     `git config --local user.email "wishvesh.ujawane@gmail.com"`
+   - Don't change the global git settings.
+3. Work on the `stage` branch.
+4. Open a terminal in `plos-app` and run `npm ci`.
+5. Because of the office proxy, run `$env:NODE_USE_ENV_PROXY = "1"` first in any terminal where Node needs the internet.
 
-### 1.3 Reading CI database test results
-- Every push to `stage` runs the full CI pipeline once Phase 1.7 is complete.
-- When a change touches the database, the commit body says "database tests verified in CI" and names the workflow run.
-- A failing CI database test blocks the owner's `stage` → `main` pull request.
+### 1.3 Reading test results
+- Every push to `stage` runs all checks on GitHub (**Actions** tab).
+- A red (failed) check means: don't merge `stage` into `main` until it's fixed.
 
 ---
 
-## 2. Stage environment and production branch
-Implements ADL #45 (owner decisions, 6 Dec 2026). **Owner-run.** Agents never change Vercel, Supabase, DNS or production settings.
+## 2. Stage website and production branch
+You do these steps yourself in the Vercel, Supabase and GitHub websites. The coding agent never changes them.
 
-| Environment | Git branch | Website | Database |
+**The end result:**
+
+| | Branch | Website | Database |
 |---|---|---|---|
-| Production | `main` (after step 2.1); `production-main` until then | `plos.cloud101.in` (later `life.wishveshujawane.in`) | Unchanged until go-live (Phase 14) |
-| **Stage** (testing) | `stage` | Stable stage URL (step 2.4) | Supabase project `plos-stage` |
-| Other branches | any | Throw-away preview URLs | **None**: no database variables |
+| **Production** | `main` | `plos.cloud101.in` | Stays as it is until go-live |
+| **Stage** | `stage` | Your stage address (step 2.4) | New Supabase project `plos-stage` |
+| Any other branch | any | Temporary preview links | None |
 
-### 2.1 Make `main` the production branch without changing production
-`main` is behind `production-main`, so it must catch up **before** Vercel switches. Otherwise production would redeploy older code.
-1. Confirm nothing is pending on `production-main`: `git fetch` and check that `origin/production-main` is the commit production runs (Vercel → Deployments → Production).
-2. Fast-forward `main` to `production-main` (owner only): `git push origin origin/production-main:main`. This must be a fast-forward; if git refuses, stop and investigate. Never force.
-3. Vercel → Project → **Settings → Environments → Production → Branch Tracking** (older UI: **Settings → Git → Production Branch**) → set to `main` → Save.
-4. Check: Vercel redeploys production from `main` at the **same commit** that was live before. Open `plos.cloud101.in` and sign in. Nothing should have changed.
-5. From now on, `production-main` is frozen. Releases reach production only through the owner's `stage` → `main` pull requests.
+**Order:** 2.0 → 2.1 → 2.2 → 2.3 → 2.4 → 2.5. Section 2.6 is only for when you want to run jobs by hand.
 
-### 2.2 Create the Supabase stage project
-1. Supabase → **New project**: name `plos-stage`, region **Mumbai (ap-south-1)**, strong database password stored only in your password manager.
-2. **Turn off the Data API for the `public` schema** (Project Settings → Data API → remove `public` from exposed schemas, or disable the Data API). The app uses Prisma only; this stops Supabase's auto-generated REST API from exposing tables (DATABASE §14).
-3. Project → **Connect** → **ORMs → Prisma**, and copy the two connection strings:
-   - `DATABASE_URL` = **transaction pooler** (port `6543`) with `?pgbouncer=true&connection_limit=1` appended;
-   - `DIRECT_URL` = **direct / session** connection (port `5432`).
-   Keep them only in the password manager and Vercel. Never in a file in the repo or on the corporate PC.
+### 2.0 First: find out what production uses
+The old database is a **cloud** Supabase project, not only a local Docker one. The project ID is `vgvlbjyongfpuevdytew` and it's in the Sydney region.
 
-### 2.3 Load the schema into the stage database
-Since Phase 2.4 the schema comes only from the migrations in `plos-app/prisma/migrations` (`0001_baseline` + later ones), applied by the CI job **Migrate stage database** on every push to `stage`. No database connection from the corporate PC is needed.
-1. **Only if the stage database already has tables** (e.g. loaded earlier with generated SQL): Supabase (`plos-stage`) → **SQL Editor** → run, after checking the project name in the header:
-   `DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role; GRANT ALL ON SCHEMA public TO postgres;`
-   Stage holds test data only (PRD D11); this deletes all of it.
-2. Supabase → **Connect** → copy the **Session pooler** string (host `aws-0-ap-south-1.pooler.supabase.com`, port `5432`, user `postgres.<project-ref>`). The direct host is IPv6-only and GitHub runners can't reach it.
-3. GitHub → repo **Settings → Secrets and variables → Actions → New repository secret**: name `DIRECT_URL_STAGING`, value = the Session pooler string with the database password filled in.
-4. Push to `stage` (or Actions → latest CI run on `stage` → **Re-run all jobs**). The **Migrate stage database** job runs `prisma migrate deploy`; until the secret exists it only prints a skip message.
-5. Check: Supabase → Table Editor → `_prisma_migrations` lists every migration folder, and no table shows the "RLS disabled" warning.
+1. **Find the old project.** Open `https://supabase.com/dashboard/project/vgvlbjyongfpuevdytew`. Try each account you may have used (Gmail, GitHub, office email).
+2. **See what production points to.** In Vercel, open the project → **Settings → Environment Variables**. Look at the **Production** value of `DATABASE_URL`, but only the part after `@`.
+   - Contains `vgvlbjyongfpuevdytew` → production uses the old Supabase project.
+   - Contains `neon.tech` → production uses a Neon database instead.
+3. **Open `plos.cloud101.in` and sign in.**
+   - **Works:** good. Leave production alone.
+   - **Doesn't work** and the project is **paused**: press **Restore** in Supabase. Paused free projects can only be restored for a limited time.
+   - **Doesn't work** and the project is **gone**: production v1 is retired. Nothing is lost for v2: it starts with a fresh database, and your real data comes back in through imports during onboarding. Tell the agent, so this guide and the plan can be updated.
 
-Never run `prisma db push`, `migrate reset` or `scripts/db/migrate-hosted.ps1` against stage or production.
+> **Free plan limit:** Supabase allows 2 active free projects. The old project plus `plos-stage` uses both. Production v2 gets its own project at go-live (Phase 14). An unused free project pauses after about a week; just restore it when you need it.
 
-### 2.4 Configure the stage website on Vercel
-1. Vercel → Project → **Settings → Environment Variables**. For each variable below choose **Preview**, then **"Select a custom Preview branch" → `stage`**:
+**Check:** you know which database production uses and whether it works.
 
-| Variable | Value |
+### 2.1 Make `main` the production branch
+Right now Vercel publishes production from `production-main`. We switch it to `main` **without changing what's live**. `main` must first catch up with `production-main`; otherwise production would go back to older code.
+
+1. In Vercel, open **Deployments** and filter by **Production**. Note the commit ID of the live deployment.
+2. In a terminal in `C:\PLOS`, run:
+   `git fetch`
+   `git log -1 origin/production-main`
+   The commit ID must match the one from step 1. If it doesn't, stop and ask the agent.
+3. Move `main` up to the same commit:
+   `git push origin origin/production-main:main`
+   If git refuses, stop and ask. Never use "force".
+4. In Vercel, open **Settings → Environments → Production → Branch Tracking** and set it to `main`. On the older screen this is **Settings → Git → Production Branch**.
+5. Vercel redeploys production from `main`. It's the same code as before.
+6. From now on, don't use `production-main` any more. New work reaches production only through a pull request from `stage` into `main`.
+
+**Check:** `plos.cloud101.in` opens and works exactly as before.
+
+### 2.2 Create the stage database (Supabase)
+1. In Supabase, click **New project**:
+   - **Name:** `plos-stage`
+   - **Region:** Mumbai (`ap-south-1`)
+   - **Database password:** let Supabase generate a strong one. Save it in your password manager.
+2. Switch off Supabase's automatic API, because the app doesn't use it and it could expose tables. Go to **Project Settings → Data API** and either remove `public` from the exposed schemas or turn the Data API off.
+3. Click **Connect** at the top of the project. Copy two addresses into your password manager, with your database password filled in where it says `[YOUR-PASSWORD]`:
+   - **Transaction pooler** (port `6543`): add `?pgbouncer=true&connection_limit=1` to the end. This is your **`DATABASE_URL`**.
+   - **Session pooler** (port `5432`, address starts with `aws-0-ap-south-1.pooler.supabase.com`). This is your **`DIRECT_URL`**.
+
+**Check:** both addresses are saved in your password manager and nowhere else.
+
+### 2.3 Let GitHub create the tables
+GitHub builds the database tables for you on every push to `stage`. It only needs the database address.
+
+1. In GitHub, open the PLOS repo → **Settings → Secrets and variables → Actions → New repository secret**.
+   - **Name:** `DIRECT_URL_STAGING`
+   - **Value:** the **Session pooler** address from step 2.2.
+2. Open the **Actions** tab, then the latest run on `stage`, and click **Re-run all jobs**.
+3. Wait for the job **Migrate stage database** to turn green. Before the secret existed, this job only printed "not configured".
+
+**Only if the stage database already had tables from an earlier try:** clear it first. In Supabase (make sure the header says `plos-stage`), open **SQL Editor** and run:
+`DROP SCHEMA public CASCADE; CREATE SCHEMA public; GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role; GRANT ALL ON SCHEMA public TO postgres;`
+This deletes everything in stage, which only ever holds test data. Then repeat step 2.
+
+**Never** run `prisma db push`, `prisma migrate reset` or `scripts/db/migrate-hosted.ps1` against stage or production.
+
+**Check:** in Supabase `plos-stage`, open **Table Editor**:
+- the `_prisma_migrations` table lists every migration;
+- no table shows an "RLS disabled" warning.
+
+### 2.4 Set up the stage website (Vercel)
+**A. Choose the stage address**
+- **Simple:** Vercel's own branch address, `https://<project>-git-stage-<team>.vercel.app`. You can find it on any `stage` deployment, and it never changes.
+- **Nicer (recommended):**
+  1. In Vercel, open **Settings → Domains** and add `stage.wishveshujawane.in`.
+  2. Set **Git Branch** to `stage`.
+  3. Add the CNAME record Vercel shows at your domain provider.
+
+**B. Add the settings.** Open **Settings → Environment Variables**. For each row, select **Preview**, choose **"Select a custom Preview branch"** and enter `stage`.
+
+| Name | Value |
 |---|---|
-| `DATABASE_URL`, `DIRECT_URL` | From step 2.2 (stage project) |
-| `APP_URL`, `NEXT_PUBLIC_APP_URL` | The stage URL from step 2.4.3 (`https://…`, no trailing slash). Used in reset-email links and the CSRF check |
-| `CRON_SECRET` | A **new** random value (e.g. `openssl rand -base64 32`). Never reuse production values |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Needed for password-reset emails on stage; without them the link is never sent |
-| AI provider variables | Only when an AI feature needs testing; Portkey values from Phase 10 |
+| `DATABASE_URL` | Transaction pooler address (step 2.2) |
+| `DIRECT_URL` | Session pooler address (step 2.2) |
+| `APP_URL` | Your stage address from A, starting with `https://`, no `/` at the end |
+| `NEXT_PUBLIC_APP_URL` | Same as `APP_URL` |
+| `APP_SECRET` | A new random value, **at least 32 characters**. Use your password manager's generator (letters and numbers). Needed for access tokens |
+| `CRON_SECRET` | Another new random value, **at least 16 characters**. Needed to run jobs (step 2.6) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | From Resend. Without them, "forgot password" emails aren't sent. You can add these later |
 
-Since Phase 3 the stage site no longer uses `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `AUTH_TRUST_HOST` or `RESET_SECRET`; delete them from the stage Preview variables. The first visit to an empty stage database shows **Create account** (the single owner).
+**Rules for secrets:**
+- Never reuse a production value on stage.
+- Never reuse the same random value for two settings.
 
-2. **Check the generic Preview variables** (Preview, all branches): they must **not** contain any production database URL or production secret. Remove any that do, so throw-away branch previews have no database.
-3. **Stable stage URL.** Either:
-   - **Built-in:** Vercel's branch URL `https://<project>-git-stage-<team>.vercel.app` (shown on any `stage` deployment) is stable across pushes; or
-   - **Custom (recommended):** Settings → **Domains** → Add e.g. `stage.wishveshujawane.in` → set **Git Branch** = `stage` → add the CNAME record Vercel shows at your DNS provider.
+**C. Remove old settings** from the stage Preview variables. They are no longer used:
+- `NEXTAUTH_URL`
+- `NEXTAUTH_SECRET`
+- `AUTH_TRUST_HOST`
+- `RESET_SECRET`
 
-   Use the chosen URL in `APP_URL` / `NEXT_PUBLIC_APP_URL`.
-4. **Deployment Protection:** keep Vercel Authentication on for previews, so only you can open the stage site. Later phases that need machine access to stage (planner sync tests, cron calls) use Vercel's *Protection Bypass for Automation* secret; it's added when needed.
-5. Redeploy: push any commit to `stage` (or Vercel → Deployments → latest `stage` → Redeploy).
+**D. Check the general Preview settings** (the ones for **all** preview branches). They must **not** contain a production database address or any production secret. Delete any that do.
 
-### 2.5 Verify
-1. Open the stage URL; it serves the latest `stage` commit.
-2. Create a test account on stage and add a test task.
-3. Supabase `plos-stage` → Table Editor → the user and task rows exist there.
-4. Production (`plos.cloud101.in`) shows none of that data and runs the same commit as before.
-5. CI: the **Migrate stage database** job succeeded after the last push (§2.3). No production secret is ever added to GitHub until go-live.
+**E. Keep the stage site private.** Leave **Deployment Protection → Vercel Authentication** on, so only you can open it.
 
-### 2.6 Run scheduled jobs by hand (stage)
-Stage has no scheduler (ARCHITECTURE §16.4). To run the due jobs (daily upkeep, hourly nudges), call the tick with the **stage** `CRON_SECRET`:
+**F. Redeploy.** Push any commit to `stage`, or go to **Deployments**, open the latest `stage` deployment and click **Redeploy**.
 
-```powershell
-$h = @{ Authorization = "Bearer $env:STAGE_CRON_SECRET" }  # add x-vercel-protection-bypass while Deployment Protection is on
-Invoke-RestMethod -Method Post -Uri "https://<stage-url>/api/cron/tick" -Headers $h
-```
+### 2.5 Check that it all works
+1. Open your stage address. Because the database is new, you'll see **Create account**: you are the only user.
+2. Create your test account and add a test task.
+3. In Supabase `plos-stage`, open **Table Editor**: the user and the task are there.
+4. Open `plos.cloud101.in`: the test task is **not** there, and production looks the same as before.
+5. In GitHub **Actions**, the last run on `stage` is green.
 
-- The reply is `202 { accepted: true }`; the jobs run after it. Supabase `plos-stage` → `job_runs` shows one row per run (`tick:…`, `upkeep:<date>`, `nudges:<user>:<date>T<hour>`).
-- Calling it again in the same period does nothing new: each job runs once per key. A failed run is retried by the next calls (3 attempts at most).
+**If something fails**, tell the agent which step and what you saw. Never paste passwords or connection strings into the chat.
+
+### 2.6 Run the scheduled jobs by hand (stage only)
+Stage has no automatic scheduler. To run the jobs (daily clean-up, nudge checks), call the "tick" address yourself.
+
+1. In Vercel, open **Settings → Deployment Protection** and create a **Protection Bypass for Automation** secret (this lets a script past the login wall).
+2. In PowerShell, set both secrets for this window only:
+   `$env:STAGE_CRON_SECRET = "<your stage CRON_SECRET>"`
+   `$env:STAGE_BYPASS = "<your bypass secret>"`
+3. Run:
+   ```powershell
+   $h = @{ Authorization = "Bearer $env:STAGE_CRON_SECRET"; "x-vercel-protection-bypass" = $env:STAGE_BYPASS }
+   Invoke-RestMethod -Method Post -Uri "https://<your-stage-address>/api/cron/tick" -Headers $h
+   ```
+4. The reply should be `accepted: true`. The jobs run just after the reply.
+
+**Check:** in Supabase `plos-stage`, the `job_runs` table has new rows:
+- `tick:…`
+- `upkeep:<date>`
+- `nudges:<user>:<date>T<hour>`
+
+**Good to know:**
+- Running it again within the same hour or day does nothing new. Each job runs once per period.
+- If a job failed, the next call retries it, 3 times at most.
