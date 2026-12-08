@@ -190,3 +190,20 @@ export function canMove(b: Pick<PlanBlock, "locked" | "movable">, by: "user" | "
 /** Minutes a task takes on the timeline: its estimate (or the default), in 5-minute steps. */
 export const taskMinutes = (minutes: number | null) =>
   roundUp(minutes && minutes > 0 ? minutes : DEFAULT_TASK_MINUTES);
+
+interface NowBlock {
+  startMin: number;
+  endMin: number;
+  containerId: string | null;
+  done: boolean;
+}
+
+/** The block happening now and the next one after it (FR-PLN-07). Tasks inside focus blocks don't count. */
+export function nowAndNext<T extends NowBlock>(blocks: readonly T[], nowMin: number) {
+  const top = blocks
+    .filter((b) => !b.containerId && !b.done)
+    .sort((a, b) => a.startMin - b.startMin);
+  const now = top.find((b) => b.startMin <= nowMin && nowMin < b.endMin) ?? null;
+  const next = top.find((b) => b !== now && b.startMin >= (now?.endMin ?? nowMin)) ?? null;
+  return { now, next };
+}
