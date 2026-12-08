@@ -29,10 +29,10 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.rankingFeedback.deleteMany({ where: { userId } });
   await p.task.deleteMany({ where: { userId } });
   await p.timeBlock.deleteMany({ where: { userId } });
-  await p.timeBlockTemplate.deleteMany({ where: { userId } });
+  await p.templateBlock.deleteMany({ where: { userId } });
   await p.habitLog.deleteMany({ where: { userId } });
   await p.habit.deleteMany({ where: { userId } });
-  await p.dailyPlan.deleteMany({ where: { userId } });
+  await p.dailyEntry.deleteMany({ where: { userId } });
   await p.journal.deleteMany({ where: { userId } });
   await p.healthLog.deleteMany({ where: { userId } });
   await p.learningItem.deleteMany({ where: { userId } });

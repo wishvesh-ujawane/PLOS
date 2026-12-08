@@ -10,6 +10,8 @@
  * Designed to stay under ~1500 tokens — tight enough to inject every turn,
  * rich enough to feel personal.
  */
+import { todayIst as isoToday } from "@/lib/dates";
+import { workModeForDate, type WeekdayWorkModes } from "@/lib/planning";
 import { fromDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { todayIsoIst } from "@/lib/utils";
@@ -63,7 +65,7 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
   const [user, goals, tasks, projects, habits, habitLogs, journal, memories] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: { firstName: true, email: true, workMode: true },
+      select: { firstName: true, email: true, workModeByWeekday: true },
     }),
     prisma.goal.findMany({
       where: { userId, archivedAt: null, completedAt: null },
@@ -129,7 +131,10 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
 
   // User
   const displayName = user?.firstName?.trim() || user?.email?.split("@")[0] || "the user";
-  lines.push(`User: ${displayName}${user?.workMode ? ` (mode: ${user.workMode})` : ""}`);
+  const mode = user
+    ? workModeForDate(isoToday(), user.workModeByWeekday as WeekdayWorkModes)
+    : null;
+  lines.push(`User: ${displayName}${mode ? ` (mode: ${mode})` : ""}`);
   lines.push(`Today (IST): ${fmtDate(todayIst())}`);
 
   // Memories

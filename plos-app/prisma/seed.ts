@@ -18,6 +18,7 @@ import bcrypt from "bcryptjs";
 import { createPrismaClient } from "@/lib/prisma-client";
 import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
+import { STARTER_TEMPLATES } from "@/server/planning/rules";
 
 const prisma = createPrismaClient(process.env.DATABASE_URL ?? "");
 
@@ -60,11 +61,11 @@ function plusDays(n: number): Date {
 async function wipeDemoUserData(userId: string) {
   // Order matters — children before parents (FK)
   await prisma.timeBlock.deleteMany({ where: { userId } });
-  await prisma.timeBlockTemplate.deleteMany({ where: { userId } });
+  await prisma.templateBlock.deleteMany({ where: { userId } });
   await prisma.task.deleteMany({ where: { userId } });
   await prisma.habitLog.deleteMany({ where: { userId } });
   await prisma.habit.deleteMany({ where: { userId } });
-  await prisma.dailyPlan.deleteMany({ where: { userId } });
+  await prisma.dailyEntry.deleteMany({ where: { userId } });
   await prisma.journal.deleteMany({ where: { userId } });
   await prisma.healthLog.deleteMany({ where: { userId } });
   await prisma.learningItem.deleteMany({ where: { userId } });
@@ -90,7 +91,6 @@ async function main() {
       firstName: "Demo",
       lastName: "User",
       passwordHash,
-      workMode: "WFH",
     },
   });
   console.log(`   ✓ user      ${user.email}`);
@@ -564,174 +564,16 @@ async function main() {
   }
   console.log(`   ✓ journal   ${journals.length} entries`);
 
-  // 10. Daily plan for today ──────────────────────────────────────────────────
-  await prisma.dailyPlan.create({
-    data: {
-      userId: user.id,
-      date: today(),
-      workMode: "WFH",
-      topPriorities: ["Wire AI multi-provider client", "Draft Q3 OKR document", "30 min workout"],
-      morningNote: "Focus on AI module today. Energy is high. Coffee is on.",
-      aiNudge:
-        "Good morning, Demo. Your top priority is shipping the AI client — block 90 min of deep work this morning before meetings.",
-    },
+  // 10. Today's entry and the starter routine (DATABASE §6.13, §6.16) ─────────
+  await prisma.dailyEntry.create({
+    data: { userId: user.id, date: today(), oneThing: "Wire the AI multi-provider client" },
   });
-  console.log("   ✓ daily-plan today");
-
-  // 11. TimeBlock templates per work mode ─────────────────────────────────────
-  await prisma.timeBlockTemplate.createMany({
-    data: [
-      {
-        userId: user.id,
-        workMode: "WFH",
-        isDefault: true,
-        slots: [
-          {
-            id: "s1",
-            title: "Morning ritual",
-            startMin: 360,
-            endMin: 420,
-            kind: "RITUAL",
-            flex: false,
-          },
-          {
-            id: "s2",
-            title: "Deep work",
-            startMin: 420,
-            endMin: 600,
-            kind: "DEEP_WORK",
-            flex: true,
-          },
-          { id: "s3", title: "Lunch", startMin: 720, endMin: 780, kind: "MEAL", flex: false },
-          {
-            id: "s4",
-            title: "Admin + email",
-            startMin: 780,
-            endMin: 840,
-            kind: "ADMIN",
-            flex: true,
-          },
-          {
-            id: "s5",
-            title: "Deep work",
-            startMin: 840,
-            endMin: 1020,
-            kind: "DEEP_WORK",
-            flex: true,
-          },
-          {
-            id: "s6",
-            title: "Exercise",
-            startMin: 1080,
-            endMin: 1140,
-            kind: "EXERCISE",
-            flex: true,
-          },
-          {
-            id: "s7",
-            title: "Evening journal",
-            startMin: 1320,
-            endMin: 1350,
-            kind: "RITUAL",
-            flex: false,
-          },
-        ],
-      },
-      {
-        userId: user.id,
-        workMode: "WFO",
-        isDefault: true,
-        slots: [
-          {
-            id: "s1",
-            title: "Morning ritual",
-            startMin: 360,
-            endMin: 420,
-            kind: "RITUAL",
-            flex: false,
-          },
-          { id: "s2", title: "Commute", startMin: 480, endMin: 540, kind: "COMMUTE", flex: false },
-          { id: "s3", title: "Work", startMin: 540, endMin: 720, kind: "DEEP_WORK", flex: true },
-          { id: "s4", title: "Lunch", startMin: 750, endMin: 810, kind: "MEAL", flex: false },
-          { id: "s5", title: "Work", startMin: 810, endMin: 1050, kind: "DEEP_WORK", flex: true },
-          {
-            id: "s6",
-            title: "Commute",
-            startMin: 1050,
-            endMin: 1110,
-            kind: "COMMUTE",
-            flex: false,
-          },
-          {
-            id: "s7",
-            title: "Evening journal",
-            startMin: 1320,
-            endMin: 1350,
-            kind: "RITUAL",
-            flex: false,
-          },
-        ],
-      },
-      {
-        userId: user.id,
-        workMode: "SATURDAY",
-        isDefault: true,
-        slots: [
-          { id: "s1", title: "Sleep in", startMin: 0, endMin: 480, kind: "SLEEP", flex: false },
-          {
-            id: "s2",
-            title: "Long workout",
-            startMin: 540,
-            endMin: 660,
-            kind: "EXERCISE",
-            flex: true,
-          },
-          {
-            id: "s3",
-            title: "Personal project",
-            startMin: 720,
-            endMin: 900,
-            kind: "PERSONAL",
-            flex: true,
-          },
-          {
-            id: "s4",
-            title: "Date night",
-            startMin: 1140,
-            endMin: 1320,
-            kind: "PERSONAL",
-            flex: false,
-          },
-        ],
-      },
-      {
-        userId: user.id,
-        workMode: "SUNDAY",
-        isDefault: true,
-        slots: [
-          { id: "s1", title: "Sleep in", startMin: 0, endMin: 480, kind: "SLEEP", flex: false },
-          {
-            id: "s2",
-            title: "Family time",
-            startMin: 540,
-            endMin: 720,
-            kind: "PERSONAL",
-            flex: false,
-          },
-          {
-            id: "s3",
-            title: "Weekly review",
-            startMin: 1020,
-            endMin: 1140,
-            kind: "ADMIN",
-            flex: false,
-          },
-          { id: "s4", title: "Read", startMin: 1200, endMin: 1320, kind: "LEARNING", flex: true },
-        ],
-      },
-    ],
+  await prisma.templateBlock.createMany({
+    data: (Object.keys(STARTER_TEMPLATES) as Array<keyof typeof STARTER_TEMPLATES>).flatMap(
+      (workMode) => STARTER_TEMPLATES[workMode].map((b) => ({ userId: user.id, workMode, ...b })),
+    ),
   });
-  console.log("   ✓ templates 4 (WFH, WFO, SATURDAY, SUNDAY)");
+  console.log("   ✓ routine   starter templates for WFH, WFO, SATURDAY, SUNDAY");
 
   console.log("\n🌱 Done.");
   console.log(`   Login:    ${DEMO_EMAIL} / ${DEMO_PASSWORD}`);

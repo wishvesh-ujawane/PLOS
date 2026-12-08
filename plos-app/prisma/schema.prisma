@@ -130,7 +130,6 @@ enum BlockSource {
   TEMPLATE
   MANUAL
   AI
-  CALENDAR
 }
 
 enum BacklogStatus {
@@ -296,33 +295,31 @@ model User {
   aiProvider         String?   @map("ai_provider")
   onboardedAt        DateTime? @map("onboarded_at") @db.Timestamptz(3)
   /// v1 single work mode; replaced by `workModeByWeekday` in the Planning rebuild (Phase 7).
-  workMode           WorkMode  @default(WFH) @map("work_mode")
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
 
-  projects           Project[]
-  tasks              Task[]
-  habits             Habit[]
-  habitLogs          HabitLog[]
-  journals           Journal[]
-  dailyEntries       DailyEntry[]
-  focuses            Focus[]
-  visions            Vision[]
-  dailyPlans         DailyPlan[]
-  goals              Goal[]
-  inboxItems         InboxItem[]
-  healthLogs         HealthLog[]
-  learningItems      LearningItem[]
-  timeBlocks         TimeBlock[]
-  timeBlockTemplates TimeBlockTemplate[]
-  backlogItems       BacklogItem[]
-  chatSessions       ChatSession[]
-  chatMessages       ChatMessage[]
-  aiMemories         AiMemory[]
-  nudges             Nudge[]
+  projects       Project[]
+  tasks          Task[]
+  habits         Habit[]
+  habitLogs      HabitLog[]
+  journals       Journal[]
+  dailyEntries   DailyEntry[]
+  focuses        Focus[]
+  visions        Vision[]
+  goals          Goal[]
+  inboxItems     InboxItem[]
+  healthLogs     HealthLog[]
+  learningItems  LearningItem[]
+  timeBlocks     TimeBlock[]
+  templateBlocks TemplateBlock[]
+  backlogItems   BacklogItem[]
+  chatSessions   ChatSession[]
+  chatMessages   ChatMessage[]
+  aiMemories     AiMemory[]
+  nudges         Nudge[]
 
   // ADL #38 (2026-06-22): Finance Tracker back-relations.
   financeAccounts     FinanceAccount[]
@@ -427,8 +424,9 @@ model Project {
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
 
-  tasks      Task[]
-  timeBlocks TimeBlock[]
+  tasks          Task[]
+  timeBlocks     TimeBlock[]
+  templateBlocks TemplateBlock[]
 
   @@index([userId, stage])
   @@index([pillarId])
@@ -537,9 +535,10 @@ model Habit {
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
 
-  logs       HabitLog[]
-  timeBlocks TimeBlock[]
-  goals      Goal[]
+  logs           HabitLog[]
+  timeBlocks     TimeBlock[]
+  templateBlocks TemplateBlock[]
+  goals          Goal[]
 
   @@index([userId, archivedAt])
   @@index([pillarId])
@@ -583,46 +582,30 @@ model Journal {
 }
 
 /// One row per IST day (DATABASE §6.13): One Thing, what I did, off track,
-/// mood and energy, and the day's work mode. Replaces v1 DailyPlan in Phase 7.
+/// mood and energy, the day's work mode and planning state (FR-PLN-03, FR-PLN-10).
 /// CHECKs (raw SQL): mood and energy 1–5.
 model DailyEntry {
-  id             String    @id @default(cuid())
-  userId         String    @map("user_id")
-  date           DateTime  @db.Date
-  oneThing       String?   @map("one_thing")
-  oneThingDoneAt DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
-  did            String?
-  offTrack       String?   @map("off_track")
-  mood           Int?      @db.SmallInt
-  energy         Int?      @db.SmallInt
-  workMode       WorkMode? @map("work_mode")
-  planCreatedAt  DateTime? @map("plan_created_at") @db.Timestamptz(3)
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  date            DateTime  @db.Date
+  oneThing        String?   @map("one_thing")
+  oneThingDoneAt  DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
+  did             String?
+  offTrack        String?   @map("off_track")
+  mood            Int?      @db.SmallInt
+  energy          Int?      @db.SmallInt
+  workMode        WorkMode? @map("work_mode")
+  planCreatedAt   DateTime? @map("plan_created_at") @db.Timestamptz(3)
+  planEditedAt    DateTime? @map("plan_edited_at") @db.Timestamptz(3)
+  dayStartedAt    DateTime? @map("day_started_at") @db.Timestamptz(3)
+  dayStartSkipped Boolean   @default(false) @map("day_start_skipped")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
   @@map("daily_entries")
-}
-
-// ─── Daily Plan ───────────────────────────────────────────────────────────────
-
-model DailyPlan {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date          DateTime @db.Date
-  workMode      WorkMode
-  topPriorities Json     @default("[]") // string[] of task ids or freeform strings
-  morningNote   String?
-  eveningNote   Json? // { wentWell, blockers, tomorrow }
-  aiNudge       String? // PLOS daily greeting, cached once per day
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@unique([userId, date])
-  @@index([userId, date(sort: Desc)])
 }
 
 // --- Goals --------------------------------------------------------------------
@@ -739,54 +722,71 @@ model LearningItem {
 }
 
 // --- Time Blocks --------------------------------------------------------------
-// Daily plans materialise concrete TimeBlock rows for a date.
-// Templates store the per-WorkMode default day (one row per slot).
-// AI re-plan uses the lex + locked flags to decide what can move.
 
-model TimeBlock {
-  id             String      @id @default(cuid())
-  userId         String
-  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date           DateTime    @db.Date
-  // Minutes from start of local day (0-1439). Avoids timezone math everywhere.
-  startMin       Int
-  endMin         Int
-  title          String
-  kind           BlockKind   @default(DEEP_WORK)
-  color          String? // hex override; otherwise derived from kind
-  notes          String?
-  flex           Boolean     @default(true) // movable by AI re-plan
-  locked         Boolean     @default(false) // never move (calendar meeting, etc.)
-  completed      Boolean     @default(false)
-  source         BlockSource @default(MANUAL)
-  // Optional links
-  projectId      String?
-  project        Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  taskId         String?
-  task           Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  habitId        String?
-  habit          Habit?      @relation(fields: [habitId], references: [id], onDelete: SetNull)
-  templateSlotId String? // origin slot id (if generated from a template)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+/// The routine (DATABASE §6.16, FR-PLN-02): one row per block in a work mode's default day.
+/// CHECKs (raw SQL): 0 ≤ start < end ≤ 1440; not locked and movable at once.
+model TemplateBlock {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  workMode  WorkMode  @map("work_mode")
+  startMin  Int       @map("start_min") @db.SmallInt
+  endMin    Int       @map("end_min") @db.SmallInt
+  title     String
+  kind      BlockKind
+  movable   Boolean   @default(true)
+  locked    Boolean   @default(false)
+  habitId   String?   @map("habit_id")
+  projectId String?   @map("project_id")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, date])
-  @@index([userId, date, startMin])
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit   Habit?   @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  timeBlocks TimeBlock[]
+
+  @@index([userId, workMode, startMin])
+  @@index([habitId])
+  @@index([projectId])
+  @@map("template_blocks")
 }
 
-model TimeBlockTemplate {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workMode  WorkMode
-  // Slots stored as JSON for compactness; each: {id,title,startMin,endMin,kind,flex,projectId?,habitId?,color?,notes?}
-  slots     Json     @default("[]")
-  isDefault Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+/// A day's blocks (DATABASE §6.17), copied from the template once (FR-PLN-03).
+/// Overlaps are allowed and flagged by the app. Finishing a block or its task completes both.
+/// CHECKs (raw SQL): 0 ≤ start < end ≤ 1440; not locked and movable at once.
+model TimeBlock {
+  id              String      @id @default(cuid())
+  userId          String      @map("user_id")
+  date            DateTime    @db.Date
+  startMin        Int         @map("start_min") @db.SmallInt
+  endMin          Int         @map("end_min") @db.SmallInt
+  title           String
+  kind            BlockKind
+  movable         Boolean     @default(true)
+  locked          Boolean     @default(false)
+  doneAt          DateTime?   @map("done_at") @db.Timestamptz(3)
+  source          BlockSource @default(MANUAL)
+  templateBlockId String?     @map("template_block_id")
+  taskId          String?     @map("task_id")
+  habitId         String?     @map("habit_id")
+  projectId       String?     @map("project_id")
+  notes           String?
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([userId, workMode])
-  @@index([userId])
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateBlock TemplateBlock? @relation(fields: [templateBlockId], references: [id], onDelete: SetNull)
+  task          Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  habit         Habit?         @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date, startMin])
+  @@index([taskId])
+  @@index([templateBlockId])
+  @@index([habitId])
+  @@index([projectId])
+  @@map("time_blocks")
 }
 
 // --- Backlog ------------------------------------------------------------------

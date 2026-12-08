@@ -181,6 +181,29 @@ export async function listTasks(
   };
 }
 
+/**
+ * Open tasks in the Today view for `date` (overdue, due or planned that day), in
+ * Today order, leaving out `excludeIds`. Used by planning (FR-PLN-05..06, FR-PLN-10).
+ */
+export async function todayTasks(
+  userId: string,
+  date: string,
+  options: { excludeIds?: string[]; limit?: number } = {},
+): Promise<TaskDto[]> {
+  const rows = await prisma.task.findMany({
+    where: {
+      userId,
+      ...viewWhere("TODAY", date),
+      ...(options.excludeIds?.length ? { id: { notIn: options.excludeIds } } : {}),
+    },
+    orderBy: viewOrder("TODAY"),
+    include: LIST_INCLUDE,
+    take: options.limit ?? 20,
+  });
+  const now = new Date();
+  return rows.map((t) => toTaskDto(t, date, now));
+}
+
 async function ownedTask(userId: string, id: string): Promise<TaskWithRelations> {
   const task = await prisma.task.findFirst({ where: { id, userId }, include: LIST_INCLUDE });
   if (!task) throw new AppError("NOT_FOUND", TASK_NOT_FOUND);
@@ -298,7 +321,11 @@ export async function completeTask(
       data: { completedAt: now },
     });
     if (claimed.count !== 1) return null;
-    await tx.timeBlock.updateMany({ where: { userId, taskId: id }, data: { completed: true } });
+    // Finishing a task finishes its time blocks too (FR-PLN-05).
+    await tx.timeBlock.updateMany({
+      where: { userId, taskId: id, doneAt: null },
+      data: { doneAt: now },
+    });
 
     const next = nextRepeatDate(
       existing.repeatRule,
@@ -357,13 +384,19 @@ export async function completeTask(
   };
 }
 
-/** Undoes "done". A repeat created on completion stays (the owner can delete it). */
+/** Undoes "done" and reopens its time blocks. A repeat created on completion stays (the owner can delete it). */
 export async function uncompleteTask(userId: string, id: string): Promise<TaskDto> {
   await ownedTask(userId, id);
-  await prisma.task.updateMany({
-    where: { id, userId, completedAt: { not: null } },
-    data: { completedAt: null },
-  });
+  await prisma.$transaction([
+    prisma.task.updateMany({
+      where: { id, userId, completedAt: { not: null } },
+      data: { completedAt: null },
+    }),
+    prisma.timeBlock.updateMany({
+      where: { userId, taskId: id, doneAt: { not: null } },
+      data: { doneAt: null },
+    }),
+  ]);
   return toTaskDto(await ownedTask(userId, id), todayIst());
 }
 

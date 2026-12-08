@@ -250,6 +250,7 @@ describe("complete", () => {
         startMin: 540,
         endMin: 600,
         title: "write",
+        kind: "DEEP_WORK",
       },
     });
     const params = { id: task.id };
@@ -261,12 +262,12 @@ describe("complete", () => {
     expect(first.json.data.nextTask).toBeNull();
     const again = await call<{ task: Task }>(completeRoute, "/x", { method: "POST", params });
     expect(again.json.data.task.completedAt).toBe(first.json.data.task.completedAt);
-    expect(
-      (await prisma.timeBlock.findFirstOrThrow({ where: { taskId: task.id } })).completed,
-    ).toBe(true);
+    const block = () => prisma.timeBlock.findFirstOrThrow({ where: { taskId: task.id } });
+    expect((await block()).doneAt).not.toBeNull();
 
     const undone = await call<Task>(uncompleteRoute, "/x", { method: "POST", params });
     expect(undone.json.data.completedAt).toBeNull();
+    expect((await block()).doneAt).toBeNull();
   });
 
   it("creates the next repeat once, with its subtasks reset", async () => {

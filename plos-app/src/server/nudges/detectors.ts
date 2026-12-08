@@ -87,14 +87,15 @@ const emptyPlan: Detector = {
   kind: "empty_plan",
   async run(ctx) {
     const date = toDbDate(ctx.today);
-    const [plan, blockCount] = await Promise.all([
-      prisma.dailyPlan.findUnique({
+    // Phase 7.6 turns this into the "Plan your day" nudge.
+    const [entry, blockCount] = await Promise.all([
+      prisma.dailyEntry.findUnique({
         where: { userId_date: { userId: ctx.userId, date } },
-        select: { topPriorities: true },
+        select: { oneThing: true },
       }),
-      prisma.timeBlock.count({ where: { userId: ctx.userId, date } }),
+      prisma.timeBlock.count({ where: { userId: ctx.userId, date, taskId: { not: null } } }),
     ]);
-    const priorityCount = Array.isArray(plan?.topPriorities) ? plan.topPriorities.length : 0;
+    const priorityCount = entry?.oneThing ? 1 : 0;
     return emptyPlanRule({ priorityCount, blockCount }, ctx);
   },
 };

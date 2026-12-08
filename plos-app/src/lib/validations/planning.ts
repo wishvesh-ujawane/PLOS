@@ -1,84 +1,77 @@
 import { z } from "zod";
-import { BlockKindEnum, BlockSourceEnum, WorkModeEnum } from "./timeBlock";
+import { isIsoDate } from "@/lib/dates";
+import { BLOCK_KINDS, DAY_MINUTES, WORK_MODES } from "@/lib/planning";
 
-const minute = z.number().int().min(0).max(1440);
+/** Planning (API §7.8, §4). Unknown fields are rejected. */
+const id = z.string().min(1);
+const minute = z
+  .number()
+  .int("Use whole minutes.")
+  .min(0, "Times run from midnight to midnight.")
+  .max(DAY_MINUTES, "Times run from midnight to midnight.");
+const title = z.string().trim().min(1, "Enter a title.").max(200, "Keep it under 200 characters.");
+const notes = z
+  .string()
+  .trim()
+  .max(2000, "Keep it under 2,000 characters.")
+  .transform((v) => v || null)
+  .nullable()
+  .optional();
 
-export const dayQuerySchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  workMode: WorkModeEnum.optional(),
+export const workModeSchema = z.enum(WORK_MODES);
+export const blockKindSchema = z.enum(BLOCK_KINDS);
+
+export const dateParamsSchema = z.object({
+  date: z.string().refine(isIsoDate, "Use a date like 2026-12-08."),
 });
+export const idParamsSchema = z.object({ id });
+export const workModeParamsSchema = z.object({ workMode: workModeSchema });
 
-export const mergedBlockSchema = z.object({
-  id: z.string().min(1),
-  templateSlotId: z.string().nullable(),
-  persistent: z.boolean(),
-  startMin: minute,
-  endMin: minute,
-  title: z.string(),
-  kind: BlockKindEnum,
-  color: z.string().nullable(),
-  notes: z.string().nullable(),
-  flex: z.boolean(),
-  locked: z.boolean(),
-  completed: z.boolean(),
-  source: BlockSourceEnum,
-  projectId: z.string().nullable(),
-  taskId: z.string().nullable(),
-  habitId: z.string().nullable(),
-});
-
-export const dayResponseSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  workMode: WorkModeEnum,
-  blocks: z.array(mergedBlockSchema),
-  topPriorities: z.array(z.string()),
-});
-
-export type DayResponse = z.infer<typeof dayResponseSchema>;
-export type MergedBlockResponse = z.infer<typeof mergedBlockSchema>;
-
-/* ──────────────────────────────────────────────────────────────────────── */
-/* AI planner-patch                                                          */
-/* ──────────────────────────────────────────────────────────────────────── */
-
-export const plannerPatchRequestSchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  message: z.string().trim().min(1).max(500),
-});
-
-export type PlannerPatchRequest = z.infer<typeof plannerPatchRequestSchema>;
-
-/** A single tool-call the AI may emit. Strict union so Ollama's output is
- *  forced into one of three narrow shapes — no free-form scheduling. */
-export const plannerPatchActionSchema = z.discriminatedUnion("type", [
-  z.object({
-    type: z.literal("add_block"),
-    title: z.string().trim().min(1).max(120),
+export const blockCreateSchema = z
+  .object({
     startMin: minute,
     endMin: minute,
-    kind: BlockKindEnum.optional().default("PERSONAL"),
-    notes: z.string().max(500).optional().nullable(),
-    reason: z.string().max(200).optional(),
-  }),
-  z.object({
-    type: z.literal("move_block"),
-    targetId: z.string().min(1), // either a TimeBlock id or `tpl:<slotId>`
+    title,
+    kind: blockKindSchema,
+    movable: z.boolean().optional(),
+    locked: z.boolean().optional(),
+    taskId: id.nullable().optional(),
+    habitId: id.nullable().optional(),
+    projectId: id.nullable().optional(),
+    notes,
+  })
+  .strict();
+
+export const blockUpdateSchema = blockCreateSchema
+  .partial()
+  .extend({ done: z.boolean().optional() })
+  .strict();
+
+export const scheduleTaskSchema = z
+  .object({ taskId: id, startMin: minute, endMin: minute })
+  .strict();
+
+export const workModeBodySchema = z.object({ workMode: workModeSchema }).strict();
+
+export const templateBlockCreateSchema = z
+  .object({
     startMin: minute,
     endMin: minute,
-    reason: z.string().max(200).optional(),
-  }),
-  z.object({
-    type: z.literal("set_priorities"),
-    priorities: z.array(z.string().trim().min(1).max(200)).min(1).max(3),
-    reason: z.string().max(200).optional(),
-  }),
-]);
+    title,
+    kind: blockKindSchema,
+    movable: z.boolean().optional(),
+    locked: z.boolean().optional(),
+    habitId: id.nullable().optional(),
+    projectId: id.nullable().optional(),
+  })
+  .strict();
 
-export type PlannerPatchAction = z.infer<typeof plannerPatchActionSchema>;
+export const templateBlockUpdateSchema = templateBlockCreateSchema.partial().strict();
 
-export const plannerPatchEnvelopeSchema = z.object({
-  reply: z.string().min(1).max(400),
-  actions: z.array(plannerPatchActionSchema).min(0).max(3),
-});
+export const templatesQuerySchema = z.object({ workMode: workModeSchema.optional() }).strict();
 
-export type PlannerPatchEnvelope = z.infer<typeof plannerPatchEnvelopeSchema>;
+export type BlockCreateInput = z.infer<typeof blockCreateSchema>;
+export type BlockUpdateInput = z.infer<typeof blockUpdateSchema>;
+export type ScheduleTaskInput = z.infer<typeof scheduleTaskSchema>;
+export type TemplateBlockCreateInput = z.infer<typeof templateBlockCreateSchema>;
+export type TemplateBlockUpdateInput = z.infer<typeof templateBlockUpdateSchema>;
