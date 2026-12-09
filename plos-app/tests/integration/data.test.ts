@@ -107,8 +107,10 @@ async function seed() {
       pillarId: health.id,
       habitId: habit.id,
       measure: "HABIT_STREAK",
-      milestones: [],
     },
+  });
+  await prisma.goalCriterion.create({
+    data: { userId, goalId: goal.id, text: "Walk 5 days a week", metAt: new Date() },
   });
   const project = await prisma.project.create({
     data: { userId, title: "Bakery site", businessId: business.id },

@@ -16,6 +16,7 @@ import {
   eveningCloseoutRule,
   focusCountRule,
   focusEndedRule,
+  goalCriteriaMetRule,
   inboxWaitingRule,
   keyDateRule,
   examDateRule,
@@ -52,6 +53,25 @@ const staleGoal: Detector = {
     });
     return staleGoalRule(
       goals.map((g) => ({ ...g, lastChangedOn: todayIst(g.updatedAt) })),
+      ctx,
+    );
+  },
+};
+
+const goalCriteriaMet: Detector = {
+  kind: "goal_criteria_met",
+  async run(ctx) {
+    const goals = await prisma.goal.findMany({
+      where: { userId: ctx.userId, archivedAt: null, completedAt: null, criteria: { some: {} } },
+      select: { id: true, title: true, criteria: { select: { metAt: true } } },
+    });
+    return goalCriteriaMetRule(
+      goals.map((g) => ({
+        id: g.id,
+        title: g.title,
+        met: g.criteria.filter((c) => c.metAt !== null).length,
+        total: g.criteria.length,
+      })),
       ctx,
     );
   },
@@ -286,6 +306,7 @@ const eveningCloseout: Detector = {
 
 export const DETECTORS: readonly Detector[] = [
   staleGoal,
+  goalCriteriaMet,
   brokenStreak,
   overdueTasks,
   emptyPlan,

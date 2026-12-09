@@ -31,6 +31,7 @@ import {
   type GoalStatus,
 } from "@/lib/goals";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { GoalCriteriaDialog, type GoalCriterion } from "./GoalCriteria";
 
 /** Mirrors `GoalDto` (src/server/goals/service.ts, API §7.6). */
 interface Goal {
@@ -49,7 +50,7 @@ interface Goal {
   plannerGoalKey: string | null;
   businessKpiId: string | null;
   healthMetric: HealthMetric | null;
-  milestones: string[];
+  criteria: GoalCriterion[];
   completedAt: string | null;
   archivedAt: string | null;
   status: GoalStatus | null;
@@ -80,8 +81,10 @@ export function GoalsPage() {
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<Goal | null>(null);
   const [deleting, setDeleting] = React.useState<Goal | null>(null);
+  const [criteriaFor, setCriteriaFor] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const today = todayIst();
+  const criteriaGoal = (goals.data ?? []).find((g) => g.id === criteriaFor) ?? null;
   const habitName = new Map((habits.data ?? []).map((h) => [h.id, h.title]));
 
   async function run(action: () => Promise<unknown>, message: string) {
@@ -136,6 +139,12 @@ export function GoalsPage() {
             <span>{HORIZON_LABELS[g.horizon]}</span>
             {g.targetDate ? <span>By {formatDay(g.targetDate, { today })}</span> : null}
             {measureText(g) ? <span>{measureText(g)}</span> : null}
+            {g.criteria.length > 0 ? (
+              <span>
+                {g.criteria.filter((c) => c.metAt !== null).length} of {g.criteria.length} criteria
+                met
+              </span>
+            ) : null}
           </>
         }
         meta={
@@ -163,6 +172,7 @@ export function GoalsPage() {
             </MenuTrigger>
             <MenuContent>
               <MenuItem onSelect={() => setEditing(g)}>Edit</MenuItem>
+              <MenuItem onSelect={() => setCriteriaFor(g.id)}>Criteria</MenuItem>
               <MenuItem
                 onSelect={() =>
                   void patch(g, { completed: !done }, done ? "Goal reopened" : "Goal completed")
@@ -249,6 +259,16 @@ export function GoalsPage() {
         onOpenChange={(open) => !open && setEditing(null)}
         goal={editing}
       />
+      <GoalCriteriaDialog
+        goal={criteriaGoal}
+        onClose={() => setCriteriaFor(null)}
+        onChanged={() => client.invalidateQueries({ queryKey: GOALS_KEY })}
+        onMarkDone={() => {
+          const g = criteriaGoal;
+          setCriteriaFor(null);
+          if (g) void patch(g, { completed: true }, "Goal completed");
+        }}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
@@ -281,6 +301,8 @@ interface GoalForm {
   currentValue: string;
   progress: string;
   description: string;
+  /** New goals only: "done when" criteria, one per line (F7). */
+  criteria: string;
 }
 
 function formFrom(g?: Goal | null): GoalForm {
@@ -311,6 +333,7 @@ function formFrom(g?: Goal | null): GoalForm {
         : "",
     progress: g ? String(g.progress) : "0",
     description: g?.description ?? "",
+    criteria: "",
   };
 }
 
@@ -363,9 +386,18 @@ function GoalFormDialog({
         ? { progress: Number(form.progress) || 0 }
         : {}),
     };
+    const criteria = form.criteria
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
     try {
       if (goal) await apiFetch(`/api/goals/${goal.id}`, { method: "PATCH", body });
-      else await apiFetch("/api/goals", { method: "POST", body, idempotencyKey: key });
+      else
+        await apiFetch("/api/goals", {
+          method: "POST",
+          body: { ...body, ...(criteria.length > 0 ? { criteria } : {}) },
+          idempotencyKey: key,
+        });
       await client.invalidateQueries({ queryKey: GOALS_KEY });
       notify(goal ? "Saved" : `Added '${form.title.trim()}'`);
       onOpenChange(false);
@@ -668,6 +700,23 @@ function GoalFormDialog({
             />
           )}
         </Field>
+        {goal ? null : (
+          <Field
+            label="Done when"
+            optional
+            hint="One per line. Tick each one as it becomes true."
+            error={Object.entries(fields).find(([k]) => k.startsWith("criteria"))?.[1]}
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={3}
+                value={form.criteria}
+                onChange={(e) => patch({ criteria: e.target.value })}
+              />
+            )}
+          </Field>
+        )}
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Dialog>

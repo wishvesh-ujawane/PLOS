@@ -39,6 +39,7 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
     model: "goal",
     refs: { pillarId: "pillars", habitId: "habits", businessKpiId: "business_kpis" },
   },
+  { table: "goal_criteria", model: "goalCriterion", refs: { goalId: "goals" } },
   { table: "projects", model: "project", refs: { pillarId: "pillars", businessId: "businesses" } },
   { table: "ai_actions", model: "aiAction", json: ["payload", "undoData"] },
   {
@@ -162,5 +163,5 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612101500_user_ai_model";
+export const EXPORT_SCHEMA_VERSION = "202612101600_goal_criteria";
 export const EXPORT_FORMAT = "plos-export";

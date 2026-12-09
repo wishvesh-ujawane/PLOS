@@ -1,5 +1,5 @@
 import "server-only";
-import type { Goal, HealthMetric } from "@/generated/prisma/client";
+import type { Goal, GoalCriterion, HealthMetric } from "@/generated/prisma/client";
 import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -34,7 +34,8 @@ export interface GoalDto {
   plannerGoalKey: string | null;
   businessKpiId: string | null;
   healthMetric: HealthMetric | null;
-  milestones: string[];
+  /** FR-GOL-03 (F7): what has to be true for the goal to be done, in order. */
+  criteria: GoalCriterionDto[];
   completedAt: string | null;
   archivedAt: string | null;
   createdAt: string;
@@ -42,6 +43,23 @@ export interface GoalDto {
   /** Derived (FR-GOL-02); null without a target date or once complete. */
   status: GoalStatus | null;
 }
+
+export interface GoalCriterionDto {
+  id: string;
+  text: string;
+  metAt: string | null;
+}
+
+type GoalRow = Goal & { criteria: GoalCriterion[] };
+const withCriteria = {
+  criteria: { orderBy: [{ sortOrder: "asc" as const }, { id: "asc" as const }] },
+};
+
+export const toCriterionDto = (c: GoalCriterion): GoalCriterionDto => ({
+  id: c.id,
+  text: c.text,
+  metAt: c.metAt?.toISOString() ?? null,
+});
 
 const num = (d: { toNumber(): number } | null) => (d === null ? null : d.toNumber());
 
@@ -106,7 +124,7 @@ function measuredProgress(g: Goal, m: Measures): number {
   return valueProgress(v.target, v.current) ?? g.progress;
 }
 
-function toGoalDto(g: Goal, m: Measures, today: string): GoalDto {
+function toGoalDto(g: GoalRow, m: Measures, today: string): GoalDto {
   const progress = measuredProgress(g, m);
   const values = measuredValues(g, m);
   const targetDate = g.targetDate ? fromDbDate(g.targetDate) : null;
@@ -126,7 +144,7 @@ function toGoalDto(g: Goal, m: Measures, today: string): GoalDto {
     plannerGoalKey: g.plannerGoalKey,
     businessKpiId: g.businessKpiId,
     healthMetric: g.healthMetric,
-    milestones: g.milestones,
+    criteria: g.criteria.map(toCriterionDto),
     completedAt: g.completedAt?.toISOString() ?? null,
     archivedAt: g.archivedAt?.toISOString() ?? null,
     createdAt: g.createdAt.toISOString(),
@@ -146,6 +164,7 @@ export async function listGoals(
         ...(options.includeArchived ? {} : { archivedAt: null }),
         ...(options.pillarId ? { pillarId: options.pillarId } : {}),
       },
+      include: withCriteria,
       orderBy: [
         { completedAt: { sort: "asc", nulls: "first" } },
         { targetDate: { sort: "asc", nulls: "last" } },
@@ -159,8 +178,8 @@ export async function listGoals(
   return rows.map((g) => toGoalDto(g, m, today));
 }
 
-async function ownedGoal(userId: string, id: string): Promise<Goal> {
-  const goal = await prisma.goal.findFirst({ where: { id, userId } });
+async function ownedGoal(userId: string, id: string): Promise<GoalRow> {
+  const goal = await prisma.goal.findFirst({ where: { id, userId }, include: withCriteria });
   if (!goal) throw new AppError("NOT_FOUND", GOAL_NOT_FOUND);
   return goal;
 }
@@ -302,9 +321,12 @@ export async function createGoal(userId: string, input: GoalCreateInput): Promis
       horizon: input.horizon ?? "MEDIUM",
       targetDate: input.targetDate ? toDbDate(input.targetDate) : null,
       unit: input.unit ?? null,
-      milestones: input.milestones ?? [],
       ...m,
+      criteria: {
+        create: (input.criteria ?? []).map((text, sortOrder) => ({ userId, text, sortOrder })),
+      },
     },
+    include: withCriteria,
   });
   return toGoalDto(goal, await measures(userId), todayIst());
 }
@@ -365,6 +387,7 @@ export async function updateGoal(
         ? {}
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
+    include: withCriteria,
   });
   return toGoalDto(goal, await measures(userId), todayIst());
 }

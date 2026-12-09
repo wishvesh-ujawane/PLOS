@@ -6,10 +6,16 @@ import {
   GET as goalGet,
   PATCH as goalPatch,
 } from "@/app/api/goals/[id]/route";
+import { POST as criterionPost } from "@/app/api/goals/[id]/criteria/route";
 import { GET as goalsGet, POST as goalsPost } from "@/app/api/goals/route";
+import {
+  DELETE as criterionDelete,
+  PATCH as criterionPatch,
+} from "@/app/api/goal-criteria/[id]/route";
 import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
+import { runNudgeDetectors } from "@/server/nudges/service";
 
 /** IMPLEMENTATION-PLAN 6.6: goals with manual and habit-streak measures (API §7.6). */
 const ORIGIN = "http://localhost:3000";
@@ -190,6 +196,95 @@ describe("goals", () => {
     ).rejects.toThrow();
     await expect(
       prisma.goal.create({ data: { userId, title: "x", progress: 101 } }),
+    ).rejects.toThrow();
+  });
+
+  it("criteria (F7): created with the goal, ticked, added, removed; all met nudges once", async () => {
+    type Criterion = { id: string; text: string; metAt: string | null };
+    const g = (await add({ title: "Run a 10k", criteria: ["Run 5k", "Run 8k"] })) as Goal & {
+      criteria: Criterion[];
+    };
+    expect(g.criteria.map((c) => [c.text, c.metAt])).toEqual([
+      ["Run 5k", null],
+      ["Run 8k", null],
+    ]);
+
+    const added = await call<Criterion>(criterionPost, "/x", {
+      method: "POST",
+      body: { text: "  Run 10k  " },
+      params: { id: g.id },
+    });
+    expect(added.status).toBe(201);
+    expect(added.json.data.text).toBe("Run 10k");
+    expect(
+      (
+        await call(criterionPost, "/x", {
+          method: "POST",
+          body: { text: "" },
+          params: { id: g.id },
+        })
+      ).status,
+    ).toBe(422);
+
+    for (const c of [...g.criteria, added.json.data]) {
+      const res = await call<Criterion>(criterionPatch, "/x", {
+        method: "PATCH",
+        body: { met: true },
+        params: { id: c.id },
+      });
+      expect(res.json.data.metAt).not.toBeNull();
+    }
+    const after = await call<Goal & { criteria: Criterion[] }>(goalGet, "/x", {
+      params: { id: g.id },
+    });
+    expect(after.json.data.criteria.every((c) => c.metAt !== null)).toBe(true);
+
+    await runNudgeDetectors(userId);
+    const nudge = await prisma.nudge.findFirst({ where: { userId, kind: "goal_criteria_met" } });
+    expect(nudge).toMatchObject({ entityId: g.id, linkUrl: "/goals" });
+
+    // Another owner can't see, tick or delete them.
+    const id = added.json.data.id;
+    expect(
+      (
+        await call(criterionPatch, "/x", {
+          method: "PATCH",
+          body: { met: false },
+          params: { id },
+          as: "other",
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call(criterionPost, "/x", {
+          method: "POST",
+          body: { text: "x" },
+          params: { id: g.id },
+          as: "other",
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await call(criterionDelete, "/x", { method: "DELETE", params: { id }, as: "other" })).status,
+    ).toBe(404);
+    expect((await call(criterionDelete, "/x", { method: "DELETE", params: { id } })).status).toBe(
+      200,
+    );
+    expect(await prisma.goalCriterion.count({ where: { goalId: g.id } })).toBe(2);
+  });
+
+  it("criteria are capped at 20 per goal and need 1-200 characters in the database", async () => {
+    const g = await add({ title: "Many", criteria: Array.from({ length: 20 }, (_, i) => `C${i}`) });
+    const res = await call(criterionPost, "/x", {
+      method: "POST",
+      body: { text: "One more" },
+      params: { id: g.id },
+    });
+    expect(res.status).toBe(422);
+    expect(res.json.error?.fields?.text).toMatch(/at most 20/);
+    await expect(
+      prisma.goalCriterion.create({ data: { userId, goalId: g.id, text: "" } }),
     ).rejects.toThrow();
   });
 });

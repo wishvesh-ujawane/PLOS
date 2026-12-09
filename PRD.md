@@ -199,6 +199,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 |---|---|---|
 | FR-GOL-01 | Keep v1 goals. The category field becomes pillar. Add an optional `measure` source: manual, linked finance goal (from the planner), linked business KPI, habit streak, or a health metric. Progress is calculated automatically when a measure is linked | MUST |
 | FR-GOL-02 | A goal with a target date and progress shows status: On track / At risk / Off track (expected progress compared with actual) | SHOULD |
+| FR-GOL-03 | **"Done when" criteria** (added 9 Dec 2026, owner request F7): a goal can have up to 20 criteria, each ticked met or open; the goal shows "criteria met / total" next to its progress, and when every criterion is met a nudge suggests marking it done. Existing goal milestones became open criteria | SHOULD |
 
 ### 7.6 Daily entry and Journal (`/journal`)
 | ID | Requirement | Pri |
@@ -468,6 +469,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 |---|---|
 | All | Weekly review due; 90-day focus ended; no "Focus now" project, or more than one; vision date near or past; inbox waiting; last database backup >35 days ago; scheduled jobs not running (no tick for 30 min) |
 | Finance | Budget line ≥90% used; month with no salary; unattributed spending spike; savings spent or lost without a record (FR-FIN-01e); stale import (>7 days); stale planner snapshot (>30 days); goal funding behind plan; emergency fund below target |
+| Goals | All "done when" criteria of an open goal are met (suggest marking it done, FR-GOL-03) |
 | Business | Inactive business (14 days); KPI behind target 3 weeks in a row; stage checklist complete (suggest moving to the next stage) |
 | Health | No check-in for 3 days; no workout for 5 days; sleep average below target for 7 days; medicine missed; checkup due |
 | Relationships | Key date approaching; out of touch with someone |

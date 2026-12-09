@@ -348,6 +348,7 @@ model User {
   focuses         Focus[]
   visions         Vision[]
   goals           Goal[]
+  goalCriteria    GoalCriterion[]
   inboxItems      InboxItem[]
   healthLogs      HealthLog[]
   medications     Medication[]
@@ -717,6 +718,7 @@ model Goal {
   habitId        String?       @map("habit_id")
   businessKpiId  String?       @map("business_kpi_id")
   healthMetric   HealthMetric? @map("health_metric")
+  /// Deprecated (F7): copied to goal_criteria; no longer written. Dropped in the Phase 14 contract migration.
   milestones     String[]      @default([])
   completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
   archivedAt     DateTime?     @map("archived_at") @db.Timestamptz(3)
@@ -728,12 +730,33 @@ model Goal {
   habit       Habit?       @relation(fields: [habitId], references: [id], onDelete: SetNull)
   businessKpi BusinessKpi? @relation(fields: [businessKpiId], references: [id], onDelete: SetNull)
 
-  tasks Task[]
+  tasks    Task[]
+  criteria GoalCriterion[]
 
   @@index([userId, pillarId], map: "goals_active_idx", where: raw("archived_at IS NULL"))
   @@index([habitId])
   @@index([businessKpiId])
   @@map("goals")
+}
+
+/// Checkable "done" criteria of a goal (DATABASE §6.15a, IMPLEMENTATION-PLAN F7).
+/// CHECK (raw SQL): text is 1–200 characters.
+model GoalCriterion {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  goalId    String    @map("goal_id")
+  text      String
+  metAt     DateTime? @map("met_at") @db.Timestamptz(3)
+  sortOrder Int       @default(0) @map("sort_order") @db.SmallInt
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, sortOrder])
+  @@index([userId])
+  @@map("goal_criteria")
 }
 
 // --- Ideas --------------------------------------------------------------------

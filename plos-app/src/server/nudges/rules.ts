@@ -80,6 +80,30 @@ export function staleGoalRule(goals: GoalRow[], ctx: DetectorContext): NudgeDraf
     }));
 }
 
+export interface GoalCriteriaRow {
+  id: string;
+  title: string;
+  met: number;
+  total: number;
+}
+
+/** FR-GOL-03 (F7): every criterion of an open goal is met, so suggest marking it done. */
+export function goalCriteriaMetRule(goals: GoalCriteriaRow[], ctx: DetectorContext): NudgeDraft[] {
+  return goals
+    .filter((g) => g.total > 0 && g.met >= g.total)
+    .map((g) => ({
+      kind: "goal_criteria_met",
+      dedupeKey: `goal_criteria_met:${g.id}`,
+      severity: "INFO",
+      title: "Ready to mark a goal done?",
+      body: `Every criterion for "${g.title}" is met. Mark the goal done?`,
+      linkUrl: "/goals",
+      entityType: "goal",
+      entityId: g.id,
+      expiresAt: defaultExpiry(ctx),
+    }));
+}
+
 export interface HabitRow {
   id: string;
   title: string;

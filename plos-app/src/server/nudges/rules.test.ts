@@ -6,6 +6,7 @@ import {
   examDateRule,
   focusCountRule,
   focusEndedRule,
+  goalCriteriaMetRule,
   inboxWaitingRule,
   keyDateRule,
   keyDateStage,
@@ -27,6 +28,29 @@ const ctx = (over: Partial<DetectorContext> = {}): DetectorContext => ({
   ...over,
 });
 const END_OF_TODAY = new Date("2026-12-12T18:30:00Z");
+
+describe("goalCriteriaMetRule (F7)", () => {
+  it("suggests marking a goal done only when every criterion is met", () => {
+    const drafts = goalCriteriaMetRule(
+      [
+        { id: "g1", title: "Run a 10k", met: 3, total: 3 },
+        { id: "g2", title: "Learn Spanish", met: 2, total: 3 },
+        { id: "g3", title: "No criteria", met: 0, total: 0 },
+      ],
+      ctx(),
+    );
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({
+      kind: "goal_criteria_met",
+      dedupeKey: "goal_criteria_met:g1",
+      severity: "INFO",
+      linkUrl: "/goals",
+      entityType: "goal",
+      entityId: "g1",
+    });
+    expect(drafts[0]!.title).not.toContain("10k");
+  });
+});
 
 describe("staleGoalRule", () => {
   it("flags goals unchanged for 7+ days, one per goal per week, with a neutral title", () => {

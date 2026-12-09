@@ -48,10 +48,25 @@ const goalFields = {
   healthMetric: z.enum(HEALTH_METRICS).nullable().optional(),
   /** The Master Planner goal id (FR-GOL-01, DATABASE §6.10). */
   plannerGoalKey: z.string().trim().min(1).max(100).nullable().optional(),
-  milestones: z.array(z.string().trim().min(1).max(200)).max(50).optional(),
 };
 
-export const goalCreateSchema = z.object(goalFields).strict();
+/** FR-GOL-03 (F7): checkable "done" criteria, at most 20 per goal. */
+export const MAX_GOAL_CRITERIA = 20;
+const criterionText = z
+  .string()
+  .trim()
+  .min(1, "Enter what has to be true.")
+  .max(200, "Keep it under 200 characters.");
+
+export const goalCreateSchema = z
+  .object({
+    ...goalFields,
+    criteria: z
+      .array(criterionText)
+      .max(MAX_GOAL_CRITERIA, `Use at most ${MAX_GOAL_CRITERIA} criteria.`)
+      .optional(),
+  })
+  .strict();
 
 export const goalUpdateSchema = z
   .object({
@@ -68,5 +83,12 @@ export const goalsQuerySchema = z
 
 export const goalParamsSchema = z.object({ id });
 
+export const criterionCreateSchema = z.object({ text: criterionText }).strict();
+
+export const criterionUpdateSchema = z
+  .object({ text: criterionText.optional(), met: z.boolean().optional() })
+  .strict();
+
 export type GoalCreateInput = z.infer<typeof goalCreateSchema>;
 export type GoalUpdateInput = z.infer<typeof goalUpdateSchema>;
+export type CriterionUpdateInput = z.infer<typeof criterionUpdateSchema>;

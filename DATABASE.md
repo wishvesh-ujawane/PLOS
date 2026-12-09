@@ -414,10 +414,22 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | business_kpi_id | text | yes | FK business_kpis SET NULL | |
 | habit_id | text | yes | FK habits SET NULL | |
 | health_metric | HealthMetric | yes | | |
-| milestones | text[] | no | `{}` | |
+| milestones | text[] | no | `{}` | **Deprecated (F7):** copied to `goal_criteria` by `202612101600_goal_criteria` and no longer written; dropped in the Phase 14 contract migration |
 | completed_at, archived_at | timestamptz | yes | | |
 
 CHECK: the reference matching `measure` is present and the others are NULL. For example, `measure = 'BUSINESS_KPI'` requires `business_kpi_id IS NOT NULL AND planner_goal_key IS NULL AND habit_id IS NULL AND health_metric IS NULL`.
+
+### 6.15a `goal_criteria` [std]
+"Done when" criteria of a goal (PRD FR-GOL-03, F7). At most 20 per goal (service rule).
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| goal_id | text | no | FK goals CASCADE | |
+| text | text | no | CHECK 1–200 characters | |
+| met_at | timestamptz | yes | | Set when ticked met; NULL = open |
+| sort_order | smallint | no | 0 | |
+
+Adding, ticking or removing a criterion also sets `goals.updated_at` (activity on the goal).
 
 ### 6.16 `template_blocks` [std]
 These are the routine (FR-PLN-02). Each row is a block in one work mode's default day. They replace v1 `TimeBlockTemplate.slots` JSON, so links to habits and projects are real foreign keys.
@@ -945,6 +957,7 @@ Unique constraints listed in §5–§10 also serve as indexes and aren't repeate
 | Habit streaks for a day range | `habit_logs(user_id, date)` |
 | Inbox list | `inbox_items(user_id, state, created_at DESC)` |
 | Goals by pillar (active) | `goals(user_id, pillar_id) WHERE archived_at IS NULL` |
+| Goal criteria in order | `goal_criteria(goal_id, sort_order)` |
 | Planning day view | `time_blocks(user_id, date, start_min)` |
 | Template for a work mode | `template_blocks(user_id, work_mode, start_min)` |
 | Pillar score history | `review_pillars(user_id, pillar_id)` |

@@ -202,7 +202,6 @@ const GOAL_CREATE: ActionDefinition<GoalCreate> = {
         pillarId: pillar?.id ?? null,
         horizon: p.horizon ?? "MEDIUM",
         targetDate: p.targetDate ? toDbDate(p.targetDate) : null,
-        milestones: [],
       },
       select: { id: true },
     });

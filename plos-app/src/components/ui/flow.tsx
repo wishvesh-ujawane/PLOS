@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { addDays, formatDay, todayIst } from "@/lib/dates";
 import { Button } from "./button";
@@ -179,12 +179,18 @@ export function Checklist({
   onToggle,
   completeMessage,
   completeAction,
+  onRemove,
+  removing = null,
 }: {
   title: string;
   items: Array<{ id: string; text: string; doneLabel?: string | null }>;
   onToggle: (id: string, done: boolean) => void;
   completeMessage?: string;
   completeAction?: React.ReactNode;
+  /** Optional remove button per row (goal criteria, DESIGN §8.24). */
+  onRemove?: (id: string) => void;
+  /** The row being removed, which shows a spinner. */
+  removing?: string | null;
 }) {
   const done = items.filter((i) => i.doneLabel).length;
   const headingId = React.useId();
@@ -216,6 +222,16 @@ export function Checklist({
             </span>
             {item.doneLabel ? (
               <span className="text-small text-ink-muted">{item.doneLabel}</span>
+            ) : null}
+            {onRemove ? (
+              <IconButton
+                label={`Remove '${item.text}'`}
+                small
+                loading={removing === item.id}
+                onClick={() => onRemove(item.id)}
+              >
+                <Trash2 aria-hidden="true" />
+              </IconButton>
             ) : null}
           </li>
         ))}

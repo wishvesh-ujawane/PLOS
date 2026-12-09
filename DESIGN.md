@@ -458,9 +458,10 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - Image area (16:10 on desktop; 104 px square on the left on mobile) or the user's emoji on a neutral `surface-sunken` background. Then title, target date, countdown ("In 76 days", in `attention` when ≤7 days or past).
 - No gradients over images; title text never sits on top of an image.
 
-### 8.24 Checklist (business stages, onboarding)
+### 8.24 Checklist (business stages, goal criteria, onboarding)
 - Checkbox rows with the text and a done date. Progress "4 of 7" in the header.
-- A completed checklist shows a notice with the next-stage action ("All done. Move to Launch?").
+- A completed checklist shows a notice with the next action ("All done. Move to Launch?", "Every criterion is met. Mark the goal done?").
+- Optional per-row remove: a small ghost icon button (`trash`, label "Remove '…'") at the end of the row, used where items are the owner's own (goal criteria, F7).
 
 ### 8.25 Day navigator
 - Earlier · date (opens a date picker) · Later, plus a "Today" button when you aren't on today. A 7-day strip of small squares (34 px, Life-Board style): filled `accent` = done, `attention-soft` with a rust border = missed, outline = no entry. Each square has an accessible label ("Tue 2 Dec: done").
@@ -702,6 +703,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
 - **Details:** side panel (desktop) / sheet (mobile).
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
+- **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).
 
 ### 14.2b About me (`/profile`)
 - **Reading width (720 px).** Opened from Settings → About me and from each pillar page ("What PLOS knows").
