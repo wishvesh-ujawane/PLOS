@@ -790,6 +790,27 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #46 — AI brain on Portkey (Phase 10) (2026-12-10)
+
+**Context.** Phase 10 adds AI wording, memory, chat and proposals on top of the rule-based system (PRD §8, D5, ARCHITECTURE §9). Several details weren't fixed by the documents and were decided during the build.
+
+**Decision.**
+- **One gateway, fail-closed:** every AI call goes through `server/ai/gateway`. When `AI_PROVIDER` is unset, local runs use the fake provider and hosted runs return `AI_UNAVAILABLE`, so a missing key never reaches a real model by accident. Portkey runs with do-not-track on; the metadata carries only the feature name.
+- **`aiStatus` from `ai_usage`:** each feature's status is its latest outcome within 24 hours, so the Board and pages need no extra state table.
+- **Memory proposals live in `ai_memories`** (status PENDING, 7-day expiry), not `ai_actions`. REJECTED rows are the blocked list. Sensitivity is set by code rules; the model can only raise it.
+- **Journal learning is throttled:** the setting must be on, the entry 200+ characters, and each entry is learnt from at most once every 30 minutes.
+- **Morning brief stored in `daily_rankings.brief`** (owner decision). The `ranking` job was renamed `morning`.
+- **Profile:** a summary the owner wrote is never rewritten by the AI. A rewrite runs only when the section's inputs change (`profile_sections.ai_inputs_hash`). Life events use a new `LIFE_EVENT` action source (Tier 2).
+- **Nudge AI bodies contain no numbers:** no digits, money or health values; otherwise the rule-based body stays.
+- **Chat streams (SSE) take no Idempotency-Key**; retry replaces the failed reply instead.
+- **Deferred (owner decision):** the business and health chat tools move to Phase 11 (11.3, 11.5).
+
+**Consequences.** New `ai_usage` table; `ai_memories` reshaped; `chat_*` slimmed; `daily_rankings.brief` and `profile_sections.ai_inputs_hash` columns added (DATABASE §9). API §7.3, §7.8, §7.15, §7.16, §10.1 and §11, ARCHITECTURE §5.5–§5.6 and §9, DESIGN §14, and IMPLEMENTATION-PLAN were updated. `openai` was added as the OpenAI-compatible client for Portkey.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |
