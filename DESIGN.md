@@ -724,7 +724,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 ### 14.4b Plan your day (`/today`)
 - **Full screen** (no sidebar), reading width 720 px, shown on the first open of the home page each day until finished or skipped (FR-PLN-10). "Skip for today" (ghost) sits in the header.
 - **Morning brief card** at the top: greeting and date, day type, the AI-written summary when there is one (2–3 sentences, plain text), first fixed commitment, and chips for overdue tasks, habits due and key dates; up to 3 nudge titles.
-- **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun) → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field, quick add) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list).
+- **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun) → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field; quick add with an optional minutes field, and a task added here starts unticked; a skeleton shows while the day loads and while tasks are placed) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list).
 - **Finish:** "Start my day" (primary) applies the ticked changes and opens the dashboard. Back is always available; nothing is saved until "Start my day", except a day-type change.
 
 ### 14.5 Finance (`/finance`)

@@ -44,8 +44,15 @@ test.describe("Plan your day", () => {
 
     await expect(page.getByRole("checkbox", { name: "Plan 'Renew passport' today" })).toBeChecked();
     await page.getByLabel("Add a task for today").fill("Water plants");
+    // F4: a duration can be set when adding.
+    await page.getByRole("spinbutton", { name: "Minutes (optional)" }).fill("30");
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await expect(page.getByRole("checkbox", { name: "Plan 'Water plants' today" })).toBeChecked();
+    // F5: a task added here starts unticked; the owner ticks what to plan.
+    const added = page.getByRole("checkbox", { name: "Plan 'Water plants' today" });
+    await expect(added).toBeVisible();
+    await expect(added).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Plan 'Renew passport' today" })).toBeChecked();
+    await added.check();
     await page.getByRole("button", { name: "Place my tasks" }).click();
 
     await expect(page.getByRole("region", { name: "Your day" })).toBeVisible();
@@ -57,6 +64,10 @@ test.describe("Plan your day", () => {
     });
     expect(entry.oneThing).toBe("Finish the planner");
     expect(entry.dayStartedAt).not.toBeNull();
+    const plants = await prismaTest().task.findFirstOrThrow({
+      where: { userId: e2eUserId, title: "Water plants" },
+    });
+    expect(plants.estimateMin).toBe(30);
 
     await page.goto("/board");
     await expect(page).toHaveURL(/\/board$/);

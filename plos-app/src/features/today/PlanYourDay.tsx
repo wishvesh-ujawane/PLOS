@@ -11,6 +11,7 @@ import { Field, SegmentedControl } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/flow";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { DayTimeline } from "@/features/planning/DayTimeline";
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
 import { ReviewPanel } from "@/features/planning/ReviewPanel";
@@ -82,6 +83,8 @@ export function PlanYourDay({ date }: { date: string }) {
   const [minutes, setMinutes] = React.useState<Record<string, string>>({});
   const [added, setAdded] = React.useState<Task[]>([]);
   const [quickAdd, setQuickAdd] = React.useState("");
+  const [quickMinutes, setQuickMinutes] = React.useState("");
+  const [adding, setAdding] = React.useState(false);
   const [proposal, setProposal] = React.useState<Proposal | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
@@ -113,19 +116,29 @@ export function PlanYourDay({ date }: { date: string }) {
 
   async function addTask() {
     const title = quickAdd.trim();
-    if (!title) return;
+    if (!title || adding) return;
+    const estimate = quickMinutes.trim() ? Number(quickMinutes) : null;
+    if (estimate !== null && (!Number.isInteger(estimate) || estimate < 1 || estimate > 720)) {
+      setError("Use 1 to 720 minutes.");
+      return;
+    }
     setError(null);
+    setAdding(true);
     try {
       const task = await apiFetch<Task>("/api/tasks", {
         method: "POST",
-        body: { title, plannedFor: date },
+        body: { title, plannedFor: date, ...(estimate !== null ? { estimateMin: estimate } : {}) },
         idempotencyKey: newIdempotencyKey(),
       });
       setAdded((prev) => [...prev, task]);
-      setPicked(new Set([...chosen, task.id]));
+      // F5: a new task starts unticked; keep what was already ticked.
+      setPicked(new Set(chosen));
       setQuickAdd("");
+      setQuickMinutes("");
     } catch (err) {
       setError(message(err));
+    } finally {
+      setAdding(false);
     }
   }
 
@@ -204,9 +217,8 @@ export function PlanYourDay({ date }: { date: string }) {
   if (!data) {
     return (
       <Shell>
-        <p className="text-body text-ink-muted" role="status">
-          Getting your day ready…
-        </p>
+        <SkeletonRegion label="Getting your day ready" lines={3} />
+        <SkeletonRegion lines={4} className="pt-4" />
       </Shell>
     );
   }
@@ -325,7 +337,10 @@ export function PlanYourDay({ date }: { date: string }) {
           </section>
         ) : null}
 
-        {step === 2 ? (
+        {step === 2 && busy ? (
+          // F3: placing tasks can take a moment; show it's working.
+          <SkeletonRegion label="Placing your tasks" lines={4} />
+        ) : step === 2 ? (
           <section aria-label="Today's tasks" className="space-y-3">
             <p className="text-body">
               Pick what to give a time today. A blank estimate takes {DEFAULT_TASK_MINUTES} minutes.
@@ -378,13 +393,13 @@ export function PlanYourDay({ date }: { date: string }) {
               </ul>
             )}
             <form
-              className="flex items-end gap-2"
+              className="flex flex-wrap items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 void addTask();
               }}
             >
-              <div className="flex-1">
+              <div className="min-w-[12rem] flex-1">
                 <Field label="Add a task for today">
                   {(p) => (
                     <Input
@@ -396,7 +411,23 @@ export function PlanYourDay({ date }: { date: string }) {
                   )}
                 </Field>
               </div>
-              <Button type="submit" variant="secondary">
+              <div className="w-28">
+                <Field label="Minutes" optional>
+                  {(p) => (
+                    <Input
+                      {...p}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={720}
+                      placeholder={String(DEFAULT_TASK_MINUTES)}
+                      value={quickMinutes}
+                      onChange={(e) => setQuickMinutes(e.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Button type="submit" variant="secondary" loading={adding}>
                 <Plus aria-hidden="true" />
                 Add
               </Button>
