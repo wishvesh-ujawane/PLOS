@@ -130,6 +130,11 @@ export function formatDay(
   return options.weekday ? `${WEEKDAYS_SHORT[date.getUTCDay()]}, ${text}` : text;
 }
 
+/** A calendar month `YYYY-MM` for display: `Dec 2026`. */
+export function formatMonth(month: string): string {
+  return `${MONTHS_SHORT[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
+}
+
 /** "Today", "Tomorrow", "Yesterday", "In 3 days", "2 days ago"; beyond 7 days, `formatDay`. */
 export function formatRelativeDay(iso: string, today: string = todayIst()): string {
   const days = diffDays(today, iso);

@@ -25,6 +25,7 @@ export interface ProjectDto {
   type: Project["type"];
   stage: Project["stage"];
   pillarId: string | null;
+  businessId: string | null;
   milestones: string[];
   emoji: string | null;
   createdAt: string;
@@ -69,6 +70,7 @@ function toProjectDto(p: Project, counts: Counts): ProjectDto {
     type: p.type,
     stage: p.stage,
     pillarId: p.pillarId,
+    businessId: p.businessId,
     milestones: p.milestones,
     emoji: p.emoji,
     createdAt: p.createdAt.toISOString(),
@@ -90,6 +92,7 @@ export async function listProjects(
         userId,
         ...(query.stage ? { stage: query.stage } : {}),
         ...(query.pillarId ? { pillarId: query.pillarId } : {}),
+        ...(query.businessId ? { businessId: query.businessId } : {}),
       },
       orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
     }),
@@ -118,20 +121,32 @@ export async function getProject(userId: string, id: string): Promise<ProjectDet
   return { ...toProjectDto(project, counts), tasks: tasks.items };
 }
 
-async function checkPillar(userId: string, pillarId: string | null | undefined) {
-  if (!pillarId) return;
-  const pillar = await prisma.pillar.findFirst({
-    where: { id: pillarId, userId },
-    select: { id: true },
-  });
-  if (!pillar) throw new AppError("NOT_FOUND", "This pillar doesn't exist.");
+/** Linked ids must belong to the owner (API §2.2 rule 3). */
+async function checkLinks(
+  userId: string,
+  links: { pillarId?: string | null; businessId?: string | null },
+) {
+  if (links.pillarId) {
+    const pillar = await prisma.pillar.findFirst({
+      where: { id: links.pillarId, userId },
+      select: { id: true },
+    });
+    if (!pillar) throw new AppError("NOT_FOUND", "This pillar doesn't exist.");
+  }
+  if (links.businessId) {
+    const business = await prisma.business.findFirst({
+      where: { id: links.businessId, userId },
+      select: { id: true },
+    });
+    if (!business) throw new AppError("NOT_FOUND", "This business doesn't exist.");
+  }
 }
 
 export async function createProject(
   userId: string,
   input: ProjectCreateInput,
 ): Promise<ProjectDto> {
-  await checkPillar(userId, input.pillarId);
+  await checkLinks(userId, input);
   const project = await prisma.project.create({
     data: {
       userId,
@@ -141,6 +156,7 @@ export async function createProject(
       type: input.type ?? "PERSONAL",
       stage: input.stage ?? "IDEA",
       pillarId: input.pillarId ?? null,
+      businessId: input.businessId ?? null,
       milestones: input.milestones ?? [],
       emoji: input.emoji ?? null,
     },
@@ -154,7 +170,7 @@ export async function updateProject(
   input: ProjectUpdateInput,
 ): Promise<ProjectDto> {
   await ownedProject(userId, id);
-  await checkPillar(userId, input.pillarId);
+  await checkLinks(userId, input);
   const project = await prisma.project.update({ where: { id }, data: input });
   return toProjectDto(project, await taskCounts(userId, [id]));
 }

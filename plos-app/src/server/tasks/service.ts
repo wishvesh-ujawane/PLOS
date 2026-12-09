@@ -52,6 +52,7 @@ export interface TaskDto {
   pillarId: string | null;
   projectId: string | null;
   goalId: string | null;
+  businessId: string | null;
   personId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -85,6 +86,7 @@ function toTaskDto(t: TaskWithRelations, today: string, now = new Date()): TaskD
     pillarId: t.pillarId,
     projectId: t.projectId,
     goalId: t.goalId,
+    businessId: t.businessId,
     personId: t.personId,
     createdAt: t.createdAt.toISOString(),
     updatedAt: t.updatedAt.toISOString(),
@@ -167,6 +169,7 @@ export async function listTasks(
       ...(query.pillarId ? { pillarId: query.pillarId } : {}),
       ...(query.projectId ? { projectId: query.projectId } : {}),
       ...(query.goalId ? { goalId: query.goalId } : {}),
+      ...(query.businessId ? { businessId: query.businessId } : {}),
       ...(query.source ? { source: query.source } : {}),
     },
     orderBy: viewOrder(view),
@@ -278,7 +281,7 @@ export async function getTask(userId: string, id: string): Promise<TaskDetailDto
   return { ...toTaskDto(task, todayIst()), subtasks: subtasks.map(toSubtaskDto) };
 }
 
-type Links = Pick<TaskCreateInput, "pillarId" | "projectId" | "goalId" | "personId">;
+type Links = Pick<TaskCreateInput, "pillarId" | "projectId" | "goalId" | "businessId" | "personId">;
 
 /** Linked ids must belong to the owner (API §2.2 rule 3). */
 async function checkLinks(userId: string, links: Links): Promise<void> {
@@ -299,6 +302,15 @@ async function checkLinks(userId: string, links: Links): Promise<void> {
       links.goalId,
       () => prisma.goal.findFirst({ where: { id: links.goalId!, userId }, select: { id: true } }),
       "This goal doesn't exist.",
+    ],
+    [
+      links.businessId,
+      () =>
+        prisma.business.findFirst({
+          where: { id: links.businessId!, userId },
+          select: { id: true },
+        }),
+      "This business doesn't exist.",
     ],
     [
       links.personId,
@@ -331,6 +343,7 @@ export async function createTask(userId: string, input: TaskCreateInput): Promis
       pillarId: input.pillarId ?? null,
       projectId: input.projectId ?? null,
       goalId: input.goalId ?? null,
+      businessId: input.businessId ?? null,
       personId: input.personId ?? null,
     },
     include: LIST_INCLUDE,
@@ -423,6 +436,7 @@ export async function completeTask(
         pillarId: existing.pillarId,
         projectId: existing.projectId,
         goalId: existing.goalId,
+        businessId: existing.businessId,
         personId: existing.personId,
         sortOrder: existing.sortOrder,
         ...dates,

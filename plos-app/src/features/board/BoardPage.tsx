@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ActionItem, RoundCheck, type SnoozeChoice } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
+import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
@@ -71,6 +72,7 @@ interface Board {
     daysAway: number;
   }>;
   aiStatus: "OK" | "FALLBACK";
+  secondIncome: { last30Days: string; target: string | null };
 }
 
 export const BOARD_KEY = ["board"] as const;
@@ -389,6 +391,21 @@ export function BoardPage() {
                 ) : null}
                 {p.nextText ? (
                   <p className="mt-1 text-small text-ink-muted">Next: {p.nextText}</p>
+                ) : null}
+                {p.key === "BUSINESS" ? (
+                  <p className="mt-2 text-small">
+                    <Link href="/businesses" className="hover:underline">
+                      Second income: <Money value={b.secondIncome.last30Days} compact />
+                      {b.secondIncome.target ? (
+                        <>
+                          {" "}
+                          of <Money value={b.secondIncome.target} compact /> a month
+                        </>
+                      ) : (
+                        " in 30 days · set a target"
+                      )}
+                    </Link>
+                  </p>
                 ) : null}
               </li>
             );

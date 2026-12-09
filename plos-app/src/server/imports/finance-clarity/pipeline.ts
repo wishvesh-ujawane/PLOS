@@ -2,9 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Prisma, type ImportBatch } from "@/generated/prisma/client";
+import { extractBizTags } from "@/lib/businesses";
 import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { businessIdsBySlug } from "@/server/businesses/service";
 import {
   autoClassifiedCounts,
   classTotals,
@@ -309,6 +311,12 @@ export async function confirmCsv(userId: string, batch: ImportBatch): Promise<Co
   if (classified.some((r) => r.categoryId === null || r.class === null)) {
     throw new AppError("IMPORT_UNMAPPED");
   }
+  // FR-FIN-13: the first #biz-<slug> tag that names one of the owner's businesses.
+  const businesses = await businessIdsBySlug(userId);
+  const businessOf = (note: string | null) =>
+    extractBizTags(note)
+      .map((slug) => businesses.get(slug))
+      .find((id) => id !== undefined) ?? null;
 
   return prisma.$transaction(
     async (tx) => {
@@ -334,6 +342,7 @@ export async function confirmCsv(userId: string, batch: ImportBatch): Promise<Co
             paymentMethod: r.paymentMethod,
             savingsCorrection: r.savingsCorrection,
             note: r.note,
+            businessId: businessOf(r.note),
             fingerprint: r.fingerprint,
           })),
           // A concurrent import of the same rows can't create duplicates (FR-FIN-05).

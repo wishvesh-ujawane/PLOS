@@ -392,6 +392,10 @@ model User {
   lifeEvents       LifeEvent[]
   reviews          Review[]
   reviewPillars    ReviewPillar[]
+  businesses       Business[]
+  checklistItems   BusinessChecklistItem[]
+  businessKpis     BusinessKpi[]
+  kpiEntries       KpiEntry[]
 
   @@map("users")
 }
@@ -466,6 +470,7 @@ model Project {
   id          String       @id @default(cuid())
   userId      String       @map("user_id")
   pillarId    String?      @map("pillar_id")
+  businessId  String?      @map("business_id")
   title       String
   description String?
   notes       String?
@@ -476,8 +481,9 @@ model Project {
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar   Pillar?   @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
 
   tasks          Task[]
   timeBlocks     TimeBlock[]
@@ -485,6 +491,7 @@ model Project {
 
   @@index([userId, stage])
   @@index([pillarId])
+  @@index([businessId])
   @@map("projects")
 }
 
@@ -500,6 +507,7 @@ model Task {
   pillarId    String?    @map("pillar_id")
   projectId   String?    @map("project_id")
   goalId      String?    @map("goal_id")
+  businessId  String?    @map("business_id")
   personId    String?    @map("person_id")
   title       String
   notes       String?
@@ -520,6 +528,7 @@ model Task {
   pillar   Pillar?   @relation(fields: [pillarId], references: [id], onDelete: SetNull)
   project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
   goal     Goal?     @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
   person   Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
   aiAction AiAction? @relation(fields: [aiActionId], references: [id], onDelete: SetNull)
 
@@ -531,6 +540,7 @@ model Task {
   @@index([userId, completedAt(sort: Desc)], map: "tasks_done_idx", where: raw("completed_at IS NOT NULL"))
   @@index([projectId])
   @@index([goalId])
+  @@index([businessId])
   @@index([pillarId])
   @@index([personId])
   @@index([aiActionId])
@@ -1218,6 +1228,8 @@ model FinanceTransaction {
   paymentMethod     PaymentMethod?     @map("payment_method")
   savingsCorrection SavingsCorrection? @map("savings_correction")
   note              String?            @db.VarChar(500)
+  /// From a `#biz-<slug>` tag in the note (FR-FIN-13).
+  businessId        String?            @map("business_id")
   fingerprint       String
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1225,12 +1237,14 @@ model FinanceTransaction {
   user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   importBatch ImportBatch     @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
   category    FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  business    Business?       @relation(fields: [businessId], references: [id], onDelete: SetNull)
 
   @@unique([userId, fingerprint])
   @@index([userId, occurredOn])
   @@index([userId, categoryId, occurredOn])
   @@index([categoryId], map: "finance_transactions_reclassify_idx", where: raw("class_source = 'CATEGORY'"))
   @@index([importBatchId])
+  @@index([userId, businessId, occurredOn], map: "finance_transactions_business_idx", where: raw("business_id IS NOT NULL"))
   @@map("finance_transactions")
 }
 
@@ -1622,4 +1636,120 @@ model ReviewPillar {
   @@unique([reviewId, pillarId])
   @@index([userId, pillarId])
   @@map("review_pillars")
+}
+
+// ── Businesses (PRD §7.10, DATABASE §8.1–8.4, Phase 11.2) ───────────────────
+
+enum BusinessType {
+  SAAS
+  EDUCATION
+  CONTENT
+  SERVICES
+  WEBSITE
+}
+
+enum BusinessStage {
+  IDEA
+  VALIDATE
+  BUILD
+  LAUNCH
+  FIRST_REVENUE
+  GROW
+  SCALE
+}
+
+enum BusinessStatus {
+  ACTIVE
+  PAUSED
+  STOPPED
+}
+
+model Business {
+  id             String         @id @default(cuid())
+  userId         String         @map("user_id")
+  name           String
+  /// Matches `#biz-<slug>` tags in finance notes (FR-FIN-13).
+  slug           String
+  url            String?
+  type           BusinessType
+  stage          BusinessStage  @default(IDEA)
+  pitch          String?
+  /// Must belong to this business (service rule).
+  northStarKpiId String?        @map("north_star_kpi_id")
+  revenueTarget  Decimal?       @map("revenue_target") @db.Decimal(12, 2)
+  status         BusinessStatus @default(ACTIVE)
+  archivedAt     DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  northStarKpi BusinessKpi?            @relation("NorthStarKpi", fields: [northStarKpiId], references: [id], onDelete: SetNull)
+  checklist    BusinessChecklistItem[]
+  kpis         BusinessKpi[]           @relation("BusinessKpis")
+  tasks        Task[]
+  projects     Project[]
+  transactions FinanceTransaction[]
+
+  @@unique([userId, slug])
+  @@index([northStarKpiId])
+  @@map("businesses")
+}
+
+model BusinessChecklistItem {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  businessId String        @map("business_id")
+  stage      BusinessStage
+  text       String
+  doneAt     DateTime?     @map("done_at") @db.Timestamptz(3)
+  sortOrder  Int           @default(0) @map("sort_order") @db.SmallInt
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, stage, sortOrder])
+  @@index([userId])
+  @@map("business_checklist_items")
+}
+
+model BusinessKpi {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  businessId String    @map("business_id")
+  name       String
+  unit       String
+  target     Decimal?  @db.Decimal(14, 2)
+  sortOrder  Int       @default(0) @map("sort_order") @db.SmallInt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business    Business   @relation("BusinessKpis", fields: [businessId], references: [id], onDelete: Cascade)
+  entries     KpiEntry[]
+  northStarOf Business[] @relation("NorthStarKpi")
+
+  @@unique([businessId, name])
+  @@index([userId])
+  @@map("business_kpis")
+}
+
+model KpiEntry {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  kpiId     String   @map("kpi_id")
+  /// Monday of the week (IST).
+  weekStart DateTime @map("week_start") @db.Date
+  value     Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kpi  BusinessKpi @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+
+  @@unique([kpiId, weekStart])
+  @@index([userId])
+  @@map("kpi_entries")
 }

@@ -1,13 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  autoClassifiedCounts,
-  classTotals,
-  classifyRows,
-  extractBizTags,
-  fingerprints,
-} from "./classify";
+import { extractBizTags } from "@/lib/businesses";
+import { autoClassifiedCounts, classTotals, classifyRows, fingerprints } from "./classify";
 import { readFinanceClarityCsv, splitRecords, unguardCell } from "./csv";
 import { parseAmount, parseRow, type ParsedRow } from "./rows";
 

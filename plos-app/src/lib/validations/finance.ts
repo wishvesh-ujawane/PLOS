@@ -100,6 +100,7 @@ export const transactionsQuerySchema = z
       .enum(["CASH", "BANK", "CREDIT_CARD", "CREDIT_CARD_PAYMENT", "NONE"])
       .optional(),
     direction: z.enum(["INCOME", "EXPENSE"]).optional(),
+    businessId: id.optional(),
     cursor: z.string().regex(/^\d+$/).optional(),
     limit: z.coerce.number().int().min(1).max(100).optional(),
   })

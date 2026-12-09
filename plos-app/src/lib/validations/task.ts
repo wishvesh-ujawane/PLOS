@@ -30,6 +30,7 @@ const taskFields = {
   pillarId: id.nullable().optional(),
   projectId: id.nullable().optional(),
   goalId: id.nullable().optional(),
+  businessId: id.nullable().optional(),
   personId: id.nullable().optional(),
 };
 
@@ -45,6 +46,7 @@ export const tasksQuerySchema = z
     pillarId: id.optional(),
     projectId: id.optional(),
     goalId: id.optional(),
+    businessId: id.optional(),
     source: z.enum(TASK_SOURCES).optional(),
     cursor: z
       .string()

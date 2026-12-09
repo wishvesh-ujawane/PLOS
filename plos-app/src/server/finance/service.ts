@@ -1,6 +1,7 @@
 import "server-only";
 import type { FinanceClass, PaymentMethod, Prisma } from "@/generated/prisma/client";
 import { addMonths, fromDbDate, istDayRange, monthEnd, toDbDate, todayIst } from "@/lib/dates";
+import { extractBizTags } from "@/lib/businesses";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { fromPaise, sumMoney, toMoneyString, toPaise } from "@/lib/money";
@@ -70,6 +71,7 @@ export interface TransactionDto {
   paymentMethod: PaymentMethod | null;
   savingsCorrection: string | null;
   note: string | null;
+  businessId: string | null;
   importBatchId: string;
 }
 
@@ -93,6 +95,7 @@ export async function listTransactions(
     ...(q.categoryId ? { categoryId: q.categoryId } : {}),
     ...(q.class ? { class: q.class } : {}),
     ...(q.direction ? { direction: q.direction } : {}),
+    ...(q.businessId ? { businessId: q.businessId } : {}),
     ...(q.paymentMethod
       ? { paymentMethod: q.paymentMethod === "NONE" ? null : q.paymentMethod }
       : {}),
@@ -118,10 +121,101 @@ export async function listTransactions(
       paymentMethod: r.paymentMethod,
       savingsCorrection: r.savingsCorrection,
       note: r.note,
+      businessId: r.businessId,
       importBatchId: r.importBatchId,
     })),
     nextCursor: rows.length > limit ? String(offset + limit) : null,
   };
+}
+
+// ── Businesses (FR-FIN-13, FR-BIZ-04, FR-BIZ-06) ───────────────────────────
+
+/**
+ * Links unlinked transactions whose note carries `#biz-<slug>` to the
+ * business (when the business is created or its slug changes). Returns the
+ * number linked.
+ */
+export async function linkBusinessTag(
+  userId: string,
+  businessId: string,
+  slug: string,
+): Promise<number> {
+  const rows = await prisma.financeTransaction.findMany({
+    where: {
+      userId,
+      businessId: null,
+      note: { contains: `#biz-${slug}`, mode: "insensitive" },
+    },
+    select: { id: true, note: true },
+  });
+  const ids = rows.filter((r) => extractBizTags(r.note).includes(slug)).map((r) => r.id);
+  if (ids.length === 0) return 0;
+  const { count } = await prisma.financeTransaction.updateMany({
+    where: { userId, id: { in: ids }, businessId: null },
+    data: { businessId },
+  });
+  return count;
+}
+
+export interface BusinessMoney {
+  income: string;
+  expenses: string;
+  profit: string;
+}
+
+function toBusinessMoney(income: number, expenses: number): BusinessMoney {
+  return {
+    income: fromPaise(income),
+    expenses: fromPaise(expenses),
+    profit: fromPaise(income - expenses),
+  };
+}
+
+/** Linked rows in a range: INCOME rows are income, SPEND rows are expenses. */
+async function businessRows(userId: string, from: string, to: string, businessId?: string) {
+  return prisma.financeTransaction.findMany({
+    where: {
+      userId,
+      businessId: businessId ?? { not: null },
+      class: { in: ["INCOME", "SPEND"] },
+      occurredOn: { gte: toDbDate(from), lte: toDbDate(to) },
+    },
+    select: { businessId: true, occurredOn: true, class: true, amount: true },
+  });
+}
+
+/** Income, expenses and profit per business for `from`..`to` (list view, second income). */
+export async function businessTotals(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<Map<string, BusinessMoney>> {
+  const sums = new Map<string, { income: number; expenses: number }>();
+  for (const r of await businessRows(userId, from, to)) {
+    const s = sums.get(r.businessId!) ?? { income: 0, expenses: 0 };
+    if (r.class === "INCOME") s.income += toPaise(r.amount);
+    else s.expenses += toPaise(r.amount);
+    sums.set(r.businessId!, s);
+  }
+  return new Map([...sums].map(([id, s]) => [id, toBusinessMoney(s.income, s.expenses)]));
+}
+
+/** Profit and loss by month for one business, oldest first (FR-BIZ-04). */
+export async function businessMonthly(
+  userId: string,
+  businessId: string,
+  months: number,
+  today = todayIst(),
+): Promise<Array<BusinessMoney & { month: string }>> {
+  const first = addMonths(`${today.slice(0, 7)}-01`, -(months - 1));
+  const rows = await businessRows(userId, first, today, businessId);
+  return Array.from({ length: months }, (_, i) => {
+    const month = addMonths(first, i).slice(0, 7);
+    const inMonth = rows.filter((r) => fromDbDate(r.occurredOn).startsWith(month));
+    const sum = (c: FinanceClass) =>
+      inMonth.filter((r) => r.class === c).reduce((n, r) => n + toPaise(r.amount), 0);
+    return { month, ...toBusinessMoney(sum("INCOME"), sum("SPEND")) };
+  });
 }
 
 // ── Budgets (FR-FIN-08) ─────────────────────────────────────────────────────

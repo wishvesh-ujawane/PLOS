@@ -180,7 +180,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 ### 7.3 Board and pillars
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], dayBlocks: TimeBlock[] (the whole day in time order, task blocks included), progress: { tasks: { done, total }, overdue, blocks: { done, total }, habits: { done, due, longestStreak }, habitWeek: [{ date, done, due }] (7 days, oldest first) }, approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK" }`. Reasons are the stored ones (AI-worded when available, never waited for); `aiStatus` is `FALLBACK` when the AI is off or the owner's latest ranking-wording call in the last day failed (the client then shows "AI is paused") |
+| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], dayBlocks: TimeBlock[] (the whole day in time order, task blocks included), progress: { tasks: { done, total }, overdue, blocks: { done, total }, habits: { done, due, longestStreak }, habitWeek: [{ date, done, due }] (7 days, oldest first) }, approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK", secondIncome: { last30Days, target } }`. `secondIncome` feeds the Business pillar card (FR-BIZ-06). Reasons are the stored ones (AI-worded when available, never waited for); `aiStatus` is `FALLBACK` when the AI is off or the owner's latest ranking-wording call in the last day failed (the client then shows "AI is paused") |
 | `GET /api/pillars` | All 8 pillars | — | `Pillar[]` (with `score`, `nowText`, `targetText`, `nextText`) |
 | `GET /api/pillars/:key` | Pillar detail | `:key` = `PillarKey` | `{ pillar, scoreHistory: [{ weekStart, score }], signals: Signal[], goals, habits (+ streak), openTasks (≤20), memories (≤10) }` |
 | `PATCH /api/pillars/:id` | Rename / icon / status text | `{ name?, icon?, nowText?, targetText?, nextText?, expectedUpdatedAt? }` | `Pillar` |
@@ -227,7 +227,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 ### 7.5 Tasks and ranking feedback
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/tasks` | Task views | `?view=TODAY\|WEEK\|OVERDUE\|INBOX\|ALL\|DONE&pillarId&projectId&goalId&source&cursor&limit` (default `TODAY`; `businessId` arrives with Businesses in Phase 9). Order: DONE by `completedAt` desc; others by due date (no date last), then priority, then `sortOrder` | `Task[]` + `meta.nextCursor`; each task has `isOverdue`, `aiBadge` (`{ actionId, undoUntil }` or null), `subtaskCounts` (`{ done, total }`), `project` (`{ id, title }` or null) |
+| `GET /api/tasks` | Task views | `?view=TODAY\|WEEK\|OVERDUE\|INBOX\|ALL\|DONE&pillarId&projectId&goalId&businessId&source&cursor&limit` (default `TODAY`). Order: DONE by `completedAt` desc; others by due date (no date last), then priority, then `sortOrder` | `Task[]` + `meta.nextCursor`; each task has `isOverdue`, `aiBadge` (`{ actionId, undoUntil }` or null), `subtaskCounts` (`{ done, total }`), `project` (`{ id, title }` or null) |
 | `POST /api/tasks` | Create | `{ title, notes?, priority?, dueDate?, plannedFor?, estimateMin?, repeatRule?, pillarId?, projectId?, goalId?, businessId?, personId? }` | `201 Task` |
 | `GET /api/tasks/:id` | Detail | — | `Task` + `subtasks` |
 | `PATCH /api/tasks/:id` | Edit | Partial create fields + `sortOrder?` | `Task` |
@@ -255,7 +255,7 @@ Completing a repeating task creates the next one from the task's own date, skipp
 ### 7.6 Projects, goals, habits and inbox
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/projects` | List | `?stage&pillarId` (ordered FOCUS, LIVE, IDEA, PARKED, ARCHIVED, then by `updatedAt` desc; `businessId` arrives with Businesses in Phase 9) | `Project[]` (each with derived `taskCounts: { open, done }`) + `meta.focusCount` |
+| `GET /api/projects` | List | `?stage&pillarId&businessId` (ordered FOCUS, LIVE, IDEA, PARKED, ARCHIVED, then by `updatedAt` desc) | `Project[]` (each with derived `taskCounts: { open, done }`) + `meta.focusCount` |
 | `POST /api/projects` · `GET/PATCH/DELETE /api/projects/:id` | CRUD. `DELETE` keeps the tasks, without a project | `{ title, description?, notes?, type?, stage?, pillarId?, businessId?, milestones?, emoji? }` | `Project` (detail adds open `tasks` ≤50) |
 | `GET /api/goals` | List | `?pillarId&includeArchived=false` | `Goal[]` with `status: ON_TRACK\|AT_RISK\|OFF_TRACK\|null`, `progress` |
 | `POST /api/goals` · `GET/PATCH/DELETE /api/goals/:id` | CRUD (`archived: true` in PATCH archives the goal; `completed: true` completes it) | `{ title, description?, pillarId?, horizon?, targetDate?, measure, unit?, targetValue?, currentValue?, progress?, plannerGoalKey?, businessKpiId?, habitId?, healthMetric?, milestones?, archived?, completed? }`. The reference must match `measure`. Until their modules ship, only `MANUAL`, `HABIT_STREAK` and `PLANNER_GOAL` are accepted (`422` otherwise). A `PLANNER_GOAL` goal takes its current and target amounts from the latest planner snapshot (`404` if the key isn't in it) | `Goal` |
@@ -325,7 +325,7 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/finance/overview` | Overview tab | `?month=YYYY-MM` (default the current month) | `{ month, freshness: { lastCsvImportAt, lastPlannerSnapshotAt }, netWorth, liquidAssets, monthSpend, monthIncome, monthPlanned, emergencyFund: { current, target }, savingsCorrections: { increase, spent, transfer }, budgets: BudgetLine[], goalFunding: GoalFunding[], loans: LoanSummary[] }`. Planner-based values are `null` before the first snapshot. `monthPlanned` = the planner's outflow lines. **Emergency fund** (owner decision, 9 Dec 2026): current = holdings whose category starts with "Cash & deposits"; target = 6 × the planner's monthly expenses. **GoalFunding** = `{ goalKey, name, target, saved, monthlyNeeded (the planner goal's monthly SIP, owner decision), monthContributions, behind }` |
-| `GET /api/finance/transactions` | Transactions (read-only) | `?from&to&categoryId&class&businessId&paymentMethod&direction&cursor&limit` (`occurredOn` desc, then `id`; `businessId` arrives with businesses, task 11.2) | `Transaction[]` + cursor |
+| `GET /api/finance/transactions` | Transactions (read-only) | `?from&to&categoryId&class&businessId&paymentMethod&direction&cursor&limit` (`occurredOn` desc, then `id`) | `Transaction[]` + cursor; each row has `businessId` (from its `#biz-<slug>` tag) |
 | `GET /api/finance/budgets` | Budget vs actual per planned line | `?month=YYYY-MM` | `[{ planLineKey, name, section: "INFLOW" \| "OUTFLOW", group, planned, actual, difference, categoryIds }]`. Actual = that month's rows in the line's categories, in the line's direction; card bill payments and savings corrections are left out (FR-FIN-04) |
 | `GET /api/finance/net-worth` | Trend across snapshots | `?from&to` | `[{ takenAt, totalAssets, totalLiabilities, netWorth, liquidAssets }]` |
 | `GET /api/finance/holdings` | Latest snapshot details | — | `{ snapshot: { id, takenAt }, holdings, assets, liabilities, inflows, outflows, goals }` |
@@ -362,6 +362,12 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | `POST /api/businesses/:id/kpis` · `PATCH/DELETE /api/kpis/:id` | KPIs (≤5 active, else `409`) | `{ name, unit, target?, sortOrder?, archived? }` | `Kpi` |
 | `PUT /api/kpis/:id/entries/:weekStart` · `GET /api/kpis/:id/entries?from&to` | Weekly values | `{ value }` | `KpiEntry` / `KpiEntry[]` |
 | `POST /api/businesses/:id/next-steps` | AI business coach | — | `{ proposals: Approval[≤3], aiStatus }`. Proposals are `ai_actions` (type `task.create`, linked to the business); accepted through §7.16 |
+
+- **List:** `GET /api/businesses?archived=true` lists archived ones. Each item adds `northStar: { kpiId, name, unit, value, target, points: KpiEntry[] } | null`, `incomeLast30`, `profitLast30` and `lastActivityAt` (last task done or KPI value saved); `meta.secondIncome` = `{ last30Days, target }` (business income in the last 30 days vs `users.second_income_target`, set through `PATCH /api/me`).
+- **Create:** a business starts at `IDEA` with that stage's default checklist, and existing transactions tagged `#biz-<slug>` are linked to it (also after a slug change). A slug already used by the owner → `409`. Imports link new rows by their first tag that names a business. Profit and loss uses `INCOME` rows as income and `SPEND` rows as expenses, for the last 6 months.
+- **Stage:** any stage can be chosen (the UI asks first); a stage without checklist items gets its default checklist. An archived business → `409`.
+- **KPIs:** values are numbers (2 decimals), not money strings. A name used by another of the business's KPIs → `409`; unarchiving past the limit → `409`; archiving clears the north star. Entries take a Monday `weekStart` no later than this week; saving again replaces the value. `GET …/entries` defaults to the last 12 weeks.
+- **Delete:** the checklist, KPIs and values go; tasks, projects and transactions stay, unlinked.
 
 ### 7.13 Health
 | Method & path | Purpose | Request | Response |

@@ -19,6 +19,7 @@ const projectFields = {
   type: z.enum(PROJECT_TYPES).optional(),
   stage: z.enum(PROJECT_STAGES).optional(),
   pillarId: id.nullable().optional(),
+  businessId: id.nullable().optional(),
   milestones: z
     .array(z.string().trim().min(1).max(200, "Keep each milestone under 200 characters."))
     .max(50, "Use at most 50 milestones.")
@@ -33,7 +34,11 @@ export const projectUpdateSchema = z
   .strict();
 
 export const projectsQuerySchema = z
-  .object({ stage: z.enum(PROJECT_STAGES).optional(), pillarId: id.optional() })
+  .object({
+    stage: z.enum(PROJECT_STAGES).optional(),
+    pillarId: id.optional(),
+    businessId: id.optional(),
+  })
   .strict();
 
 export const projectParamsSchema = z.object({ id });

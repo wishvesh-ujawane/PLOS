@@ -40,15 +40,6 @@ export const FINANCE_CLASSES = [
 
 export type ClassTotals = Record<FinanceClass, string>;
 
-/** `#biz-<slug>` tags in a note, lower-case, without repeats (FR-FIN-13). */
-export function extractBizTags(note: string | null): string[] {
-  if (!note) return [];
-  const slugs = [...note.matchAll(/#biz-([a-z0-9-]{2,40})(?![a-z0-9-])/gi)].map((m) =>
-    m[1]!.toLowerCase(),
-  );
-  return [...new Set(slugs)];
-}
-
 const key = (r: ParsedRow) =>
   [r.occurredOn, r.direction, r.amount, r.sourceCategory, r.note ?? "", r.paymentMethod ?? ""].join(
     "\u001f",

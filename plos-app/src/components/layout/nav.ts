@@ -82,7 +82,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Life",
     items: [
       { href: "/finance", label: "Finance", icon: Wallet },
-      { href: "/businesses", label: "Businesses", icon: Store, hidden: true },
+      { href: "/businesses", label: "Businesses", icon: Store },
       { href: "/health", label: "Health", icon: HeartPulse },
       { href: "/relations", label: "Relations", icon: Users },
       { href: "/learning", label: "Learning", icon: GraduationCap },
