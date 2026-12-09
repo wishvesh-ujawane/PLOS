@@ -4,27 +4,49 @@ import type { Prisma } from "@/generated/prisma/client";
 import { istDayRange, istMinutes, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { DAY_MINUTES, findOverlaps, type PlanBlock } from "@/lib/planning";
+import {
+  BLOCK_KINDS,
+  DAY_MINUTES,
+  findOverlaps,
+  validRange,
+  type BlockKind,
+  type PlanBlock,
+} from "@/lib/planning";
 import type { FillInput } from "@/lib/validations/planning";
 import { todayTasks } from "@/server/tasks/service";
-import { fillDay, placementFits, type FillTask, type PlacementChange } from "./rules";
+import type { ReplanChange } from "./replan";
+import { fillDay, placementFits, type FillTask } from "./rules";
 import { getDay, prepareDay, toPlanBlock, type DayDto } from "./service";
 
 /**
- * Planning proposals (FR-PLN-06, API §7.8): "fill" and "re-plan" propose task
- * placements; nothing changes until the owner applies the ones they tick.
- * Stored as `ai_actions` (type `planning.fill` / `planning.replan`), reviewed
- * inline, so they're kept out of the Approvals inbox.
+ * Planning proposals (FR-PLN-06, API §7.8): "fill" (rules) and "re-plan" (AI,
+ * ./ai.ts) propose task placements and, for the AI, moves of movable blocks;
+ * nothing changes until the owner applies the ones they tick. Stored as
+ * `ai_actions` (type `planning.fill` / `planning.replan`), reviewed inline, so
+ * they're kept out of the Approvals inbox.
  */
 export const PLANNING_ACTION_PREFIX = "planning.";
 const EXPIRED = "This proposal has expired. Fill the day again.";
 
-export type AiStatus = "RULES" | "FALLBACK";
+export type AiStatus = "OK" | "RULES" | "FALLBACK";
 
-export interface ProposalChange extends PlacementChange {
-  blockId: null;
-  before: null;
-  after: { startMin: number; endMin: number; title: string; kind: PlacementChange["kind"] };
+type Snapshot = { startMin: number; endMin: number; title: string; kind: BlockKind };
+
+export interface ProposalChange {
+  type: "place" | "move";
+  changeId: string;
+  /** The task placed (place), or null (move). */
+  taskId: string | null;
+  /** The block moved (move), or null (place: a new block). */
+  blockId: string | null;
+  title: string;
+  startMin: number;
+  endMin: number;
+  kind: BlockKind;
+  containerId: string | null;
+  reason: string;
+  before: Snapshot | null;
+  after: Snapshot;
 }
 
 export interface ProposalDto {
@@ -36,27 +58,57 @@ export interface ProposalDto {
   aiStatus: AiStatus;
 }
 
+const placeSchema = z.object({
+  type: z.literal("place").optional(),
+  changeId: z.string(),
+  taskId: z.string(),
+  title: z.string(),
+  startMin: z.number().int(),
+  endMin: z.number().int(),
+  kind: z.enum(BLOCK_KINDS),
+  containerId: z.string().nullable(),
+  reason: z.string(),
+});
+type StoredPlace = z.infer<typeof placeSchema>;
+const moveSchema = z.object({
+  type: z.literal("move"),
+  changeId: z.string(),
+  blockId: z.string(),
+  title: z.string(),
+  kind: z.enum(BLOCK_KINDS),
+  fromStart: z.number().int(),
+  fromEnd: z.number().int(),
+  startMin: z.number().int(),
+  endMin: z.number().int(),
+  reason: z.string(),
+});
 const payloadSchema = z.object({
   date: z.string(),
-  changes: z.array(
-    z.object({
-      changeId: z.string(),
-      taskId: z.string(),
-      title: z.string(),
-      startMin: z.number().int(),
-      endMin: z.number().int(),
-      kind: z.string(),
-      containerId: z.string().nullable(),
-      reason: z.string(),
-    }),
-  ),
+  changes: z.array(z.union([moveSchema, placeSchema])),
 });
 
-/** Earliest minute a placement may start: now for today, nothing for past days. */
-function fromMinute(date: string, now: Date): number {
+/** Earliest minute a change may start: now for today, nothing for past days. */
+export function fromMinute(date: string, now: Date): number {
   const today = todayIst(now);
   if (date < today) return DAY_MINUTES;
   return date === today ? istMinutes(now) : 0;
+}
+
+/** The day's blocks and the tasks a proposal may place (overlaps → 409 for a re-plan). */
+export async function proposalInputs(
+  userId: string,
+  date: string,
+  input: FillInput,
+  options: { rejectOverlaps: boolean },
+) {
+  const blocks = await prepareDay(userId, date);
+  const plan = blocks.map(toPlanBlock);
+  if (options.rejectOverlaps && findOverlaps(plan).size > 0) {
+    throw new AppError("CONFLICT", "Some blocks overlap. Sort them out before re-planning.");
+  }
+  const scheduled = new Set(blocks.map((b) => b.taskId).filter((t): t is string => !!t));
+  const tasks = await fillTasks(userId, date, scheduled, input);
+  return { blocks, plan, tasks };
 }
 
 async function fillTasks(
@@ -79,30 +131,42 @@ async function fillTasks(
   const byId = new Map(rows.map((r) => [r.id, r]));
   const seen = new Set<string>();
   return input.tasks.flatMap((t) => {
-    const row = byId.get(t.taskId)!;
-    if (seen.has(row.id) || row.completedAt || scheduled.has(row.id)) return [];
+    const row = byId.get(t.taskId);
+    if (!row || seen.has(row.id) || row.completedAt || scheduled.has(row.id)) return [];
     seen.add(row.id);
     return [{ id: row.id, title: row.title, minutes: t.minutes ?? row.estimateMin }];
   });
 }
 
-async function propose(
+function toChange(c: ReplanChange): ProposalChange {
+  const after = { startMin: c.startMin, endMin: c.endMin, title: c.title, kind: c.kind };
+  if (c.type === "move") {
+    return {
+      type: "move",
+      changeId: c.changeId,
+      taskId: null,
+      blockId: c.blockId,
+      title: c.title,
+      startMin: c.startMin,
+      endMin: c.endMin,
+      kind: c.kind,
+      containerId: null,
+      reason: c.reason,
+      before: { startMin: c.fromStart, endMin: c.fromEnd, title: c.title, kind: c.kind },
+      after,
+    };
+  }
+  return { ...c, blockId: null, before: null, after };
+}
+
+/** Stores a proposal (if it has changes) and returns it for review. */
+export async function storeProposal(
   userId: string,
   date: string,
-  input: FillInput,
   type: "planning.fill" | "planning.replan",
+  result: { changes: ReplanChange[]; unplaced: string[]; aiStatus: AiStatus; reason: string },
   now: Date,
 ): Promise<ProposalDto> {
-  const blocks = await prepareDay(userId, date);
-  const plan = blocks.map(toPlanBlock);
-  if (type === "planning.replan" && findOverlaps(plan).size > 0) {
-    throw new AppError("CONFLICT", "Some blocks overlap. Sort them out before re-planning.");
-  }
-  const scheduled = new Set(blocks.map((b) => b.taskId).filter((t): t is string => !!t));
-  const tasks = await fillTasks(userId, date, scheduled, input);
-  const result = fillDay(plan, tasks, { fromMin: fromMinute(date, now) });
-  const aiStatus: AiStatus = type === "planning.replan" ? "FALLBACK" : "RULES";
-
   let proposalId: string | null = null;
   if (result.changes.length > 0) {
     const dayEnd = istDayRange(date).end;
@@ -113,7 +177,7 @@ async function propose(
         tier: 2,
         status: "PENDING",
         payload: { date, changes: result.changes } as unknown as Prisma.InputJsonValue,
-        reason: aiStatus === "FALLBACK" ? "AI unavailable; rule-based fill" : "Rule-based fill",
+        reason: result.reason,
         sourceType: "MANUAL",
         targetType: "day",
         targetId: date,
@@ -125,31 +189,47 @@ async function propose(
   return {
     proposalId,
     date,
-    changes: result.changes.map((c) => ({
-      ...c,
-      blockId: null,
-      before: null,
-      after: { startMin: c.startMin, endMin: c.endMin, title: c.title, kind: c.kind },
-    })),
+    changes: result.changes.map(toChange),
     unplaced: result.unplaced,
-    aiStatus,
+    aiStatus: result.aiStatus,
+  };
+}
+
+/** Pure wrapper: the rule-based fill as re-plan changes. */
+export function ruleFill(plan: PlanBlock[], tasks: FillTask[], fromMin: number) {
+  const result = fillDay(plan, tasks, { fromMin });
+  return {
+    changes: result.changes.map((c): ReplanChange => ({ ...c, type: "place" })),
+    unplaced: result.unplaced,
   };
 }
 
 /** Rule-based fill of free time with Today tasks (FR-PLN-06, FR-PLN-10). */
-export function fillProposal(userId: string, date: string, input: FillInput, now = new Date()) {
-  return propose(userId, date, input, "planning.fill", now);
-}
-
-/** AI re-plan; until Phase 10 it's the fill proposal with `aiStatus: "FALLBACK"`. */
-export function replanProposal(userId: string, date: string, now = new Date()) {
-  return propose(userId, date, {}, "planning.replan", now);
+export async function fillProposal(
+  userId: string,
+  date: string,
+  input: FillInput,
+  now = new Date(),
+): Promise<ProposalDto> {
+  const { plan, tasks } = await proposalInputs(userId, date, input, { rejectOverlaps: false });
+  return storeProposal(
+    userId,
+    date,
+    "planning.fill",
+    {
+      ...ruleFill(plan, tasks, fromMinute(date, now)),
+      aiStatus: "RULES",
+      reason: "Rule-based fill",
+    },
+    now,
+  );
 }
 
 /**
  * Applies the ticked changes (FR-PLN-06). Each is re-checked against the day as
- * it is now; stale ones (task done or already placed, time taken) are skipped.
- * An empty selection rejects the proposal.
+ * it is now: a move only if the block is still where it was, movable and the
+ * new time is free; a placement only if the task is still open and unplaced.
+ * Stale ones are skipped. An empty selection rejects the proposal.
  */
 export async function applyProposal(
   userId: string,
@@ -172,7 +252,9 @@ export async function applyProposal(
   }
   const payload = payloadSchema.parse(action.payload);
   const wanted = new Set(changeIds);
-  const selected = payload.changes.filter((c) => wanted.has(c.changeId)) as PlacementChange[];
+  const selected = payload.changes.filter((c) => wanted.has(c.changeId));
+  const moves = selected.filter((c) => c.type === "move");
+  const places = selected.filter((c): c is StoredPlace => c.type !== "move");
   const skipped: string[] = [];
 
   await prisma.$transaction(async (tx) => {
@@ -189,17 +271,42 @@ export async function applyProposal(
 
     const date = toDbDate(payload.date);
     const current = await tx.timeBlock.findMany({ where: { userId, date } });
-    const plan: PlanBlock[] = current.map(toPlanBlock);
+    let plan: PlanBlock[] = current.map(toPlanBlock);
+    for (const move of moves) {
+      const block = current.find((b) => b.id === move.blockId);
+      const next = plan.map((p) =>
+        p.id === move.blockId ? { ...p, startMin: move.startMin, endMin: move.endMin } : p,
+      );
+      if (
+        !block ||
+        block.locked ||
+        !block.movable ||
+        block.doneAt ||
+        block.startMin !== move.fromStart ||
+        block.endMin !== move.fromEnd ||
+        !validRange(move.startMin, move.endMin) ||
+        findOverlaps(next).has(block.id)
+      ) {
+        skipped.push(move.changeId);
+        continue;
+      }
+      await tx.timeBlock.update({
+        where: { id: block.id },
+        data: { startMin: move.startMin, endMin: move.endMin },
+      });
+      plan = next;
+    }
+
     const scheduled = new Set(current.map((b) => b.taskId).filter(Boolean));
     const tasks = new Map(
       (
         await tx.task.findMany({
-          where: { userId, id: { in: selected.map((c) => c.taskId) }, completedAt: null },
+          where: { userId, id: { in: places.map((c) => c.taskId) }, completedAt: null },
           select: { id: true, title: true },
         })
       ).map((t) => [t.id, t]),
     );
-    for (const change of selected) {
+    for (const change of places) {
       const task = tasks.get(change.taskId);
       if (!task || scheduled.has(task.id) || !placementFits(change, plan)) {
         skipped.push(change.changeId);

@@ -37,8 +37,7 @@ export function ReviewPanel({
     <section aria-label="Proposed changes" className="space-y-3">
       {proposal.aiStatus === "FALLBACK" ? (
         <Notice tone="neutral">
-          AI re-planning arrives later. Here&apos;s a rule-based fill of your free time with
-          Today&apos;s tasks.
+          AI is paused. Here&apos;s a rule-based fill of your free time with Today&apos;s tasks.
         </Notice>
       ) : null}
       {proposal.changes.length === 0 ? (
@@ -59,17 +58,27 @@ export function ReviewPanel({
                   className="mt-1 size-4 accent-[var(--color-accent)]"
                   checked={selected.has(c.changeId)}
                   onChange={(e) => onToggle(c.changeId, e.target.checked)}
-                  aria-label={`Add '${c.title}' at ${formatMinutes(c.startMin)}`}
+                  aria-label={
+                    c.type === "move"
+                      ? `Move '${c.title}' to ${formatMinutes(c.startMin)}`
+                      : `Add '${c.title}' at ${formatMinutes(c.startMin)}`
+                  }
                 />
                 <div className="min-w-0 flex-1 text-body">
                   <p className="font-semibold">{c.title}</p>
                   <p className="text-small text-ink-muted">
-                    <span className="line-through">Not scheduled</span> →{" "}
+                    <span className="line-through">
+                      {c.before
+                        ? `${formatMinutes(c.before.startMin)} · ${durationLabel(c.before.endMin - c.before.startMin)}`
+                        : "Not scheduled"}
+                    </span>{" "}
+                    →{" "}
                     <span className="tabular text-ink">
                       {formatMinutes(c.startMin)} · {durationLabel(c.endMin - c.startMin)}
                     </span>
-                    {where ? ` in ${where}` : " in a free gap"}
+                    {c.type === "move" ? "" : where ? ` in ${where}` : " in a free gap"}
                   </p>
+                  {c.reason ? <p className="text-small text-ink-muted">Why: {c.reason}</p> : null}
                 </div>
               </li>
             );

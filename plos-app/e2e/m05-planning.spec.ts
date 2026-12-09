@@ -67,10 +67,11 @@ test.describe("Planning", () => {
     const officeTasks = page.getByRole("list", { name: "Tasks in 'Office focus'" });
     await expect(officeTasks.getByText("Write report")).toBeVisible();
 
-    // Re-plan (rule-based until the AI phase) and accept only one change.
+    // Re-plan with the (fake) AI and accept only one change.
     await page.getByRole("button", { name: "Re-plan with AI" }).click();
     const review = page.getByRole("region", { name: "Proposed changes" });
-    await expect(review.getByText("AI re-planning arrives later", { exact: false })).toBeVisible();
+    await expect(review.getByText("Why: Fits your free time").first()).toBeVisible();
+    await expect(review.getByText("AI is paused", { exact: false })).toHaveCount(0);
     await expect(review.getByRole("checkbox")).toHaveCount(2);
     await review.getByRole("checkbox", { name: /Add 'Book tickets'/ }).uncheck();
     await noBlockingAxe(page);

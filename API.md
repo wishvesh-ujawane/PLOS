@@ -289,7 +289,7 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 | `PATCH /api/planning/blocks/:id` · `DELETE …` | Move / resize / edit / delete | Partial block fields | `TimeBlock` / `null` |
 | `POST /api/planning/blocks/:id/complete` | Done (also completes a linked task) | — | `TimeBlock` |
 | `POST /api/planning/days/:date/schedule-task` | Put a task in a slot | `{ taskId, startMin, endMin }` | `201 TimeBlock` |
-| `POST /api/planning/days/:date/replan` | AI re-plan proposal | `{ scope: "DAY" }` | `{ proposalId, changes: [{ changeId, blockId?, before, after, reason }], aiStatus }`. `409` if unresolved overlaps exist. AI down → `aiStatus: "FALLBACK"` with the rule-based fill proposal |
+| `POST /api/planning/days/:date/replan` | AI re-plan proposal | `{ scope: "DAY" }` | `{ proposalId, changes: [{ type: "move"\|"place", changeId, blockId (move), taskId (place), before (move, else null), after, startMin, endMin, containerId, reason }], unplaced, aiStatus: "OK"\|"FALLBACK" }`. `409` if unresolved overlaps exist. Only movable, unlocked, not-done blocks that haven't started are moved; tasks are placed in free time with their own length. AI down → `aiStatus: "FALLBACK"` with the rule-based fill proposal |
 | `POST /api/planning/days/:date/fill` | Rule-based fill of free time with Today tasks | `{ tasks?: [{ taskId, minutes? }] }` (default: the Today view in order; `minutes` defaults to the estimate, else 5) | Same proposal shape + `unplaced: taskId[]` (stored as an `ai_actions` row of type `planning.fill`) |
 | `GET /api/planning/days/:date/start` | "Plan your day" data (FR-PLN-10) | — | `{ date, started, skipped, workMode, brief: { firstFixed, overdueCount, habitsDue, keyDatesToday, nudges[≤3], summary }, oneThing, oneThingSuggestion, candidates: Task[≤20] }`. `summary` is the AI-written brief or `null`; when today's is missing it's written after the response |
 | `POST /api/planning/days/:date/start` | Finish or skip "Plan your day" | `{ oneThing?, skip? }` | `{ started: true, skipped }`; sets `day_started_at` (idempotent) |
@@ -301,7 +301,7 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 - Overlap flags ignore a task block that sits fully inside an unlinked, not-done `DEEP_WORK`, `LEARNING`, `ADMIN` or `FLEX` block (a "container"); the response marks it with `containerId`.
 - Planning proposals (`planning.fill`, `planning.replan`) are reviewed inline on Planning and "Plan your day", so they don't appear in `GET /api/approvals`; they expire at the end of their day. `apply` re-checks each selected change and skips ones that are no longer valid (`skipped: changeId[]`).
 - `PUT …/work-mode` re-creates the blocks only while `plan_edited_at` is empty.
-- `aiStatus` is `RULES` for `fill` and `FALLBACK` for `replan` until the AI re-plan ships (Phase 10). Fill places tasks from the current time on today, and proposes nothing for past days (`proposalId: null`).
+- `aiStatus` is `RULES` for `fill`, and `OK` (or `FALLBACK` when the AI is down) for `replan`. Fill places tasks from the current time on today, and proposes nothing for past days (`proposalId: null`). `apply` moves a block only if it is still where the proposal found it.
 
 ### 7.9 Reviews
 | Method & path | Purpose | Request | Response |

@@ -148,11 +148,14 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
         );
         client.setQueryData(dayKey(date), result);
         const added = ids.length - result.skipped.length;
+        const moves = proposal.changes.some((c) => c.type === "move" && ids.includes(c.changeId));
         if (apply) {
           notify(
             result.skipped.length > 0
-              ? `Added ${added}; ${result.skipped.length} no longer fit`
-              : `Added ${added} to your day`,
+              ? `${moves ? "Applied" : "Added"} ${added}; ${result.skipped.length} no longer fit`
+              : moves
+                ? `Applied ${added} ${added === 1 ? "change" : "changes"}`
+                : `Added ${added} to your day`,
           );
         }
       }

@@ -36,15 +36,20 @@ export interface Day {
   unscheduledTasks: Task[];
 }
 
+/** Mirrors `ProposalChange` (src/server/planning/proposals.ts, API §7.8). */
 export interface ProposalChange {
+  /** "place" adds a task block; "move" moves an existing movable block (AI re-plan). */
+  type: "place" | "move";
   changeId: string;
-  taskId: string;
+  taskId: string | null;
+  blockId: string | null;
   title: string;
   startMin: number;
   endMin: number;
   kind: BlockKind;
   containerId: string | null;
   reason: string;
+  before: { startMin: number; endMin: number } | null;
 }
 
 export interface Proposal {
@@ -52,7 +57,7 @@ export interface Proposal {
   date: string;
   changes: ProposalChange[];
   unplaced: string[];
-  aiStatus: "RULES" | "FALLBACK";
+  aiStatus: "OK" | "RULES" | "FALLBACK";
 }
 
 export interface TemplateBlock {

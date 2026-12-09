@@ -1,5 +1,5 @@
 import { NextRequest, type NextResponse } from "next/server";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as taskComplete } from "@/app/api/tasks/[id]/complete/route";
 import { DELETE as blockDelete, PATCH as blockPatch } from "@/app/api/planning/blocks/[id]/route";
 import { POST as blockComplete } from "@/app/api/planning/blocks/[id]/complete/route";
@@ -25,6 +25,8 @@ import { createSession } from "@/server/auth/session";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { STARTER_TEMPLATES } from "@/server/planning/rules";
 import { needsDayStart } from "@/server/planning/start";
+import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
+import { AiError } from "@/server/ai/types";
 
 /** IMPLEMENTATION-PLAN 7.2: templates, days, blocks and two-way completion (API §7.8). */
 const ORIGIN = "http://localhost:3000";
@@ -103,6 +105,8 @@ beforeEach(async () => {
     .id;
   otherToken = (await createSession(otherId, "vitest")).token;
 });
+
+afterEach(() => setFakeResponder(null));
 
 afterAll(async () => {
   await prisma.user.deleteMany();
@@ -368,11 +372,14 @@ describe("ownership", () => {
 interface Proposal {
   proposalId: string | null;
   changes: Array<{
+    type: "place" | "move";
     changeId: string;
     taskId: string;
+    blockId: string | null;
     startMin: number;
     endMin: number;
     containerId: string | null;
+    before: { startMin: number; endMin: number } | null;
   }>;
   unplaced: string[];
   aiStatus: string;
@@ -385,6 +392,8 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
     });
   const fill = (body: Record<string, unknown> = {}, as?: "other") =>
     call<Proposal>(dayFill, { method: "POST", params: { date: SAT }, body, as });
+  const replan = () =>
+    call<Proposal>(dayReplan, { method: "POST", params: { date: SAT }, body: { scope: "DAY" } });
   const apply = (proposalId: string, changeIds: string[], as?: "other") =>
     call<Day & { skipped: string[] }>(proposalApply, {
       method: "POST",
@@ -466,7 +475,7 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
     expect((await fill({ tasks: [{ taskId: small.id }] }, "other")).status).toBe(404);
   });
 
-  it("re-plan needs overlaps resolved and falls back to rules", async () => {
+  it("re-plan needs overlaps resolved; the AI proposes, rules step in when it's down", async () => {
     await getDay(SAT);
     const clash = await addBlock(SAT, {
       startMin: 1230,
@@ -474,15 +483,60 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
       title: "Movie",
       kind: "PERSONAL",
     });
-    const replan = () =>
-      call<Proposal>(dayReplan, { method: "POST", params: { date: SAT }, body: { scope: "DAY" } });
     expect((await replan()).status).toBe(409);
     await call(blockDelete, { method: "DELETE", params: { id: clash.json.data.id } });
     await plannedTask("Read", 30);
     const ok = await replan();
     expect(ok.status).toBe(200);
-    expect(ok.json.data.aiStatus).toBe("FALLBACK");
-    expect(ok.json.data.changes).toHaveLength(1);
+    expect(ok.json.data.aiStatus).toBe("OK");
+    expect(ok.json.data.changes).toEqual([expect.objectContaining({ type: "place" })]);
+
+    setFakeResponder(() => {
+      throw new AiError("AI_TIMEOUT");
+    });
+    const down = await replan();
+    expect(down.json.data.aiStatus).toBe("FALLBACK");
+    expect(down.json.data.changes).toHaveLength(1);
+  });
+
+  it("applies an AI move only while the block is still where it was", async () => {
+    const day = await getDay(SAT);
+    const brunch = day.blocks.find((b) => b.title === "Brunch")!;
+    const move = {
+      type: "move",
+      blockId: brunch.id,
+      start: "09:30",
+      end: "10:30",
+      reason: "Earlier is calmer",
+    };
+    setFakeResponder(() => fakeResult(JSON.stringify({ changes: [move] })));
+    const first = (await replan()).json.data;
+    expect(first.changes).toEqual([
+      expect.objectContaining({
+        type: "move",
+        blockId: brunch.id,
+        startMin: 570,
+        before: expect.objectContaining({ startMin: 600 }),
+      }),
+    ]);
+    expect(
+      (await apply(first.proposalId!, [first.changes[0]!.changeId])).json.data.skipped,
+    ).toEqual([]);
+    const moved = (await getDay(SAT)).blocks.find((b) => b.id === brunch.id)!;
+    expect([moved.startMin, moved.endMin]).toEqual([570, 630]);
+
+    // Proposed again (to 1 PM), then the owner moves it first: the stale move is skipped.
+    setFakeResponder(() =>
+      fakeResult(JSON.stringify({ changes: [{ ...move, start: "13:00", end: "14:00" }] })),
+    );
+    const second = (await replan()).json.data;
+    await call(blockPatch, {
+      method: "PATCH",
+      params: { id: brunch.id },
+      body: { startMin: 575, endMin: 635 },
+    });
+    const result = await apply(second.proposalId!, [second.changes[0]!.changeId]);
+    expect(result.json.data.skipped).toEqual([second.changes[0]!.changeId]);
   });
 
   it("proposes nothing for a past day and hides proposals from other users", async () => {

@@ -117,7 +117,38 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
     }),
   morning_brief: () =>
     JSON.stringify({ brief: "A good day to make progress. Start with your top item first." }),
+  planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
 };
+
+/** Places each of Today's tasks at the start of the first free time that fits, in order. */
+function fakeReplan(prompt: string): unknown[] {
+  const json = /<data name="day_plan">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1];
+  if (!json) return [];
+  const day = JSON.parse(json) as {
+    freeTime: string[];
+    todayTasks: Array<{ taskId: string; minutes: number }>;
+  };
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const toClock = (m: number) =>
+    `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const free = day.freeTime.map((s) => ({ start: toMin(s.slice(0, 5)), end: toMin(s.slice(-5)) }));
+  return day.todayTasks.flatMap((task) => {
+    const minutes = Math.ceil(task.minutes / 5) * 5;
+    const slot = free.find((s) => s.end - s.start >= minutes);
+    if (!slot) return [];
+    const start = slot.start;
+    slot.start += minutes;
+    return [
+      {
+        type: "place",
+        taskId: task.taskId,
+        start: toClock(start),
+        end: toClock(start + minutes),
+        reason: "Fits your free time",
+      },
+    ];
+  });
+}
 
 function canned(req: ProviderRequest): ProviderResult {
   if (req.json) return fakeResult(CANNED_JSON[req.feature]?.(req) ?? "{}");
