@@ -1,6 +1,6 @@
 /**
  * 13.1–13.4 Settings completion (DESIGN §14.13; PRD FR-DAT-01..03): every
- * section is reachable; Diagnostics and AI usage load; the export downloads and
+ * section is reachable; System health (F10) and AI usage load; the export downloads and
  * restores in the browser; pillars reorder; deleting the account asks for the
  * typed word first (the E2E account itself is never deleted).
  */
@@ -22,14 +22,20 @@ test.describe("Settings: data, diagnostics, pillars", () => {
       "Edit routine",
       "Open imports",
       "View AI usage",
-      "Open diagnostics",
+      "Check system health",
       "Manage data",
     ]) {
       await expect(page.getByRole("link", { name: link })).toBeVisible();
     }
 
-    await page.getByRole("link", { name: "Open diagnostics" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Diagnostics" })).toBeVisible();
+    await page.getByRole("link", { name: "Check system health" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "System health" })).toBeVisible();
+    const checks = page.getByRole("list", { name: "Health checks" });
+    await expect(checks.getByRole("listitem")).toHaveCount(8);
+    // The E2E server has no email key, so that check is Off with its fix hint.
+    const email = checks.getByRole("listitem").filter({ hasText: "Email" });
+    await expect(email).toContainText("Off");
+    await expect(email).toContainText("RESEND_API_KEY");
     await expect(page.getByText("No failures.")).toBeVisible();
     await page.getByRole("link", { name: "AI usage by feature" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "AI usage" })).toBeVisible();

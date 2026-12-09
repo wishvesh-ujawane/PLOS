@@ -49,3 +49,14 @@ export function totalUsage(rows: UsageRow[]): Omit<UsageRow, "feature"> {
     costEstimate: cost.toFixed(4),
   };
 }
+
+/** The owner's latest AI call and whether it answered (System health, F10). */
+export async function lastAiCall(userId: string): Promise<{ at: Date; ok: boolean } | null> {
+  const row = await prisma.aiUsage.findFirst({
+    // A failed Settings → AI model check doesn't change the model in use.
+    where: { userId, feature: { not: "model_check" } },
+    orderBy: { createdAt: "desc" },
+    select: { createdAt: true, outcome: true },
+  });
+  return row ? { at: row.createdAt, ok: row.outcome === "OK" } : null;
+}

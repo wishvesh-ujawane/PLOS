@@ -408,6 +408,17 @@ describe("diagnostics and backups (13.4–13.5)", () => {
       costEstimate: "0.0110",
     });
 
+    // F10: one row per check; the failure warns, imports never made are Off.
+    const checks = await call<{
+      checks: Array<{ key: string; status: string; count: number | null }>;
+    }>(diagnosticsGet);
+    const byKey = Object.fromEntries(checks.json.data.checks.map((c) => [c.key, c]));
+    expect(Object.keys(byKey)).toHaveLength(8);
+    expect(byKey.scheduler).toMatchObject({ status: "WARN", count: 1 });
+    expect(byKey.backup).toMatchObject({ status: "OK" });
+    expect(byKey.finance_import).toMatchObject({ status: "OFF" });
+    expect(byKey.approvals).toMatchObject({ status: "OK", count: 0 });
+
     const usage = await call<{ rows: Array<{ feature: string; calls: number }> }>(aiUsageGet);
     expect(usage.json.data.rows).toEqual([expect.objectContaining({ feature: "chat", calls: 2 })]);
   });

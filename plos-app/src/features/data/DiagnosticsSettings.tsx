@@ -9,7 +9,8 @@ import { Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { addMonths, formatMonth, formatTime, formatRelativeDay, todayIst } from "@/lib/dates";
-import { useAiUsage, useDiagnostics } from "./use-data";
+import { healthText } from "./health-text";
+import { useAiUsage, useDiagnostics, type HealthCheck } from "./use-data";
 
 const BACK = (
   <Link
@@ -29,7 +30,57 @@ function when(iso: string | null, today: string): string {
 
 const number = (n: number) => n.toLocaleString("en-IN");
 
-/** Settings → Diagnostics (ARCHITECTURE §14): owner-only health of jobs, backups and AI. */
+const STATUS_CHIP = {
+  OK: { tone: "ok", text: "OK" },
+  WARN: { tone: "attention", text: "Needs attention" },
+  OFF: { tone: "neutral", text: "Off" },
+} as const;
+
+function HealthChecks({ checks, today }: { checks: HealthCheck[]; today: string }) {
+  return (
+    <Card as="section" aria-labelledby="checks-heading">
+      <CardHeader>
+        <CardTitle as="h2" id="checks-heading">
+          Checks
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul aria-label="Health checks">
+          {checks.map((c) => {
+            const t = healthText(c, today);
+            const chip = STATUS_CHIP[c.status];
+            return (
+              <li
+                key={c.key}
+                className="flex flex-wrap items-start justify-between gap-2 border-t border-line py-3 first:border-t-0"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="text-body font-semibold">{t.label}</p>
+                  <p className="text-small text-ink-muted">{t.detail}</p>
+                  {t.fix ? <p className="text-small text-ink">{t.fix}</p> : null}
+                  {t.link ? (
+                    <Link
+                      href={t.link.href}
+                      className="text-small font-semibold text-accent underline-offset-4 hover:underline"
+                    >
+                      {t.link.text}
+                    </Link>
+                  ) : null}
+                </div>
+                <StatusChip tone={chip.tone}>{chip.text}</StatusChip>
+              </li>
+            );
+          })}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Settings → System health (ARCHITECTURE §14, IMPLEMENTATION-PLAN F10):
+ * one row per check with a fix hint, then job failures and AI usage.
+ */
 export function DiagnosticsSettings() {
   const diagnostics = useDiagnostics();
   const today = todayIst();
@@ -37,32 +88,14 @@ export function DiagnosticsSettings() {
   return (
     <div className="mx-auto max-w-[720px] space-y-4">
       {BACK}
-      <h1 className="text-title font-semibold">Diagnostics</h1>
+      <h1 className="text-title font-semibold">System health</h1>
       {diagnostics.isError ? (
-        <Notice tone="danger">Couldn&apos;t load diagnostics. Refresh to try again.</Notice>
+        <Notice tone="danger">Couldn&apos;t load system health. Refresh to try again.</Notice>
       ) : !d ? (
-        <SkeletonRegion label="Loading diagnostics" lines={3} />
+        <SkeletonRegion label="Loading system health" lines={3} />
       ) : (
         <>
-          <Card as="section" aria-labelledby="jobs-heading">
-            <CardHeader>
-              <CardTitle as="h2" id="jobs-heading">
-                Scheduled jobs and backups
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid gap-3 tablet:grid-cols-2">
-                <div>
-                  <dt className="text-small text-ink-muted">Last tick</dt>
-                  <dd className="text-body font-semibold">{when(d.lastTickAt, today)}</dd>
-                </div>
-                <div>
-                  <dt className="text-small text-ink-muted">Last backup</dt>
-                  <dd className="text-body font-semibold">{when(d.lastBackupAt, today)}</dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
+          <HealthChecks checks={d.checks} today={today} />
           <Card as="section" aria-labelledby="failures-heading">
             <CardHeader>
               <CardTitle as="h2" id="failures-heading">

@@ -38,6 +38,11 @@ export function setEmailResponder(next: ((message: EmailMessage) => EmailOutcome
   responder = next;
 }
 
+/** Whether Resend is set up (System health, F10). */
+export function emailConfigured(): boolean {
+  return Boolean(env.RESEND_API_KEY && env.EMAIL_FROM);
+}
+
 /**
  * Sends with an outcome the dispatcher can act on (API §10.2): a timeout,
  * 429 or 5xx may succeed on a later tick; other 4xx won't. Captured messages

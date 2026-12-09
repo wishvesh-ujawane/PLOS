@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { BACKUP_STALE_MS, TICK_STALE_MS } from "./health";
 
 /**
  * Scheduler and backup health (ARCHITECTURE §14, §16.5; PRD §8.6). Alerts
@@ -7,8 +8,6 @@ import { prisma } from "@/lib/db";
  * running, or, for backups, a scheduler that runs (local and test setups
  * without one show nothing).
  */
-export const TICK_STALE_MS = 30 * 60 * 1000;
-export const BACKUP_STALE_MS = 35 * 24 * 60 * 60 * 1000;
 const FAILURE_DAYS = 7;
 const MAX_FAILURES = 20;
 

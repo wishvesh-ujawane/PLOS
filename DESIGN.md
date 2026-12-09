@@ -783,13 +783,14 @@ Filter chips by type (task, goal, memory, money, health, people) → approval ca
 Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On smaller screens a "Chats" button opens the sessions in a sheet. The open chat is kept in the URL (`/chat?s=<id>`).
 
 ### 14.13 Settings (`/settings`)
-- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI model · AI usage · Imports & mappings · Data · Account.
+- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI model · AI usage · System health · Imports & mappings · Data · Account.
 - Forms at reading width (720 px).
 - **Connections:**
   - List of personal access tokens: name, scopes as chips, allowed origin, last used, Revoke (destructive ghost).
   - "Create token": a dialog (name, scope, allowed origin). The token is shown **once**, with Copy and a notice that it won't be shown again.
   - Planner sync status: last sync time + result chip.
 - **AI usage:** read-only table of usage by feature and month (no budget controls).
+- **System health** (F10): one Card "Checks" with a row per check (label, what was last seen, and a Status chip: OK = success, Needs attention = attention, Off = neutral). Rows that need attention or are off add a one-line fix hint and, where the fix is in the app, a link to it. Off means "not set up yet", never an error. Below it: job failures in the last 7 days and this month's AI usage with a link to AI usage.
 - **Memory:** a searchable list with filter chips; each row shows its source link and actions Pin / Edit / Delete / "Never remember this". "Add a memory" (primary) in the header, and a "Let AI learn from journal" switch (off by default) above the list.
 - **Danger zone** (Account): separated by a divider at the end; uses Destructive ghost buttons that open typed-confirmation dialogs.
 

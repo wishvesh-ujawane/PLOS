@@ -204,3 +204,16 @@ export async function expirePreviews(now: Date): Promise<number> {
   });
   return count;
 }
+
+/** When an import from any of `sources` was last applied (System health, F10). */
+export async function lastAppliedAt(
+  userId: string,
+  sources: ImportBatch["source"][],
+): Promise<Date | null> {
+  const row = await prisma.importBatch.findFirst({
+    where: { userId, status: "APPLIED", source: { in: sources } },
+    orderBy: { appliedAt: "desc" },
+    select: { appliedAt: true },
+  });
+  return row?.appliedAt ?? null;
+}

@@ -382,6 +382,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-ONB-03 | **Profile import:** the AI turns the markdown into proposed memories, people, key dates and goals, all shown in Approvals for you to confirm. Routine times it finds pre-fill the wizard's Routine step, which you save yourself (changing settings is never an AI action, §8.4; owner decision 10 Dec 2026) | MUST |
 | FR-DAT-01 | Export all of your data as one JSON file at any time; also import a full PLOS export (restore) | MUST |
 | FR-DAT-02 | Delete account: removes all of your data after a typed confirmation | MUST |
+| FR-OPS-01 | **System health** (Settings, added 9 Dec 2026, owner request F10): one row per part of PLOS (Finance Clarity import, Master Planner sync, scheduled jobs, backup, AI, email, approvals and memories waiting), each OK, needs attention or off, with a hint on how to fix it. A feature that isn't set up shows "Off", not an error | SHOULD |
 
 ### 7.20 Planning: time-blocked day (`/planning`) [D6]
 v1 Planning doesn't work. It is refactored, tested thoroughly and rebuilt in the MVP. Existing concepts are kept; the behaviour below is the contract.

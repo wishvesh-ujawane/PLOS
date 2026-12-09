@@ -697,7 +697,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 ---
 
 ## 14. Observability
-- **MVP:** structured JSON logs (one line per request + one per job/external call) in Vercel's logs; the `JobRun`, `ImportBatch`, `NotificationLog` and `AiUsage` tables act as audit trails. A small **Settings → Diagnostics** view (owner only) lists recent job runs, failures by code and AI usage. No third-party monitoring.
+- **MVP:** structured JSON logs (one line per request + one per job/external call) in Vercel's logs; the `JobRun`, `ImportBatch`, `NotificationLog` and `AiUsage` tables act as audit trails. A small **Settings → System health** view (owner only, F10) shows one check per part of the system (imports, planner sync, scheduler, backup, AI, email, items waiting for review), each OK, warning or off with a fix hint, then recent failures by code and AI usage. No third-party monitoring.
 - **Future:** an error tracker (e.g. Sentry) with the same redaction rules, if Vercel logs prove insufficient.
 
 ---
@@ -743,7 +743,7 @@ Merging requires every step to pass.
 | Production deploy | Vercel builds the production branch **`main`** (ADL #45; the owner switches it from `production-main` in Vercel settings) and promotes it once CI passes. Until go-live, production keeps running v1 unchanged; v2 reaches production only in Phase 14 |
 | Smoke check | After deploy: `GET /api/status` (database reachable, env valid, no personal data) + a manual Board check |
 | Rollback | Vercel instant rollback. Database changes are backward-compatible, so the previous build still works; contract migrations ship only after the expand step has been stable for one release |
-| Scheduler | Supabase `pg_cron` + `pg_net` (AD1), configured once for production (§16.4); verified by `JobRun` entries in Diagnostics |
+| Scheduler | Supabase `pg_cron` + `pg_net` (AD1), configured once for production (§16.4); verified by `JobRun` entries in System health |
 | Domain cutover | Per PRD §13.1. Update `APP_URL`/`NEXT_PUBLIC_APP_URL` and the push origin; change the planner's "PLOS URL" setting at `finance.wishveshujawane.in` to the new domain (its token keeps the same allowed origin); `plos.cloud101.in` redirects permanently |
 
 ### 16.3 Refactor sequence (D1, D2)
@@ -768,7 +768,7 @@ After that, one module per pull request.
 - **The tick replies straight away** (`202`) and does its work in `after()` (function `maxDuration` 300 s). `pg_net` doesn't wait for the jobs to finish, and a slow tick never overlaps the next one: jobs claim their `JobRun` keys first.
 - **Side benefit:** the regular call also keeps a free-tier Supabase project from pausing after a week of inactivity.
 - **Stage:** no scheduler by default. Jobs are triggered by hand (`POST /api/cron/tick` with the stage secret) when testing; a stage `pg_cron` job may be added on the stage project if a test needs it.
-- **Monitoring:** Settings → Diagnostics shows the last tick time; if no tick has run for 30 minutes (after ticks had been running), the Board shows the alert "Scheduled jobs aren't running".
+- **Monitoring:** Settings → System health shows the last tick time; if no tick has run for 30 minutes (after ticks had been running), the Board shows the alert "Scheduled jobs aren't running".
 
 ### 16.5 Backups (AD2)
 | Item | Rule |

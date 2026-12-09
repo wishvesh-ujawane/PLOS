@@ -179,10 +179,10 @@ const SECTION_LINKS = [
     link: "View AI usage",
   },
   {
-    title: "Diagnostics",
-    description: "Scheduled jobs, backups and failures.",
+    title: "System health",
+    description: "Is everything working? Imports, jobs, backups, AI, email and reviews.",
     href: "/settings/diagnostics",
-    link: "Open diagnostics",
+    link: "Check system health",
   },
   {
     title: "Data & account",

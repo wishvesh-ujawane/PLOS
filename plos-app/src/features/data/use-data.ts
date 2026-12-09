@@ -3,8 +3,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/query";
 
-/** Settings → Data, Diagnostics and AI usage (API §7.2, §7.18). */
+/** Settings → Data, System health and AI usage (API §7.2, §7.18). */
+export interface HealthCheck {
+  key:
+    | "finance_import"
+    | "planner_sync"
+    | "scheduler"
+    | "backup"
+    | "ai"
+    | "email"
+    | "approvals"
+    | "memories";
+  status: "OK" | "WARN" | "OFF";
+  at: string | null;
+  count: number | null;
+}
+
 export interface Diagnostics {
+  checks: HealthCheck[];
   lastTickAt: string | null;
   lastBackupAt: string | null;
   jobFailures: Array<{ job: string; errorCode: string | null; at: string }>;

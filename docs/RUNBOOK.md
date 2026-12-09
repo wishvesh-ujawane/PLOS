@@ -328,7 +328,7 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
 ---
 
 ## 4. Backups
-A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, weekly or monthly. PLOS shows the last backup in **Settings → Diagnostics**, and the Board reminds you when it's more than 35 days old.
+A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, weekly or monthly. PLOS shows the last backup in **Settings → System health**, and the Board reminds you when it's more than 35 days old.
 
 ### 4.1 One-time setup
 1. **Your backup key (age).** On a computer where you're allowed to install it, install `age` (https://age-encryption.org), then run `age-keygen -o plos-backup-key.txt`.
@@ -346,7 +346,7 @@ A backup is a copy of the database and the pictures, locked with your own key. O
 2. When it finishes, open the run and download the artifact `plos-backup-<target>-<date>.tar.gz.age`. It's kept for 7 days only.
 3. Store it offline, next to (but not in the same place as) your key.
 
-**Check:** Settings → Diagnostics shows **Last backup: Today**.
+**Check:** Settings → System health shows **Last backup: Today**.
 
 ### 4.3 Restore (and the restore drill)
 Practise this once before go-live, and again after big schema changes. Use a **new, empty** Supabase project for the drill (e.g. `plos-restore-drill`), never the live one. You need a computer with `age` and the Postgres 17 client (`pg_restore`), for example a GitHub Codespace.
