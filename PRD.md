@@ -378,8 +378,8 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-ONB-01 | First-run wizard: (1) set up pillars, (2) import the Life-Board JSON backup, (3) import a profile markdown file, (4) set the routine (wake time, work hours, side-project slots, quiet hours), (5) optional finance imports | MUST |
-| FR-ONB-02 | **Life-Board import mapping:** areas → pillars (Health→Health, Job→Career, Side income→Business, Finances→Finance, Family→Relationships, Learning→Learning) with score, now, target and next; focus, why and start date → 90-day Focus; journal → daily entries; visions → vision board; projects (stage) → projects; inbox and parked lists → inbox; past reviews → review history | MUST |
-| FR-ONB-03 | **Profile import:** the AI turns the markdown into proposed memories, people, key dates, goals and routine settings, all shown in Approvals for you to confirm | MUST |
+| FR-ONB-02 | **Life-Board import mapping:** areas → pillars (Health→Health, Job→Career, Side income→Business, Finances→Finance, Family→Relationships, Learning→Learning) with score, now, target and next; focus, why and start date → 90-day Focus; journal → daily entries; visions → vision board; projects (stage) → projects; inbox and parked lists → inbox; past reviews → review history. Vision photos aren't imported; you add them again on the Vision board (owner decision 10 Dec 2026) | MUST |
+| FR-ONB-03 | **Profile import:** the AI turns the markdown into proposed memories, people, key dates and goals, all shown in Approvals for you to confirm. Routine times it finds pre-fill the wizard's Routine step, which you save yourself (changing settings is never an AI action, §8.4; owner decision 10 Dec 2026) | MUST |
 | FR-DAT-01 | Export all of your data as one JSON file at any time; also import a full PLOS export (restore) | MUST |
 | FR-DAT-02 | Delete account: removes all of your data after a typed confirmation | MUST |
 

@@ -14,6 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
+import { useMe } from "@/features/onboarding/use-onboarding";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
 import { addDays, formatDay, formatMinutes, formatTime, istMinutes, todayIst } from "@/lib/dates";
 import { PILLARS, isPillarKey } from "@/lib/pillars";
@@ -92,6 +93,7 @@ export function BoardPage() {
     queryKey: [...BOARD_KEY, today],
     queryFn: () => apiFetch<Board>(`/api/board?date=${today}`),
   });
+  const me = useMe();
   const [error, setError] = React.useState<string | null>(null);
   const [snoozing, setSnoozing] = React.useState<RankedItem | null>(null);
   // Ticked items show as done straight away; the refreshed ranking then drops them.
@@ -209,6 +211,21 @@ export function BoardPage() {
       </header>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {me.data && !me.data.user.onboardedAt ? (
+        <Notice
+          tone="neutral"
+          action={
+            <Link
+              href="/onboarding"
+              className={buttonVariants({ variant: "secondary", size: "sm" })}
+            >
+              Set up
+            </Link>
+          }
+        >
+          Let&apos;s set up your board: bring in your Life-Board, profile and routine.
+        </Notice>
+      ) : null}
       {b.aiStatus === "FALLBACK" ? (
         <Notice tone="neutral">AI is paused. Showing rule-based suggestions.</Notice>
       ) : null}

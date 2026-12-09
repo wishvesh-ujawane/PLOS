@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { randomToken, sha256Hex } from "@/lib/ids";
 import { logger } from "@/lib/logger";
-import { HOME_PATH, safeRedirectPath } from "@/lib/redirect";
+import { safeRedirectPath } from "@/lib/redirect";
 import type {
   ChangePasswordInput,
   ResetInput,
@@ -37,8 +37,8 @@ const HOUR = 60 * MINUTE;
 const RESET_TTL_MS = 30 * 60 * 1000;
 /** Arbitrary constant for the sign-up advisory lock. */
 const SIGN_UP_LOCK = 7_240_001;
-/** Where a new owner goes; becomes `/onboarding` when the wizard exists (Phase 11). */
-export const AFTER_SIGN_UP_PATH = HOME_PATH;
+/** Where a new owner goes: the first-run wizard (PRD FR-ONB-01, ARCHITECTURE §7.5 check 1). */
+export const AFTER_SIGN_UP_PATH = "/onboarding";
 
 const INVALID_CREDENTIALS = "Email or password is incorrect.";
 const EXPIRED_LINK = "This link has expired. Request a new one.";

@@ -13,6 +13,12 @@ import {
   type CsvImportPreview,
 } from "./finance-clarity/pipeline";
 import {
+  buildLifeBoardPreview,
+  confirmLifeBoard,
+  type LifeBoardImportPreview,
+  type LifeBoardResult,
+} from "./lifeboard/service";
+import {
   buildPlannerPreview,
   confirmPlanner,
   type PlannerImportPreview,
@@ -26,7 +32,8 @@ import {
 const NOT_FOUND = "This import doesn't exist.";
 const DEFAULT_LIMIT = 20;
 
-export type ImportPreview = CsvImportPreview | PlannerImportPreview;
+export type ImportPreview = CsvImportPreview | PlannerImportPreview | LifeBoardImportPreview;
+type ConfirmOutcome = ConfirmResult | (SnapshotResult & { batchId: string }) | LifeBoardResult;
 
 export interface ImportBatchDto {
   id: string;
@@ -87,8 +94,9 @@ function previewOf(userId: string, batch: ImportBatch): Promise<ImportPreview> {
       return buildCsvPreview(userId, batch);
     case "PLANNER_JSON":
       return buildPlannerPreview(batch);
-    case "PLANNER_SYNC":
     case "LIFEBOARD_JSON":
+      return buildLifeBoardPreview(userId, batch);
+    case "PLANNER_SYNC":
     case "PROFILE_MD":
     case "PLOS_EXPORT":
       throw new AppError("IMPORT_INVALID_FORMAT", "This import has no preview.");
@@ -132,14 +140,17 @@ export async function applyMappings(
   return preview;
 }
 
+/** Applies a preview; finance imports then refresh budgets and nudges. */
 export async function confirmImport(
   userId: string,
   id: string,
   now = new Date(),
-): Promise<ConfirmResult | (SnapshotResult & { batchId: string })> {
+): Promise<ConfirmOutcome> {
   const batch = await openPreview(userId, id, now);
-  let result: ConfirmResult | (SnapshotResult & { batchId: string });
+  let result: ConfirmOutcome;
   switch (batch.source) {
+    case "LIFEBOARD_JSON":
+      return confirmLifeBoard(userId, batch, now);
     case "FINANCE_CLARITY_CSV":
       result = await confirmCsv(userId, batch);
       break;

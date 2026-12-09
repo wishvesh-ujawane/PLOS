@@ -30,6 +30,8 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   review_draft: 2_000,
   business_coach: 1_500,
   health_coach: 1_200,
+  // No context: the imported profile is the whole input.
+  profile_import: 0,
 };
 
 export interface ContextMemory {

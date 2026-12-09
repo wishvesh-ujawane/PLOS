@@ -139,6 +139,37 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
         },
       ],
     }),
+  profile_import: () =>
+    JSON.stringify({
+      memories: [
+        {
+          kind: "PREFERENCE",
+          pillar: "CAREER",
+          content: "Does deep work best in the morning",
+          salience: 4,
+        },
+        { kind: "FACT", pillar: null, content: "Lives in Testville", salience: 3 },
+      ],
+      people: [{ name: "Asha Example", relationship: "Sister", city: "Testville" }],
+      keyDates: [
+        {
+          title: "Asha's birthday",
+          date: "2000-03-14",
+          repeatsYearly: true,
+          personName: "Asha Example",
+        },
+      ],
+      goals: [{ title: "Run a 10 km race", pillar: "HEALTH", targetDate: null }],
+      routine: {
+        wake: "06:30",
+        workStart: "09:30",
+        workEnd: "18:00",
+        sideProjectWeekday: { start: "20:00", end: "21:00" },
+        sideProjectWeekend: null,
+        quietStart: "22:30",
+        quietEnd: "06:30",
+      },
+    }),
 };
 
 /** Business coach: one step per open checklist item, up to 3. */

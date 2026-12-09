@@ -294,12 +294,86 @@ const HABIT_STEP: ActionDefinition<HabitStep> = {
   },
 };
 
+const personCreate = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    relationship: z.string().trim().max(60).optional(),
+    city: z.string().trim().max(60).optional(),
+    notes: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+type PersonCreate = z.infer<typeof personCreate>;
+
+const findPerson = (tx: Prisma.TransactionClient, userId: string, name: string) =>
+  tx.person.findFirst({
+    where: { userId, archivedAt: null, name: { equals: name.trim(), mode: "insensitive" } },
+    select: { id: true },
+  });
+
+/** Someone from an imported profile (FR-ONB-03); about other people, so always tier 2. */
+const PERSON_CREATE: ActionDefinition<PersonCreate> = {
+  type: "person.create",
+  schema: personCreate,
+  title: (p) => (p.relationship ? `${p.name} (${p.relationship})` : p.name),
+  approvalType: () => "PEOPLE",
+  apply: async ({ userId, tx }, p) => {
+    // Already in People: approving links to them instead of adding a copy.
+    const existing = await findPerson(tx, userId, p.name);
+    if (existing) return { targetType: "person", targetId: existing.id };
+    const person = await tx.person.create({
+      data: {
+        userId,
+        name: p.name,
+        relationship: p.relationship ?? null,
+        city: p.city ?? null,
+        notes: p.notes ?? null,
+      },
+      select: { id: true },
+    });
+    return { targetType: "person", targetId: person.id };
+  },
+};
+
+const keyDateCreate = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    date: z.string().refine(isIsoDate, "Use a real date (YYYY-MM-DD)."),
+    repeatsYearly: z.boolean().optional(),
+    personName: z.string().trim().min(1).max(100).optional(),
+  })
+  .strict();
+type KeyDateCreate = z.infer<typeof keyDateCreate>;
+
+/** A birthday or anniversary from an imported profile; linked to the person once they're in People. */
+const KEY_DATE_CREATE: ActionDefinition<KeyDateCreate> = {
+  type: "key_date.create",
+  schema: keyDateCreate,
+  title: (p) => p.title,
+  approvalType: () => "PEOPLE",
+  apply: async ({ userId, tx }, p) => {
+    const person = p.personName ? await findPerson(tx, userId, p.personName) : null;
+    const keyDate = await tx.keyDate.create({
+      data: {
+        userId,
+        title: p.title,
+        date: toDbDate(p.date),
+        repeatsYearly: p.repeatsYearly ?? true,
+        personId: person?.id ?? null,
+      },
+      select: { id: true },
+    });
+    return { targetType: "key_date", targetId: keyDate.id };
+  },
+};
+
 const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
   [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
   [GOAL_CREATE.type, GOAL_CREATE as ActionDefinition<unknown>],
   [BUSINESS_STEP.type, BUSINESS_STEP as ActionDefinition<unknown>],
   [HABIT_STEP.type, HABIT_STEP as ActionDefinition<unknown>],
+  [PERSON_CREATE.type, PERSON_CREATE as ActionDefinition<unknown>],
+  [KEY_DATE_CREATE.type, KEY_DATE_CREATE as ActionDefinition<unknown>],
 ]);
 
 export function getAction(type: string): ActionDefinition<unknown> | undefined {

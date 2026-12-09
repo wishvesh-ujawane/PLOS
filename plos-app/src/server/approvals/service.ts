@@ -177,7 +177,9 @@ function memoryApproval(m: MemoryDto, now: Date): ApprovalDto {
     reason:
       m.sensitivity === "SENSITIVE"
         ? "It's about health or money, so PLOS asks before remembering it."
-        : "It's about your private life or other people, so PLOS asks before remembering it.",
+        : m.sensitivity === "PERSONAL"
+          ? "It's about your private life or other people, so PLOS asks before remembering it."
+          : "It comes from an imported file, so PLOS asks before remembering it.",
     source: m.source,
     expiresAt: m.expiresAt ?? now.toISOString(),
     createdAt: m.createdAt,
@@ -363,6 +365,18 @@ export async function approvalsForSource(
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   return rows.map((a) => ({ ...toApprovalDto(a), status: a.status }));
+}
+
+/** Pending memories from one source (e.g. a profile import), as approval items. */
+export async function memoryApprovalsForSource(
+  userId: string,
+  sourceType: SourceType,
+  sourceId: string | null,
+  now = new Date(),
+): Promise<ApprovalDto[]> {
+  return (await pendingMemories(userId, now))
+    .filter((m) => m.source.type === sourceType && m.source.id === sourceId)
+    .map((m) => memoryApproval(m, now));
 }
 
 /** Closes a source's undecided proposals (e.g. before its draft is regenerated). */

@@ -46,6 +46,8 @@ export async function proposeMemories(
   proposals: MemoryProposal[],
   source: { type: SourceType; id: string | null },
   now = new Date(),
+  /** Every new memory waits for approval, whatever its sensitivity (profile import, FR-ONB-03). */
+  options: { allPending?: boolean } = {},
 ): Promise<ProposeCounts> {
   const counts: ProposeCounts = { created: 0, pending: 0, updated: 0, blocked: 0 };
   if (proposals.length === 0) return counts;
@@ -79,6 +81,8 @@ export async function proposeMemories(
       continue;
     }
     const match = outcome.action === "update" ? known.find((m) => m.id === outcome.matchId) : null;
+    // Already known: an imported file never rewrites a memory without approval.
+    if (match && options.allPending) continue;
     if (match) {
       match.content = p.content;
       match.salience = Math.max(match.salience, p.salience);
@@ -98,7 +102,7 @@ export async function proposeMemories(
       counts.updated += 1;
       continue;
     }
-    const active = sensitivity === "NORMAL";
+    const active = sensitivity === "NORMAL" && !options.allPending;
     const row = await prisma.aiMemory.create({
       data: {
         userId,
