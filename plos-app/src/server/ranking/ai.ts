@@ -4,10 +4,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { buildContext } from "@/server/ai/context";
+import { LESSONS_TITLE, buildContext } from "@/server/ai/context";
 import { completeJson } from "@/server/ai/gateway";
 import { DATA_RULES, dataSection, guardAny } from "@/server/ai/guardrails";
 import { AiError } from "@/server/ai/types";
+import { reviewLessons } from "@/server/memory/retrieval";
 import { rankedItemsSchema } from "./schema";
 import type { RankedItem } from "./rules";
 
@@ -76,6 +77,7 @@ For each item give:
 - reason: why it matters now, at most 15 words, using only the facts given (due dates, priority, the rule's reason). Don't invent facts.
 - firstStep: one concrete first action that takes a few minutes, at most 12 words.
 Warm and direct. No money amounts or health values. Plain text.
+Lessons from the owner's past weekly reviews, when given, may shape the wording and the first step; they never add facts.
 Reply with JSON only: {"items": [{"candidateKey", "reason", "firstStep"}]}, one entry per item given.
 ${DATA_RULES}`;
 
@@ -96,7 +98,11 @@ export async function wordRanking(
   if (todo.length === 0) return "SKIPPED";
 
   try {
-    const context = await buildContext(userId, { feature: "ranking_wording" });
+    const lessons = await reviewLessons(userId, { limit: 5 });
+    const context = await buildContext(userId, {
+      feature: "ranking_wording",
+      sections: [{ title: LESSONS_TITLE, lines: lessons, optional: true }],
+    });
     const result = await completeJson({
       feature: "ranking_wording",
       size: "small",

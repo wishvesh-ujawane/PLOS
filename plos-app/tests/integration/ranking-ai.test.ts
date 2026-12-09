@@ -116,6 +116,25 @@ describe("stored wording", () => {
     ).toBe(true);
     expect((await getBoard(userId, today)).aiStatus).toBe("FALLBACK");
   });
+
+  it("gives the AI the owner's approved lessons from reviews (F9), not pending ones", async () => {
+    const memory = (content: string, status: "ACTIVE" | "PENDING") =>
+      prisma.aiMemory.create({
+        data: { userId, kind: "PREFERENCE", content, status, sourceType: "REVIEW" },
+      });
+    await memory("Starts the day with the hardest task", "ACTIVE");
+    await memory("Avoids calls before ten", "PENDING");
+    let prompt = "";
+    setFakeResponder((req) => {
+      prompt = req.messages.map((m) => m.content).join("\n");
+      return fakeResult('{"items":[]}');
+    });
+    await computeRanking(userId, today);
+    await wordRanking(userId, today);
+    expect(prompt).toContain("Lessons from past weekly reviews");
+    expect(prompt).toContain("Starts the day with the hardest task");
+    expect(prompt).not.toContain("Avoids calls before ten");
+  });
 });
 
 describe("morning job and brief", () => {

@@ -866,6 +866,22 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #50 — Ideas F7–F10: criteria, evidence, lessons, System health (2026-12-09)
+
+**Context.** The owner scheduled the four `Ideas.md` items (from comparing PLOS with LifeOS) as F7–F10 and chose the build order F10, F8, F7, F9.
+
+**Decision.**
+- **F10 System health:** Settings → Diagnostics becomes System health. A pure function (`server/jobs/health.ts`) marks each check OK, WARN or OFF from facts the diagnostics service gathers through each owning module's service (imports, AI usage, email, approvals, memory). OFF means "not set up", never a failure. Thresholds reuse the nudge constants (7-day import, 30-day planner snapshot, 30-minute tick, 35-day backup).
+- **F8 Why am I seeing this?:** each ranked item stores `why`, plain-words lines built from the same factor values as the score (`server/ranking/why.ts`), never from the AI. Rankings stored earlier read with an empty list until recomputed.
+- **F7 Goal criteria:** new table `goal_criteria` replaces `goals.milestones` (owner decision: milestones migrate as open criteria). Expand → contract: the column stays, unwritten, until the Phase 14 contract migration. A `goal_criteria_met` nudge suggests marking the goal done. Business stages already had checklists, so they're unchanged.
+- **F9 Lessons from reviews:** a separate `review_lessons` call after finalising proposes up to 3 lessons as REVIEW-sourced memories that always wait in Approvals (owner decision), reusing the memory pipeline (`proposeMemories` with `allPending`). Approved lessons are an explicit context section for `review_draft` and `ranking_wording`; chat gets them through normal retrieval. No new memory kind or source type.
+
+**Consequences.** Migration `202612101600_goal_criteria`; export schema version follows it. PRD FR-OPS-01, FR-GOL-03, FR-AIM-06, §8.3, §8.6; API §7.2 (`checks`), §7.6 (criteria endpoints), `RankedItem.why`; DATABASE §6.15, §6.15a, §12; DESIGN §8.6, §8.24, §14.3, §14.13; ARCHITECTURE §9.2, §9.6, §14; RUNBOOK §4.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

@@ -13,6 +13,7 @@ export const AI_FEATURES = [
   "nudge_reword",
   "profile_refresh",
   "review_draft",
+  "review_lessons",
   "business_coach",
   "health_coach",
   "profile_import",

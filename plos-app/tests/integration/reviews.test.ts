@@ -1,6 +1,7 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as boardGet } from "@/app/api/board/route";
+import { POST as memoryApprove } from "@/app/api/memories/[id]/approve/route";
 import { GET as pillarGet } from "@/app/api/pillars/[id]/route";
 import { POST as draftPost } from "@/app/api/reviews/[id]/draft/route";
 import { POST as finalisePost } from "@/app/api/reviews/[id]/finalise/route";
@@ -9,7 +10,7 @@ import { GET as reviewGet, PATCH as reviewPatch } from "@/app/api/reviews/[id]/r
 import { GET as reviewsGet, POST as reviewsPost } from "@/app/api/reviews/route";
 import { addDays, istDayRange, toDbDate, todayIst, weekStart } from "@/lib/dates";
 import { prisma } from "@/lib/db";
-import { setFakeResponder } from "@/server/ai/providers/fake";
+import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
 import { AiError } from "@/server/ai/types";
 import { createSession } from "@/server/auth/session";
 import { runNudgeDetectors } from "@/server/nudges/service";
@@ -320,6 +321,74 @@ describe("saving steps and finalising", () => {
 
     const list = await call<Array<{ id: string; status: string }>>(reviewsGet);
     expect(list.json.data.map((r) => r.status)).toEqual(["FINAL", "FINAL"]);
+  });
+});
+
+describe("lessons from reviews (F9, FR-AIM-06)", () => {
+  it("proposes lessons that wait for approval; approved ones reach the next draft", async () => {
+    const prompts: Record<string, string> = {};
+    const LESSON = "Trains best before work";
+    setFakeResponder((req) => {
+      const text = req.messages.map((m) => m.content).join("\n");
+      prompts[req.feature] = text;
+      if (req.feature === "review_lessons") {
+        const lessons = text.includes("Ran three mornings")
+          ? [
+              {
+                kind: "PREFERENCE",
+                pillar: "HEALTH",
+                content: LESSON,
+                salience: 4,
+                sensitivity: "NORMAL",
+              },
+            ]
+          : [];
+        return fakeResult(JSON.stringify({ lessons }));
+      }
+      if (req.feature === "review_draft") return fakeResult('{"pillars":[],"tasks":[]}');
+      return fakeResult('{"memories":[]}');
+    });
+
+    const earlier = (await start(addDays(lastWeek, -7))).json.data;
+    const health = earlier.pillars.find((p) => p.pillarKey === "HEALTH")!;
+    await call(pillarPut, {
+      method: "PUT",
+      params: { id: earlier.id, pillarId: health.pillarId },
+      body: { nowText: "Skipped two runs after late nights" },
+    });
+    await call(finalisePost, { method: "POST", params: { id: earlier.id } });
+
+    const review = (await start()).json.data;
+    await call(pillarPut, {
+      method: "PUT",
+      params: { id: review.id, pillarId: health.pillarId },
+      body: { nowText: "Ran three mornings before work" },
+    });
+    await call(finalisePost, { method: "POST", params: { id: review.id } });
+
+    // This week and the recent ones go in, as data.
+    expect(prompts.review_lessons).toContain('<data name="this_week">');
+    expect(prompts.review_lessons).toContain("Ran three mornings before work");
+    expect(prompts.review_lessons).toContain("Skipped two runs after late nights");
+    const lesson = await prisma.aiMemory.findFirstOrThrow({
+      where: { userId, sourceType: "REVIEW", content: LESSON },
+    });
+    // NORMAL, yet it waits: lessons always need the owner's approval (owner decision).
+    expect(lesson).toMatchObject({ status: "PENDING", sourceId: review.id, kind: "PREFERENCE" });
+
+    const before = (await start(weekStart(todayIst()))).json.data;
+    expect(prompts.review_draft).not.toContain(LESSON);
+    await prisma.review.delete({ where: { id: before.id } });
+
+    const approved = await call(memoryApprove, {
+      method: "POST",
+      params: { id: lesson.id },
+      path: `/api/memories/${lesson.id}/approve`,
+    });
+    expect(approved.status).toBe(200);
+    await start(weekStart(todayIst()));
+    expect(prompts.review_draft).toContain("Lessons from past weekly reviews");
+    expect(prompts.review_draft).toContain(LESSON);
   });
 });
 

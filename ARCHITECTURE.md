@@ -497,7 +497,7 @@ Every feature uses one model: the owner's choice in Settings → AI model (`user
 
 | Size | Features |
 |---|---|
-| `small` | Memory extraction, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
+| `small` | Memory extraction, review lessons, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
 | `large` | Chat, weekly review draft, business coach, planning re-plan |
 
 Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is 120 s).
@@ -541,6 +541,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
   2. Near-duplicates (normalised text or ≥80% word overlap, same kind and pillar) update the existing memory.
   3. `NORMAL` → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval for 7 days. Pending memories live in `ai_memories` (not `ai_actions`) and are decided through the memory endpoints (API §7.16).
 - **Sensitivity is assigned by code rules** (health, money, other people's details → at least PERSONAL/SENSITIVE), and the model's own label can only make it stricter, never looser.
+- **Lessons from reviews (F9, FR-AIM-06):** after a review is finalised, a second small-model call (`review_lessons`) gets that review, the 3 previous final reviews and the known lessons, and proposes at most 3 lessons (PREFERENCE or CONTEXT). They go through the same handling but **always start as PENDING**, whatever their sensitivity (owner decision). Approved lessons (ACTIVE, source REVIEW) are added as a "Lessons from past weekly reviews" context section for `review_draft` and `ranking_wording`, and reach chat through normal retrieval. No AI, no lessons.
 - **Retrieval:** structured query (pinned, pillar, salience, recency). Vector search is Future (pgvector), added only if memory volume makes structured retrieval inadequate.
 - **Upkeep (daily):** expired CONTEXT memories and unanswered proposals are deleted; near-duplicate ACTIVE memories are merged.
 

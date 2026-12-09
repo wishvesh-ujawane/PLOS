@@ -63,6 +63,31 @@ export async function memoriesForContext(
 }
 
 /**
+ * Approved lessons from weekly reviews (F9, FR-AIM-06): ACTIVE memories from
+ * source REVIEW, most salient first, for the review draft and Board wording.
+ * Health lessons only for features that may see health.
+ */
+export async function reviewLessons(
+  userId: string,
+  options: { includeHealth?: boolean; limit?: number } = {},
+  now = new Date(),
+): Promise<string[]> {
+  const rows = await prisma.aiMemory.findMany({
+    where: {
+      userId,
+      status: "ACTIVE",
+      sourceType: "REVIEW",
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      ...(options.includeHealth ? {} : { NOT: { pillar: { key: "HEALTH" } } }),
+    },
+    orderBy: [{ salience: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
+    take: options.limit ?? 8,
+    select: { content: true },
+  });
+  return rows.map((r) => r.content);
+}
+
+/**
  * Daily upkeep: expired CONTEXT memories and unanswered proposals are removed,
  * and near-duplicate ACTIVE memories are merged into the newest one (highest
  * salience kept, pinned if either was).

@@ -122,6 +122,18 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
   planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
   profile_refresh: (req) => fakeProfile(lastUserText(req)),
   review_draft: (req) => fakeReview(lastUserText(req)),
+  review_lessons: () =>
+    JSON.stringify({
+      lessons: [
+        {
+          kind: "PREFERENCE",
+          pillar: null,
+          content: "Gets more done when the week starts with a short plan",
+          salience: 3,
+          sensitivity: "NORMAL",
+        },
+      ],
+    }),
   business_coach: (req) => fakeCoach(lastUserText(req)),
   health_coach: () =>
     JSON.stringify({

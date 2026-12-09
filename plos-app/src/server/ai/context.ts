@@ -28,6 +28,8 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   nudge_reword: 600,
   profile_refresh: 4_000,
   review_draft: 2_000,
+  // F9: the reviews themselves are the input; no owner context.
+  review_lessons: 0,
   business_coach: 1_500,
   health_coach: 1_200,
   // No context: the imported profile is the whole input.
@@ -35,6 +37,9 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   // F1: the Settings check sends one fixed line, no context.
   model_check: 0,
 };
+
+/** Section title for approved lessons from weekly reviews (F9). */
+export const LESSONS_TITLE = "Lessons from past weekly reviews (approved by the owner)";
 
 export interface ContextMemory {
   text: string;

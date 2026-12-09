@@ -16,6 +16,7 @@ import { extractMemories } from "@/server/memory/extract";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { listPillars } from "@/server/pillars/service";
 import { generateReviewDraft } from "./ai";
+import { proposeReviewLessons } from "./lessons";
 import {
   failedDraft,
   parseDraft,
@@ -25,6 +26,7 @@ import {
   type ReviewDraft,
 } from "./draft";
 import { weekStats, type WeekStats } from "./stats";
+import { reviewText } from "./text";
 
 /**
  * Weekly review (PRD §7.4, API §7.9). Starting a review creates a row per
@@ -329,22 +331,6 @@ export async function regenerateDraft(
   return { aiDraftStatus: draft.status };
 }
 
-function reviewText(rows: Array<ReviewPillar & { pillar: { name: string } }>): string {
-  return rows
-    .map((r) =>
-      [
-        `${r.pillar.name}:`,
-        r.summary,
-        r.nowText && `Now: ${r.nowText}.`,
-        r.targetText && `Target: ${r.targetText}.`,
-        r.nextText && `Next: ${r.nextText}.`,
-      ]
-        .filter(Boolean)
-        .join(" "),
-    )
-    .join("\n");
-}
-
 /**
  * Finalise (FR-REV-04): the review becomes read-only history, and each
  * pillar's score (when given) and status text move to `pillars`, all in one
@@ -405,6 +391,7 @@ export async function finaliseReview(
         { sourceType: "REVIEW", sourceId: id, label: "weekly_review", text },
         now,
       );
+      await proposeReviewLessons(userId, id, text, now);
     }
   });
   return getReview(userId, id, now);

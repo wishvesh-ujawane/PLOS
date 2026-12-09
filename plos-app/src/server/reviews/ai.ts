@@ -6,12 +6,13 @@ import { fromDbDate, todayIst } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { PILLAR_KEYS } from "@/lib/pillars";
-import { buildContext } from "@/server/ai/context";
+import { LESSONS_TITLE, buildContext } from "@/server/ai/context";
 import { completeJson, isAiConfigured } from "@/server/ai/gateway";
 import { DATA_RULES, dataSection, guardAny } from "@/server/ai/guardrails";
 import { AiError } from "@/server/ai/types";
 import { expireSourceProposals, proposeAction } from "@/server/approvals/service";
 import { listEntries } from "@/server/journal/service";
+import { reviewLessons } from "@/server/memory/retrieval";
 import { listPillars } from "@/server/pillars/service";
 import { failedDraft, parseDraft, type DraftPillar, type ReviewDraft } from "./draft";
 import { metricText, weekStats, type WeekStats } from "./stats";
@@ -49,6 +50,7 @@ const outputSchema = z.object({
 const SYSTEM = `You draft the owner's weekly review in PLOS, a personal life organiser.
 For each pillar given, write a short summary (2 or 3 sentences): what got done, what slipped and the key numbers, then one concrete suggested "next" for the coming week (or null).
 Use only the numbers and titles given; don't invent any. Money is already rounded. No medical diagnosis or dosing, no financial product advice.
+Where a lesson from past reviews applies, let it shape the suggested "next" (don't repeat it word for word).
 Optionally propose up to ${MAX_TASKS} tasks for next week; the owner approves each one.
 Reply with JSON only: {"pillars": [{"pillarKey", "summary", "next"}], "tasks": [{"title", "pillarKey", "reason"}]}.
 ${DATA_RULES}`;
@@ -123,8 +125,14 @@ export async function generateReviewDraft(
     const stats = await weekStats(userId, fromDbDate(review.weekStart), todayIst(now));
     const pillars = await listPillars(userId);
     const names = new Map(pillars.map((p) => [p.id, p.name]));
+    const lessons = await reviewLessons(userId, { includeHealth: true }, now);
     const [context, journal] = await Promise.all([
-      buildContext(userId, { feature: "review_draft", includeHealth: true, now }),
+      buildContext(userId, {
+        feature: "review_draft",
+        includeHealth: true,
+        now,
+        sections: [{ title: LESSONS_TITLE, lines: lessons }],
+      }),
       journalLines(userId, stats),
     ]);
     const result = await completeJson({

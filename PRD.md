@@ -430,6 +430,7 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 | FR-AIM-03 | NORMAL memories become ACTIVE straight away (Tier 0). PERSONAL and SENSITIVE ones start as PENDING (Tier 2) | MUST |
 | FR-AIM-04 | Duplicates: a proposed memory that matches an existing one updates that memory instead of creating a new one | MUST |
 | FR-AIM-05 | CONTEXT memories expire after 90 days unless pinned or confirmed again | SHOULD |
+| FR-AIM-06 | **Lessons from every weekly review** (added 9 Dec 2026, owner request F9): when a review is finalised, the AI proposes up to 3 lessons from it and the recent reviews (what worked, what pulled you off track, patterns across weeks). They're saved as memories (PREFERENCE or CONTEXT, linked to a pillar) that **always wait for your approval**. Approved lessons are used in the next review draft, the wording of Board items and chat. Without AI, no lessons are proposed | SHOULD |
 | — | Semantic search over memories (vector embeddings) is **out of MVP**; ranking by salience, pillar and recency is enough at single-user scale | — |
 
 ### 8.3 Next-best-action ranking
