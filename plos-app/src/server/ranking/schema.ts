@@ -14,5 +14,15 @@ const rankedItemSchema = z.object({
   reasonSource: z.enum(["RULE", "AI"]),
   dueDate: z.string().nullable(),
   linkUrl: z.string().nullable(),
+  // Rows stored before F8 have no factors; they're recomputed when data changes.
+  why: z
+    .array(
+      z.object({
+        factor: z.enum(["urgency", "importance", "neglect", "time_fit", "effort", "feedback"]),
+        text: z.string(),
+        effect: z.enum(["up", "down", "neutral"]),
+      }),
+    )
+    .default([]),
 });
 export const rankedItemsSchema = z.array(rankedItemSchema);

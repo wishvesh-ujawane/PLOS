@@ -203,7 +203,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 
 - `ProfileSection` = `{ id, key, pillarKey, title, facts: [{ code, text, link? }], summary, summaryAuthor, summaryUpdatedAt, ownerNotes, version }`
 **Derived shapes:**
-- `RankedItem` = `{ candidateKey, kind, refId, title, pillarKey, reason, firstStep, effortMin, reasonSource: "RULE"|"AI", dueDate?, aiBadge? }`
+- `RankedItem` = `{ candidateKey, kind, refId, title, pillarKey, reason, firstStep, effortMin, reasonSource: "RULE"|"AI", dueDate?, linkUrl, why: [{ factor: "urgency"|"importance"|"neglect"|"time_fit"|"effort"|"feedback", text, effect: "up"|"down"|"neutral" }], aiBadge? }`. `why` (F8) explains the rule-based score in plain words; it's computed with the ranking, never by the AI, and is empty for rankings stored before F8 until they're recomputed
 - `PillarCard` = `{ key, name, icon, score, scoreDelta, headlineSignal, nextText }`
 - `Signal` = `{ code, text, severity, link }`
 - `Nudge` = `{ id, kind, pillarId, severity, source, title, body, linkUrl, entityType, entityId, dismissedAt, actedAt, expiresAt, createdAt }`

@@ -28,6 +28,7 @@ const item = (key: string, over: Partial<RankedItem> = {}): RankedItem => ({
   reasonSource: "RULE",
   dueDate: null,
   linkUrl: "/tasks",
+  why: [],
   ...over,
 });
 

@@ -23,6 +23,7 @@ import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { DayRail, type RailBlock } from "./DayRail";
 import { TodayProgress, type BoardProgress } from "./TodayProgress";
+import { WhyDialog, type WhyLine } from "./WhyDialog";
 
 /** Mirrors `BoardDto` (src/server/board/service.ts, API §7.3). */
 interface RankedItem {
@@ -32,9 +33,11 @@ interface RankedItem {
   title: string;
   pillarKey: string | null;
   reason: string;
+  reasonSource: "RULE" | "AI";
   firstStep: string;
   effortMin: number;
   linkUrl: string | null;
+  why: WhyLine[];
 }
 interface Nudge {
   id: string;
@@ -99,6 +102,7 @@ export function BoardPage() {
   const me = useMe();
   const [error, setError] = React.useState<string | null>(null);
   const [snoozing, setSnoozing] = React.useState<RankedItem | null>(null);
+  const [explaining, setExplaining] = React.useState<RankedItem | null>(null);
   // Ticked items show as done straight away; the refreshed ranking then drops them.
   const [finished, setFinished] = React.useState<ReadonlySet<string>>(new Set());
 
@@ -166,7 +170,7 @@ export function BoardPage() {
           effort={durationLabel(item.effortMin)}
           done={finished.has(item.candidateKey)}
           onToggle={() => complete(item)}
-          onWhy={item.linkUrl ? () => open(item) : undefined}
+          onWhy={() => setExplaining(item)}
           onSnooze={(choice) => snooze(item, choice)}
           onNotRelevant={() => void feedback(item, "NOT_RELEVANT")}
         />
@@ -441,6 +445,15 @@ export function BoardPage() {
 
       <VisionBoard />
 
+      <WhyDialog
+        item={explaining}
+        onClose={() => setExplaining(null)}
+        onOpenSource={() => {
+          const item = explaining;
+          setExplaining(null);
+          if (item) open(item);
+        }}
+      />
       <SnoozeDialog
         item={snoozing}
         onClose={() => setSnoozing(null)}

@@ -129,6 +129,48 @@ describe("rank (PRD §8.3)", () => {
   });
 });
 
+describe("why am I seeing this (F8)", () => {
+  it("explains each factor that moved the score, in plain words", () => {
+    const out = rank(
+      [task("a", { dueDate: "2026-12-10", priority: "P1", pillarKey: "HEALTH", effortMin: 15 })],
+      ctx({ neglected: new Set(["HEALTH"]), nextFreeMinutes: 20 }),
+    );
+    expect(out.doNow[0]!.why).toEqual([
+      { factor: "urgency", text: "Overdue by 2 days", effect: "up" },
+      { factor: "importance", text: "P1 priority", effect: "up" },
+      {
+        factor: "neglect",
+        text: "This pillar has a low score or no activity for 7 days",
+        effect: "up",
+      },
+      { factor: "time_fit", text: "Fits your next free slot (20 min)", effect: "up" },
+      { factor: "effort", text: "Quick: about 15 min", effect: "up" },
+    ]);
+  });
+
+  it("says when something lowered it: long work, low priority, not relevant", () => {
+    const out = rank(
+      [task("b", { priority: "P4", effortMin: 120 }), task("c", { pillarKey: "MIND" })],
+      ctx({
+        nextFreeMinutes: 60,
+        feedback: [{ candidateKey: "task:c", kind: "NOT_RELEVANT", untilDate: "2026-12-26" }],
+      }),
+    );
+    const why = (id: string) => [...out.doNow, ...out.today].find((i) => i.refId === id)!.why;
+    expect(why("b")).toEqual([
+      { factor: "urgency", text: "No due date", effect: "neutral" },
+      { factor: "importance", text: "P4 priority", effect: "down" },
+      { factor: "time_fit", text: "Longer than your next free slot (60 min)", effect: "neutral" },
+      { factor: "effort", text: "About 120 min, so it ranks a little lower", effect: "down" },
+    ]);
+    expect(why("c").at(-1)).toEqual({
+      factor: "feedback",
+      text: "You marked it not relevant",
+      effect: "down",
+    });
+  });
+});
+
 describe("wording", () => {
   it("keeps reasons short and gives a concrete first step", () => {
     expect(ruleReason(task("x", { plannedFor: TODAY, goalLinked: true }), TODAY)).toBe(

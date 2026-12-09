@@ -436,6 +436,7 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 - **Score** = urgency (how close the due date is, or overdue) × importance (priority / goal weight) × pillar neglect (low score or no activity in the pillar for 7+ days) × time fit (fits the current or next free slot in the routine) ÷ effort.
 - **Output:** Do now (≤3) and Today (≤5), each with a reason under 15 words and a concrete first step.
 - The rules compute the ranking; the AI only writes the wording (reason and first step). If the AI is unavailable, items show a reason generated from the rules.
+- **Why am I seeing this?** (added 9 Dec 2026, owner request F8): each Do now / Today item can show the factors behind its place in plain words (for example "Overdue by 2 days", "P1 priority", "This pillar has had no activity for 7 days", "Fits your next free slot"), whether each raised or lowered it, and a link to the task, goal, key date or alert it came from (principle 4).
 - **Feedback:** "Not relevant" lowers the score of similar candidates for 14 days; snoozed items are hidden until their snooze date.
 
 ### 8.4 AI action risk tiers

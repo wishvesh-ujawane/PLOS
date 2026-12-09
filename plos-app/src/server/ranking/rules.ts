@@ -1,4 +1,5 @@
 import { diffDays } from "@/lib/dates";
+import { explain, type WhyLine } from "./why";
 
 /**
  * Next-best-action ranking (PRD §8.3). Pure: the gatherer loads candidates
@@ -70,6 +71,8 @@ export interface RankedItem {
   reasonSource: "RULE" | "AI";
   dueDate: string | null;
   linkUrl: string | null;
+  /** "Why am I seeing this?" (PRD principle 4, F8): the factors behind the score. */
+  why: WhyLine[];
 }
 
 export interface Ranking {
@@ -208,8 +211,10 @@ export function rank(candidates: readonly Candidate[], ctx: RankContext): Rankin
         (c.pillarKey && ctx.neglected.has(c.pillarKey) ? 1.3 : 1) *
         (ctx.nextFreeMinutes !== null && effortMin <= ctx.nextFreeMinutes ? 1.2 : 1)) /
       effortFactor(effortMin);
-    if (notRelevant.has(c.key)) score *= NOT_RELEVANT_FACTOR;
-    else if (similar.has(`${c.kind}|${c.pillarKey ?? ""}`)) score *= SIMILAR_FACTOR;
+    const isNotRelevant = notRelevant.has(c.key);
+    const isSimilar = !isNotRelevant && similar.has(`${c.kind}|${c.pillarKey ?? ""}`);
+    if (isNotRelevant) score *= NOT_RELEVANT_FACTOR;
+    else if (isSimilar) score *= SIMILAR_FACTOR;
     return {
       candidateKey: c.key,
       kind: c.kind,
@@ -223,6 +228,14 @@ export function rank(candidates: readonly Candidate[], ctx: RankContext): Rankin
       reasonSource: "RULE" as const,
       dueDate: c.dueDate ?? null,
       linkUrl: c.linkUrl ?? null,
+      why: explain(c, ctx, {
+        urgency: urgency(c, ctx.today),
+        importance: importance(c),
+        effortFactor: effortFactor(effortMin),
+        effortMin,
+        notRelevant: isNotRelevant,
+        similar: isSimilar,
+      }),
     };
   });
 

@@ -54,6 +54,16 @@ test.describe("Board", () => {
       blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
     ).toEqual([]);
 
+    // Why am I seeing this? (F8): the factors in plain words and a link to the source.
+    await doNow.getByRole("listitem").first().getByRole("button", { name: "Why this?" }).click();
+    const why = page.getByRole("dialog", { name: "Why am I seeing this?" });
+    const factors = why.getByRole("list", { name: "Ranking factors" });
+    await expect(factors).toContainText("Overdue by 1 day");
+    await expect(factors).toContainText("P1 priority");
+    await expect(why.getByRole("button", { name: "Open tasks" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(why).toHaveCount(0);
+
     // Snooze one, finish another.
     await page.getByRole("button", { name: "Snooze 'Call the bank'" }).click();
     await page.getByRole("menuitem", { name: "Tomorrow" }).click();

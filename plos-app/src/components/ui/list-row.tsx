@@ -204,7 +204,7 @@ export type SnoozeChoice = "later-today" | "tomorrow" | "next-week" | "pick-date
 
 /**
  * Action item (DESIGN §8.6): checkbox → optional rank → title → reason line
- * (≤15 words, "Why this?" opens the source) → pillar chip, effort → Snooze and
+ * (≤15 words, "Why this?" opens why it is listed) → pillar chip, effort → Snooze and
  * an overflow menu with "Not relevant".
  */
 export function ActionItem({

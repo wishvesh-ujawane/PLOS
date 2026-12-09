@@ -350,9 +350,10 @@ Each component lists its parts (anatomy), variants, rules and states. Every comp
 | Filter chip | Outline; selected = `accent-soft` + `accent` text + check icon | Multi-select filters |
 
 ### 8.6 Action item (Do now / Today)
-- **Anatomy:** checkbox → title → reason line (`small`, max 15 words, `info` icon opens the source) → meta: pillar chip, effort ("~20 min") → actions: Done (checkbox), Snooze (`clock`), Not relevant (in the overflow menu).
+- **Anatomy:** checkbox → title → reason line (`small`, max 15 words, `info` icon opens "Why am I seeing this?") → meta: pillar chip, effort ("~20 min") → actions: Done (checkbox), Snooze (`clock`), Not relevant (in the overflow menu).
 - **Do now** items show a 1-based rank number (`eyebrow`) before the title. Today items don't.
 - **Snooze** opens a small menu: "Later today", "Tomorrow", "Next week", "Pick a date".
+- **Why am I seeing this?** (F8): the `info` icon (and "Why this?" in the overflow menu) opens a Dialog with the title, the reason ("worded by AI from the facts below" when the AI wrote it) and one line per ranking factor (urgency, importance, pillar neglect, time fit, effort, your feedback). Each line starts with `arrow-up` in `accent` (raised it), `arrow-down` in `attention` (lowered it) or `minus` in `ink-muted` (no effect), with the meaning also given as screen-reader text. Footer: Close (secondary) and a primary button to the source ("Open tasks", "Open goals", "Open the person", "Open it").
 
 ### 8.7 One Thing
 - A Focus card containing: `eyebrow` "ONE THING TODAY", the text in `subheading` (editable inline), a large checkbox, and a status line ("Set at 7:12 AM", or "Suggested: …" with Accept / Change when it's empty).
