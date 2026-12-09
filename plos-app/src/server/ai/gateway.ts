@@ -73,9 +73,11 @@ async function resolveFor(
   const provider = override ?? configuredProvider();
   if (!provider) return null;
   if (provider.id === "fake") return { provider, model: FAKE_MODEL[input.size] };
+  // AI_MODEL is required for AI to be configured at all; a saved model only overrides it.
+  if (!env.AI_MODEL) return null;
   const model =
     input.model ?? (input.userId ? await savedModel(input.userId) : null) ?? env.AI_MODEL;
-  return model ? { provider, model } : null;
+  return { provider, model };
 }
 
 /** The server's default model (`AI_MODEL`), shown in Settings next to the saved one. */
