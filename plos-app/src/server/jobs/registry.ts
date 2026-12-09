@@ -3,8 +3,16 @@ import { z } from "zod";
 import { isAiConfigured } from "@/server/ai/gateway";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { refreshProfileAi } from "@/server/profile/ai";
+import { prepareWeeklyDraft } from "@/server/reviews/service";
 import { runMorning } from "./morning";
-import { morningKey, nudgesKey, profileKey, upkeepKey, type JobContext } from "./schedule";
+import {
+  morningKey,
+  nudgesKey,
+  profileKey,
+  reviewDraftKey,
+  upkeepKey,
+  type JobContext,
+} from "./schedule";
 import { runUpkeep } from "./upkeep";
 
 /**
@@ -66,6 +74,16 @@ export const JOBS: readonly JobDefinition[] = [
     async run(ctx, userId) {
       const r = await refreshProfileAi(userId, {}, ctx.now);
       return { rewritten: r.rewritten, fallback: r.aiStatus === "FALLBACK" ? 1 : 0 };
+    },
+  },
+  {
+    name: "review_draft",
+    scope: "user",
+    // Without the AI the review needs no preparing: its numbers are computed on open.
+    key: (ctx, userId) => (isAiConfigured("large") ? reviewDraftKey(ctx, userId) : null),
+    async run(ctx, userId) {
+      const outcome = await prepareWeeklyDraft(userId, ctx.now);
+      return { ready: outcome === "READY" ? 1 : 0, fallback: outcome === "FAILED" ? 1 : 0 };
     },
   },
 ];

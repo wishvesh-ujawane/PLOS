@@ -348,3 +348,33 @@ export async function expirePendingActions(now = new Date()): Promise<number> {
   });
   return result.count;
 }
+
+/**
+ * Proposals made by one source (e.g. a weekly review's proposed tasks), newest
+ * decisions included, so the source's own page can show and decide them.
+ */
+export async function approvalsForSource(
+  userId: string,
+  sourceType: SourceType,
+  sourceId: string,
+): Promise<Array<ApprovalDto & { status: AiAction["status"] }>> {
+  const rows = await prisma.aiAction.findMany({
+    where: { userId, sourceType, sourceId },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+  return rows.map((a) => ({ ...toApprovalDto(a), status: a.status }));
+}
+
+/** Closes a source's undecided proposals (e.g. before its draft is regenerated). */
+export async function expireSourceProposals(
+  userId: string,
+  sourceType: SourceType,
+  sourceId: string,
+  now = new Date(),
+): Promise<number> {
+  const result = await prisma.aiAction.updateMany({
+    where: { userId, sourceType, sourceId, status: "PENDING" },
+    data: { status: "EXPIRED", decidedBy: "SYSTEM", decidedAt: now },
+  });
+  return result.count;
+}

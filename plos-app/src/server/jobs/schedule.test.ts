@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canRetry, jobContext, nudgesKey, morningKey, tickKey, upkeepKey } from "./schedule";
+import {
+  canRetry,
+  jobContext,
+  nudgesKey,
+  morningKey,
+  reviewDraftKey,
+  tickKey,
+  upkeepKey,
+} from "./schedule";
 
 describe("job schedule", () => {
   it("tick keys are 5-minute UTC slots", () => {
@@ -32,6 +40,17 @@ describe("job schedule", () => {
     expect(canRetry({ status: "SUCCEEDED", attempts: 1, startedAt: minutesAgo(60) }, now)).toBe(
       false,
     );
+  });
+});
+
+describe("weekly review draft job (PRD §8.5)", () => {
+  it("is due on Sundays from 5:00 PM IST, once per week", () => {
+    // Sunday 13 Dec 2026.
+    expect(reviewDraftKey(jobContext(new Date("2026-12-13T11:29:00Z")), "u1")).toBeNull(); // 4:59 PM
+    expect(reviewDraftKey(jobContext(new Date("2026-12-13T11:30:00Z")), "u1")).toBe(
+      "review_draft:u1:2026-12-07",
+    );
+    expect(reviewDraftKey(jobContext(new Date("2026-12-12T12:00:00Z")), "u1")).toBeNull(); // Saturday
   });
 });
 

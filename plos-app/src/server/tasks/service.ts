@@ -232,6 +232,43 @@ async function ownedTask(userId: string, id: string): Promise<TaskWithRelations>
   return task;
 }
 
+export interface TaskRangeRow {
+  id: string;
+  title: string;
+  pillarId: string | null;
+}
+
+/**
+ * Tasks for a range of IST days (weekly review, FR-REV-02): `done` were
+ * completed in the range; `slipped` were due in the range and not done in it.
+ */
+export async function taskRangeSummary(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<{ done: TaskRangeRow[]; slipped: TaskRangeRow[] }> {
+  const start = istDayRange(from).start;
+  const end = istDayRange(to).end;
+  const select = { id: true, title: true, pillarId: true } as const;
+  const [done, slipped] = await Promise.all([
+    prisma.task.findMany({
+      where: { userId, completedAt: { gte: start, lt: end } },
+      orderBy: { completedAt: "asc" },
+      select,
+    }),
+    prisma.task.findMany({
+      where: {
+        userId,
+        dueDate: { gte: toDbDate(from), lte: toDbDate(to) },
+        OR: [{ completedAt: null }, { completedAt: { gte: end } }],
+      },
+      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+      select,
+    }),
+  ]);
+  return { done, slipped };
+}
+
 export async function getTask(userId: string, id: string): Promise<TaskDetailDto> {
   const task = await ownedTask(userId, id);
   const subtasks = await prisma.subtask.findMany({

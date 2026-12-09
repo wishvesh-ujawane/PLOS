@@ -1,6 +1,7 @@
 import type { Severity } from "@/generated/prisma/client";
 import { diffDays, formatDay, istDayRange, weekStart } from "@/lib/dates";
 import { EXAM_ALERT_DAYS, VOUCHER_ALERT_DAYS, daysWithin } from "@/lib/learning";
+import { isReviewDue } from "@/lib/reviews";
 
 /**
  * Pure nudge rules (PRD §8.6). Each takes rows loaded by its detector and
@@ -388,6 +389,27 @@ export function inboxWaitingRule(
       title: "Your inbox is waiting",
       body: `${plural(inbox.count, "item")} to sort. Turn each into a task or project, park it, or let it go.`,
       linkUrl: "/inbox",
+      entityType: null,
+      entityId: null,
+      expiresAt: defaultExpiry(ctx),
+    },
+  ];
+}
+
+/**
+ * Weekly review due (PRD §8.6, FR-REV-01): 7 days after the last finalised
+ * review, or on Sundays before the first one. One nudge per week.
+ */
+export function reviewDueRule(lastFinalisedOn: string | null, ctx: DetectorContext): NudgeDraft[] {
+  if (!isReviewDue(lastFinalisedOn, ctx.today)) return [];
+  return [
+    {
+      kind: "review_due",
+      dedupeKey: `review_due:${weekStart(ctx.today)}`,
+      severity: "INFO",
+      title: "Your weekly review is due",
+      body: "Ten minutes to look back at the week, rate each pillar and pick next week's focus.",
+      linkUrl: "/reviews",
       entityType: null,
       entityId: null,
       expiresAt: defaultExpiry(ctx),

@@ -12,6 +12,7 @@ import { needsDayStart } from "@/server/planning/start";
 import { getRanking } from "@/server/ranking/service";
 import type { RankedItem } from "@/server/ranking/rules";
 import { upcomingKeyDates, type UpcomingKeyDate } from "@/server/relations/service";
+import { scoreDeltas } from "@/server/reviews/service";
 import { taskDayCounts } from "@/server/tasks/service";
 
 /**
@@ -30,7 +31,7 @@ export interface PillarCard {
   name: string;
   icon: string;
   score: number | null;
-  /** Change since the last review; reviews arrive in Phase 11. */
+  /** Change between the last two finalised weekly reviews. */
   scoreDelta: number | null;
   headlineSignal: string | null;
   nextText: string | null;
@@ -87,6 +88,7 @@ export async function getBoard(
     tasks,
     habits,
     aiStatus,
+    deltas,
   ] = await Promise.all([
     getRanking(userId, date, now),
     listOpenNudges(userId, { limit: 50, now }),
@@ -100,6 +102,7 @@ export async function getBoard(
     taskDayCounts(userId, date),
     habitProgress(userId, date),
     aiStatusFor(userId, "ranking_wording", "small", now),
+    scoreDeltas(userId),
   ]);
 
   const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
@@ -132,7 +135,7 @@ export async function getBoard(
       name: p.name,
       icon: p.icon,
       score: p.score,
-      scoreDelta: null,
+      scoreDelta: deltas.get(p.id) ?? null,
       headlineSignal: headline.get(p.id) ?? null,
       nextText: p.nextText,
     })),

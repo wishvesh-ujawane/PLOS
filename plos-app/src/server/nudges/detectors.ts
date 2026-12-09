@@ -19,6 +19,7 @@ import {
   examDateRule,
   outOfTouchRule,
   overdueTasksRule,
+  reviewDueRule,
   staleGoalRule,
   visionDateRule,
   voucherExpiryRule,
@@ -253,6 +254,18 @@ const inboxWaiting: Detector = {
   },
 };
 
+const reviewDue: Detector = {
+  kind: "review_due",
+  async run(ctx) {
+    const last = await prisma.review.findFirst({
+      where: { userId: ctx.userId, status: "FINAL" },
+      orderBy: { finalisedAt: "desc" },
+      select: { finalisedAt: true },
+    });
+    return reviewDueRule(last?.finalisedAt ? todayIst(last.finalisedAt) : null, ctx);
+  },
+};
+
 const eveningCloseout: Detector = {
   kind: "evening_closeout",
   async run(ctx) {
@@ -282,6 +295,7 @@ export const DETECTORS: readonly Detector[] = [
   voucherExpiry,
   examDate,
   inboxWaiting,
+  reviewDue,
   eveningCloseout,
   ...FINANCE_DETECTORS,
 ];

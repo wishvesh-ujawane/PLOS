@@ -92,7 +92,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Reflect",
     items: [
       { href: "/journal", label: "Journal", icon: BookText },
-      { href: "/reviews/weekly", label: "Reviews", icon: ClipboardCheck, match: ["/reviews"] },
+      { href: "/reviews", label: "Reviews", icon: ClipboardCheck },
     ],
   },
   {

@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Flame, UserRound } from "lucide-react";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { LineChart } from "@/components/ui/charts/charts";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
@@ -41,6 +42,7 @@ interface Detail {
     dueToday: boolean;
   }>;
   openTasks: Array<{ id: string; title: string; dueDate: string | null; isOverdue: boolean }>;
+  scoreHistory: Array<{ weekStart: string; score: number }>;
 }
 
 type StatusField = "nowText" | "targetText" | "nextText";
@@ -210,9 +212,24 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
           </Section>
 
           <Section id="pillar-history" title="Score history">
-            <p className="text-body text-ink-muted">
-              Scores appear here once you rate this pillar in a weekly review.
-            </p>
+            {d.scoreHistory.length === 0 ? (
+              <p className="text-body text-ink-muted">
+                Scores appear here once you rate this pillar in a weekly review.
+              </p>
+            ) : (
+              <LineChart
+                summary={`${d.pillar.name} score by week, latest ${d.scoreHistory.at(-1)?.score ?? ""} out of 10`}
+                categories={d.scoreHistory.map((h) => formatDay(h.weekStart, { today }))}
+                series={[
+                  {
+                    name: "Score",
+                    values: d.scoreHistory.map((h) => h.score),
+                    kind: "actual",
+                    color: meta.color,
+                  },
+                ]}
+              />
+            )}
           </Section>
 
           <Section id="pillar-habits" title="Habits">

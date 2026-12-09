@@ -1,4 +1,5 @@
-import { istMinutes, todayIst } from "@/lib/dates";
+import { istMinutes, todayIst, weekStart } from "@/lib/dates";
+import { REVIEW_DRAFT_FROM_MINUTES, isSunday } from "@/lib/reviews";
 
 /**
  * Pure scheduling rules for the 5-minute tick (ARCHITECTURE §5.6, AD1). A job
@@ -51,6 +52,12 @@ export const PROFILE_FROM_MINUTES = 2 * 60;
 
 export function profileKey(ctx: JobContext, userId: string): string | null {
   return ctx.minutesIst >= PROFILE_FROM_MINUTES ? `profile:${userId}:${ctx.today}` : null;
+}
+
+/** The weekly review draft is written on Sundays from 5:00 PM IST (PRD §8.5). */
+export function reviewDraftKey(ctx: JobContext, userId: string): string | null {
+  if (!isSunday(ctx.today) || ctx.minutesIst < REVIEW_DRAFT_FROM_MINUTES) return null;
+  return `review_draft:${userId}:${weekStart(ctx.today)}`;
 }
 
 export interface RunState {

@@ -126,6 +126,41 @@ export async function listTransactions(
 
 // ── Budgets (FR-FIN-08) ─────────────────────────────────────────────────────
 
+/**
+ * Spending and income for a range of days, plus how much of the month's
+ * planned outflow is used (weekly review, FR-REV-02). Same class rules as
+ * the overview: only SPEND counts as spending.
+ */
+export async function rangeFinance(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<{ spend: string; income: string; monthSpend: string; monthPlanned: string | null }> {
+  const month = to.slice(0, 7);
+  const [range, monthly, snapshot] = await Promise.all([
+    prisma.financeTransaction.groupBy({
+      by: ["class"],
+      where: { userId, occurredOn: { gte: toDbDate(from), lte: toDbDate(to) } },
+      _sum: { amount: true },
+    }),
+    prisma.financeTransaction.aggregate({
+      where: { userId, class: "SPEND", occurredOn: monthRange(month) },
+      _sum: { amount: true },
+    }),
+    latestSnapshot(userId),
+  ]);
+  const total = (c: FinanceClass) =>
+    toMoneyString(range.find((s) => s.class === c)?._sum.amount ?? 0);
+  return {
+    spend: total("SPEND"),
+    income: total("INCOME"),
+    monthSpend: toMoneyString(monthly._sum.amount ?? 0),
+    monthPlanned: snapshot
+      ? sumAmounts(snapshot.lineItems.filter((l) => l.section === "OUTFLOW"))
+      : null,
+  };
+}
+
 export interface BudgetLine {
   planLineKey: string;
   name: string;

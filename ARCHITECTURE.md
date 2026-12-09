@@ -261,7 +261,7 @@ The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cro
 - morning brief (`morning`: detectors, ranking, AI wording, brief; from 6:00 AM);
 - nightly About me rewrite (`profile`, from 2:00 AM, only with the AI on);
 - evening prompt;
-- weekly draft;
+- weekly review draft (`review_draft`, Sundays from 5:00 PM, only with the AI on: starts the week's review if needed and writes its AI draft);
 - notification dispatch (medicines, checkups, key dates, approvals older than 24 h);
 - daily upkeep (memory expiry and merge, retention purges, expiring stale approvals and import previews);
 - retrying failed `after()` work.

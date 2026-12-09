@@ -456,7 +456,7 @@ Overlapping blocks are **allowed** and flagged by the app (FR-PLN-04), so there'
 | week_start | date | no | UNIQUE (user_id, week_start) | Monday (IST) |
 | status | ReviewStatus | no | `DRAFT` | |
 | focus_pillars | PillarKey[] | no | `{}` | Next week's focus |
-| ai_draft | jsonb | yes | | Zod `ReviewDraft` (per-pillar summary + source references) |
+| ai_draft | jsonb | yes | | Zod `ReviewDraft`: `{ status: PENDING\|READY\|FAILED, requestedAt, generatedAt, pillars: [{ pillarKey, summary, next }], finalStats? }`. `requestedAt` stops an older generation overwriting a newer one; `finalStats` freezes the week's numbers when finalised (FR-REV-04) |
 | finalised_at | timestamptz | yes | CHECK (status = 'FINAL') = (finalised_at IS NOT NULL) | |
 
 ### 6.19 `review_pillars` [std]

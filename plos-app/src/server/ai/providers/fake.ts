@@ -121,7 +121,22 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
   nudge_reword: () => '{"items":[]}',
   planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
   profile_refresh: (req) => fakeProfile(lastUserText(req)),
+  review_draft: (req) => fakeReview(lastUserText(req)),
 };
+
+/** Weekly review: a summary for each pillar in the week's numbers, and one proposed task. */
+function fakeReview(prompt: string): string {
+  const week = /<data name="week">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1] ?? "";
+  const keys = [...week.matchAll(/^([A-Z]+) \(/gm)].map((m) => m[1]);
+  return JSON.stringify({
+    pillars: keys.map((pillarKey) => ({
+      pillarKey,
+      summary: "A steady week here. Keep the momentum going.",
+      next: "Pick one small step for next week.",
+    })),
+    tasks: [{ title: "Plan next week's top three", reason: "A short plan makes the week easier." }],
+  });
+}
 
 /** About me: a summary per section given; after a life event, one follow-up task. */
 function fakeProfile(prompt: string): string {

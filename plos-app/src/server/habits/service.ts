@@ -155,6 +155,50 @@ export async function habitProgress(userId: string, date: string): Promise<Habit
   };
 }
 
+export interface HabitRangeStat {
+  habitId: string;
+  title: string;
+  pillarId: string | null;
+  done: number;
+  due: number;
+}
+
+/**
+ * Done vs due per habit for `from`..`to` (weekly review, FR-REV-02). A habit
+ * counts only on days it applies and existed.
+ */
+export async function habitRangeStats(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<HabitRangeStat[]> {
+  const habits = await prisma.habit.findMany({ where: { userId, archivedAt: null } });
+  if (habits.length === 0 || to < from) return [];
+  const [modes, logs] = await Promise.all([
+    weekdayModes(userId),
+    prisma.habitLog.findMany({
+      where: {
+        userId,
+        habitId: { in: habits.map((h) => h.id) },
+        date: { gte: toDbDate(from), lte: toDbDate(to) },
+      },
+      select: { habitId: true, date: true },
+    }),
+  ]);
+  const days = Array.from({ length: diffDays(from, to) + 1 }, (_, i) => addDays(from, i));
+  return habits.map((h) => {
+    const due = days.filter((d) => todayIst(h.createdAt) <= d && appliesOn(h.workModes, d, modes));
+    const done = new Set(logs.filter((l) => l.habitId === h.id).map((l) => fromDbDate(l.date)));
+    return {
+      habitId: h.id,
+      title: h.title,
+      pillarId: h.pillarId,
+      done: due.filter((d) => done.has(d)).length,
+      due: due.length,
+    };
+  });
+}
+
 function toHabitDto(s: HabitStatus): HabitDto {
   const h = s.habit;
   return {

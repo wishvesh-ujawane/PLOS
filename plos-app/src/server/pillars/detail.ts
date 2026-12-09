@@ -6,12 +6,13 @@ import { isPillarKey } from "@/lib/pillars";
 import { listGoals, type GoalDto } from "@/server/goals/service";
 import { habitStatuses } from "@/server/habits/service";
 import { listOpenNudges } from "@/server/nudges/service";
+import { scoreHistory } from "@/server/reviews/service";
 import { toPillarDto, type PillarDto } from "./service";
 
 /**
- * Pillar detail (PRD FR-PIL-03, API §7.3): signals, goals, habits with streaks
- * and open tasks for one pillar. Score history comes with weekly reviews
- * (Phase 11) and related memories with the AI memory rebuild (Phase 10).
+ * Pillar detail (PRD FR-PIL-03, API §7.3): weekly score history from finalised
+ * reviews, signals, goals, habits with streaks and open tasks for one pillar.
+ * Related memories come with the AI memory rebuild (Phase 10).
  */
 const TASK_LIMIT = 20;
 
@@ -51,7 +52,7 @@ export async function getPillarDetail(userId: string, key: string): Promise<Pill
   const today = todayIst();
   const day = toDbDate(today);
 
-  const [goals, habits, tasks, overdue, nudges] = await Promise.all([
+  const [goals, habits, tasks, overdue, nudges, history] = await Promise.all([
     listGoals(userId, { pillarId: pillar.id }),
     habitStatuses(userId),
     prisma.task.findMany({
@@ -64,6 +65,7 @@ export async function getPillarDetail(userId: string, key: string): Promise<Pill
       where: { userId, pillarId: pillar.id, completedAt: null, dueDate: { lt: day } },
     }),
     listOpenNudges(userId, { limit: 50 }),
+    scoreHistory(userId, pillar.id),
   ]);
 
   const signals: Signal[] = [
@@ -92,7 +94,7 @@ export async function getPillarDetail(userId: string, key: string): Promise<Pill
 
   return {
     pillar: toPillarDto(pillar),
-    scoreHistory: [],
+    scoreHistory: history,
     signals,
     goals,
     habits: habits

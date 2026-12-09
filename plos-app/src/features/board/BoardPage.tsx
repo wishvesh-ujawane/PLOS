@@ -61,6 +61,7 @@ interface Board {
     key: string;
     name: string;
     score: number | null;
+    scoreDelta: number | null;
     headlineSignal: string | null;
     nextText: string | null;
   }>;
@@ -371,7 +372,14 @@ export function BoardPage() {
                 </h3>
                 <p className="mt-1 text-heading font-semibold tabular">
                   {p.score !== null ? (
-                    `${p.score}/10`
+                    <>
+                      {`${p.score}/10`}
+                      {p.scoreDelta ? (
+                        <span className="ml-2 text-small font-normal text-ink-muted">
+                          {`${p.scoreDelta > 0 ? "+" : "−"}${Math.abs(p.scoreDelta)} since last week`}
+                        </span>
+                      ) : null}
+                    </>
                   ) : (
                     <span className="text-body font-normal text-ink-muted">Not rated</span>
                   )}

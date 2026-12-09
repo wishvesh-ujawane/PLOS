@@ -27,6 +27,7 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   planning_replan: 1_200,
   nudge_reword: 600,
   profile_refresh: 4_000,
+  review_draft: 2_000,
 };
 
 export interface ContextMemory {

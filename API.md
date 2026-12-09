@@ -314,6 +314,11 @@ Both `PUT`s refuse future days (`422`). `content_text` is always derived on the 
 | `PATCH /api/reviews/:id` | Next week's focus pillars | `{ focusPillars: PillarKey[] }` | `Review` |
 | `POST /api/reviews/:id/finalise` | Finalise (copies scores and status text to `pillars`) | — | `Review` (status FINAL); `409` if already final |
 
+- **Weeks:** `weekStart` is a Monday (IST) no later than this week's. The Reviews page offers the current week from Friday to Sunday and the week just ended from Monday to Thursday.
+- **`Review`** = `{ id, weekStart, weekEnd, status, focusPillars, finalisedAt, averageScore, aiDraftStatus, aiDraft: { generatedAt, pillars: [{ pillarKey, summary, next }] } | null, pillars: ReviewPillar[], weekStats, proposals }`. `weekStats` = `{ weekStart, weekEnd, through, overall: { tasksDone, tasksSlipped, habitsDone, habitsDue, oneThingSet, oneThingDone, journalDays }, pillars: [{ pillarId, pillarKey, tasksDone, tasksSlipped, habitsDone, habitsDue, metrics: [{ key, label, value, kind: count\|percent\|money }], doneTitles, slippedTitles, sources: [{ label, href }] }] }`; it is frozen when the review is finalised. `proposals` are the review's `task.create` actions (`Approval` + `status`), decided through §7.16.
+- **AI off:** `aiDraftStatus` is `FAILED` at once and the review works on its numbers alone (FR-REV-05). `POST /draft` returns `FAILED` instead of `PENDING` in that case.
+- **After finalising,** a pillar step, focus or draft change returns `409`. A stale `expectedUpdatedAt` returns `409` too.
+
 ---
 
 ### 7.10 Finance (read and configure; no manual transactions, PRD D4)

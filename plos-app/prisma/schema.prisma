@@ -390,6 +390,8 @@ model User {
   profileSections  ProfileSection[]
   profileRevisions ProfileRevision[]
   lifeEvents       LifeEvent[]
+  reviews          Review[]
+  reviewPillars    ReviewPillar[]
 
   @@map("users")
 }
@@ -1264,6 +1266,7 @@ model Pillar {
   profileSections ProfileSection[]
   lifeEvents      LifeEvent[]
   memories        AiMemory[]
+  reviewPillars   ReviewPillar[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
@@ -1570,4 +1573,53 @@ model LifeEvent {
   @@index([userId, date])
   @@index([pillarId])
   @@map("life_events")
+}
+
+// ── Weekly review (PRD §7.4, DATABASE §6.18–6.19, Phase 11.1) ──────────────
+
+enum ReviewStatus {
+  DRAFT
+  FINAL
+}
+
+model Review {
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  /// Monday of the reviewed week (IST).
+  weekStart    DateTime     @map("week_start") @db.Date
+  status       ReviewStatus @default(DRAFT)
+  focusPillars PillarKey[]  @default([]) @map("focus_pillars")
+  /// Zod `ReviewDraft` (src/server/reviews/draft.ts): status + per-pillar AI summary.
+  aiDraft      Json?        @map("ai_draft")
+  finalisedAt  DateTime?    @map("finalised_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillars ReviewPillar[]
+
+  @@unique([userId, weekStart])
+  @@map("reviews")
+}
+
+model ReviewPillar {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  reviewId   String   @map("review_id")
+  pillarId   String   @map("pillar_id")
+  score      Int?     @db.SmallInt
+  nowText    String?  @map("now_text")
+  targetText String?  @map("target_text")
+  nextText   String?  @map("next_text")
+  summary    String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  pillar Pillar @relation(fields: [pillarId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, pillarId])
+  @@index([userId, pillarId])
+  @@map("review_pillars")
 }
