@@ -165,7 +165,7 @@ This deletes everything in stage, which only ever holds test data. Then repeat s
 
 **D. Check the general Preview settings** (the ones for **all** preview branches). They must **not** contain a production database address or any production secret. Delete any that do.
 
-**E. Keep the stage site private.** Leave **Deployment Protection → Vercel Authentication** on, so only you can open it.
+**E. Turn off Vercel's login wall for stage.** In **Settings → Deployment Protection**, switch **Vercel Authentication** off (owner decision, 9 Dec 2026). PLOS has its own sign-in, and the Master Planner's sync (§2.8) can't get past Vercel's login. Keep your stage password strong.
 
 **F. Redeploy.** Push any commit to `stage`, or go to **Deployments**, open the latest `stage` deployment and click **Redeploy**.
 
@@ -181,7 +181,7 @@ This deletes everything in stage, which only ever holds test data. Then repeat s
 ### 2.6 Run the scheduled jobs by hand (stage only)
 Stage has no automatic scheduler. To run the jobs (daily clean-up, nudge checks), call the "tick" address yourself.
 
-1. In Vercel, open **Settings → Deployment Protection** and create a **Protection Bypass for Automation** secret (this lets a script past the login wall).
+1. Only if Vercel Authentication is still on (see 2.4 E): in Vercel, open **Settings → Deployment Protection** and create a **Protection Bypass for Automation** secret (this lets a script past the login wall). Otherwise skip it and leave out the `x-vercel-protection-bypass` header below.
 2. In PowerShell, set both secrets for this window only:
    `$env:STAGE_CRON_SECRET = "<your stage CRON_SECRET>"`
    `$env:STAGE_BYPASS = "<your bypass secret>"`
@@ -242,6 +242,10 @@ The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it 
 **Good to know:**
 - Syncing again with no changes says "Already up to date." Nothing is added.
 - "Reconnect PLOS: the token is invalid or revoked" means the token was revoked or mistyped. Make a new one (step 2) and paste it again.
+- "Couldn't reach PLOS" means the request never got an answer from PLOS. Check that:
+  - Vercel Authentication is off for stage (2.4 E);
+  - the planner's address bar shows exactly `https://finance.wishveshujawane.in`, and the token's allowed site is the same;
+  - the PLOS address in the planner is right.
 - No planner sync yet? Finance → **Import** also takes the planner's JSON backup file.
 - For spending, export the CSV in Finance Clarity and use Finance → **Import**. Map each category once; PLOS remembers the mapping.
 - When the domain changes at go-live, only the PLOS address in the planner changes. The token stays.
