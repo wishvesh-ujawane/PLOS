@@ -119,6 +119,7 @@ Rules:
 | **Proposed (Tier 2, needs approval)** | 1 px **dashed** `line-strong` border, `surface` background, `AI` badge, the reason line visible, actions Approve / Edit / Reject |
 | **AI writing in progress** | Text placeholder lines (skeleton) labelled "Drafting…"; no shimmer or sparkle |
 | **AI unavailable** | Neutral notice: "AI is paused. Showing rule-based suggestions." |
+| **AI text** | Rendered by the `AiText` component as plain text: paragraphs, bullet and numbered lists, bold, and links to PLOS pages only. Never HTML (ARCHITECTURE §9.8) |
 
 ---
 
