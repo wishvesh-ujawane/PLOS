@@ -88,6 +88,10 @@ describe("sign-up (#1–#3)", () => {
     const res = await signUp({ ...OWNER, email: " Owner@Example.TEST ", firstName: "Asha" });
     expect(res.status).toBe(201);
     expect(res.json.data?.redirectTo).toBe("/onboarding");
+    // First-run data: default notification preferences (DATABASE §17.2, FR-NOT-01).
+    expect(
+      await prisma.notificationPref.count({ where: { user: { email: "owner@example.test" } } }),
+    ).toBe(14);
     expect((res.json.data?.user as { email: string }).email).toBe("owner@example.test");
     expect(res.json.data?.user).not.toHaveProperty("passwordHash");
     expect(res.token).toBeTruthy();

@@ -393,6 +393,10 @@ model User {
   businessKpis     BusinessKpi[]
   kpiEntries       KpiEntry[]
 
+  notificationPrefs NotificationPref[]
+  pushSubscriptions PushSubscription[]
+  notificationLogs  NotificationLog[]
+
   @@map("users")
 }
 
@@ -1831,4 +1835,87 @@ model Checkup {
 
   @@index([userId, nextDueOn])
   @@map("checkups")
+}
+
+// ─── Phase 12: notifications (DATABASE §10.1–10.3) ─────────────────────────
+
+enum NotificationType {
+  MORNING_BRIEF
+  EVENING_CHECKIN
+  WEEKLY_REVIEW
+  MEDICATION
+  CHECKUP
+  KEY_DATE
+  APPROVALS_WAITING
+  TEST
+}
+
+enum Channel {
+  PUSH
+  EMAIL
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// One row per notification type and channel; defaults are created at sign-up.
+model NotificationPref {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  channel   Channel
+  enabled   Boolean
+  /// Minutes after IST midnight for scheduled types (morning brief 390 = 6:30 AM).
+  timeMin   Int?             @map("time_min") @db.SmallInt
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, channel])
+  @@map("notification_prefs")
+}
+
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  endpoint      String    @unique
+  /// Secret (DATABASE §15.1): with `auth`, lets anyone push to the device.
+  p256dh        String
+  auth          String
+  deviceLabel   String    @map("device_label")
+  active        Boolean   @default(true)
+  failureCount  Int       @default(0) @map("failure_count") @db.SmallInt
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "push_subscriptions_active_idx", where: raw("active"))
+  @@map("push_subscriptions")
+}
+
+/// Append-only delivery log; the unique `key` (`type:refId:slot:channel`) stops duplicate sends.
+model NotificationLog {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  key       String           @unique
+  type      NotificationType
+  channel   Channel
+  refType   String?          @map("ref_type")
+  refId     String?          @map("ref_id")
+  status    DeliveryStatus
+  attempts  Int              @default(1) @db.SmallInt
+  errorCode String?          @map("error_code")
+  sentAt    DateTime?        @map("sent_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notification_logs")
 }

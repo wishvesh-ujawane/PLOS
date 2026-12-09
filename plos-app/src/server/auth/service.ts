@@ -11,6 +11,7 @@ import type {
   SignUpInput,
 } from "@/lib/validations/auth";
 import { sendEmail } from "@/server/notifications/email";
+import { ensureNotificationDefaults } from "@/server/notifications/prefs";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import { publicUserSelect, toPublicUser, type PublicUser } from "@/server/user/public-user";
 import { dummyVerify, hashPassword, passwordProblem, verifyPassword } from "./password";
@@ -100,8 +101,9 @@ export async function signUp(input: SignUpInput, client: ClientInfo): Promise<Au
       },
       select: publicUserSelect,
     });
-    // First-run data (DATABASE ?17.2): the 8 pillars.
+    // First-run data (DATABASE §17.2): the 8 pillars and notification preferences.
     await ensureDefaultPillars(tx, created.id);
+    await ensureNotificationDefaults(tx, created.id);
     return created;
   });
 

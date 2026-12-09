@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { isAiConfigured } from "@/server/ai/gateway";
 import { markMissedDoses } from "@/server/health/medicines";
+import { dispatchNotifications } from "@/server/notifications/dispatcher";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { refreshProfileAi } from "@/server/profile/ai";
 import { prepareWeeklyDraft } from "@/server/reviews/service";
@@ -9,6 +10,7 @@ import { runMorning } from "./morning";
 import {
   dosesKey,
   morningKey,
+  notifyKey,
   nudgesKey,
   profileKey,
   reviewDraftKey,
@@ -19,8 +21,8 @@ import { runUpkeep } from "./upkeep";
 
 /**
  * Job registry (DATABASE §3 `job_runs.job`, ARCHITECTURE §5.6). `key` returns
- * the run key when the job is due, or null. Later phases add the evening
- * prompt, weekly draft and notification dispatch here.
+ * the run key when the job is due, or null. The evening prompt is the
+ * EVENING_CHECKIN notification, sent by `notify`.
  */
 export const jobCountsSchema = z.record(z.string(), z.number().int().min(0));
 export type JobCounts = z.infer<typeof jobCountsSchema>;
@@ -93,5 +95,12 @@ export const JOBS: readonly JobDefinition[] = [
       const outcome = await prepareWeeklyDraft(userId, ctx.now);
       return { ready: outcome === "READY" ? 1 : 0, fallback: outcome === "FAILED" ? 1 : 0 };
     },
+  },
+  {
+    // Last, so the brief, missed doses and review draft are ready before they're announced.
+    name: "notify",
+    scope: "user",
+    key: notifyKey,
+    run: async (ctx, userId) => ({ ...(await dispatchNotifications(userId, ctx)) }),
   },
 ];

@@ -69,6 +69,20 @@ export default function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>Notifications</CardTitle>
+          <CardDescription>Reminders by push and email, quiet hours and devices.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/settings/notifications"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Manage notifications
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Connections</CardTitle>
           <CardDescription>Access tokens for the Master Planner sync.</CardDescription>
         </CardHeader>

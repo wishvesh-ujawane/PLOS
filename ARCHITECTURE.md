@@ -260,10 +260,9 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cron`). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
 - morning brief (`morning`: detectors, ranking, AI wording, brief; from 6:00 AM);
 - nightly About me rewrite (`profile`, from 2:00 AM, only with the AI on);
-- evening prompt;
 - weekly review draft (`review_draft`, Sundays from 5:00 PM, only with the AI on: starts the week's review if needed and writes its AI draft);
 - missed doses (`doses`, hourly: unrecorded medicine times older than 2 hours become `MISSED`);
-- notification dispatch (medicines, checkups, key dates, approvals older than 24 h);
+- notification dispatch (`notify`, every tick: morning brief, evening check-in prompt, weekly review, medicines, checkups, key dates, approvals older than 24 h; API §7.17);
 - daily upkeep (memory expiry and merge, retention purges, expiring stale approvals and import previews);
 - retrying failed `after()` work.
 
@@ -272,7 +271,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 ### 5.7 Notification delivery
 1. The dispatcher builds the due notifications and inserts a `NotificationLog` row per channel with a unique key (`type:refId:slot:channel`).
 2. **Push:** `web-push` sends to each active `PushSubscription`. A 404/410 response deactivates that subscription; other failures are counted.
-3. **Email:** via Resend if push isn't enabled for the type, has no active device, failed, or the type uses email. Quiet hours are respected (medicine reminders are exempt).
+3. **Email:** via Resend when email is on for the type, or as the fallback when push is on but reached no device (none active, 404/410, or another failure). Email failures that may pass later (timeout, 429, 5xx) are retried by later ticks, 3 attempts in all; push isn't retried. Quiet hours are respected (medicine reminders are exempt).
 4. Payloads contain no money amounts, health values or other people's details. They carry a title, a short neutral line and a deep link (PRD FR-NOT-03).
 
 ---
@@ -768,7 +767,7 @@ After that, one module per pull request.
 - **The tick replies straight away** (`202`) and does its work in `after()` (function `maxDuration` 300 s). `pg_net` doesn't wait for the jobs to finish, and a slow tick never overlaps the next one: jobs claim their `JobRun` keys first.
 - **Side benefit:** the regular call also keeps a free-tier Supabase project from pausing after a week of inactivity.
 - **Stage:** no scheduler by default. Jobs are triggered by hand (`POST /api/cron/tick` with the stage secret) when testing; a stage `pg_cron` job may be added on the stage project if a test needs it.
-- **Monitoring:** Settings → Diagnostics shows the last tick time; if no tick has run for 30 minutes, the Board shows the alert "Scheduled jobs aren't running".
+- **Monitoring:** Settings → Diagnostics shows the last tick time; if no tick has run for 30 minutes (after ticks had been running), the Board shows the alert "Scheduled jobs aren't running".
 
 ### 16.5 Backups (AD2)
 | Item | Rule |

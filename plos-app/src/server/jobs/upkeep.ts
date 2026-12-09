@@ -48,6 +48,9 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
   const aiUsage = await prisma.aiUsage.deleteMany({
     where: { createdAt: { lt: ago(180 * DAY_MS) } },
   });
+  const notificationLogs = await prisma.notificationLog.deleteMany({
+    where: { createdAt: { lt: ago(180 * DAY_MS) } },
+  });
 
   return {
     sessions: sessions.count,
@@ -61,5 +64,6 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     importPreviews,
     ...memories,
     aiUsage: aiUsage.count,
+    notificationLogs: notificationLogs.count,
   };
 }

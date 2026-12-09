@@ -66,6 +66,15 @@ export function reviewDraftKey(ctx: JobContext, userId: string): string | null {
   return `review_draft:${userId}:${weekStart(ctx.today)}`;
 }
 
+/**
+ * Notification dispatch runs on every tick for each user (ARCHITECTURE §5.7):
+ * `notify:{userId}:{5-minute slot}`. Each notification has its own log key,
+ * so a slot that runs twice still sends nothing twice.
+ */
+export function notifyKey(ctx: JobContext, userId: string): string {
+  return `notify:${userId}:${tickKey(ctx.now).slice("tick:".length)}`;
+}
+
 export interface RunState {
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   attempts: number;

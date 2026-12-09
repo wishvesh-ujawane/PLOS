@@ -74,6 +74,7 @@ interface Board {
   }>;
   aiStatus: "OK" | "FALLBACK";
   secondIncome: { last30Days: string; target: string | null };
+  jobsStopped: boolean;
 }
 
 export const BOARD_KEY = ["board"] as const;
@@ -224,6 +225,11 @@ export function BoardPage() {
           }
         >
           Let&apos;s set up your board: bring in your Life-Board, profile and routine.
+        </Notice>
+      ) : null}
+      {b.jobsStopped ? (
+        <Notice tone="danger">
+          Scheduled jobs aren&apos;t running, so reminders and the morning brief are paused.
         </Notice>
       ) : null}
       {b.aiStatus === "FALLBACK" ? (

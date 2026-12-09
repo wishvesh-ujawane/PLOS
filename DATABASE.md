@@ -845,7 +845,7 @@ History and undo (FR-PRF-04).
 | enabled | boolean | no | | |
 | time_min | smallint | yes | CHECK 0–1439 | Scheduled types only (e.g. morning brief 390 = 6:30 AM) |
 
-Created with defaults during onboarding (PRD FR-NOT-01).
+Created with defaults at sign-up (PRD FR-NOT-01): push on and email off for every type, at the default times in API §7.17. `MEDICATION` has no `time_min` (it follows the dose times).
 
 ### 10.2 `push_subscriptions` [std]
 | Column | Type | Null | Constraint | Notes |
@@ -865,8 +865,8 @@ Created with defaults during onboarding (PRD FR-NOT-01).
 | channel | Channel | no | | |
 | ref_type, ref_id | text | yes | | |
 | status | DeliveryStatus | no | | |
-| attempts | smallint | no | 1; CHECK 1–3 | |
-| error_code | text | yes | | |
+| attempts | smallint | no | 1; CHECK 1–3 | Email retries across ticks |
+| error_code | text | yes | | `NO_DEVICE`, `HTTP_410`…; a `RETRY:` prefix means a later tick tries again |
 | sent_at | timestamptz | yes | | |
 
 ### 10.4 `job_runs` (user optional)

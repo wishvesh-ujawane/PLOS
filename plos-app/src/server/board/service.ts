@@ -2,6 +2,7 @@ import "server-only";
 import { todayIst } from "@/lib/dates";
 import { aiStatusFor } from "@/server/ai/gateway";
 import { listApprovals, type ApprovalDto } from "@/server/approvals/service";
+import { jobsStopped } from "@/server/jobs/status";
 import { getActiveFocus, listVisions, type FocusDto, type VisionDto } from "@/server/focus/service";
 import { secondIncome, type SecondIncome } from "@/server/businesses/service";
 import { habitProgress, type HabitProgress } from "@/server/habits/service";
@@ -68,6 +69,8 @@ export interface BoardDto {
   aiStatus: "OK" | "FALLBACK";
   /** Business income in the last 30 days vs the monthly target (FR-BIZ-06). */
   secondIncome: SecondIncome;
+  /** No scheduler tick for 30 minutes after ticks had been running (ARCHITECTURE §14). */
+  jobsStopped: boolean;
 }
 
 export async function getBoard(
@@ -93,6 +96,7 @@ export async function getBoard(
     aiStatus,
     deltas,
     income,
+    stopped,
   ] = await Promise.all([
     getRanking(userId, date, now),
     listOpenNudges(userId, { limit: 50, now }),
@@ -108,6 +112,7 @@ export async function getBoard(
     aiStatusFor(userId, "ranking_wording", "small", now),
     scoreDeltas(userId),
     secondIncome(userId, date),
+    jobsStopped(now),
   ]);
 
   const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
@@ -149,5 +154,6 @@ export async function getBoard(
     keyDates: keyDates.slice(0, KEY_DATE_LIMIT),
     aiStatus,
     secondIncome: income,
+    jobsStopped: stopped,
   };
 }
