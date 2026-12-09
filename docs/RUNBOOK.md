@@ -6,7 +6,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 |---|---|---|
 | 1. Your PC and testing | What you can run on the office PC | Ready |
 | 2. Stage website and production branch | One-time setup of the test website | Ready (do this now) |
-| 3. Scheduler | Running jobs every 5 minutes on production | Written in Phase 12 |
+| 3. Scheduler | Running jobs every 5 minutes on production | Ready (production at go-live; stage optional) |
 | 4. Backups | Taking and restoring backups | Written in Phase 13 |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
@@ -249,3 +249,78 @@ The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it 
 - No planner sync yet? Finance → **Import** also takes the planner's JSON backup file.
 - For spending, export the CSV in Finance Clarity and use Finance → **Import**. Map each category once; PLOS remembers the mapping.
 - When the domain changes at go-live, only the PLOS address in the planner changes. The token stays.
+
+### 2.9 Turn on reminders: push and email (stage)
+Reminders (morning brief, medicines, key dates…) go by push to your phone or browser, and by email when push can't reach a device. Without these settings, nothing is sent from stage.
+
+**A. Email (Resend)**
+1. In Resend, create an API key with **Sending access** only. Add and verify your domain, or use Resend's test sender for now.
+2. In Vercel (stage Preview variables, as in step 2.4 B) add:
+   - `RESEND_API_KEY` = the key
+   - `EMAIL_FROM` = e.g. `PLOS <reminders@yourdomain>` (a verified sender)
+
+**B. Push (VAPID keys)**
+1. On your PC, in `C:\PLOS\plos-app`, run:
+   `npx web-push generate-vapid-keys`
+   It prints a public key and a private key (made on your PC; nothing is sent anywhere).
+2. In Vercel (stage Preview variables) add:
+   - `VAPID_PUBLIC_KEY` = the public key
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = the same public key
+   - `VAPID_PRIVATE_KEY` = the private key (secret)
+   - `VAPID_SUBJECT` = `mailto:` followed by your email address
+3. Redeploy `stage`.
+
+**C. Your devices**
+1. On your phone (install PLOS to the home screen first) and on your desktop browser, open **Settings → Notifications → Set up this device → Allow**.
+2. Under **Devices**, press **Send test**. Also press **Send a test email**.
+3. Reminders are sent when the jobs run: by hand on stage (2.6), or by the scheduler (3).
+
+**Check:** the test notification appears on each device, the test email arrives, and each device shows **Active**.
+
+**Good to know:**
+- Notification text never contains amounts, health values or names; it links into PLOS.
+- "Blocked" means the browser stopped accepting pushes (e.g. notifications were turned off). Allow them again and choose **Set up this device**.
+- Changing the VAPID keys means every device has to be set up again.
+
+---
+
+## 3. Scheduler (every 5 minutes)
+The scheduler calls PLOS's tick address every 5 minutes. Each call runs whatever is due (morning brief, reminders, clean-up). A missed call is caught up by the next one, and a job never runs twice for the same period.
+
+Do this for **production at go-live** (Phase 14). For stage it's optional: running the tick by hand (2.6) is enough for testing.
+
+1. In the Supabase project, open **Database → Extensions** and turn on **pg_cron** and **pg_net**.
+2. Open **Integrations → Vault** (or **Project Settings → Vault**) and add two secrets:
+   - name `plos_tick_url`, value `https://<site address>/api/cron/tick`
+   - name `plos_cron_secret`, value: the site's `CRON_SECRET` (the same value as in Vercel)
+   Use the Vault page, not the SQL editor, so the secret isn't saved in a query.
+3. Open **SQL Editor** and run (no secrets in it; it reads them from the Vault):
+   ```sql
+   select cron.schedule(
+     'plos-tick',
+     '*/5 * * * *',
+     $$
+     select net.http_post(
+       url := (select decrypted_secret from vault.decrypted_secrets where name = 'plos_tick_url'),
+       headers := jsonb_build_object(
+         'Authorization',
+         'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'plos_cron_secret'),
+         'Content-Type', 'application/json'
+       ),
+       body := '{}'::jsonb,
+       timeout_milliseconds := 10000
+     );
+     $$
+   );
+   ```
+4. Wait 10 minutes.
+
+**Check:**
+- `select status, start_time from cron.job_run_details order by start_time desc limit 5;` shows `succeeded` every 5 minutes.
+- The `job_runs` table has a new `tick:…` row every 5 minutes.
+- Test the alarm once: run `select cron.unschedule('plos-tick');`, wait 35 minutes, and open the Board. It shows "Scheduled jobs aren't running". Then run step 3 again; the message goes away after the next tick.
+
+**Good to know:**
+- Changing `CRON_SECRET` means updating it in Vercel **and** in the Vault (`plos_cron_secret`).
+- If the site is behind Vercel Authentication (stage), the call is refused; keep stage on manual ticks (2.6).
+- To stop the scheduler: `select cron.unschedule('plos-tick');`
