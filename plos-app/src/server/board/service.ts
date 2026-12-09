@@ -1,5 +1,6 @@
 import "server-only";
 import { todayIst } from "@/lib/dates";
+import { aiStatusFor } from "@/server/ai/gateway";
 import { listApprovals, type ApprovalDto } from "@/server/approvals/service";
 import { getActiveFocus, listVisions, type FocusDto, type VisionDto } from "@/server/focus/service";
 import { habitProgress, type HabitProgress } from "@/server/habits/service";
@@ -15,7 +16,8 @@ import { taskDayCounts } from "@/server/tasks/service";
 
 /**
  * The Life Board in one request (PRD §7.1, API §7.3). Every section is read in
- * parallel; rules only until the AI phase (`aiStatus: "FALLBACK"`).
+ * parallel. Reasons come from the stored ranking (AI-worded when available);
+ * `aiStatus` is FALLBACK when the AI is off or its latest wording failed.
  */
 const ALERT_LIMIT = 5;
 const APPROVAL_LIMIT = 3;
@@ -84,6 +86,7 @@ export async function getBoard(
     pending,
     tasks,
     habits,
+    aiStatus,
   ] = await Promise.all([
     getRanking(userId, date, now),
     listOpenNudges(userId, { limit: 50, now }),
@@ -96,6 +99,7 @@ export async function getBoard(
     isToday ? needsDayStart(userId, now) : Promise.resolve(false),
     taskDayCounts(userId, date),
     habitProgress(userId, date),
+    aiStatusFor(userId, "ranking_wording", "small", now),
   ]);
 
   const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
@@ -135,6 +139,6 @@ export async function getBoard(
     focus,
     visions,
     keyDates: keyDates.slice(0, KEY_DATE_LIMIT),
-    aiStatus: "FALLBACK",
+    aiStatus,
   };
 }

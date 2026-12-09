@@ -39,11 +39,11 @@ export function nudgesKey(ctx: JobContext, userId: string): string {
   return `nudges:${userId}:${ctx.today}T${hour}`;
 }
 
-/** The morning ranking runs once per user and day, from 6:00 AM IST (before the 6:30 brief). */
-export const RANKING_FROM_MINUTES = 6 * 60;
+/** The morning job (ranking, AI wording, brief) runs once per user and day, from 6:00 AM IST. */
+export const MORNING_FROM_MINUTES = 6 * 60;
 
-export function rankingKey(ctx: JobContext, userId: string): string | null {
-  return ctx.minutesIst >= RANKING_FROM_MINUTES ? `ranking:${userId}:${ctx.today}` : null;
+export function morningKey(ctx: JobContext, userId: string): string | null {
+  return ctx.minutesIst >= MORNING_FROM_MINUTES ? `morning:${userId}:${ctx.today}` : null;
 }
 
 export interface RunState {

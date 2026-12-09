@@ -104,13 +104,23 @@ function chatReply(req: ProviderRequest): ProviderResult {
   return fakeResult(`(Fake AI) You said: ${text.slice(0, 200)}`);
 }
 
-/** Valid, empty-ish JSON per structured feature, so features work end to end. */
-const CANNED_JSON: Partial<Record<AiFeature, string>> = {
-  memory_extract: '{"memories":[]}',
+/** Valid JSON per structured feature, so features work end to end with the fake. */
+const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> = {
+  memory_extract: () => '{"memories":[]}',
+  ranking_wording: (req) =>
+    JSON.stringify({
+      items: [...lastUserText(req).matchAll(/"candidateKey":"([^"]+)"/g)].map((m) => ({
+        candidateKey: m[1],
+        reason: "Worth doing now while it's fresh.",
+        firstStep: "Open it and do the first five minutes.",
+      })),
+    }),
+  morning_brief: () =>
+    JSON.stringify({ brief: "A good day to make progress. Start with your top item first." }),
 };
 
 function canned(req: ProviderRequest): ProviderResult {
-  if (req.json) return fakeResult(CANNED_JSON[req.feature] ?? "{}");
+  if (req.json) return fakeResult(CANNED_JSON[req.feature]?.(req) ?? "{}");
   if (req.feature === "chat") return chatReply(req);
   const text = lastUserText(req);
   return fakeResult(`(Fake AI) You said: ${text.slice(0, 200)}`);

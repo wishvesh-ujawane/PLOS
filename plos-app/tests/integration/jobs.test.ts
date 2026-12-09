@@ -63,8 +63,8 @@ describe("runTick", () => {
     expect(first).toEqual({ ran: 3, skipped: 0, failed: 0 });
     const keys = (await prisma.jobRun.findMany({ orderBy: { key: "asc" } })).map((r) => r.key);
     expect(keys).toEqual([
+      `morning:${userId}:2026-12-07`,
       `nudges:${userId}:2026-12-07T10`,
-      `ranking:${userId}:2026-12-07`,
       "tick:2026-12-07T04:30Z",
       "upkeep:2026-12-07",
     ]);

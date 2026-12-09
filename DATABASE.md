@@ -776,6 +776,7 @@ The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a
 | date | date | no | UNIQUE (user_id, date) | |
 | items | jsonb | no | | Zod `RankedItems`: `[{candidateKey, kind, refId, pillarKey, score, reason, firstStep, reasonSource: RULE\|AI}]` |
 | computed_at | timestamptz | no | | |
+| brief | text | yes | | AI-written morning brief (Phase 10.6, owner decision 9 Dec 2026); null when the AI hasn't written one. Kept when the items are recomputed |
 
 ### 9.7 `ranking_feedback` [std-ro]
 | Column | Type | Null | Constraint | Notes |

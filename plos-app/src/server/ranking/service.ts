@@ -1,13 +1,16 @@
 import "server-only";
-import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { addDays, fromDbDate, istDayRange, istMinutes, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { runAfterResponse } from "@/lib/http";
 import { freeSegments } from "@/lib/planning";
+import { isAiConfigured } from "@/server/ai/gateway";
 import { nextOccurrence } from "@/lib/relations";
 import { listGoals } from "@/server/goals/service";
 import { toPlanBlock } from "@/server/planning/service";
+import { carryWording, wordRanking } from "./ai";
 import { DO_NOW_LIMIT, rank, type Candidate, type RankedItem } from "./rules";
+import { rankedItemsSchema } from "./schema";
 
 /**
  * Gathers ranking candidates from the modules, ranks them (./rules.ts) and
@@ -21,22 +24,6 @@ const TASK_HORIZON_DAYS = 7;
 const MAX_TASKS = 100;
 /** Nudges that are summaries or already have their own candidate kind. */
 const NUDGE_KINDS_SKIPPED = new Set(["empty_plan", "key_date", "overdue_tasks", "focus_count"]);
-
-const rankedItemSchema = z.object({
-  candidateKey: z.string(),
-  kind: z.enum(["TASK", "GOAL_GAP", "KEY_DATE", "NUDGE"]),
-  refId: z.string(),
-  title: z.string(),
-  pillarKey: z.string().nullable(),
-  score: z.number(),
-  reason: z.string(),
-  firstStep: z.string(),
-  effortMin: z.number(),
-  reasonSource: z.enum(["RULE", "AI"]),
-  dueDate: z.string().nullable(),
-  linkUrl: z.string().nullable(),
-});
-export const rankedItemsSchema = z.array(rankedItemSchema);
 
 export interface DayRanking {
   date: string;
@@ -226,12 +213,21 @@ export async function computeRanking(
   date: string,
   now = new Date(),
 ): Promise<DayRanking> {
-  const { candidates, ctx } = await gather(userId, date, now);
+  const key = { userId_date: { userId, date: toDbDate(date) } };
+  const [{ candidates, ctx }, previous] = await Promise.all([
+    gather(userId, date, now),
+    prisma.dailyRanking.findUnique({ where: key, select: { items: true } }),
+  ]);
   const ranking = rank(candidates, ctx);
-  const items = [...ranking.doNow, ...ranking.today];
+  // Items that didn't change keep the AI's wording (ARCHITECTURE §9.7).
+  const before = rankedItemsSchema.safeParse(previous?.items);
+  const items = carryWording(
+    [...ranking.doNow, ...ranking.today],
+    before.success ? before.data : [],
+  );
   const data = { items: items as unknown as Prisma.InputJsonValue, computedAt: now };
   await prisma.dailyRanking.upsert({
-    where: { userId_date: { userId, date: toDbDate(date) } },
+    where: key,
     create: { userId, date: toDbDate(date), ...data },
     update: data,
   });
@@ -267,5 +263,15 @@ export async function getRanking(
     const items = rankedItemsSchema.safeParse(stored.items);
     if (items.success) return toDayRanking(date, items.data, stored.computedAt);
   }
-  return computeRanking(userId, date, now);
+  const ranking = await computeRanking(userId, date, now);
+  // New items get AI wording after the response; this read never waits for it.
+  if (
+    isAiConfigured() &&
+    [...ranking.doNow, ...ranking.today].some((i) => i.reasonSource === "RULE")
+  ) {
+    await runAfterResponse(async () => {
+      await wordRanking(userId, date);
+    });
+  }
+  return ranking;
 }

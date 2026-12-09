@@ -13,3 +13,17 @@ export async function insertUsage(row: {
 }): Promise<void> {
   await prisma.aiUsage.create({ data: row });
 }
+
+/** The outcome of the owner's most recent call for a feature since `since`, if any. */
+export async function latestOutcome(
+  userId: string,
+  feature: string,
+  since: Date,
+): Promise<string | null> {
+  const row = await prisma.aiUsage.findFirst({
+    where: { userId, feature, createdAt: { gte: since } },
+    orderBy: { createdAt: "desc" },
+    select: { outcome: true },
+  });
+  return row?.outcome ?? null;
+}

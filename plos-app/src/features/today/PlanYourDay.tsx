@@ -24,6 +24,7 @@ import type { Task } from "@/features/tasks/use-tasks";
 import { formatDay, formatMinutes, todayIst } from "@/lib/dates";
 import { DEFAULT_TASK_MINUTES, WORK_MODES, type WorkMode } from "@/lib/planning";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { AiText } from "@/components/ui/AiText";
 
 /** Mirrors `StartDto` (src/server/planning/start.ts, API §7.8). */
 interface StartData {
@@ -38,6 +39,8 @@ interface StartData {
     habitsDue: number;
     keyDatesToday: string[];
     nudges: Array<{ id: string; title: string; linkUrl: string | null }>;
+    /** AI-written summary (Phase 10.6), shown above the facts when present. */
+    summary: string | null;
   };
   oneThing: string | null;
   oneThingSuggestion: string | null;
@@ -221,6 +224,7 @@ export function PlanYourDay({ date }: { date: string }) {
             {greeting(nowMin ?? 9 * 60)}
             {b.firstName ? `, ${b.firstName}` : ""}. It&apos;s a {WORK_MODE_NAMES[currentMode]} day.
           </h2>
+          {b.summary ? <AiText text={b.summary} className="text-ink" /> : null}
           <ul aria-label="Today at a glance" className="flex flex-wrap gap-2 text-small">
             {b.firstFixed ? (
               <li className={chip}>

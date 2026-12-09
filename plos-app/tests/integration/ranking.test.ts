@@ -103,9 +103,9 @@ describe("ranking", () => {
     const morning = new Date(`${today}T01:00:00Z`); // 6:30 AM IST
     await runTick(morning);
     await runTick(new Date(morning.getTime() + 5 * 60 * 1000));
-    const runs = await prisma.jobRun.findMany({ where: { job: "ranking" } });
+    const runs = await prisma.jobRun.findMany({ where: { job: "morning" } });
     expect(runs.map((r) => r.key).sort()).toEqual(
-      [`ranking:${otherId}:${today}`, `ranking:${userId}:${today}`].sort(),
+      [`morning:${otherId}:${today}`, `morning:${userId}:${today}`].sort(),
     );
     expect(await prisma.dailyRanking.count({ where: { userId } })).toBe(1);
   });

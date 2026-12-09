@@ -44,7 +44,7 @@ afterAll(async () => {
 });
 
 describe("GET /api/board", () => {
-  it("returns every section in one response, rule-based", async () => {
+  it("returns every section in one response; AI wording arrives after it", async () => {
     const health = await prisma.pillar.findFirstOrThrow({ where: { userId, key: "HEALTH" } });
     await prisma.task.create({
       data: {
@@ -89,14 +89,20 @@ describe("GET /api/board", () => {
     const b = res.json.data;
     expect(b).toMatchObject({
       date: today,
-      aiStatus: "FALLBACK",
+      aiStatus: "OK",
       dayStarted: false,
       alertCount: 1,
       oneThingSuggestion: "Book a checkup",
       focus: { text: "Ship v2" },
       approvals: { count: 0, top: [] },
     });
+    // The Board never waits for the AI: this response has the rule wording,
+    // and the (fake) AI wording is stored after it (ARCHITECTURE §9.7).
     expect(b.doNow[0]).toMatchObject({ title: "Book a checkup", reasonSource: "RULE" });
+    expect((await get()).json.data.doNow[0]).toMatchObject({
+      reasonSource: "AI",
+      reason: "Worth doing now while it's fresh.",
+    });
     expect(b.pillars).toHaveLength(8);
     expect(b.pillars.find((p) => p.key === "HEALTH")!.headlineSignal).toBe("A streak is at risk");
     expect(b.keyDates.map((k) => k.keyDate.title)).toEqual(["Anniversary"]);

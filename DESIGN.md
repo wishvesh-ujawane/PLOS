@@ -681,6 +681,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
 - Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
 - On mobile the side column follows the main column, so Your day comes right after Today.
+- When the Board's `aiStatus` is `FALLBACK`, a neutral notice under the header says "AI is paused. Showing rule-based suggestions." (§3.5). Action items always show the stored reasons; AI wording replaces them when it arrives.
 
 ### 14.2 Pillar detail (`/pillars/[slug]`)
 - **Header:** icon + name, score with change, "Rate" (opens the weekly review if it's due).
@@ -722,7 +723,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 ### 14.4b Plan your day (`/today`)
 - **Full screen** (no sidebar), reading width 720 px, shown on the first open of the home page each day until finished or skipped (FR-PLN-10). "Skip for today" (ghost) sits in the header.
-- **Morning brief card** at the top: greeting and date, day type, first fixed commitment, and chips for overdue tasks, habits due and key dates; up to 3 nudge titles. Later phases add the ranked One Thing (Phase 8) and AI wording (Phase 10).
+- **Morning brief card** at the top: greeting and date, day type, the AI-written summary when there is one (2–3 sentences, plain text), first fixed commitment, and chips for overdue tasks, habits due and key dates; up to 3 nudge titles.
 - **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun) → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field, quick add) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list).
 - **Finish:** "Start my day" (primary) applies the ticked changes and opens the dashboard. Back is always available; nothing is saved until "Start my day", except a day-type change.
 

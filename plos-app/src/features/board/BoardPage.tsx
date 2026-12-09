@@ -69,6 +69,7 @@ interface Board {
     keyDate: { id: string; title: string; personId: string | null };
     daysAway: number;
   }>;
+  aiStatus: "OK" | "FALLBACK";
 }
 
 export const BOARD_KEY = ["board"] as const;
@@ -205,6 +206,9 @@ export function BoardPage() {
       </header>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {b.aiStatus === "FALLBACK" ? (
+        <Notice tone="neutral">AI is paused. Showing rule-based suggestions.</Notice>
+      ) : null}
 
       <div className="grid gap-5 desktop:grid-cols-3">
         <div className="space-y-5 desktop:col-span-2">

@@ -1,14 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { runNudgeDetectors } from "@/server/nudges/service";
-import { computeRanking } from "@/server/ranking/service";
-import { nudgesKey, rankingKey, upkeepKey, type JobContext } from "./schedule";
+import { runMorning } from "./morning";
+import { morningKey, nudgesKey, upkeepKey, type JobContext } from "./schedule";
 import { runUpkeep } from "./upkeep";
 
 /**
  * Job registry (DATABASE §3 `job_runs.job`, ARCHITECTURE §5.6). `key` returns
- * the run key when the job is due, or null. Later phases add the morning brief,
- * evening prompt, weekly draft and notification dispatch here.
+ * the run key when the job is due, or null. Later phases add the evening
+ * prompt, weekly draft and notification dispatch here.
  */
 export const jobCountsSchema = z.record(z.string(), z.number().int().min(0));
 export type JobCounts = z.infer<typeof jobCountsSchema>;
@@ -51,12 +51,9 @@ export const JOBS: readonly JobDefinition[] = [
     },
   },
   {
-    name: "ranking",
+    name: "morning",
     scope: "user",
-    key: rankingKey,
-    async run(ctx, userId) {
-      const r = await computeRanking(userId, ctx.today, ctx.now);
-      return { doNow: r.doNow.length, today: r.today.length };
-    },
+    key: morningKey,
+    run: runMorning,
   },
 ];

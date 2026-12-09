@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { fakeProvider } from "./providers/fake";
 import { createPortkeyProvider } from "./providers/portkey";
-import { insertUsage } from "./repo";
+import { insertUsage, latestOutcome } from "./repo";
 import {
   AiError,
   type AiErrorCode,
@@ -65,6 +65,24 @@ function resolve(size: AiSize): { provider: AiProvider; model: string } | null {
 /** True when a provider and model are configured (screens use it to label fallbacks). */
 export function isAiConfigured(size: AiSize = "small"): boolean {
   return resolve(size) !== null;
+}
+
+const STATUS_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * "AI is paused" signal for a screen (PRD §14.1): FALLBACK when no provider is
+ * configured, or when the owner's latest call for `feature` in the last day
+ * failed. Read from `ai_usage`, so a screen never waits for the AI.
+ */
+export async function aiStatusFor(
+  userId: string,
+  feature: AiFeature,
+  size: AiSize = "small",
+  now = new Date(),
+): Promise<"OK" | "FALLBACK"> {
+  if (!isAiConfigured(size)) return "FALLBACK";
+  const outcome = await latestOutcome(userId, feature, new Date(now.getTime() - STATUS_WINDOW_MS));
+  return outcome === null || outcome === "OK" ? "OK" : "FALLBACK";
 }
 
 interface CallInput {

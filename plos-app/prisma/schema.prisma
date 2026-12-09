@@ -561,6 +561,8 @@ model DailyRanking {
   /// Zod `RankedItems`, best first; the first 3 are "Do now".
   items      Json
   computedAt DateTime @map("computed_at") @db.Timestamptz(3)
+  /// AI-written morning brief (Phase 10.6); null when the AI hasn't written one.
+  brief      String?
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
