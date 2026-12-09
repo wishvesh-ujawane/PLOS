@@ -9,19 +9,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { ActionItem, RoundCheck, type SnoozeChoice } from "@/components/ui/list-row";
+import { ActionItem, type SnoozeChoice } from "@/components/ui/list-row";
+import { StatusChip } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { SkeletonRegion } from "@/components/ui/skeleton";
-import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
 import { useMe } from "@/features/onboarding/use-onboarding";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
-import { addDays, formatDay, formatMinutes, formatTime, istMinutes, todayIst } from "@/lib/dates";
-import { PILLARS, isPillarKey } from "@/lib/pillars";
+import { addDays, formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
+import { isPillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { DayRail, type RailBlock } from "./DayRail";
+import { OneThingHero } from "./OneThingHero";
+import { PillarGrid } from "./PillarGrid";
 import { TodayProgress, type BoardProgress } from "./TodayProgress";
 import { WhyDialog, type WhyLine } from "./WhyDialog";
 
@@ -197,21 +200,32 @@ export function BoardPage() {
     : { now: null, next: null };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h1 className="text-display font-semibold">{formatDay(b.date, { weekday: true })}</h1>
-          {b.focus ? (
-            <p className="text-small text-ink-muted">Day {b.focus.dayNumber} of 90</p>
-          ) : null}
-        </div>
-        {!b.dayStarted ? (
-          <Link href="/today" className={buttonVariants({ variant: "secondary" })}>
-            <CalendarCheck aria-hidden="true" />
-            Plan your day
-          </Link>
-        ) : null}
-      </header>
+    <div className="mx-auto max-w-[1280px] space-y-6">
+      <PageHeader
+        eyebrow={formatDay(b.date, { weekday: true })}
+        title={isToday ? "Today" : formatDay(b.date, { weekday: true })}
+        description={
+          b.focus
+            ? `Day ${b.focus.dayNumber} of 90. Your focus, schedule and progress at a glance.`
+            : "Your focus, schedule and progress at a glance."
+        }
+        actions={
+          <>
+            {b.alerts.length === 0 ? (
+              <StatusChip tone="ok" className="gap-1.5 px-3 py-1">
+                <CheckCircle2 aria-hidden="true" className="size-4" />
+                Nothing needs your attention
+              </StatusChip>
+            ) : null}
+            {!b.dayStarted ? (
+              <Link href="/today" className={buttonVariants({ variant: "secondary" })}>
+                <CalendarCheck aria-hidden="true" />
+                Plan your day
+              </Link>
+            ) : null}
+          </>
+        }
+      />
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {me.data && !me.data.user.onboardedAt ? (
@@ -243,11 +257,10 @@ export function BoardPage() {
         <Notice tone="neutral">AI is paused. Showing rule-based suggestions.</Notice>
       ) : null}
 
-      <div className="grid gap-5 desktop:grid-cols-3">
-        <div className="space-y-5 desktop:col-span-2">
-          <CaptureBox onSaved={() => void refresh()} />
-          <AlertsCard board={b} onChange={() => void refresh()} />
-          <OneThingCard board={b} onChange={() => void refresh()} />
+      <div className="grid gap-6 desktop:grid-cols-3">
+        <div className="space-y-6 desktop:col-span-2">
+          {b.alerts.length > 0 ? <AlertsCard board={b} onChange={() => void refresh()} /> : null}
+          <OneThingHero board={b} onChange={() => void refresh()} />
           <TodayProgress
             progress={b.progress}
             oneThing={{
@@ -255,6 +268,7 @@ export function BoardPage() {
               done: !!b.dailyEntry?.oneThingDone,
             }}
           />
+          <CaptureBox onSaved={() => void refresh()} />
 
           {b.doNow.length > 0 ? (
             <Card as="section" aria-labelledby="do-now">
@@ -269,16 +283,10 @@ export function BoardPage() {
 
           {b.today.length > 0 || current || upcoming ? (
             <Card as="section" aria-labelledby="today-list">
-              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+              <CardHeader>
                 <CardTitle as="h2" id="today-list">
                   Today
                 </CardTitle>
-                <Link
-                  href="/tasks"
-                  className="text-small font-semibold text-accent hover:underline"
-                >
-                  All tasks
-                </Link>
               </CardHeader>
               <CardContent className="space-y-2">
                 {current || upcoming ? (
@@ -306,7 +314,7 @@ export function BoardPage() {
           ) : null}
         </div>
 
-        <aside aria-label="More for today" className="space-y-5">
+        <aside aria-label="More for today" className="space-y-6">
           <DayRail date={b.date} isToday={isToday} blocks={b.dayBlocks} />
           {b.approvals.count > 0 ? (
             <Card as="section" aria-labelledby="approvals-card">
@@ -374,76 +382,15 @@ export function BoardPage() {
               </CardContent>
             </Card>
           ) : null}
-
-          <FocusCard />
         </aside>
       </div>
 
-      <section aria-labelledby="pillars-heading" className="space-y-3">
-        <h2 id="pillars-heading" className="text-heading font-semibold">
-          Pillars
-        </h2>
-        <ul className="grid gap-3 tablet:grid-cols-2 desktop:grid-cols-4">
-          {b.pillars.map((p) => {
-            const meta = isPillarKey(p.key) ? PILLARS[p.key] : null;
-            const Icon = meta?.icon;
-            return (
-              <li
-                key={p.id}
-                className="rounded-lg border border-l-[3px] border-line bg-surface p-4"
-                style={meta ? { borderLeftColor: meta.color } : undefined}
-              >
-                <h3 className="flex items-center gap-2 text-body font-semibold">
-                  {Icon ? <Icon aria-hidden="true" className="size-4" /> : null}
-                  <Link
-                    href={`/pillars/${meta?.slug ?? p.key.toLowerCase()}`}
-                    className="hover:underline"
-                  >
-                    {p.name}
-                  </Link>
-                </h3>
-                <p className="mt-1 text-heading font-semibold tabular">
-                  {p.score !== null ? (
-                    <>
-                      {`${p.score}/10`}
-                      {p.scoreDelta ? (
-                        <span className="ml-2 text-small font-normal text-ink-muted">
-                          {`${p.scoreDelta > 0 ? "+" : "−"}${Math.abs(p.scoreDelta)} since last week`}
-                        </span>
-                      ) : null}
-                    </>
-                  ) : (
-                    <span className="text-body font-normal text-ink-muted">Not rated</span>
-                  )}
-                </p>
-                {p.headlineSignal ? (
-                  <p className="mt-1 text-small font-semibold text-attention">{p.headlineSignal}</p>
-                ) : null}
-                {p.nextText ? (
-                  <p className="mt-1 text-small text-ink-muted">Next: {p.nextText}</p>
-                ) : null}
-                {p.key === "BUSINESS" ? (
-                  <p className="mt-2 text-small">
-                    <Link href="/businesses" className="hover:underline">
-                      Second income: <Money value={b.secondIncome.last30Days} compact />
-                      {b.secondIncome.target ? (
-                        <>
-                          {" "}
-                          of <Money value={b.secondIncome.target} compact /> a month
-                        </>
-                      ) : (
-                        " in 30 days · set a target"
-                      )}
-                    </Link>
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <PillarGrid pillars={b.pillars} secondIncome={b.secondIncome} />
 
-      <VisionBoard />
+      <div className="grid gap-6 desktop:grid-cols-2">
+        <FocusCard />
+        <VisionBoard />
+      </div>
 
       <WhyDialog
         item={explaining}
@@ -492,24 +439,34 @@ function CaptureBox({ onSaved }: { onSaved: () => void }) {
     }
   }
   return (
-    <form
-      className="hidden items-end gap-2 tablet:flex"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      <div className="flex-1">
-        <Field label="Capture to Inbox" error={error ?? undefined}>
-          {(p) => (
-            <Input {...p} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)} />
-          )}
-        </Field>
-      </div>
-      <Button type="submit" variant="secondary" loading={saving}>
-        Save
-      </Button>
-    </form>
+    <Card className="hidden tablet:block">
+      <CardContent>
+        <form
+          className="flex items-end gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <div className="flex-1">
+            <Field label="Capture to Inbox" error={error ?? undefined}>
+              {(p) => (
+                <Input
+                  {...p}
+                  value={text}
+                  maxLength={2000}
+                  placeholder="Add a thought, task or idea…"
+                  onChange={(e) => setText(e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <Button type="submit" loading={saving}>
+            Save
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -520,7 +477,10 @@ function AlertsCard({ board, onChange }: { board: Board; onChange: () => void })
     <Card
       as="section"
       aria-labelledby="alerts-card"
-      className={cn("border-l-[5px]", empty ? "border-l-accent" : "border-l-attention")}
+      className={cn(
+        "border-l-[5px]",
+        empty ? "border-l-accent" : "border-l-attention bg-attention-soft/40",
+      )}
     >
       <CardHeader>
         <CardTitle as="h2" id="alerts-card" className="flex items-center gap-2">
@@ -577,124 +537,6 @@ function AlertsCard({ board, onChange }: { board: Board; onChange: () => void })
           ) : null}
         </CardContent>
       )}
-    </Card>
-  );
-}
-
-function OneThingCard({ board, onChange }: { board: Board; onChange: () => void }) {
-  const entry = board.dailyEntry;
-  const [editing, setEditing] = React.useState(false);
-  const [text, setText] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  const value = entry?.oneThing ?? null;
-
-  async function save(body: Record<string, unknown>) {
-    setError(null);
-    setSaving(true);
-    try {
-      await apiFetch(`/api/daily-entries/${board.date}`, {
-        method: "PUT",
-        body: { ...body, ...(entry ? { expectedUpdatedAt: entry.updatedAt } : {}) },
-      });
-      setEditing(false);
-      onChange();
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card as="section" aria-labelledby="one-thing" className="border-l-[5px] border-l-accent">
-      <CardContent className="space-y-2 p-4">
-        <h2 id="one-thing" className="text-eyebrow font-semibold uppercase text-ink-muted">
-          One Thing today
-        </h2>
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        {editing || (!value && !board.oneThingSuggestion) ? (
-          <form
-            className="flex items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save({ oneThing: text });
-            }}
-          >
-            <div className="flex-1">
-              <Field label="Your One Thing">
-                {(p) => (
-                  <Input
-                    {...p}
-                    value={text}
-                    maxLength={500}
-                    onChange={(e) => setText(e.target.value)}
-                  />
-                )}
-              </Field>
-            </div>
-            <Button type="submit" loading={saving}>
-              Set
-            </Button>
-          </form>
-        ) : value ? (
-          <div className="flex items-center gap-2">
-            <RoundCheck
-              size="large"
-              checked={!!entry?.oneThingDone}
-              onChange={(done) => void save({ oneThingDone: done })}
-              label={`Mark '${value}' done`}
-            />
-            <p
-              className={cn(
-                "flex-1 text-subheading font-semibold",
-                entry?.oneThingDone && "text-ink-muted line-through",
-              )}
-            >
-              {value}
-            </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setText(value);
-                setEditing(true);
-              }}
-            >
-              Change
-            </Button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <p className="text-subheading font-semibold">{board.oneThingSuggestion}</p>
-            <p className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
-              Suggested from your top task.
-              <Button
-                size="sm"
-                loading={saving}
-                onClick={() => void save({ oneThing: board.oneThingSuggestion })}
-              >
-                Accept
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setText("");
-                  setEditing(true);
-                }}
-              >
-                Change
-              </Button>
-            </p>
-          </div>
-        )}
-        {entry?.oneThingDone && entry.oneThingDoneAt ? (
-          <p className="text-small text-ink-muted">
-            Done at {formatTime(new Date(entry.oneThingDoneAt))}
-          </p>
-        ) : null}
-      </CardContent>
     </Card>
   );
 }

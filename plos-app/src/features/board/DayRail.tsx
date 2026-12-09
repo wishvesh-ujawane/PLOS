@@ -51,8 +51,8 @@ export function DayRail({
   const nowLine =
     nowMin !== undefined ? (
       <li ref={anchorRef} className="flex items-center gap-2 py-1">
-        <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-accent" />
-        <span aria-hidden="true" className="h-0.5 flex-1 bg-accent" />
+        <LiveDot />
+        <span aria-hidden="true" className="h-0.5 flex-1 rounded-full bg-accent/70" />
         <span className="shrink-0 text-small font-semibold text-accent">
           Now · {formatMinutes(nowMin)}
         </span>
@@ -85,7 +85,7 @@ export function DayRail({
             tabIndex={0}
             className="relative max-h-[70dvh] overflow-y-auto rounded-md"
           >
-            <ol className="space-y-1">
+            <ol className="stagger">
               {rows.map((row, i) => {
                 const { block, state, tasks } = row;
                 const meta = KIND_META[block.kind];
@@ -98,15 +98,18 @@ export function DayRail({
                       ref={isNow ? anchorRef : undefined}
                       aria-current={isNow ? "time" : undefined}
                       className={cn(
-                        "rounded-md border-l-[3px] px-2 py-1.5",
-                        meta.focus ? "border-l-accent" : "border-l-ink-muted",
-                        isNow && "bg-accent-soft",
+                        "rounded-md px-3 py-2.5 transition-colors duration-200",
+                        isNow
+                          ? "my-1 border border-accent-line bg-accent-soft shadow-[0_0_24px_-12px_var(--accent)]"
+                          : "border-b border-line hover:bg-surface-sunken",
+                        meta.focus && !isNow && "border-l-2 border-l-accent-line",
                       )}
                     >
                       <p className="flex flex-wrap items-center gap-x-2 text-small text-ink-muted tabular">
                         {rangeLabel(block.startMin, block.endMin)}
                         {isNow ? (
-                          <span className="rounded-full bg-accent px-1.5 text-eyebrow font-semibold uppercase text-on-accent">
+                          <span className="inline-flex items-center gap-1.5 text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+                            <LiveDot />
                             Now
                           </span>
                         ) : null}
@@ -150,6 +153,16 @@ export function DayRail({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+/** A dot that pings, so "now" looks live (DESIGN §11.2). */
+function LiveDot() {
+  return (
+    <span aria-hidden="true" className="relative inline-grid size-2.5 shrink-0 place-items-center">
+      <span className="absolute inset-0 animate-[plos-ping_1.8s_var(--ease-enter)_infinite] rounded-full bg-accent" />
+      <span className="relative size-2.5 rounded-full bg-accent" />
+    </span>
   );
 }
 

@@ -1,10 +1,21 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
-import { CheckCircle2, Circle, Flame } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Circle,
+  Flame,
+  ListChecks,
+  Repeat,
+} from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ProgressRing } from "@/components/ui/progress";
 import { isoWeekday } from "@/lib/planning";
+import { useCountUp } from "@/lib/use-count-up";
 import { cn } from "@/lib/utils";
 
 /** Mirrors `BoardProgress` (src/server/board/service.ts, API §7.3). */
@@ -20,7 +31,61 @@ const WEEKDAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** "Today's progress" on the Board (FR-BRD-10, DESIGN §14.1). */
+function Tile({
+  icon: Icon,
+  title,
+  href,
+  value,
+  total,
+  label,
+  caption,
+}: {
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  title: string;
+  href: string;
+  value: number;
+  total: number;
+  /** Accessible name, e.g. "Tasks today: 3 of 5 done". */
+  label: string;
+  caption: React.ReactNode;
+}) {
+  const shown = useCountUp(value);
+  const ratio = total > 0 ? Math.min(1, value / total) : 0;
+  return (
+    <li className="lift flex min-w-0 flex-col gap-2 rounded-md border border-line bg-surface-sunken p-3 tablet:p-4">
+      <Link
+        href={href}
+        className="flex min-w-0 items-center gap-1.5 truncate text-small font-semibold text-ink-muted hover:text-ink"
+      >
+        <Icon aria-hidden={true} className="size-4" />
+        {title}
+      </Link>
+      <p
+        role="img"
+        aria-label={label}
+        className="text-title font-semibold tabular tablet:text-page"
+      >
+        {total > 0 ? (
+          <>
+            {shown}
+            <span className="text-ink-muted">/{total}</span>
+          </>
+        ) : (
+          "—"
+        )}
+      </p>
+      <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-line">
+        <span
+          className="block h-full origin-left rounded-full bg-accent transition-[width] duration-700 ease-[var(--ease-standard)] animate-[plos-grow_900ms_var(--ease-enter)_both]"
+          style={{ width: `${ratio * 100}%` }}
+        />
+      </span>
+      <span className="text-small text-ink-muted">{caption}</span>
+    </li>
+  );
+}
+
+/** "Today's progress" on the Board (FR-BRD-10, DESIGN §14.1): three count-up tiles. */
 export function TodayProgress({
   progress,
   oneThing,
@@ -40,65 +105,70 @@ export function TodayProgress({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-3 gap-2">
-          <ProgressRing
+        <ul className="stagger grid grid-cols-3 gap-2 tablet:gap-3">
+          <Tile
+            icon={ListChecks}
+            title="Tasks"
+            href="/tasks"
             value={tasks.done}
             total={tasks.total}
             label={`Tasks today: ${tasks.done} of ${tasks.total} done`}
-            caption={
-              <Link href="/tasks" className="underline-offset-2 hover:underline">
-                Tasks
-              </Link>
-            }
+            caption={tasks.total > 0 && tasks.done >= tasks.total ? "Complete" : "Done today"}
           />
-          <ProgressRing
+          <Tile
+            icon={CalendarDays}
+            title="Day plan"
+            href="/planning"
             value={blocks.done}
             total={blocks.total}
             label={`Day plan: ${blocks.done} of ${blocks.total} blocks done`}
-            caption={
-              <Link href="/planning" className="underline-offset-2 hover:underline">
-                Day plan
-              </Link>
-            }
+            caption="Blocks done"
           />
-          <ProgressRing
+          <Tile
+            icon={Repeat}
+            title="Habits"
+            href="/habits"
             value={habits.done}
             total={habits.due}
             label={`Habits today: ${habits.done} of ${habits.due} done`}
             caption={
-              <>
-                <Link href="/habits" className="underline-offset-2 hover:underline">
-                  Habits
-                </Link>
-                {habits.longestStreak > 0 ? (
-                  <span className="flex items-center justify-center gap-1">
-                    <Flame aria-hidden="true" className="size-3.5" />
-                    {habits.longestStreak}-day streak
-                  </span>
-                ) : null}
-              </>
+              habits.longestStreak > 0 ? (
+                <span className="flex items-center gap-1">
+                  <Flame aria-hidden="true" className="size-3.5 text-attention" />
+                  {habits.longestStreak}-day streak
+                </span>
+              ) : habits.due > 0 ? (
+                "Check-ins"
+              ) : (
+                "No check-ins"
+              )
             }
           />
-        </div>
+        </ul>
 
-        <ul className="grid gap-2 tablet:grid-cols-2">
-          <li className="flex items-center justify-between gap-2 rounded-md bg-surface-sunken px-3 py-2">
-            <span className="text-body">Overdue</span>
+        <ul className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-body">
+          <li className="flex items-center gap-2">
+            {overdue > 0 ? (
+              <AlertTriangle aria-hidden="true" className="size-4 text-attention" />
+            ) : (
+              <Check aria-hidden="true" className="size-4 text-accent" />
+            )}
+            <span className="text-ink-muted">Overdue</span>
             <Link
               href="/tasks?view=OVERDUE"
               className={cn(
-                "text-body font-semibold tabular hover:underline",
+                "font-semibold tabular hover:underline",
                 overdue > 0 ? "text-attention" : "text-ink-muted",
               )}
             >
               {overdue > 0 ? plural(overdue, "task") : "None"}
             </Link>
           </li>
-          <li className="flex items-center justify-between gap-2 rounded-md bg-surface-sunken px-3 py-2">
-            <span className="text-body">One Thing</span>
+          <li className="flex items-center gap-2">
+            <span className="text-ink-muted">One Thing</span>
             <span
               className={cn(
-                "flex items-center gap-1 text-body font-semibold",
+                "flex items-center gap-1 font-semibold",
                 oneThing.done ? "text-accent" : "text-ink-muted",
               )}
             >
@@ -109,6 +179,18 @@ export function TodayProgress({
               )}
               {oneThing.done ? "Done" : oneThing.text ? "Not done yet" : "Not set"}
             </span>
+          </li>
+          <li>
+            <Link
+              href="/tasks"
+              className="group inline-flex items-center gap-1 font-semibold text-accent"
+            >
+              All tasks
+              <ArrowRight
+                aria-hidden="true"
+                className="size-4 transition-transform duration-200 group-hover:translate-x-0.5"
+              />
+            </Link>
           </li>
         </ul>
 
@@ -130,7 +212,10 @@ export function TodayProgress({
                       aria-hidden="true"
                       className="flex h-16 w-full max-w-8 items-end overflow-hidden rounded-sm bg-line"
                     >
-                      <span className="w-full bg-accent" style={{ height: `${ratio * 100}%` }} />
+                      <span
+                        className="w-full origin-bottom bg-accent animate-[plos-rise_600ms_var(--ease-enter)_both]"
+                        style={{ height: `${ratio * 100}%`, animationDelay: `${i * 60}ms` }}
+                      />
                     </span>
                     <span aria-hidden="true" className="text-small text-ink-muted tabular">
                       {d.due > 0 ? `${d.done}/${d.due}` : "–"}
