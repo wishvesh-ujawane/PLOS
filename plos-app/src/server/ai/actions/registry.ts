@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import type { PillarKey, Prisma, SourceType } from "@/generated/prisma/client";
 import { AppError } from "@/lib/errors";
 import { isIsoDate, toDbDate, todayIst } from "@/lib/dates";
+import { GOAL_HORIZONS } from "@/lib/goals";
 
 /**
  * Action registry (ARCHITECTURE §9.5). Each type declares its payload schema,
@@ -133,8 +134,86 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
   },
 };
 
+const ideaCreate = z.object({ text: z.string().trim().min(1).max(2000) }).strict();
+type IdeaCreate = z.infer<typeof ideaCreate>;
+
+/** An idea goes to the inbox (PRD §8.4 tier 1: "create a task or idea"). */
+const IDEA_CREATE: ActionDefinition<IdeaCreate> = {
+  type: "idea.create",
+  schema: ideaCreate,
+  title: (p) => p.text,
+  approvalType: (p) =>
+    MONEY_HINT.test(p.text) ? "MONEY" : HEALTH_HINT.test(p.text) ? "HEALTH" : "TASK",
+  apply: async ({ userId, tx }, p) => {
+    const item = await tx.inboxItem.create({
+      data: { userId, content: p.text },
+      select: { id: true, updatedAt: true },
+    });
+    return {
+      targetType: "inbox_item",
+      targetId: item.id,
+      undoData: { updatedAt: item.updatedAt.toISOString() },
+    };
+  },
+  undo: async ({ userId, tx }, { targetId, undoData }) => {
+    if (!targetId) return;
+    const item = await tx.inboxItem.findFirst({
+      where: { id: targetId, userId },
+      select: { updatedAt: true },
+    });
+    if (!item) return;
+    const stored = taskUndoData.safeParse(undoData);
+    if (!stored.success || item.updatedAt.toISOString() !== stored.data.updatedAt) {
+      throw new AppError("CONFLICT", "You've changed this idea since, so it can't be undone.");
+    }
+    await tx.inboxItem.delete({ where: { id: targetId } });
+  },
+};
+
+const goalCreate = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().max(2000).optional(),
+    pillarKey: z.string().optional(),
+    horizon: z.enum(GOAL_HORIZONS).optional(),
+    targetDate: z.string().refine(isIsoDate, "Use a real date (YYYY-MM-DD).").optional(),
+  })
+  .strict();
+type GoalCreate = z.infer<typeof goalCreate>;
+
+/** Creating goals always needs approval (PRD §8.4 tier 2); measured by hand at first. */
+const GOAL_CREATE: ActionDefinition<GoalCreate> = {
+  type: "goal.create",
+  schema: goalCreate,
+  title: (p) => p.title,
+  approvalType: () => "GOAL",
+  apply: async ({ userId, tx }, p) => {
+    const pillar = p.pillarKey
+      ? await tx.pillar.findFirst({
+          where: { userId, key: p.pillarKey as PillarKey },
+          select: { id: true },
+        })
+      : null;
+    const goal = await tx.goal.create({
+      data: {
+        userId,
+        title: p.title,
+        description: p.description ?? null,
+        pillarId: pillar?.id ?? null,
+        horizon: p.horizon ?? "MEDIUM",
+        targetDate: p.targetDate ? toDbDate(p.targetDate) : null,
+        milestones: [],
+      },
+      select: { id: true },
+    });
+    return { targetType: "goal", targetId: goal.id };
+  },
+};
+
 const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
+  [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
+  [GOAL_CREATE.type, GOAL_CREATE as ActionDefinition<unknown>],
 ]);
 
 export function getAction(type: string): ActionDefinition<unknown> | undefined {

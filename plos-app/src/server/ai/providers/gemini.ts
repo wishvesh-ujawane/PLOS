@@ -1,3 +1,4 @@
+import "server-only";
 import { env } from "@/lib/env";
 /**
  * Google Gemini provider — talks to the Generative Language REST API.
@@ -18,7 +19,7 @@ import type {
   AiCompletionResponse,
   AiProvider,
   AiStreamChunk,
-} from "../types";
+} from "./legacy-types";
 
 const DEFAULT_MODEL = env.GEMINI_MODEL || "gemini-2.0-flash";
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta";

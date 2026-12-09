@@ -1,3 +1,4 @@
+import "server-only";
 import { env } from "@/lib/env";
 /**
  * OpenAI provider — talks to the standard /v1/chat/completions REST endpoint.
@@ -18,7 +19,7 @@ import type {
   AiCompletionResponse,
   AiProvider,
   AiStreamChunk,
-} from "../types";
+} from "./legacy-types";
 
 const DEFAULT_MODEL = env.OPENAI_MODEL || "gpt-4o-mini";
 

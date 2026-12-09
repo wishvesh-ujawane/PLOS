@@ -1,7 +1,6 @@
 /**
- * PLOS AI — public types shared by providers, persona engine,
- * and the chat API route. Keep this file dependency-free so any
- * provider implementation can import it without circularity.
+ * Types of the v1 provider adapters (openai, anthropic, gemini, ollama), kept
+ * behind the gateway but switched off (PRD D5); see ./legacy.ts.
  */
 
 export type AiRole = "system" | "user" | "assistant";
@@ -45,12 +44,7 @@ export interface AiCompletionResponse {
   };
 }
 
-/**
- * ADL #34 (2026-06-19): cloud providers reinstated for hosted environments.
- * Local dev still defaults to ollama; per-user `User.aiProvider` overrides
- * the server chain when set.
- */
-export type AiProviderId = "ollama" | "gemini" | "openai" | "anthropic" | "groq";
+export type AiProviderId = "ollama" | "gemini" | "openai" | "anthropic";
 
 /** A single chunk yielded by a streaming completion. */
 export interface AiStreamChunk {
@@ -75,14 +69,4 @@ export interface AiProvider {
   completeStream?(
     req: AiCompletionRequest & { signal?: AbortSignal },
   ): AsyncIterable<AiStreamChunk>;
-}
-
-/** Thrown when no configured provider can handle the request. */
-export class AiUnavailableError extends Error {
-  constructor(
-    message = "No AI provider is available. Start Ollama on the home PC (`ollama serve`) and confirm OLLAMA_BASE_URL in .env.local.",
-  ) {
-    super(message);
-    this.name = "AiUnavailableError";
-  }
 }

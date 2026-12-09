@@ -148,7 +148,6 @@ enum BacklogSource {
 enum ChatRole {
   USER
   ASSISTANT
-  SYSTEM
 }
 
 enum MemoryKind {
@@ -888,50 +887,44 @@ model BacklogItem {
   @@index([userId, createdAt(sort: Desc)])
 }
 
-// --- AI: ChatSession + ChatMessage --------------------------------------------
-// Persisted conversations with the PLOS AI. Each session keeps a full message
-// history; the chat route loads/saves history every turn. `actionsJson` on a
-// message stores the structured side-effects that were filed (backlog items,
-// tasks, memories created) so the UI can render "Saved X" chips on reload.
+// --- AI: chat -------------------------------------------------------------------
 
+/// Chat conversations (DATABASE §9.1). Persona ids live in code (src/server/chat/personas.ts).
 model ChatSession {
   id         String    @id @default(cuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String    @map("user_id")
   title      String    @default("New chat")
-  persona    String    @default("builder")
+  persona    String    @default("coach")
   pinned     Boolean   @default(false)
-  archivedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages ChatMessage[]
 
-  @@index([userId, updatedAt(sort: Desc)])
-  @@index([userId, archivedAt])
+  @@index([userId, updatedAt(sort: Desc)], map: "chat_sessions_open_idx", where: raw("archived_at IS NULL"))
+  @@map("chat_sessions")
 }
 
+/// Chat messages (DATABASE §9.2). Usage is in `ai_usage`; action chips are
+/// read from `ai_actions` (source CHAT_MESSAGE = the assistant message id).
 model ChatMessage {
-  id               String      @id @default(cuid())
-  sessionId        String
-  session          ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  userId           String
-  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role             ChatRole
-  content          String
-  // Provider metadata (assistant rows only)
-  provider         String?
-  model            String?
-  promptTokens     Int?
-  completionTokens Int?
-  errorCode        String?
-  // Structured side-effects that were filed when this message was generated:
-  //   [{ type, title, savedAs: { module, id, title? }, ... }]
-  actionsJson      Json?
-  createdAt        DateTime    @default(now())
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  sessionId String   @map("session_id")
+  role      ChatRole
+  content   String
+  /// Assistant failures (AI error code); the reply can be retried.
+  errorCode String?  @map("error_code")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
   @@index([userId, createdAt(sort: Desc)])
+  @@map("chat_messages")
 }
 
 // --- AI: Memory ---------------------------------------------------------------

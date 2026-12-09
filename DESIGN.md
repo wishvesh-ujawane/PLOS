@@ -779,7 +779,7 @@ Segmented: Active / Certifications / Completed. Certification rows show exam dat
 Filter chips by type (task, goal, memory, money, health, people) → approval cards (§8.22) sorted by expiry (soonest first) → bulk select bar when items are selected.
 
 ### 14.12 Chat (`/chat`)
-Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters.
+Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On smaller screens a "Chats" button opens the sessions in a sheet. The open chat is kept in the URL (`/chat?s=<id>`).
 
 ### 14.13 Settings (`/settings`)
 - Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI usage · Imports & mappings · Data · Account.

@@ -388,19 +388,21 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 |---|---|---|---|
 | `GET /api/chat/sessions` · `POST` · `PATCH/DELETE /api/chat/sessions/:id` | Sessions | `{ title?, persona?, pinned?, archived? }` | `ChatSession` |
 | `GET /api/chat/sessions/:id/messages` | History | `?cursor&limit` (`createdAt` desc) | `ChatMessage[]` + `actions` (chips from `ai_actions`) |
-| `POST /api/chat/sessions/:id/messages` | Send a message; streamed reply | `{ content }` (≤ 4,000 characters); `Idempotency-Key` recommended | `text/event-stream` (below) |
-| `POST /api/chat/messages/:id/retry` | Regenerate a failed assistant reply (no duplicate user message) | — | `text/event-stream` |
+| `POST /api/chat/sessions/:id/messages` | Send a message; streamed reply | `{ content }` (≤ 4,000 characters). Streams can't be replayed, so there's no `Idempotency-Key`: a failed reply is regenerated with `retry` instead of sending again | `text/event-stream` (below) |
+| `POST /api/chat/messages/:id/retry` | Regenerate a failed assistant reply (no duplicate user message). `:id` is the failed assistant message; `409` if it didn't fail | — | `text/event-stream` |
 
-**Stream events** (SSE, each `data:` is JSON):
+Sessions list only open chats (not archived), pinned first, then the most recently used. A new chat's title is taken from its first message. Persona ids: `coach` (default), `mentor`, `tactician`; `builder` is developer-only (D7).
+
+**Stream events** (SSE: each event is an `event: <name>` line and a `data:` line with JSON):
 
 | Event | Payload |
 |---|---|
 | `message` | `{ userMessageId, assistantMessageId }` (first event) |
-| `token` | `{ text }` (repeated) |
+| `token` | `{ text }` (repeated). The reply's closing actions block (ARCHITECTURE §9.3) is never streamed |
 | `tool` | `{ name }` (name only, shows "Looking up spending…"; no arguments or results) |
-| `actions` | `{ actions: [{ id, type, tier, status, title, link }] }` |
-| `done` | `{ finishReason }` |
-| `error` | `{ code, message }`, then the stream closes. The user message is kept |
+| `actions` | `{ actions: [{ id, type, tier, status, title, link, undoUntil }] }` |
+| `done` | `{ finishReason: "stop" \| "stopped" \| "guardrail" }`. `guardrail`: the saved reply was replaced by safe wording (ARCHITECTURE §9.8); reload the history to show it |
+| `error` | `{ code, message }`, then the stream closes. The user message is kept; the failed reply is saved with its `errorCode` so it can be retried |
 
 Rate limit (§11) is applied before the model is called.
 

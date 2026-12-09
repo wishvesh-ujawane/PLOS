@@ -1,3 +1,4 @@
+import "server-only";
 import { env } from "@/lib/env";
 /**
  * Ollama provider — talks to a local Ollama daemon (default
@@ -28,7 +29,7 @@ import type {
   AiCompletionResponse,
   AiProvider,
   AiStreamChunk,
-} from "../types";
+} from "./legacy-types";
 
 const DEFAULT_MODEL = env.OLLAMA_MODEL || "llama3.1:8b";
 const DEFAULT_KEEP_ALIVE = env.OLLAMA_KEEP_ALIVE || "30m";

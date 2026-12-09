@@ -16,6 +16,7 @@ import {
   type AiToolSpec,
   type ProviderRequest,
   type ProviderResult,
+  type StreamEvent,
 } from "./types";
 
 /**
@@ -210,10 +211,10 @@ export function complete(input: CallInput): Promise<ProviderResult> {
 }
 
 /**
- * Streamed text (chat). Yields text deltas; the usage row is written when the
- * stream ends, fails or is stopped by the owner.
+ * Streamed output (chat): text deltas, then the tool calls the model asked for
+ * (if any). The usage row is written when the stream ends, fails or is stopped.
  */
-export async function* stream(input: CallInput): AsyncIterable<string> {
+export async function* stream(input: CallInput): AsyncIterable<StreamEvent> {
   const target = resolve(input.size);
   if (!target) {
     await logUsage({
@@ -237,7 +238,7 @@ export async function* stream(input: CallInput): AsyncIterable<string> {
         tokensIn = event.tokensIn;
         tokensOut = event.tokensOut;
       } else {
-        yield event.text;
+        yield event;
       }
     }
   } catch (error) {

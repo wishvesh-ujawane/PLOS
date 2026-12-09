@@ -5,6 +5,7 @@ import {
   apiFetch,
   createQueryClient,
   instantUpdate,
+  parseSse,
   isRetryable,
   retryDelay,
   shouldRetryQuery,
@@ -126,5 +127,18 @@ describe("instantUpdate", () => {
     handlers.onError(new Error("500"), "a", context);
     expect(client.getQueryData(key)).toEqual([{ id: "a", done: false }]);
     expect(rolledBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("parseSse", () => {
+  it("returns complete events and keeps the unfinished rest", () => {
+    const { events, rest } = parseSse(
+      'event: token\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"finishReason":"stop"}\n\nevent: tok',
+    );
+    expect(events).toEqual([
+      { event: "token", data: { text: "Hi" } },
+      { event: "done", data: { finishReason: "stop" } },
+    ]);
+    expect(rest).toBe("event: tok");
   });
 });

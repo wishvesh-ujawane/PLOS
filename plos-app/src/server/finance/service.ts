@@ -189,6 +189,41 @@ export async function getBudgets(userId: string, month = currentMonth()): Promis
   return snapshot ? budgetLines(userId, snapshot, month) : [];
 }
 
+/**
+ * Spending per category for a month (chat tool `get_spending`, FR-CHT-04).
+ * Same rules as budgets: card bill payments and savings corrections never count.
+ */
+export async function spendingByCategory(
+  userId: string,
+  month: string,
+): Promise<Array<{ category: string; amount: string }>> {
+  const sums = await prisma.financeTransaction.groupBy({
+    by: ["categoryId"],
+    where: {
+      userId,
+      direction: "EXPENSE",
+      class: "SPEND",
+      classSource: { not: "PAYMENT_METHOD" },
+      occurredOn: monthRange(month),
+    },
+    _sum: { amount: true },
+  });
+  const names = new Map(
+    (
+      await prisma.financeCategory.findMany({
+        where: { userId, id: { in: sums.map((s) => s.categoryId) } },
+        select: { id: true, name: true },
+      })
+    ).map((c) => [c.id, c.name]),
+  );
+  return sums
+    .map((s) => ({
+      category: names.get(s.categoryId) ?? "Other",
+      amount: toMoneyString(s._sum.amount ?? 0),
+    }))
+    .sort((a, b) => toPaise(b.amount) - toPaise(a.amount));
+}
+
 // ── Loans (FR-FIN-10) ───────────────────────────────────────────────────────
 
 export interface LoanDto {

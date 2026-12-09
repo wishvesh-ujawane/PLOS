@@ -56,7 +56,13 @@ export interface ProviderResult {
 }
 
 export type ProviderStreamEvent =
-  { type: "text"; text: string } | { type: "usage"; tokensIn: number; tokensOut: number };
+  | { type: "text"; text: string }
+  | { type: "tool_calls"; calls: AiToolCall[] }
+  | { type: "usage"; tokensIn: number; tokensOut: number };
+
+/** What `gateway.stream` yields: text deltas, then any tool calls the model asked for. */
+export type StreamEvent =
+  { type: "text"; text: string } | { type: "tool_calls"; calls: AiToolCall[] };
 
 export interface AiProvider {
   readonly id: string;

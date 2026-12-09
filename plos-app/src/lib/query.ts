@@ -154,6 +154,86 @@ export async function apiFetchList<T>(
   );
 }
 
+export interface SseEvent {
+  event: string;
+  data: unknown;
+}
+
+/**
+ * Pure: splits buffered server-sent-events text into complete events and the
+ * unfinished rest. Each event is `event: <name>` + `data: <json>` lines.
+ */
+export function parseSse(buffer: string): { events: SseEvent[]; rest: string } {
+  const blocks = buffer.replace(/\r\n/g, "\n").split("\n\n");
+  const rest = blocks.pop() ?? "";
+  const events: SseEvent[] = [];
+  for (const block of blocks) {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (data.length === 0) continue;
+    try {
+      events.push({ event, data: JSON.parse(data.join("\n")) });
+    } catch {
+      events.push({ event, data: null });
+    }
+  }
+  return { events, rest };
+}
+
+/**
+ * POSTs JSON and reads a streamed (SSE) reply, calling `onEvent` for each event
+ * (chat, API §7.15). Errors before the stream starts (401, 404, 422, 429)
+ * throw `ApiError` like `apiFetch`.
+ */
+export async function apiStream(
+  url: string,
+  options: { body?: unknown; signal?: AbortSignal },
+  onEvent: (event: SseEvent) => void,
+): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify(options.body ?? {}),
+      credentials: "same-origin",
+      signal: options.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw ApiError.network();
+  }
+  if (!res.ok || !res.body) {
+    const json = (await res.json().catch(() => null)) as {
+      ok: false;
+      error?: { code: string; message: string; fields?: Record<string, string> };
+    } | null;
+    throw new ApiError(
+      res.status,
+      json?.error?.code ?? (res.status === 401 ? "UNAUTHENTICATED" : "INTERNAL"),
+      json?.error?.message ?? "Something went wrong. Your data is safe. Try again.",
+      res.headers.get("x-request-id") ?? undefined,
+      json?.error?.fields,
+    );
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parsed = parseSse(buffer);
+    buffer = parsed.rest;
+    parsed.events.forEach(onEvent);
+  }
+  parseSse(`${buffer}\n\n`).events.forEach(onEvent);
+}
+
 /**
  * The app's QueryClient: API §13.3 retry policy (GET: 2 retries at 0.5 s and
  * 2 s on network/5xx; mutations never retry), 30 s freshness, and a single

@@ -31,15 +31,13 @@ const serverSchema = z.object({
   RESEND_API_KEY: optionalText,
   EMAIL_FROM: optionalText,
 
-  // AI (v2: Portkey only, PRD D5; v1 providers kept until Phase 10)
+  // AI (PRD D5): "portkey" hosted, "fake" in tests; the other adapters are kept but unused
   AI_PROVIDER: z.enum(["portkey", "fake"]).optional(),
   PORTKEY_API_KEY: optionalText,
   PORTKEY_BASE_URL: z.string().url().optional(),
   PORTKEY_CONFIG_ID: optionalText,
   AI_MODEL_SMALL: optionalText,
   AI_MODEL_LARGE: optionalText,
-  DEFAULT_AI_PROVIDER: optionalText,
-  AI_FALLBACK_CHAIN: optionalText,
   OLLAMA_BASE_URL: optionalText,
   OLLAMA_MODEL: optionalText,
   OLLAMA_KEEP_ALIVE: optionalText,
@@ -51,7 +49,6 @@ const serverSchema = z.object({
   OPENAI_BASE_URL: optionalText,
   ANTHROPIC_API_KEY: optionalText,
   ANTHROPIC_MODEL: optionalText,
-  GROQ_API_KEY: optionalText,
 
   // Web Push and Storage (Phases 6 and 12)
   VAPID_PUBLIC_KEY: optionalText,

@@ -117,13 +117,13 @@ describe("gateway", () => {
   it("streams text and records usage when the stream ends", async () => {
     setFakeResponder(() => fakeResult("One two three"));
     let text = "";
-    for await (const delta of stream({
+    for await (const event of stream({
       feature: "chat",
       size: "large",
       messages: [user],
       userId: "u1",
     })) {
-      text += delta;
+      if (event.type === "text") text += event.text;
     }
     expect(text).toBe("One two three");
     expect(usageRows).toEqual([expect.objectContaining({ feature: "chat", outcome: "OK" })]);

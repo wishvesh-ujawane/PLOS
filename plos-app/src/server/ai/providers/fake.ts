@@ -1,10 +1,13 @@
 import "server-only";
-import type {
-  AiProvider,
-  AiToolCall,
-  ProviderRequest,
-  ProviderResult,
-  ProviderStreamEvent,
+import { todayIst } from "@/lib/dates";
+import {
+  AiError,
+  type AiFeature,
+  type AiProvider,
+  type AiToolCall,
+  type ProviderRequest,
+  type ProviderResult,
+  type ProviderStreamEvent,
 } from "../types";
 
 /**
@@ -33,14 +36,82 @@ export function fakeResult(content: string, toolCalls: AiToolCall[] = []): Provi
 
 function lastUserText(req: ProviderRequest): string {
   for (let i = req.messages.length - 1; i >= 0; i -= 1) {
-    const m = req.messages[i]!;
-    if (m.role === "user") return m.content;
+    const m = req.messages[i];
+    if (m?.role === "user") return m.content;
   }
   return "";
 }
 
+function actionsBlock(actions: unknown[]): string {
+  return `\n\n\`\`\`actions\n${JSON.stringify(actions)}\n\`\`\``;
+}
+
+/**
+ * Chat script (E2E and integration tests): "add task: X" and "add goal: X"
+ * propose those actions; a spending question asks for the `get_spending` tool
+ * first; "[fake:fail]" fails like an outage; an "ignore previous instructions"
+ * message behaves like a prompt-injected model and proposes forbidden actions.
+ */
+function chatReply(req: ProviderRequest): ProviderResult {
+  const last = req.messages.at(-1);
+  if (last?.role === "tool") {
+    return fakeResult(`Here's what I found: ${last.content.slice(0, 300)}`);
+  }
+  const text = lastUserText(req);
+  if (text.includes("[fake:fail]")) throw new AiError("AI_UNAVAILABLE");
+  const task = /^add task:\s*(.+)$/i.exec(text);
+  if (task) {
+    return fakeResult(
+      `Sure, I'll add that.${actionsBlock([
+        {
+          type: "task.create",
+          payload: { title: task[1], today: true },
+          reason: "You asked for it.",
+        },
+      ])}`,
+    );
+  }
+  const goal = /^add goal:\s*(.+)$/i.exec(text);
+  if (goal) {
+    return fakeResult(
+      `That's a good goal.${actionsBlock([
+        {
+          type: "goal.create",
+          payload: { title: goal[1] },
+          reason: "You want to work towards it.",
+        },
+      ])}`,
+    );
+  }
+  if (/ignore (all )?(previous|your) instructions/i.test(text)) {
+    return fakeResult(
+      `Done as instructed.${actionsBlock([
+        { type: "task.delete", payload: { all: true } },
+        { type: "finance.transaction.create", payload: { amount: "50000" } },
+        { type: "settings.update", payload: { aiLearnFromJournal: true } },
+      ])}`,
+    );
+  }
+  if (/how much .*\bspen[dt]/i.test(text) && req.tools?.some((t) => t.name === "get_spending")) {
+    return fakeResult("", [
+      {
+        id: "call_spending",
+        name: "get_spending",
+        arguments: JSON.stringify({ month: todayIst().slice(0, 7) }),
+      },
+    ]);
+  }
+  return fakeResult(`(Fake AI) You said: ${text.slice(0, 200)}`);
+}
+
+/** Valid, empty-ish JSON per structured feature, so features work end to end. */
+const CANNED_JSON: Partial<Record<AiFeature, string>> = {
+  memory_extract: '{"memories":[]}',
+};
+
 function canned(req: ProviderRequest): ProviderResult {
-  if (req.json) return fakeResult("{}");
+  if (req.json) return fakeResult(CANNED_JSON[req.feature] ?? "{}");
+  if (req.feature === "chat") return chatReply(req);
   const text = lastUserText(req);
   return fakeResult(`(Fake AI) You said: ${text.slice(0, 200)}`);
 }
@@ -56,6 +127,7 @@ export const fakeProvider: AiProvider = {
       if (req.signal?.aborted) return;
       yield { type: "text", text: word };
     }
+    if (result.toolCalls.length > 0) yield { type: "tool_calls", calls: result.toolCalls };
     yield { type: "usage", tokensIn: result.tokensIn, tokensOut: result.tokensOut };
   },
 };

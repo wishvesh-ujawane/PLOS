@@ -249,12 +249,12 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 5. The file-upload fallback (`/finance/import`) uses the same service with source `PLANNER_JSON`.
 
 ### 5.5 Chat turn (AI)
-1. `POST /api/chat/:sessionId/messages` → save the user message.
-2. `ai/context` builds the context: pinned + profile memories, memories most relevant to the detected pillar, Board summary, routine. Data minimisation rules apply (§9.4).
-3. `ai/gateway.stream({ feature: "chat", size: "large", tools: readOnlyTools })`. The tool loop is limited to **3 tool calls**. Tools are read-only, scoped to the user, and run on the server.
-4. The reply streams to the client (server-sent events from the route handler).
-5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged.
-6. The assistant message is saved with its action chips and token usage → `after()`: memory extraction (§9.6).
+1. `POST /api/chat/sessions/:id/messages` → save the user message (a new chat takes its title from it).
+2. `ai/context` builds the context: pinned + profile memories, memories most relevant to the detected pillar(s) (keyword detection; health memories only when the question is about health), routine, focus, pillar scores, the About me profile. Data minimisation rules apply (§9.4).
+3. `ai/gateway.stream({ feature: "chat", size: "large", tools: readOnlyTools })`. Text and tool calls both stream; after each round of tool calls the results are added and the model is called again. The loop is limited to **3 tool calls** per turn. Tools are read-only, scoped to the user, and run on the server.
+4. The reply streams to the client (server-sent events from the route handler). The closing ` ```actions ` block (§9.3) is held back and never shown.
+5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged. Chat actions in the registry: `task.create`, `idea.create` (tier 1 unless sensitive) and `goal.create` (tier 2).
+6. The reply passes the guardrails (§9.8) and the assistant message is saved (chips are read from `ai_actions`, usage is in `ai_usage`) → `after()`: memory extraction from the user's message (§9.6). A failed reply is saved with its error code and can be retried.
 
 ### 5.6 Scheduled work (tick)
 The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cron`). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
@@ -553,7 +553,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Rendering:** AI text is rendered as plain text with a small whitelist formatter (paragraphs, lists, bold, links that only go to PLOS's own pages). No raw HTML, no external links that open automatically.
 
 ### 9.9 Chat data tools (read-only)
-- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`.
+- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`. `get_health_summary` and `get_business_kpis` arrive with the Health and Businesses modules (Phase 11, owner decision 9 Dec 2026).
 - Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4).
 - At most 3 tool calls per turn; each tool has a 5 s time limit.
 

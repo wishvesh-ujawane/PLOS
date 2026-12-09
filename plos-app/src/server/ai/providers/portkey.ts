@@ -8,6 +8,7 @@ import {
   AiError,
   type AiMessage,
   type AiProvider,
+  type AiToolCall,
   type AiToolSpec,
   type ProviderRequest,
   type ProviderResult,
@@ -82,9 +83,18 @@ export function createPortkeyProvider(options: {
           { ...body(req), stream: true, stream_options: { include_usage: true } },
           requestOptions(req),
         );
+        const calls = new Map<number, AiToolCall>();
         for await (const chunk of stream) {
-          const text = chunk.choices[0]?.delta?.content;
-          if (text) yield { type: "text", text };
+          const delta = chunk.choices[0]?.delta;
+          if (delta?.content) yield { type: "text", text: delta.content };
+          // Tool calls arrive in pieces, keyed by index; arguments are concatenated.
+          for (const part of delta?.tool_calls ?? []) {
+            const call = calls.get(part.index) ?? { id: "", name: "", arguments: "" };
+            if (part.id) call.id = part.id;
+            if (part.function?.name) call.name += part.function.name;
+            if (part.function?.arguments) call.arguments += part.function.arguments;
+            calls.set(part.index, call);
+          }
           if (chunk.usage) {
             yield {
               type: "usage",
@@ -93,6 +103,7 @@ export function createPortkeyProvider(options: {
             };
           }
         }
+        if (calls.size > 0) yield { type: "tool_calls", calls: [...calls.values()] };
       } catch (error) {
         throw toAiError(error);
       }

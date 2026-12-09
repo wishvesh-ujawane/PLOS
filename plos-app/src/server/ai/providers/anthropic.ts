@@ -1,3 +1,4 @@
+import "server-only";
 import { env } from "@/lib/env";
 /**
  * Anthropic (Claude) provider — talks to /v1/messages REST endpoint.
@@ -18,7 +19,7 @@ import type {
   AiCompletionResponse,
   AiProvider,
   AiStreamChunk,
-} from "../types";
+} from "./legacy-types";
 
 const DEFAULT_MODEL = env.ANTHROPIC_MODEL || "claude-3-5-haiku-latest";
 const ANTHROPIC_VERSION = "2023-06-01";

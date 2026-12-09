@@ -62,6 +62,12 @@ Key files: [plos-app/src/server/auth/](plos-app/src/server/auth/), [plos-app/src
 - Health logs (STEPS, SLEEP, WATER, WORKOUT, WEIGHT, MOOD).
 - Learning items (COURSE, BOOK, SKILL, CERTIFICATION) with status tracking.
 
+### AI (Phase 10, PRD §8, ARCHITECTURE §9)
+- One gateway (`src/server/ai/gateway.ts`) talks to Perficient Portkey through the OpenAI SDK; tests and local runs use the scripted `fake` provider (`AI_PROVIDER`). Every call is logged in `ai_usage` (counts only).
+- Chat at `/chat`: streamed replies, read-only data tools, personas (Coach, Mentor, Tactician). Proposed actions go through the risk tiers: tasks and ideas are saved with Undo, goals wait in Approvals, anything else is dropped.
+- Memory: learned from chats (and the journal when "Let AI learn from journal" is on); health, money and family details wait for approval. Managed in Settings → Memory.
+- Guardrails: no diagnosis or dosing, no product recommendations; AI text is rendered as plain text.
+
 ### Design system
 - Sidebar regrouped by domain, shared `PageHeader`, color tokens, readable `Select` (explicit fg/bg + caret), global top loader, skeleton states, hydration-safe date formatting (`en-US` locale pinned).
 

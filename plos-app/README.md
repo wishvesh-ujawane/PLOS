@@ -22,8 +22,8 @@ Architecture, agents, and decisions live under `docs/` and `.github/agents/`:
 # 1. install deps
 npm install
 
-# 2. provision local Postgres (dev + prod-mirror) and Ollama once
-#    — see AGENT-LOCALDB.md for the full bootstrap
+# 2. no Ollama needed: AI uses the scripted "fake" provider locally
+#    (AI_PROVIDER, see .env.example); hosted environments use Portkey
 
 # 3. run migrations + seed
 npm run db:dev:migrate

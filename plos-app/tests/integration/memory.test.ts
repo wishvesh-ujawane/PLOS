@@ -187,7 +187,7 @@ describe("extraction (FR-AIM-02..04)", () => {
 
 describe("journal learning (FR-AIM-02)", () => {
   const doc = (text: string) => ({
-    type: "doc",
+    type: "doc" as const,
     content: [{ type: "paragraph", content: [{ type: "text", text }] }],
   });
   const long = "Today I planned the week and decided to keep mornings for deep work. ".repeat(4);

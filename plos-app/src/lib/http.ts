@@ -200,6 +200,38 @@ async function readJson(req: NextRequest): Promise<unknown> {
 }
 
 /**
+ * A server-sent events response (chat, API §7.15): one `event:`/`data:` pair
+ * per item, `data` as JSON. A handler returns it instead of JSON; the route
+ * wrapper still adds the request id and no-store headers.
+ */
+export function sseResponse(events: AsyncIterable<{ event: string; data: unknown }>): NextResponse {
+  const encoder = new TextEncoder();
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        for await (const item of events) {
+          controller.enqueue(
+            encoder.encode(`event: ${item.event}\ndata: ${JSON.stringify(item.data)}\n\n`),
+          );
+        }
+      } catch (err) {
+        logger.error("sse_stream_failed", {
+          outcome: err instanceof Error ? err.name : typeof err,
+        });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+  return new NextResponse(body, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
+/**
  * Reads a JSON body for routes with their own size limit (the external API):
  * `415` unless `application/json`, `413` past `maxBytes`.
  */
@@ -342,6 +374,11 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         body,
       });
       status = options.status ?? 200;
+      // Streamed responses (sseResponse) pass through with the standard headers.
+      if (result instanceof NextResponse) {
+        status = result.status;
+        return finalize(result, requestId, cookies);
+      }
       const envelope =
         result instanceof WithMeta
           ? { ok: true as const, data: result.data, meta: result.meta }
