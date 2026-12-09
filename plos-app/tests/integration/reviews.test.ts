@@ -149,7 +149,12 @@ describe("starting a review", () => {
       data: [
         { userId, title: "Book a run", pillarId: health.id, completedAt: inWeek },
         { userId, title: "Stretch", pillarId: health.id, dueDate: toDbDate(addDays(lastWeek, 3)) },
-        { userId, title: "Old one", pillarId: health.id, completedAt: istDayRange(addDays(lastWeek, -3)).start },
+        {
+          userId,
+          title: "Old one",
+          pillarId: health.id,
+          completedAt: istDayRange(addDays(lastWeek, -3)).start,
+        },
       ],
     });
     const habit = await prisma.habit.create({
@@ -161,7 +166,11 @@ describe("starting a review", () => {
       },
     });
     await prisma.habitLog.createMany({
-      data: [0, 1, 2].map((d) => ({ userId, habitId: habit.id, date: toDbDate(addDays(lastWeek, d)) })),
+      data: [0, 1, 2].map((d) => ({
+        userId,
+        habitId: habit.id,
+        date: toDbDate(addDays(lastWeek, d)),
+      })),
     });
 
     const review = (await start()).json.data;
@@ -288,7 +297,9 @@ describe("saving steps and finalising", () => {
     const mind = await pillarOf("MIND");
     expect(mind.score).toBeNull();
 
-    expect((await call(finalisePost, { method: "POST", params: { id: review.id } })).status).toBe(409);
+    expect((await call(finalisePost, { method: "POST", params: { id: review.id } })).status).toBe(
+      409,
+    );
     const late = await call(pillarPut, {
       method: "PUT",
       params: { id: review.id, pillarId: health.pillarId },
