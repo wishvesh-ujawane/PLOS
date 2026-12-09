@@ -792,7 +792,7 @@ The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a
 | model | text | no | | |
 | tokens_in, tokens_out | integer | no | CHECK ≥ 0 | |
 | cost_estimate | numeric(10,4) | yes | | USD, as reported or estimated |
-| latency_ms | integer | no | | |
+| latency_ms | integer | no | CHECK ≥ 0 | |
 | outcome | text | no | | `OK` or an error code (ARCHITECTURE §12.2) |
 
 No prompts or outputs are stored here.

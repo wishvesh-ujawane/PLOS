@@ -372,6 +372,7 @@ model User {
   pillars          Pillar[]
   apiTokens        ApiToken[]
   aiActions        AiAction[]
+  aiUsage          AiUsage[]
   jobRuns          JobRun[]
   people           Person[]
   contactLogs      ContactLog[]
@@ -1400,6 +1401,28 @@ model AiAction {
   @@index([userId, expiresAt], map: "ai_actions_pending_idx", where: raw("status = 'PENDING'"))
   @@index([userId, sourceType, sourceId])
   @@map("ai_actions")
+}
+
+/// One row per AI call, for visibility only (D10). No prompts or outputs (DATABASE §9.8).
+model AiUsage {
+  id           String   @id @default(cuid())
+  userId       String?  @map("user_id")
+  /// Feature registry (src/server/ai/types.ts).
+  feature      String
+  model        String
+  tokensIn     Int      @map("tokens_in")
+  tokensOut    Int      @map("tokens_out")
+  /// USD, as reported or estimated.
+  costEstimate Decimal? @map("cost_estimate") @db.Decimal(10, 4)
+  latencyMs    Int      @map("latency_ms")
+  /// `OK` or an AI error code (ARCHITECTURE §12.2).
+  outcome      String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("ai_usage")
 }
 
 /// 90-day focus (DATABASE §6.2). At most one ACTIVE per user (partial unique index).

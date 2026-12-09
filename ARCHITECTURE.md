@@ -482,6 +482,7 @@ After the checklist passes, a security review of the auth module is done before 
 - Set by `AI_PROVIDER` (`portkey` in every hosted environment, D5).
 - The OpenAI, Anthropic, Gemini and Ollama adapters stay in `providers/` behind the same interface. They aren't selectable in the UI, and `User.aiProvider` is ignored.
 - `fake` (scripted responses) is used in tests and in the E2E environment.
+- **Unset:** `fake` locally; in a hosted environment the gateway fails closed (`AI_UNAVAILABLE`), so every feature shows its rule-based fallback until Portkey is configured.
 
 **Portkey adapter** (same pattern as InterviewPrep):
 - OpenAI SDK with `baseURL = PORTKEY_BASE_URL` and the SDK's own retries turned off (`maxRetries: 0`); Portkey handles retries and fallbacks.

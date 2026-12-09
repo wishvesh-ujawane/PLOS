@@ -16,8 +16,8 @@ const NOT_USER_OWNED = new Set([
   // v1 child table; gains user_id when the Projects module is rebuilt (DATABASE §2).
   "SubTask",
 ]);
-/** User-owned tables where the owner is optional (DATABASE §10). */
-const OPTIONAL_OWNER = new Set(["job_runs"]);
+/** User-owned tables where the owner is optional (DATABASE §10; ai_usage is SET NULL). */
+const OPTIONAL_OWNER = new Set(["job_runs", "ai_usage"]);
 const USER_TABLES = new Set(["User", "users"]);
 const USER_COLUMNS = ["userId", "user_id"];
 

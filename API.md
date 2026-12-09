@@ -511,7 +511,7 @@ All outbound calls are made **only from the server**. Credentials never reach th
 | Item | Contract |
 |---|---|
 | Call | OpenAI-compatible `POST {PORTKEY_BASE_URL}/chat/completions` through the `openai` SDK (streaming for chat) |
-| Headers | `x-portkey-api-key`; `x-portkey-trace-id = requestId`; `x-portkey-metadata = { "feature": "<feature>" }` (**no personal data**); `x-portkey-config` when `PORTKEY_CONFIG_ID` is set; Portkey's do-not-track setting on every call |
+| Headers | `x-portkey-api-key`; `x-portkey-trace-id = requestId`; `x-portkey-metadata = { "feature": "<feature>" }` (**no personal data**); `x-portkey-config` when `PORTKEY_CONFIG_ID` is set; Portkey's do-not-track setting (`x-portkey-debug: false`) on every call |
 | Body | `model` from `AI_MODEL_SMALL`/`AI_MODEL_LARGE` by feature; minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn) |
 | Timeouts | Small 20 s; large 60 s; chat stream up to 120 s |
 | Retries | The SDK doesn't retry (`maxRetries: 0`); Portkey's config handles retries and fallbacks. PLOS retries **once** only after invalid structured output (with the validation error) |

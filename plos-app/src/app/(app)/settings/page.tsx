@@ -6,7 +6,6 @@ import { api } from "@/lib/fetcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { MemorySection } from "@/components/settings/MemorySection";
-import { AIProviderSection } from "@/components/settings/AIProviderSection";
 import { Switch } from "@/components/ui/field";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -97,7 +96,6 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
       <MemorySection />
-      <AIProviderSection />
     </div>
   );
 }
