@@ -148,7 +148,7 @@ export function ImportWizard() {
     <main className="min-h-dvh bg-bg">
       <div className="mx-auto max-w-[880px] space-y-4 px-4 py-6">
         <header className="flex items-center justify-between gap-3">
-          <h1 className="flex items-center gap-2 text-title font-semibold">
+          <h1 className="flex animate-rise items-center gap-2 text-page font-semibold desktop:text-hero">
             <Upload aria-hidden="true" className="size-6 text-accent" />
             Import
           </h1>

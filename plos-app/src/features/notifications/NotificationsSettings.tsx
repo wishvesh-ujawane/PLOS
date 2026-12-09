@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Switch } from "@/components/ui/field";
@@ -36,19 +36,12 @@ const message = (err: unknown) =>
 /** Settings → Notifications (DESIGN §14.13, §8.27; PRD FR-NOT-01..05). */
 export function NotificationsSettings() {
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <h1 className="text-title font-semibold">Notifications</h1>
-      <p className="text-body text-ink-muted">
-        Reminders never include amounts, health values or other people&apos;s details; they link
-        into PLOS. When push can&apos;t reach a device, the reminder comes by email.
-      </p>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Notifications"
+        description="Manage reminders by push and email, quiet hours, and devices. Reminders never include amounts, health values or other people's details; when push can't reach a device, they come by email."
+      />
       <RemindersCard />
       <QuietHoursCard />
       <DevicesCard />

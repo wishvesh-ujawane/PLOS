@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, History, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { History, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { AiText } from "@/components/ui/AiText";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -112,32 +113,24 @@ export function ProfilePage() {
 
   const data = query.data;
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-title font-semibold">About me</h1>
-          <p className="text-body text-ink-muted">
-            What PLOS knows about you. Your notes always win; change them as your life changes.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" loading={refreshing} onClick={() => void refreshProfile()}>
-            <RefreshCw aria-hidden="true" />
-            Refresh profile
-          </Button>
-          <Button onClick={() => setEventEditing("new")}>
-            <Plus aria-hidden="true" />
-            Add life event
-          </Button>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1100px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="About me"
+        description="What PLOS knows about you. Your notes always win; change them as your life changes."
+        actions={
+          <>
+            <Button variant="secondary" loading={refreshing} onClick={() => void refreshProfile()}>
+              <RefreshCw aria-hidden="true" />
+              Refresh profile
+            </Button>
+            <Button onClick={() => setEventEditing("new")}>
+              <Plus aria-hidden="true" />
+              Add life event
+            </Button>
+          </>
+        }
+      />
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {data?.aiStatus === "FALLBACK" ? (
@@ -154,7 +147,7 @@ export function ProfilePage() {
         )
       ) : (
         <>
-          <Card as="section" aria-labelledby="life-events">
+          <Card as="section" variant="hero" aria-labelledby="life-events">
             <CardHeader>
               <CardTitle as="h2" id="life-events">
                 Life events

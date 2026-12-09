@@ -90,7 +90,7 @@ function ProjectView({ project }: { project: Detail }) {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">
+          <h1 className="animate-rise text-page font-semibold desktop:text-hero">
             {project.emoji ? <span aria-hidden="true">{project.emoji} </span> : null}
             {project.title}
           </h1>

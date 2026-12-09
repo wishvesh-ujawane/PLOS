@@ -127,6 +127,9 @@ export function titleFor(pathname: string): string {
   const item = allDestinations().find((i) => isActive(i, pathname));
   if (item) return item.label;
   if (pathname.startsWith("/_design")) return "Design system";
+  // About me lives under Settings; pillar pages open from the Board.
+  if (pathname.startsWith("/profile")) return "Settings";
+  if (pathname.startsWith("/pillars")) return "Board";
   if (pathname.startsWith("/backlog")) return "Backlog";
   return "PLOS";
 }

@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronLeft, Plus, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
 import { useAppStore } from "@/store/useAppStore";
+import { BrandMark } from "./BrandMark";
 import { CaptureForm } from "./CaptureForm";
 import { parentFor, titleFor } from "./nav";
 
 /**
- * Top bar (DESIGN §7.2, tablet and up): 56 px, sticky. Section title on the
- * left (pages keep their own h1 until rebuilt); search/palette trigger and
- * Capture on the right. Approvals joins in Phase 10.
+ * Top bar (DESIGN §7.2, tablet and up): 64 px, sticky. "Workspace › section"
+ * on the left; the search/palette field and the primary Capture on the right.
  */
 export function TopBar({ showCapture }: { showCapture: boolean }) {
   const pathname = usePathname();
@@ -21,26 +21,34 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
 
   return (
-    <header className="sticky top-0 z-10 hidden h-14 shrink-0 items-center gap-3 border-b border-line bg-bg/95 px-4 backdrop-blur-sm tablet:flex desktop:px-6">
-      <p className="min-w-0 flex-1 truncate text-heading font-semibold text-ink">
-        {titleFor(pathname)}
+    <header className="sticky top-0 z-10 hidden h-16 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md tablet:flex desktop:px-8">
+      <p className="flex min-w-0 flex-1 items-center gap-2 text-body text-ink-muted">
+        <LayoutGrid aria-hidden="true" className="size-4 shrink-0" />
+        <span>Workspace</span>
+        <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+        <span
+          key={pathname}
+          className="truncate font-semibold text-ink animate-[plos-fade-in_300ms_var(--ease-enter)]"
+        >
+          {titleFor(pathname)}
+        </span>
       </p>
       <Button
         variant="secondary"
         onClick={() => setPaletteOpen(true)}
-        className="w-56 justify-start font-normal text-ink-muted desktop:w-64"
+        className="w-56 justify-start bg-transparent font-normal text-ink-muted desktop:w-72"
         aria-keyshortcuts="Control+K Meta+K"
       >
         <Search aria-hidden="true" />
         <span className="flex-1 text-left">Search or jump…</span>
-        <kbd className="rounded-sm border border-line px-1.5 text-eyebrow text-ink-muted">
+        <kbd className="rounded-sm bg-surface-sunken px-1.5 py-0.5 text-eyebrow text-ink-muted">
           Ctrl K
         </kbd>
       </Button>
       {showCapture ? (
         <Popover open={captureOpen} onOpenChange={setCaptureOpen}>
           <PopoverTrigger asChild>
-            <Button variant="secondary" aria-keyshortcuts="C">
+            <Button aria-keyshortcuts="C">
               <Plus aria-hidden="true" />
               Capture
             </Button>
@@ -54,12 +62,16 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
   );
 }
 
-/** Mobile app bar (DESIGN §7.3): 48 px, back arrow on detail pages, title cut off with "…". */
+/**
+ * Mobile app bar (DESIGN §7.3): 56 px; the PLOS mark (or a back arrow on
+ * detail pages), the title cut off with "…", and search.
+ */
 export function MobileAppBar() {
   const pathname = usePathname();
   const parent = parentFor(pathname);
+  const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   return (
-    <header className="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-bg/95 px-1 pt-[env(safe-area-inset-top)] backdrop-blur-sm tablet:hidden">
+    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b border-line bg-bg/85 px-2 pt-[env(safe-area-inset-top)] backdrop-blur-md tablet:hidden">
       {parent ? (
         <Link
           href={parent.href}
@@ -69,11 +81,21 @@ export function MobileAppBar() {
           <ChevronLeft aria-hidden="true" className="size-5" />
         </Link>
       ) : (
-        <span className="w-2" />
+        <Link href="/board" aria-label="PLOS Board" className="group/brand px-1">
+          <BrandMark className="size-8" />
+        </Link>
       )}
       <p className="min-w-0 flex-1 truncate text-subheading font-semibold text-ink">
         {titleFor(pathname)}
       </p>
+      <Button
+        variant="secondary"
+        size="icon"
+        aria-label="Search or jump"
+        onClick={() => setPaletteOpen(true)}
+      >
+        <Search aria-hidden="true" />
+      </Button>
     </header>
   );
 }

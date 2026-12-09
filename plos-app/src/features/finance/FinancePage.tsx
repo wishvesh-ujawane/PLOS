@@ -20,7 +20,13 @@ export function FinancePage({ tab }: { tab: FinanceTab }) {
     <div className="mx-auto max-w-[1100px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">Finance</h1>
+          <div className="min-w-0 animate-rise space-y-2">
+            <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+              Life
+            </p>
+            <h1 className="text-page font-semibold desktop:text-hero">Finance</h1>
+            <p className="text-body text-ink-muted">Spending, budgets, investments and loans.</p>
+          </div>
           <p className="mt-1 text-body text-ink-muted">
             From your Finance Clarity exports and Master Planner. Nothing is entered here.
           </p>

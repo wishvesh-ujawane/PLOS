@@ -82,9 +82,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           id="main"
           ref={mainRef}
           tabIndex={-1}
-          className="flex-1 px-3 pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 outline-none tablet:px-4 tablet:pb-12 desktop:px-6 desktop:pt-6"
+          className="flex-1 px-3 pb-[calc(88px+env(safe-area-inset-bottom))] pt-5 outline-none tablet:px-6 tablet:pb-12 desktop:px-8 desktop:pt-8"
         >
-          {children}
+          <div key={pathname} className="animate-[plos-fade-in_300ms_var(--ease-enter)]">
+            {children}
+          </div>
         </main>
       </div>
       {tabletUp ? null : <MobileTabBar />}

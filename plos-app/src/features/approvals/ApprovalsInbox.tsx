@@ -198,7 +198,13 @@ export function ApprovalsInbox() {
     <div className="mx-auto max-w-[720px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">Approvals</h1>
+          <div className="min-w-0 animate-rise space-y-2">
+            <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">AI</p>
+            <h1 className="text-page font-semibold desktop:text-hero">Approvals</h1>
+            <p className="text-body text-ink-muted">
+              What PLOS suggested, waiting for your yes or no.
+            </p>
+          </div>
           <p className="mt-1 text-body text-ink-muted">
             AI proposals that need your decision. They expire after 7 days.
           </p>

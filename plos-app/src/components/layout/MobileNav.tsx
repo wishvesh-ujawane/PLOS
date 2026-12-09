@@ -42,11 +42,14 @@ function TabLink({ item }: { item: NavItem }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-eyebrow font-semibold",
-        active ? "text-accent" : "text-ink-muted",
+        "m-1 flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-eyebrow font-semibold transition-colors duration-200",
+        active ? "bg-accent-soft text-accent" : "text-ink-muted",
       )}
     >
-      <Icon aria-hidden="true" className="size-5" />
+      <Icon
+        aria-hidden="true"
+        className={cn("size-5", active && "animate-[plos-check-pop_360ms_var(--ease-spring)]")}
+      />
       {item.label}
     </Link>
   );
@@ -69,7 +72,7 @@ export function MobileTabBar() {
       <nav
         aria-label="Main navigation"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] tablet:hidden",
+          "fixed inset-x-0 bottom-0 z-10 border-t border-line bg-surface-nav/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md tablet:hidden",
           keyboardOpen && "hidden",
         )}
       >
@@ -85,7 +88,7 @@ export function MobileTabBar() {
               type="button"
               onClick={() => setCaptureOpen(true)}
               aria-label="Capture"
-              className="z-20 grid size-12 place-items-center rounded-full bg-accent text-on-accent shadow-float"
+              className="z-20 grid size-12 place-items-center rounded-full bg-accent text-on-accent shadow-[0_6px_20px_-6px_var(--accent)] transition-transform duration-200 active:scale-90"
             >
               <Plus aria-hidden="true" className="size-6" />
             </button>
@@ -98,7 +101,7 @@ export function MobileTabBar() {
               type="button"
               onClick={() => setMoreOpen(true)}
               aria-haspopup="dialog"
-              className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-eyebrow font-semibold text-ink-muted"
+              className="m-1 flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md text-eyebrow font-semibold text-ink-muted"
             >
               <MenuIcon aria-hidden="true" className="size-5" />
               More

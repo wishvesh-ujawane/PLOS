@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowDown, ArrowLeft, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
@@ -34,15 +34,12 @@ export function PillarsSettings() {
   }
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <h1 className="text-title font-semibold">Pillars</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Pillars"
+        description="Rename the eight pillars and set the order they appear in."
+      />
       <Card as="section" aria-labelledby="names-heading">
         <CardHeader>
           <CardTitle as="h2" id="names-heading">

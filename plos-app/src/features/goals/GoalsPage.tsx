@@ -14,6 +14,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
+import { celebrate } from "@/components/ui/confetti";
 import { notify } from "@/components/ui/toast";
 import { useKpiOptions } from "@/features/businesses/use-businesses";
 import { useHoldings } from "@/features/finance/use-finance";
@@ -99,7 +100,11 @@ export function GoalsPage() {
   }
 
   const patch = (g: Goal, body: Record<string, unknown>, message: string) =>
-    run(() => apiFetch(`/api/goals/${g.id}`, { method: "PATCH", body }), message);
+    run(async () => {
+      await apiFetch(`/api/goals/${g.id}`, { method: "PATCH", body });
+      // A goal reached gets the big burst (DESIGN §11.2).
+      if (body.completed === true) celebrate();
+    }, message);
 
   function measureText(g: Goal): string | null {
     if (g.measure === "HABIT_STREAK") {
@@ -205,7 +210,13 @@ export function GoalsPage() {
   return (
     <div className="mx-auto max-w-[720px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-title font-semibold">Goals</h1>
+        <div className="min-w-0 animate-rise space-y-2">
+          <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">Do</p>
+          <h1 className="text-page font-semibold desktop:text-hero">Goals</h1>
+          <p className="text-body text-ink-muted">
+            Where you&apos;re heading, and whether you&apos;re on track.
+          </p>
+        </div>
         <Button onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           New goal

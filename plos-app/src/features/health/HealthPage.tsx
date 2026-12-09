@@ -22,7 +22,11 @@ export function HealthPage() {
   return (
     <div className="mx-auto max-w-[1100px] space-y-4">
       <div>
-        <h1 className="text-title font-semibold">Health</h1>
+        <div className="min-w-0 animate-rise space-y-2">
+          <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">Life</p>
+          <h1 className="text-page font-semibold desktop:text-hero">Health</h1>
+          <p className="text-body text-ink-muted">Sleep, activity, medicines and checkups.</p>
+        </div>
         <p className="mt-1 text-body text-ink-muted">
           A quick daily check-in, your trends, medicines and checkups.
         </p>

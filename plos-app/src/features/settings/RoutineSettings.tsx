@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,15 +39,12 @@ function message(err: unknown): string {
 /** Settings → Profile & routine (FR-PLN-01..02, DESIGN §14.4a "Templates"). */
 export function RoutineSettings() {
   return (
-    <div className="mx-auto max-w-[900px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <h1 className="text-title font-semibold">Profile &amp; routine</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Profile & routine"
+        description="Your work week and the default day for each type."
+      />
       <WorkWeekCard />
       <RoutineCard />
     </div>

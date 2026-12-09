@@ -200,7 +200,13 @@ export function TasksPage({ view }: { view: TaskView }) {
   return (
     <div className="mx-auto max-w-[720px] space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-title font-semibold">Tasks</h1>
+        <div className="min-w-0 animate-rise space-y-2">
+          <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">Do</p>
+          <h1 className="text-page font-semibold desktop:text-hero">Tasks</h1>
+          <p className="text-body text-ink-muted">
+            Everything on your list, by when it&apos;s due.
+          </p>
+        </div>
         <Button onClick={() => setCreating(true)}>
           <Plus aria-hidden="true" />
           New task

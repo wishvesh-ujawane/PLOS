@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Copy } from "lucide-react";
+import { Copy } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,21 +73,12 @@ export function ConnectionsSettings() {
   });
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-6">
-      <div>
-        <Link
-          href="/settings"
-          className="inline-flex items-center gap-1 text-small text-ink-muted hover:text-ink"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Settings
-        </Link>
-        <h1 className="mt-1 text-title font-semibold">Connections</h1>
-        <p className="mt-1 text-body text-ink-muted">
-          Access tokens let the Master Planner send its data to PLOS. Each token works only from the
-          site you name.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Connections"
+        description="Access tokens let the Master Planner send its data to PLOS. Each token works only from the site you name."
+      />
 
       <Card as="section" aria-labelledby="new-token">
         <CardHeader>

@@ -37,7 +37,15 @@ export function RelationsPage() {
     <div className="mx-auto max-w-[720px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">Relations</h1>
+          <div className="min-w-0 animate-rise space-y-2">
+            <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+              Life
+            </p>
+            <h1 className="text-page font-semibold desktop:text-hero">Relations</h1>
+            <p className="text-body text-ink-muted">
+              The people who matter, and when to reach out.
+            </p>
+          </div>
           <p className="mt-1 text-body text-ink-muted">
             The people who matter, their key dates and when you were last in touch.
           </p>

@@ -107,7 +107,7 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
         style={{ borderLeftColor: meta.color }}
       >
         <div>
-          <h1 className="flex items-center gap-2 text-title font-semibold">
+          <h1 className="flex animate-rise items-center gap-2 text-page font-semibold desktop:text-hero">
             <Icon aria-hidden="true" className="size-6" />
             {d.pillar.name}
           </h1>

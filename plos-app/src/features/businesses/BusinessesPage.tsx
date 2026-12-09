@@ -89,7 +89,13 @@ export function BusinessesPage() {
     <div className="mx-auto max-w-[1100px] space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">Businesses</h1>
+          <div className="min-w-0 animate-rise space-y-2">
+            <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+              Life
+            </p>
+            <h1 className="text-page font-semibold desktop:text-hero">Businesses</h1>
+            <p className="text-body text-ink-muted">Your businesses, stage by stage.</p>
+          </div>
           <p className="mt-1 text-body text-ink-muted">
             Each side business by stage, KPIs and profit.
           </p>

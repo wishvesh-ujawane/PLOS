@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
@@ -11,16 +11,6 @@ import { SkeletonRegion } from "@/components/ui/skeleton";
 import { addMonths, formatMonth, formatTime, formatRelativeDay, todayIst } from "@/lib/dates";
 import { healthText } from "./health-text";
 import { useAiUsage, useDiagnostics, type HealthCheck } from "./use-data";
-
-const BACK = (
-  <Link
-    href="/settings"
-    className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-  >
-    <ArrowLeft aria-hidden="true" className="size-4" />
-    Settings
-  </Link>
-);
 
 function when(iso: string | null, today: string): string {
   if (!iso) return "Never";
@@ -86,9 +76,12 @@ export function DiagnosticsSettings() {
   const today = todayIst();
   const d = diagnostics.data;
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      {BACK}
-      <h1 className="text-title font-semibold">System health</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="System health"
+        description="Is everything working? Each check says what to do when it needs attention."
+      />
       {diagnostics.isError ? (
         <Notice tone="danger">Couldn&apos;t load system health. Refresh to try again.</Notice>
       ) : !d ? (
@@ -157,9 +150,12 @@ export function AiUsageSettings() {
   const months = Array.from({ length: 6 }, (_, i) => addMonths(`${current}-01`, -i).slice(0, 7));
   const rows = usage.data?.rows ?? [];
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      {BACK}
-      <h1 className="text-title font-semibold">AI usage</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="AI usage"
+        description="AI calls, tokens and cost by feature and month."
+      />
       <div className="max-w-[240px]">
         <label htmlFor="usage-month" className="text-small font-semibold text-ink">
           Month

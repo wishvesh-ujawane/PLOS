@@ -81,7 +81,7 @@ function PersonView({ person }: { person: PersonDetailData }) {
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-title font-semibold">{person.name}</h1>
+          <h1 className="animate-rise text-page font-semibold desktop:text-hero">{person.name}</h1>
           <p className="mt-1 flex flex-wrap items-center gap-2 text-body text-ink-muted">
             {details ? <span>{details}</span> : null}
             <span>{lastContactText(person.lastContactOn, today)}</span>

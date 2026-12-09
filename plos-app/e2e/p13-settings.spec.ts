@@ -6,6 +6,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Settings: data, diagnostics, pillars", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -15,20 +16,20 @@ test.describe("Settings: data, diagnostics, pillars", () => {
   }) => {
     await page.goto("/settings");
     for (const link of [
-      "Edit pillars",
-      "Manage notifications",
-      "Manage connections",
-      "Manage memory",
-      "Edit routine",
-      "Open imports",
-      "View AI usage",
-      "Check system health",
-      "Manage data",
+      "Pillars",
+      "Notifications",
+      "Connections",
+      "Memory",
+      "Profile & routine",
+      "Imports & mappings",
+      "AI usage",
+      "System health",
+      "Data & account",
     ]) {
-      await expect(page.getByRole("link", { name: link })).toBeVisible();
+      await expect(page.getByRole("link", { name: link, exact: true })).toBeVisible();
     }
 
-    await page.getByRole("link", { name: "Check system health" }).click();
+    await page.getByRole("link", { name: "System health", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "System health" })).toBeVisible();
     const checks = page.getByRole("list", { name: "Health checks" });
     await expect(checks.getByRole("listitem")).toHaveCount(8);
@@ -60,6 +61,7 @@ test.describe("Settings: data, diagnostics, pillars", () => {
     const file = test.info().outputPath("plos-export.json");
     await saved.saveAs(file);
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

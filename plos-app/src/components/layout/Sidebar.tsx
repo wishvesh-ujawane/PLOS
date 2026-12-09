@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { BrandMark } from "./BrandMark";
 import { cn } from "@/lib/utils";
 import { CountBadge, PillarDot } from "@/components/ui/badge";
 import { useApprovalCount } from "@/features/approvals/use-approvals";
@@ -12,8 +13,8 @@ import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
 
 /**
  * Sidebar (DESIGN §7.2): 240 px on desktop, a 64 px icon rail on tablet or
- * when collapsed (remembered). Groups have eyebrow labels; the active item has
- * `accent-soft`, `accent` text and a 3 px left rule. Hidden on mobile.
+ * when collapsed (remembered). Groups have spaced eyebrow labels; the active
+ * item is an `accent-soft` pill with `accent` text. Hidden on mobile.
  */
 function NavBadge({ item }: { item: NavItem }) {
   const count = useApprovalCount();
@@ -31,15 +32,21 @@ function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
         aria-current={active ? "page" : undefined}
         aria-label={expanded ? undefined : item.label}
         className={cn(
-          "relative flex min-h-10 items-center gap-3 rounded-md px-3 text-body",
+          "group/nav relative flex min-h-10 items-center gap-3 rounded-md px-3 text-body transition-colors duration-200",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           active
-            ? "bg-accent-soft font-semibold text-accent before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-accent"
+            ? "bg-accent-soft font-semibold text-accent"
             : "text-ink-muted hover:bg-surface-sunken hover:text-ink",
           !expanded && "justify-center px-0",
         )}
       >
-        <Icon aria-hidden="true" className="size-5 shrink-0" />
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            "size-5 shrink-0 transition-transform duration-200",
+            !active && "group-hover/nav:scale-110",
+          )}
+        />
         {expanded ? <span className="flex-1 truncate">{item.label}</span> : null}
         {expanded && item.pillar ? <PillarDot pillar={item.pillar} /> : null}
         {item.badge ? (
@@ -62,24 +69,26 @@ export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
     <aside
       aria-label="Main"
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface tablet:flex",
+        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface-nav transition-[width] duration-300 ease-[var(--ease-standard)] tablet:flex",
         expanded ? "w-60" : "w-16",
       )}
     >
       <Link
         href={BOARD.href}
         className={cn(
-          "flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 font-semibold tracking-wide text-ink",
+          "group/brand mx-2 flex shrink-0 items-center gap-3 border-b border-line px-2 py-4 text-ink",
           !expanded && "justify-center px-0",
         )}
       >
-        <span
-          aria-hidden="true"
-          className="grid size-8 place-items-center rounded-md bg-accent text-small text-on-accent"
-        >
-          P
-        </span>
-        {expanded ? <span>PLOS</span> : <span className="sr-only">PLOS Board</span>}
+        <BrandMark />
+        {expanded ? (
+          <span className="min-w-0">
+            <span className="block text-heading font-semibold tracking-wide">PLOS</span>
+            <span className="block text-small text-ink-muted">Personal Life OS</span>
+          </span>
+        ) : (
+          <span className="sr-only">PLOS Board</span>
+        )}
       </Link>
       <nav aria-label="Main navigation" className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
         {groups.map((group, index) => {
@@ -90,7 +99,7 @@ export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
                 <p
                   id={labelId}
                   className={cn(
-                    "mb-1 px-3 text-eyebrow font-semibold uppercase text-ink-muted",
+                    "mb-1 px-3 text-eyebrow font-semibold uppercase tracking-[0.14em] text-ink-muted",
                     !expanded && "sr-only",
                   )}
                 >

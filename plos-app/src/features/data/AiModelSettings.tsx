@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -40,15 +40,12 @@ export function AiModelSettings() {
   }
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <h1 className="text-title font-semibold">AI model</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="AI model"
+        description="Which AI model PLOS uses. Changes apply straight away, without redeploying."
+      />
       <Card as="section" aria-labelledby="model-heading">
         <CardHeader>
           <CardTitle as="h2" id="model-heading">

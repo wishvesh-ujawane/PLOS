@@ -68,7 +68,7 @@ export function DesignShowcase({ children }: { children?: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-[1120px] space-y-8 pb-12">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title font-semibold">Design system</h1>
+        <h1 className="animate-rise text-page font-semibold desktop:text-hero">Design system</h1>
         <div role="group" aria-label="Theme" className="flex gap-1">
           {(["system", "light", "dark"] as const).map((t) => (
             <FilterChip key={t} selected={theme === t} onClick={() => setTheme(t)}>

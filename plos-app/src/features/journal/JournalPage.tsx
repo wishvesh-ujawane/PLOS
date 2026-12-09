@@ -69,7 +69,13 @@ export function JournalPage() {
 
   return (
     <div className="mx-auto max-w-[720px] space-y-6">
-      <h1 className="text-title font-semibold">Journal</h1>
+      <div className="min-w-0 animate-rise space-y-2">
+        <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+          Reflect
+        </p>
+        <h1 className="text-page font-semibold desktop:text-hero">Journal</h1>
+        <p className="text-body text-ink-muted">A few lines about your day.</p>
+      </div>
       <DayNavigator
         date={date}
         onChange={(d) => setDate(d > today ? today : d)}

@@ -1,9 +1,9 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Download } from "lucide-react";
+import { Download } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -23,15 +23,12 @@ const message = (err: unknown) =>
 /** Settings → Data and Account (DESIGN §14.13; PRD FR-DAT-01..03). */
 export function DataSettings() {
   return (
-    <div className="mx-auto max-w-[720px] space-y-4">
-      <Link
-        href="/settings"
-        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
-      >
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Settings
-      </Link>
-      <h1 className="text-title font-semibold">Data &amp; account</h1>
+    <div className="mx-auto max-w-[960px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Data & account"
+        description="Export everything, restore a backup, or delete your account."
+      />
       <ExportCard />
       <RestoreCard />
       <DangerZone />

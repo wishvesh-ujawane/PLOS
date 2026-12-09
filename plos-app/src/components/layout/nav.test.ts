@@ -33,6 +33,8 @@ describe("navigation config (DESIGN §7.1)", () => {
     expect(titleFor("/board")).toBe("Board");
     expect(titleFor("/reviews")).toBe("Reviews");
     expect(titleFor("/projects/p1")).toBe("Projects");
+    expect(titleFor("/profile")).toBe("Settings");
+    expect(titleFor("/pillars/health")).toBe("Board");
     expect(parentFor("/projects/p1")?.href).toBe("/projects");
     expect(parentFor("/projects")).toBeNull();
   });

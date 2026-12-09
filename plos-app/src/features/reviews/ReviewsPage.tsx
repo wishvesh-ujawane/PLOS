@@ -47,7 +47,13 @@ export function ReviewsPage() {
   return (
     <div className="mx-auto max-w-[720px] space-y-6">
       <div>
-        <h1 className="text-title font-semibold">Reviews</h1>
+        <div className="min-w-0 animate-rise space-y-2">
+          <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+            Reflect
+          </p>
+          <h1 className="text-page font-semibold desktop:text-hero">Reviews</h1>
+          <p className="text-body text-ink-muted">Look back on each week and plan the next.</p>
+        </div>
         <p className="mt-1 text-body text-ink-muted">
           Look back at the week, rate each pillar and choose next week&apos;s focus.
         </p>

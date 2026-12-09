@@ -1,11 +1,25 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { api } from "@/lib/fetcher";
+import {
+  Activity,
+  BarChart3,
+  Bell,
+  Brain,
+  CalendarDays,
+  Download,
+  LayoutGrid,
+  Link2,
+  Lock,
+  LogOut,
+  Sparkle,
+  User,
+} from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Switch } from "@/components/ui/field";
+import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { useAppStore } from "@/store/useAppStore";
 
 export default function SettingsPage() {
@@ -26,168 +40,132 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-4 max-w-2xl">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      <Card>
-        <CardHeader>
-          <CardTitle>Account</CardTitle>
-          <CardDescription>{data?.data.user.email ?? "Loading…"}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button variant="outline" onClick={handleSignOut}>
-            Sign out
-          </Button>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>About me</CardTitle>
-          <CardDescription>What PLOS knows about you, your notes and life events.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/profile"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
+    <div className="mx-auto max-w-[1280px]">
+      <PageHeader
+        eyebrow="Workspace preferences"
+        title="Settings"
+        description="Manage your profile, preferences, and how PLOS works for you."
+      />
+      <div className="grid items-start gap-6 desktop:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-6">
+          <SettingsGroup
+            title="Personal setup"
+            description="Shape PLOS around your life and routine."
           >
-            Open About me
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Profile &amp; routine</CardTitle>
-          <CardDescription>Your work week and the default day for each type.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/settings/routine"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
+            <SettingsRow
+              icon={User}
+              title="About me"
+              description="What PLOS knows about you, your notes and life events."
+              href="/profile"
+            />
+            <SettingsRow
+              icon={CalendarDays}
+              title="Profile & routine"
+              description="Your work week and the default day for each type."
+              href="/settings/routine"
+            />
+            <SettingsRow
+              icon={LayoutGrid}
+              title="Pillars"
+              description="Rename the eight pillars and set their order."
+              href="/settings/pillars"
+            />
+          </SettingsGroup>
+          <SettingsGroup
+            title="AI & memory"
+            description="Review what PLOS remembers and how it uses AI."
           >
-            Edit routine
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Pillars</CardTitle>
-          <CardDescription>Rename the eight pillars and set their order.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/settings/pillars"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
+            <SettingsRow
+              icon={Brain}
+              title="Memory"
+              description="What PLOS remembers about you, and what it shouldn't."
+              href="/settings/memory"
+            />
+            <SettingsRow
+              icon={Sparkle}
+              title="AI model"
+              description="Which AI model PLOS uses, without redeploying."
+              href="/settings/ai"
+            />
+            <SettingsRow
+              icon={BarChart3}
+              title="AI usage"
+              description="AI calls, tokens and cost by feature and month."
+              href="/settings/ai-usage"
+            />
+          </SettingsGroup>
+          <SettingsGroup
+            title="Workspace"
+            description="Manage integrations, imports, and system status."
           >
-            Edit pillars
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Notifications</CardTitle>
-          <CardDescription>Reminders by push and email, quiet hours and devices.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/settings/notifications"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
-          >
-            Manage notifications
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Connections</CardTitle>
-          <CardDescription>Access tokens for the Master Planner sync.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/settings/connections"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
-          >
-            Manage connections
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Memory</CardTitle>
-          <CardDescription>
-            What PLOS remembers about you, and what it shouldn&apos;t.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/settings/memory"
-            className="font-semibold text-accent underline-offset-4 hover:underline"
-          >
-            Manage memory
-          </Link>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Keyboard</CardTitle>{" "}
-        </CardHeader>
-        <CardContent>
-          <Switch
-            label="Single-key shortcuts"
-            description="C to capture, G then a letter to jump. Ctrl K always opens the palette. Saved on this device."
-            checked={shortcutsEnabled}
-            onChange={setShortcutsEnabled}
-          />
-        </CardContent>
-      </Card>
-      {SECTION_LINKS.map((s) => (
-        <Card key={s.href}>
-          <CardHeader>
-            <CardTitle>{s.title}</CardTitle>
-            <CardDescription>{s.description}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Link
-              href={s.href}
-              className="font-semibold text-accent underline-offset-4 hover:underline"
-            >
-              {s.link}
-            </Link>
-          </CardContent>
-        </Card>
-      ))}
+            <SettingsRow
+              icon={Link2}
+              title="Connections"
+              description="Access tokens for the Master Planner sync."
+              href="/settings/connections"
+            />
+            <SettingsRow
+              icon={Download}
+              title="Imports & mappings"
+              description="Finance Clarity and planner imports, and your category mappings."
+              href="/finance?tab=imports"
+            />
+            <SettingsRow
+              icon={Activity}
+              title="System health"
+              description="Check imports, jobs, backups, AI, email and reviews."
+              href="/settings/diagnostics"
+            />
+          </SettingsGroup>
+        </div>
+
+        <div className="space-y-6">
+          <SettingsGroup title="Account">
+            <li className="space-y-3 px-5 py-4 desktop:px-6">
+              <div className="flex items-center gap-4">
+                <span
+                  aria-hidden="true"
+                  className="grid size-9 shrink-0 place-items-center rounded-md bg-accent-soft text-accent"
+                >
+                  <User className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-small text-ink-muted">Signed in as</p>
+                  <p className="truncate text-body font-semibold">
+                    {data?.data.user.email ?? "Loading…"}
+                  </p>
+                </div>
+              </div>
+              <Button variant="secondary" onClick={handleSignOut}>
+                <LogOut aria-hidden="true" />
+                Sign out
+              </Button>
+            </li>
+            <SettingsRow
+              icon={Lock}
+              title="Data & account"
+              description="Export, restore, or delete your account."
+              href="/settings/data"
+            />
+          </SettingsGroup>
+          <SettingsGroup title="Preferences">
+            <SettingsRow
+              icon={Bell}
+              title="Notifications"
+              description="Push and email reminders, quiet hours and devices."
+              href="/settings/notifications"
+            />
+            <li className="border-t border-line px-5 py-4 desktop:px-6">
+              <Switch
+                label="Single-key shortcuts"
+                description="C to capture, G then a letter to jump. Ctrl K always opens the palette. Saved on this device."
+                checked={shortcutsEnabled}
+                onChange={setShortcutsEnabled}
+              />
+            </li>
+          </SettingsGroup>
+        </div>
+      </div>
     </div>
   );
 }
-
-/** The remaining DESIGN §14.13 sections. */
-const SECTION_LINKS = [
-  {
-    title: "Imports & mappings",
-    description: "Finance Clarity and planner imports, and your category mappings.",
-    href: "/finance?tab=imports",
-    link: "Open imports",
-  },
-  {
-    title: "AI model",
-    description: "Which AI model PLOS uses, without redeploying.",
-    href: "/settings/ai",
-    link: "Change AI model",
-  },
-  {
-    title: "AI usage",
-    description: "AI calls, tokens and cost by feature and month.",
-    href: "/settings/ai-usage",
-    link: "View AI usage",
-  },
-  {
-    title: "System health",
-    description: "Is everything working? Imports, jobs, backups, AI, email and reviews.",
-    href: "/settings/diagnostics",
-    link: "Check system health",
-  },
-  {
-    title: "Data & account",
-    description: "Export, restore, or delete your account.",
-    href: "/settings/data",
-    link: "Manage data",
-  },
-] as const;

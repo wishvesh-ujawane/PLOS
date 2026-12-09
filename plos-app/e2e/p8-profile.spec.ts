@@ -4,6 +4,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("About me", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -12,7 +13,7 @@ test.describe("About me", () => {
     authedPage: page,
   }) => {
     await page.goto("/settings");
-    await page.getByRole("link", { name: "Open About me" }).click();
+    await page.getByRole("link", { name: "About me", exact: true }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await expect(page.getByRole("heading", { level: 1, name: "About me" })).toBeVisible();
     const basics = page.getByRole("region", { name: "Basics" });
@@ -49,6 +50,7 @@ test.describe("About me", () => {
       "Two kids now; mornings are for school runs.",
     );
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

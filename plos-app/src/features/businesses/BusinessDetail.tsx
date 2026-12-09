@@ -217,7 +217,7 @@ export function BusinessDetailPage({ id }: { id: string }) {
       <header className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="text-title font-semibold">{b.name}</h1>
+            <h1 className="animate-rise text-page font-semibold desktop:text-hero">{b.name}</h1>
             {b.pitch ? <p className="text-body text-ink-muted">{b.pitch}</p> : null}
             <p className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
               <StatusChip tone={b.status === "ACTIVE" ? "ok" : "neutral"}>

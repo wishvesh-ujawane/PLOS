@@ -3,7 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, MoreHorizontal, Pin } from "lucide-react";
+import { MoreHorizontal, Pin, Plus, Lock, User } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { FilterChip, PillarChip, StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,131 +75,154 @@ export function MemorySettings() {
   };
 
   return (
-    <div className="mx-auto max-w-[720px] space-y-6">
-      <div>
-        <Link
-          href="/settings"
-          className="inline-flex items-center gap-1 text-small text-ink-muted hover:text-ink"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Settings
-        </Link>
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-          <h1 className="text-title font-semibold">Memory</h1>
-          <Button onClick={() => setEditing("new")}>Add a memory</Button>
-        </div>
-        <p className="mt-1 text-body text-ink-muted">
-          What PLOS remembers about you. Health, money and family details wait for your approval
-          before they&apos;re used.
-        </p>
-      </div>
-
-      <JournalLearning />
-
-      <div className="space-y-3">
-        <Field label="Search memories">
-          {(p) => <Input {...p} type="search" value={q} onChange={(e) => setQ(e.target.value)} />}
-        </Field>
-        <div className="flex flex-wrap gap-2" aria-label="Filter by status">
-          {STATUS_FILTERS.map((f) => (
-            <FilterChip
-              key={f.label}
-              selected={status === f.value}
-              onClick={() => setStatus(f.value)}
-            >
-              {f.label}
-            </FilterChip>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Field label="Kind">
-            {(p) => (
-              <Select
-                {...p}
-                value={kind ?? ""}
-                onChange={(e) => setKind(isMemoryKind(e.target.value) ? e.target.value : undefined)}
-              >
-                <option value="">Any kind</option>
-                {Object.entries(KIND_LABELS).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Pillar">
-            {(p) => (
-              <Select {...p} value={pillarId} onChange={(e) => setPillarId(e.target.value)}>
-                <option value="">Any pillar</option>
-                {(pillars.data ?? []).map((pl) => (
-                  <option key={pl.id} value={pl.id}>
-                    {pl.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-        </div>
-      </div>
-
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-
-      <QueryRegion
-        query={list}
-        loadingLabel="Loading memories"
-        isEmpty={(data) => data.pages.every((p) => p.items.length === 0)}
-        empty={
-          <EmptyState
-            title={
-              query || status || kind || pillarId ? "No memories match." : "Nothing remembered yet."
-            }
-            description="PLOS learns from your chats and reviews, or add something yourself."
-          />
+    <div className="mx-auto max-w-[1280px] space-y-6">
+      <PageHeader
+        back={{ href: "/settings", label: "All settings" }}
+        title="Memory"
+        description="Review and manage what PLOS remembers about you. Health, money and family details wait for your approval before they're used."
+        actions={
+          <Button onClick={() => setEditing("new")}>
+            <Plus aria-hidden="true" />
+            Add a memory
+          </Button>
         }
-      >
-        {(data) => (
+      />
+
+      <div className="grid items-start gap-6 desktop:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-6">
+          <JournalLearning />
+
           <div className="space-y-3">
-            <ul
-              className="divide-y divide-line rounded-md border border-line bg-surface"
-              aria-label="Memories"
-            >
-              {data.pages
-                .flatMap((p) => p.items)
-                .map((m) => (
-                  <li key={m.id}>
-                    <MemoryRow
-                      memory={m}
-                      onEdit={() => setEditing(m)}
-                      onDelete={() => setDeleting(m)}
-                      onPin={() =>
-                        void run(
-                          () => update.mutateAsync({ id: m.id, input: { pinned: !m.pinned } }),
-                          m.pinned ? "Unpinned" : "Pinned",
-                        )
-                      }
-                      onDecide={(decision) =>
-                        void run(
-                          () => decide.mutateAsync({ id: m.id, decision }),
-                          decision === "approve" ? "Remembered" : "PLOS won't remember this",
-                        )
-                      }
-                    />
-                  </li>
-                ))}
-            </ul>
-            {list.hasNextPage ? (
-              <Button
-                variant="secondary"
-                loading={list.isFetchingNextPage}
-                onClick={() => void list.fetchNextPage()}
-              >
-                Load more
-              </Button>
-            ) : null}
+            <Field label="Search memories">
+              {(p) => (
+                <Input {...p} type="search" value={q} onChange={(e) => setQ(e.target.value)} />
+              )}
+            </Field>
+            <div className="flex flex-wrap gap-2" aria-label="Filter by status">
+              {STATUS_FILTERS.map((f) => (
+                <FilterChip
+                  key={f.label}
+                  selected={status === f.value}
+                  onClick={() => setStatus(f.value)}
+                >
+                  {f.label}
+                </FilterChip>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Field label="Kind">
+                {(p) => (
+                  <Select
+                    {...p}
+                    value={kind ?? ""}
+                    onChange={(e) =>
+                      setKind(isMemoryKind(e.target.value) ? e.target.value : undefined)
+                    }
+                  >
+                    <option value="">Any kind</option>
+                    {Object.entries(KIND_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Pillar">
+                {(p) => (
+                  <Select {...p} value={pillarId} onChange={(e) => setPillarId(e.target.value)}>
+                    <option value="">Any pillar</option>
+                    {(pillars.data ?? []).map((pl) => (
+                      <option key={pl.id} value={pl.id}>
+                        {pl.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
           </div>
-        )}
-      </QueryRegion>
+
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+
+          <QueryRegion
+            query={list}
+            loadingLabel="Loading memories"
+            isEmpty={(data) => data.pages.every((p) => p.items.length === 0)}
+            empty={
+              <EmptyState
+                title={
+                  query || status || kind || pillarId
+                    ? "No memories match."
+                    : "Nothing remembered yet."
+                }
+                description="PLOS learns from your chats and reviews, or add something yourself."
+              />
+            }
+          >
+            {(data) => (
+              <div className="space-y-3">
+                <ul
+                  className="divide-y divide-line rounded-md border border-line bg-surface"
+                  aria-label="Memories"
+                >
+                  {data.pages
+                    .flatMap((p) => p.items)
+                    .map((m) => (
+                      <li key={m.id}>
+                        <MemoryRow
+                          memory={m}
+                          onEdit={() => setEditing(m)}
+                          onDelete={() => setDeleting(m)}
+                          onPin={() =>
+                            void run(
+                              () => update.mutateAsync({ id: m.id, input: { pinned: !m.pinned } }),
+                              m.pinned ? "Unpinned" : "Pinned",
+                            )
+                          }
+                          onDecide={(decision) =>
+                            void run(
+                              () => decide.mutateAsync({ id: m.id, decision }),
+                              decision === "approve" ? "Remembered" : "PLOS won't remember this",
+                            )
+                          }
+                        />
+                      </li>
+                    ))}
+                </ul>
+                {list.hasNextPage ? (
+                  <Button
+                    variant="secondary"
+                    loading={list.isFetchingNextPage}
+                    onClick={() => void list.fetchNextPage()}
+                  >
+                    Load more
+                  </Button>
+                ) : null}
+              </div>
+            )}
+          </QueryRegion>
+        </div>
+        <div className="space-y-6">
+          <Card variant="hero" className="space-y-2 p-5">
+            <p className="flex items-center gap-2 text-subheading font-semibold text-accent">
+              <Lock aria-hidden="true" className="size-4" />
+              You&apos;re in control
+            </p>
+            <p className="text-body text-ink-muted">
+              Health, money and family details wait for your approval before PLOS uses them.
+            </p>
+          </Card>
+          <SettingsGroup title="Related settings">
+            <SettingsRow
+              icon={User}
+              title="About me"
+              description="Review your profile and notes."
+              href="/profile"
+            />
+          </SettingsGroup>
+        </div>
+      </div>
 
       {editing !== null ? (
         <MemoryEditDialog
