@@ -123,7 +123,7 @@ export function DayTimeline({
   return (
     <div
       ref={scrollRef}
-      className="max-h-[70dvh] overflow-y-auto rounded-md border border-line bg-surface-sunken [--min-px:1.3333px] tablet:[--min-px:1.0667px]"
+      className="max-h-[75dvh] overflow-y-auto rounded-md [--min-px:1.3333px] tablet:[--min-px:1.0667px]"
     >
       <div className="relative flex" style={{ height: px(span) }}>
         <div aria-hidden="true" className="relative w-16 shrink-0">
@@ -155,6 +155,7 @@ export function DayTimeline({
               const overlap = (b.overlapsWith ?? []).length > 0;
               const delta = drag?.id === b.id ? drag.deltaMin : 0;
               const children = inside(b.id);
+              const isNow = nowMin !== undefined && b.startMin <= nowMin && nowMin < b.endMin;
               const childProposals = proposals.filter((p) => p.containerId === b.id);
               return (
                 <li
@@ -164,9 +165,11 @@ export function DayTimeline({
                   onPointerUp={() => endDrag(b)}
                   onPointerCancel={() => endDrag(b)}
                   className={cn(
-                    "absolute overflow-hidden rounded-sm border border-line bg-surface p-1.5 pl-2.5 text-ink",
-                    "border-l-[3px]",
-                    meta.focus ? "border-l-accent" : "border-l-ink-muted",
+                    "absolute animate-[plos-fade-in_400ms_var(--ease-enter)] overflow-hidden rounded-md border p-1.5 pl-2.5 text-ink transition-[border-color,box-shadow] duration-200 hover:border-accent-line hover:shadow-[var(--shadow-lift)]",
+                    meta.focus ? "border-accent-line bg-accent-soft" : "border-line bg-surface",
+                    isNow &&
+                      "border-accent shadow-[0_0_0_1px_var(--accent),0_0_24px_-10px_var(--accent)]",
+                    b.done && !isNow && "opacity-75",
                     overlap && "outline-2 outline-attention",
                     onMove && !b.locked && "cursor-grab touch-none",
                     drag?.id === b.id && "z-10 cursor-grabbing opacity-90",
@@ -195,8 +198,19 @@ export function DayTimeline({
                           b.done && "text-ink-muted line-through",
                         )}
                       >
-                        <Icon aria-hidden="true" className="size-3.5 shrink-0 text-ink-muted" />
+                        <Icon
+                          aria-hidden="true"
+                          className={cn(
+                            "size-3.5 shrink-0",
+                            meta.focus ? "text-accent" : "text-ink-muted",
+                          )}
+                        />
                         <span className="truncate">{b.title}</span>
+                        {isNow ? (
+                          <span className="ml-1 shrink-0 rounded-sm bg-accent px-1.5 text-eyebrow font-semibold text-on-accent">
+                            Now
+                          </span>
+                        ) : null}
                         {b.locked ? (
                           <Lock aria-label="Locked" className="size-3.5 shrink-0 text-ink-muted" />
                         ) : null}
@@ -284,9 +298,13 @@ export function DayTimeline({
 
           {nowMin !== undefined && nowMin >= startHour && nowMin <= TIMELINE_END ? (
             <div
-              className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-accent"
+              className="pointer-events-none absolute inset-x-0 z-20 h-0.5 bg-accent shadow-[0_0_8px_var(--accent)]"
               style={{ top: px(nowMin - startHour) }}
             >
+              <span
+                aria-hidden="true"
+                className="absolute -left-1 -top-1 size-2.5 animate-[plos-ping_1.8s_var(--ease-enter)_infinite] rounded-full bg-accent"
+              />
               <span
                 aria-hidden="true"
                 className="absolute -left-1 -top-1 size-2.5 rounded-full bg-accent"

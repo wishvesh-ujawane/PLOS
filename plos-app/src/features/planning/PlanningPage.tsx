@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, MoreHorizontal, Plus, Sparkles } from "lucide-react";
+import { CalendarClock, Check, Clock, MoreHorizontal, Plus, Sparkles } from "lucide-react";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { Card } from "@/components/ui/card";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -29,7 +31,8 @@ import { DayTimeline, type TimelineBlock } from "./DayTimeline";
 import { WORK_MODE_LABELS } from "./kinds";
 import { ReviewPanel } from "./ReviewPanel";
 import { ScheduleDialog } from "./ScheduleDialog";
-import { durationLabel } from "./timeline";
+import { DayGlance, FocusBlocks } from "./PlanningSide";
+import { durationLabel, rangeLabel } from "./timeline";
 import {
   dayKey,
   useDay,
@@ -277,46 +280,58 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
       };
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="text-title font-semibold">Planning</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="secondary"
-            loading={busy && !proposal}
-            onClick={() => void propose("replan")}
-          >
-            <Sparkles aria-hidden="true" />
-            Re-plan with AI
-          </Button>
-          <Button onClick={() => setEditing("new")}>
-            <Plus aria-hidden="true" />
-            New block
-          </Button>
-          <Menu>
-            <MenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="More planning options">
-                <MoreHorizontal aria-hidden="true" />
-              </Button>
-            </MenuTrigger>
-            <MenuContent>
-              <MenuItem onSelect={() => setResetting(true)}>Reset day to routine</MenuItem>
-            </MenuContent>
-          </Menu>
-        </div>
-      </div>
+    <div className="mx-auto max-w-[1280px] space-y-6">
+      <PageHeader
+        eyebrow="Daily planner"
+        title="Planning"
+        description="Plan your time around what matters."
+        actions={
+          <>
+            <Button onClick={() => setEditing("new")}>
+              <Plus aria-hidden="true" />
+              New block
+            </Button>
+            <Button
+              variant="secondary"
+              loading={busy && !proposal}
+              onClick={() => void propose("replan")}
+            >
+              <Sparkles aria-hidden="true" />
+              Re-plan with AI
+            </Button>
+            <Menu>
+              <MenuTrigger asChild>
+                <Button variant="ghost" size="icon" aria-label="More planning options">
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </MenuTrigger>
+              <MenuContent>
+                <MenuItem onSelect={() => setResetting(true)}>Reset day to routine</MenuItem>
+              </MenuContent>
+            </Menu>
+          </>
+        }
+      />
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <Card className="flex flex-wrap items-center justify-between gap-3 p-3 tablet:p-4">
         <DayNavigator date={date} onChange={setDate} today={today} />
         {d ? (
-          <SegmentedControl
-            label="Day type"
-            value={d.workMode}
-            onChange={(m) => void changeMode(m)}
-            options={WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_LABELS[m] }))}
-          />
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-ink-muted"
+            >
+              Day preset
+            </span>
+            <SegmentedControl
+              label="Day type"
+              value={d.workMode}
+              onChange={(m) => void changeMode(m)}
+              options={WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_LABELS[m] }))}
+            />
+          </div>
         ) : null}
-      </div>
+      </Card>
 
       {needsReset ? (
         <Notice tone="attention">
@@ -330,8 +345,26 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
 
       <QueryRegion query={day} loadingLabel="Loading your day">
         {(data) => (
-          <div className="grid gap-4 tablet:grid-cols-3">
-            <div className="space-y-2 tablet:col-span-2">
+          <div className="grid gap-6 tablet:grid-cols-3">
+            <Card
+              as="section"
+              aria-labelledby="schedule-heading"
+              className="space-y-3 p-4 tablet:col-span-2 desktop:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="schedule-heading" className="text-heading font-semibold">
+                  Schedule
+                </h2>
+                {data.blocks.length > 0 ? (
+                  <p className="flex items-center gap-1.5 text-small text-ink-muted tabular">
+                    <Clock aria-hidden="true" className="size-4" />
+                    {rangeLabel(
+                      Math.min(...data.blocks.map((b) => b.startMin)),
+                      Math.max(...data.blocks.map((b) => b.endMin)),
+                    )}
+                  </p>
+                ) : null}
+              </div>
               <div className="flex items-center justify-between tablet:hidden">
                 <Button variant="secondary" size="sm" onClick={() => setTasksOpen(true)}>
                   <CalendarClock aria-hidden="true" />
@@ -362,14 +395,19 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
                 }
                 onMove={(b, startMin, endMin) => void patchBlock(b, { startMin, endMin })}
               />
-            </div>
+            </Card>
             {wide ? (
-              <aside
-                aria-label={proposal ? "Review changes" : "Unscheduled today"}
-                className="space-y-3"
-              >
-                {side}
-              </aside>
+              <div className="space-y-6">
+                <DayGlance blocks={data.blocks} workMode={data.workMode} nowMin={nowMin} />
+                <Card
+                  as="aside"
+                  aria-label={proposal ? "Review changes" : "Unscheduled today"}
+                  className="p-4 desktop:p-6"
+                >
+                  {side}
+                </Card>
+                <FocusBlocks blocks={data.blocks} />
+              </div>
             ) : null}
           </div>
         )}
@@ -475,7 +513,7 @@ function UnscheduledList({
   return (
     <section aria-labelledby="unscheduled-heading" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="unscheduled-heading" className="text-subheading font-semibold">
+        <h2 id="unscheduled-heading" className="text-heading font-semibold">
           Unscheduled today
         </h2>
         {tasks.length > 0 ? (
@@ -485,11 +523,22 @@ function UnscheduledList({
         ) : null}
       </div>
       {tasks.length === 0 ? (
-        <p className="text-body text-ink-muted">Every task for today has a time.</p>
+        <div className="flex items-center gap-3 rounded-md bg-surface-sunken p-3">
+          <span
+            aria-hidden="true"
+            className="grid size-8 place-items-center rounded-md bg-accent-soft text-accent"
+          >
+            <Check className="size-4 animate-[plos-check-pop_400ms_var(--ease-spring)_both]" />
+          </span>
+          <div>
+            <p className="text-body font-semibold">All set</p>
+            <p className="text-small text-ink-muted">Every task for today has a time.</p>
+          </div>
+        </div>
       ) : (
         <ul
           aria-label="Unscheduled tasks"
-          className="divide-y divide-line rounded-md border border-line"
+          className="stagger divide-y divide-line rounded-md border border-line"
         >
           {tasks.map((t) => (
             <li key={t.id} className="flex items-center gap-2 p-2">
