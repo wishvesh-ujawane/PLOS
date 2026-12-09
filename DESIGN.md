@@ -381,6 +381,7 @@ Every progress bar has a text value next to or below it ("62% · ₹62,000 of �
 
 ### 8.11 Charts
 - **Types allowed:** line (trends), bar (monthly comparisons), stacked bar (only for actual vs plan by category), sparkline (inline, 120 × 28 px, no axes).
+- In a line chart, a point with no neighbouring value (e.g. the only snapshot so far) is drawn as a 4 px dot in the series colour, so a one-point series is never invisible.
 - Axis labels `small` `ink-muted`; at most 5 grid lines in `line`; no chart titles inside the chart (the card title is the chart title).
 - Every chart has: a one-sentence text summary above it ("Spending was ₹12,000 over plan in November"), and a "Show as table" toggle.
 - Tooltips on hover/tap show exact values; on touch, a tap pins the tooltip and a tap outside closes it.

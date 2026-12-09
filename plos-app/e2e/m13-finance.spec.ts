@@ -197,6 +197,8 @@ test.describe("Finance", () => {
     await expect(
       page.getByRole("table", { name: "Holdings from the latest planner data" }),
     ).toContainText("Index fund");
+    const trend = page.getByRole("img", { name: /The trend line starts after your next/ });
+    await expect(trend.locator("circle")).toHaveCount(2);
     await page.getByRole("button", { name: "Add EMI" }).click();
     const dialog = page.getByRole("dialog", { name: "Car loan" });
     await dialog.getByLabel("EMI").fill("10000");

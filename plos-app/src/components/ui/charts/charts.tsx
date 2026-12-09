@@ -255,11 +255,12 @@ export interface LineSeries {
   color?: string;
 }
 
-const SERIES_STYLE: Record<LineSeries["kind"], { className: string; dash?: string }> = {
-  actual: { className: "stroke-accent" },
-  plan: { className: "stroke-ink-muted", dash: "6 4" },
-  other: { className: "stroke-ink", dash: "2 4" },
-};
+const SERIES_STYLE: Record<LineSeries["kind"], { className: string; dot: string; dash?: string }> =
+  {
+    actual: { className: "stroke-accent", dot: "fill-accent" },
+    plan: { className: "stroke-ink-muted", dot: "fill-ink-muted", dash: "6 4" },
+    other: { className: "stroke-ink", dot: "fill-ink", dash: "2 4" },
+  };
 
 export function LineChart({
   summary,
@@ -314,18 +315,37 @@ export function LineChart({
                 .map((v, i) => (v === null ? null : `${xFor(i)},${y(v)}`))
                 .filter(Boolean)
                 .join(" ");
+              // A point with no neighbour draws no line segment, so it gets a dot (e.g. one snapshot).
+              const lone = s.values.flatMap((v, i) =>
+                v !== null &&
+                (s.values[i - 1] ?? null) === null &&
+                (s.values[i + 1] ?? null) === null
+                  ? [{ v, i }]
+                  : [],
+              );
               return (
-                <polyline
-                  key={s.name}
-                  points={points}
-                  fill="none"
-                  strokeWidth={2}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                  strokeDasharray={style.dash}
-                  className={s.color ? undefined : style.className}
-                  style={s.color ? { stroke: s.color } : undefined}
-                />
+                <g key={s.name}>
+                  <polyline
+                    points={points}
+                    fill="none"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                    strokeDasharray={style.dash}
+                    className={s.color ? undefined : style.className}
+                    style={s.color ? { stroke: s.color } : undefined}
+                  />
+                  {lone.map(({ v, i }) => (
+                    <circle
+                      key={i}
+                      cx={xFor(i)}
+                      cy={y(v)}
+                      r={4}
+                      className={s.color ? undefined : style.dot}
+                      style={s.color ? { fill: s.color } : undefined}
+                    />
+                  ))}
+                </g>
               );
             })}
           </>

@@ -86,7 +86,11 @@ function NetWorthCard() {
                 summary={`Net worth is ${formatMoney(last.netWorth)} as of ${formatDay(
                   todayIst(new Date(last.takenAt)),
                   { today },
-                )}, across ${points.length} planner snapshot${points.length === 1 ? "" : "s"}.`}
+                )}${
+                  points.length === 1
+                    ? ". The trend line starts after your next planner sync with changes."
+                    : `, across ${points.length} planner snapshots.`
+                }`}
                 categories={points.map((p) => formatDay(todayIst(new Date(p.takenAt)), { today }))}
                 series={[
                   {
