@@ -479,6 +479,13 @@ Each task follows the same steps:
 
 **Dependencies:** Phase 10 for the AI parts (11.1 draft, 11.3, 11.5, 11.6 profile); the non-AI parts depend only on Phases 5–9.
 **Phase done when:** journeys J1, J4 and J7 pass end to end, and FR-BIZ, FR-HLT (MVP), FR-REV and FR-ONB are met.
+**Phase 11 outcome notes (10 Dec 2026; Phase 11 complete, commits 11.1–11.6 + personas):**
+- **Weekly review (11.1):** rule-based week numbers, an AI draft per pillar (`reviews.ai_draft`), a full-screen stepper, and finalising copies scores and status to the pillars, runs the detectors and extracts memories. Sunday 5 PM `review_draft` job and `review_due` nudge. A failed background refresh no longer replaces the stepper, and Skip is ignored while a step is saving (both found by the J7 E2E).
+- **Businesses (11.2–11.3):** businesses, checklist, KPIs and weekly entries; `#biz-` tags link finance transactions; P&L and the second-income tile. The business coach's steps are proposals the owner accepts (tier 2, owner decision 9 Dec 2026); `get_business_kpis` chat tool; `BUSINESS_KPI` goal measure.
+- **Health (11.4–11.5):** check-in in one transaction, trends, medicines with hourly `doses` job, checkups. The health coach (wellness only) proposes habit steps; health nudges carry no values; `HEALTH_METRIC` goals; `get_health_summary` only in health conversations.
+- **Domain personas (owner decision 9 Dec 2026):** PLOS manager, Business, Fitness and Finance coaches in chat; a domain coach always loads its pillar.
+- **Onboarding (11.6):** 5-step wizard; Life-Board import (photos skipped, owner decision 10 Dec 2026; duplicates skipped); profile import into Approvals (`person.create`, `key_date.create`, memories always pending); routine times only pre-fill the Routine step, saved by the owner via the new `POST /api/onboarding/routine` (owner decision 10 Dec 2026); sign-up lands on `/onboarding`.
+- **E2E (once for the phase):** full suite on a local PGlite test DB with `AI_PROVIDER=fake`, including new specs for J1 (desktop + Pixel 7), J7 and businesses, and `m08` (J4). Fixes from the run: the Trends tab panel (ARIA), checkup/business dates in sentences keep their month capital, and `p5-approvals` now uses the shared wipe fixture.
 
 ---
 

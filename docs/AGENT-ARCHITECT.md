@@ -812,6 +812,25 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #47 — Reflect, life modules and onboarding (Phase 11) (2026-12-10)
+
+**Context.** Phase 11 adds the weekly review, businesses, health, the domain coaches and the first-run wizard (PRD §7.4, §7.10, §7.11, §7.19). Some details weren't fixed by the documents or conflicted with each other, and were decided by the owner or during the build.
+
+**Decision.**
+- **Coach steps are proposals the owner accepts (owner decision, 9 Dec 2026):** `business.step` and `habit.step` are always tier 2, source `COACH` (PRD §8.4 updated). Without the AI, rules on the same data suggest steps (`aiStatus: FALLBACK`).
+- **Domain-expert chat personas (owner decision, 9 Dec 2026):** PLOS manager, Business coach, Fitness coach and Finance coach join coach, mentor and tactician (PRD FR-CHT-01). A domain coach always loads its pillar into the chat context, so the Fitness coach always has `get_health_summary`. The same guardrails apply to every persona; persona ids stay plain text (no migration).
+- **Weekly review draft in `reviews.ai_draft`** (status, per-pillar summaries); finalising copies scores and status to the pillars, runs the detectors and extracts memories.
+- **Health is wellness only:** the coach drops any step about medicines, doses or diagnoses; nudges carry no health values. `HEALTH_METRIC` goals keep their starting value in `current_value`.
+- **Onboarding routine (owner decision, 10 Dec 2026):** the profile import never proposes settings (tier 3). Routine times it finds only pre-fill the wizard's Routine step, which the owner saves through `POST /api/onboarding/routine` (new in API §7.19: the step was required but had no endpoint). Saving rebuilds the weekday templates from wake, work and side-project hours and keeps other blocks that don't overlap.
+- **Profile import:** every proposal waits in Approvals, memories included (`proposeMemories(..., { allPending })`); new registry actions `person.create` and `key_date.create`. A new import closes the earlier import's undecided proposals.
+- **Life-Board import (owner decision, 10 Dec 2026):** vision photos aren't imported; the wizard removes them before upload and a notice says how many to add again. Items already in PLOS are skipped, so the same backup can be imported twice safely. Past weekly checks become finalised reviews (latest per week).
+
+**Consequences.** New tables `reviews`, `review_pillars`, `businesses`, checklist, KPIs and KPI entries, `medications`, `medication_doses`, `checkups`; `health_logs` reshaped; `business_id` on projects, tasks and finance transactions (DATABASE). New jobs `doses` and `review_draft`. API §7.3, §7.5, §7.6, §7.9–§7.13, §7.15 and §7.19, ARCHITECTURE §5.6 and §9.9, and PRD §8.4, FR-CHT-01 and FR-ONB-02/03 were updated. Sign-up now lands on `/onboarding`.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |
