@@ -831,6 +831,25 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #48 — Notifications, data rights and operations (Phases 12–13) (2026-12-10)
+
+**Context.** Phases 12–13 add reminders by push and email, the scheduler, export/restore/delete, diagnostics, backups and retention (PRD §7.18, FR-NOT, FR-DAT; ARCHITECTURE §5.6–5.7, §14, §16). A few details weren't fixed by the documents and were decided during the build.
+
+**Decision.**
+- **Default preferences:** push on and email off for every type, at the PRD times. Email is the fallback whenever push is on but reaches no device (none set up, 404/410, other failure), so reminders arrive before any device is set up.
+- **Delivery:** one `notification_logs` row per type, ref, slot and channel, claimed before sending. Email failures that may pass later are retried by later ticks (3 attempts in all) with the log key as Resend's Idempotency-Key; push isn't retried (email covers it). Scheduled types are due for 3 hours from their time and wait for quiet hours to end; medicine reminders ignore quiet hours.
+- **Dispatch as a job:** `notify` runs on every tick with a key per 5-minute slot, after the other jobs.
+- **Health alerts only once there's a baseline:** "Scheduled jobs aren't running" shows only after ticks that had been running stop for 30 minutes; the backup reminder only while the scheduler runs. Local, test and stage setups without a scheduler show neither.
+- **Export scope:** every user table except sign-in secrets and devices (`sessions`, `password_reset_tokens`, `api_tokens`, `push_subscriptions`) and short-lived operational rows (`idempotency_keys`, `job_runs`). A test compares the list with the database. Restore accepts only the same schema version and refuses references to rows outside the file.
+- **Backups:** one manual workflow for stage or production; the database dump and the bucket's files go into one age-encrypted tar (`plos-backup-<target>-<date>.tar.gz.age`).
+- **Dependency:** `web-push` (already on the ARCHITECTURE §2.4 add list).
+
+**Consequences.** New tables `notification_prefs`, `push_subscriptions`, `notification_logs` (DATABASE §10). New endpoints and fields: API §7.3 (`jobsStopped`, `backupOverdue`), §7.17, §7.18, §7.2, §9. RUNBOOK §2.9, §3 and §4 written. Owner steps before go-live: Resend and VAPID keys on stage, the age key and GitHub secrets, a stage backup and the restore drill.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

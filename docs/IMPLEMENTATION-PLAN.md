@@ -502,6 +502,13 @@ Each task follows the same steps:
 
 **Dependencies:** Phases 5, 10–11 (content to notify about). **Database changes:** `notification_prefs`, `push_subscriptions`, `notification_logs`. **API changes:** API §7.17 (notifications/push). **Tests:** dispatcher integration with a fixed clock; push mocked E2E.
 **Phase done when:** FR-NOT-01…05 pass, and push + email work on the owner's Android phone and desktop browser on staging.
+**Phase 12 outcome notes (10 Dec 2026; built, owner checks on stage pending):**
+- **Schema and preferences (12.1):** `notification_prefs`, `push_subscriptions`, `notification_logs` (unique `type:refId:slot:channel`). Defaults at sign-up (no document set them): push on and email off for every type, at the PRD times, so email is the fallback until a device is set up. Settings → Notifications: reminders per type and channel with times, quiet hours, devices.
+- **Channels (12.2–12.3):** Resend with the log key as Idempotency-Key and email retries across ticks (3 attempts); fixed neutral templates. `web-push`, `public/sw.js` (push + click only), the DESIGN §8.27 prompt only after an owner action, 404/410 deactivates a device, test sends.
+- **Dispatcher (12.4):** the `notify` job runs every tick; scheduled types are due for 3 hours from their time and wait for quiet hours to end; medicine reminders ignore quiet hours. The Board shows "Scheduled jobs aren't running" only after ticks that had been running stop for 30 minutes.
+- **Scheduler (12.5):** RUNBOOK §3 (pg_cron + pg_net + Vault) for production at go-live; stage stays on manual ticks (§2.6). RUNBOOK §2.9 turns on Resend and VAPID on stage.
+- **E2E:** `p12-notifications` (permission and push service mocked). Full suite: 80 passed.
+- **Owner checks still open:** Resend key + sender, VAPID keys (`npx web-push generate-vapid-keys`) on stage, then push + email on the Android phone and desktop (RUNBOOK §2.9).
 
 ---
 
@@ -519,6 +526,14 @@ Each task follows the same steps:
 
 **Dependencies:** Phases 5–12. **Database changes:** none new (retention rules only). **API changes:** API §7.18, §7.2 diagnostics/AI usage, §9 backup-recorded. **Tests:** export/restore round trip, deletion leaves no rows, retention with a fixed clock, restore drill.
 **Phase done when:** FR-DAT-01/02 pass, the restore drill is recorded in the runbook, and Diagnostics reflects real job and backup state.
+**Phase 13 outcome notes (10 Dec 2026; built, owner steps pending):**
+- **Export and restore (13.1–13.2):** schema-versioned JSON of every user table except sign-in secrets, devices, tokens, idempotency keys and job runs; a test keeps the list in step with the database. Restore is all-or-nothing, same schema version only, and refuses any reference to a row outside the file; other sessions are signed out.
+- **Delete account (13.3):** password + typed DELETE; cascade, then Storage pictures removed.
+- **Settings (13.4):** Data & account, Diagnostics, AI usage, Pillars (rename + reorder), Imports & mappings link: every DESIGN §14.13 section exists. Board alert when the scheduler runs and no backup was recorded in 35 days.
+- **Backups (13.5):** `backup.yml` (manual; stage or production; pg_dump + Storage, age-encrypted, 7-day artifact) and `POST /api/cron/backup-recorded`. RUNBOOK §4 has the setup and the restore drill.
+- **Retention (13.6):** every DATABASE §16 rule now runs in upkeep (rankings and ranking feedback added).
+- **E2E:** `p13-settings` (export → restore in the browser, pillar order, typed confirmations).
+- **Owner steps still open:** create the age key and GitHub secrets (RUNBOOK §4.1), run the backup on stage, and do the restore drill (RUNBOOK §4.3), recording it there.
 
 ---
 
