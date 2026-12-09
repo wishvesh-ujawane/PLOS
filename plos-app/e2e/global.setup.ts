@@ -47,8 +47,15 @@ export default async function globalSetup() {
     const passwordHash = await bcrypt.hash(E2E_PASSWORD, 12);
     const user = await prisma.user.upsert({
       where: { email: E2E_EMAIL },
-      update: { passwordHash },
-      create: { email: E2E_EMAIL, firstName: "E2E", lastName: "User", passwordHash },
+      // Already onboarded: only the J1 spec opens the first-run wizard (FR-ONB-01).
+      update: { passwordHash, onboardedAt: new Date() },
+      create: {
+        email: E2E_EMAIL,
+        firstName: "E2E",
+        lastName: "User",
+        passwordHash,
+        onboardedAt: new Date(),
+      },
     });
     // Sign-up creates the 8 pillars; this user is created directly, so add them here.
     await ensureDefaultPillars(prisma, user.id);

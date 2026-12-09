@@ -4,12 +4,12 @@
  * entry and accessibility; the decision flows are covered by integration tests.
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test.describe("Approvals", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
 
-  test("empty inbox is reachable from the sidebar and accessible", async ({ page }) => {
+  test("empty inbox is reachable from the sidebar and accessible", async ({ authedPage: page }) => {
     await page.goto("/tasks");
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     await nav.getByRole("link", { name: /^Approvals/ }).click();

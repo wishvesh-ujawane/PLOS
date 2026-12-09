@@ -68,6 +68,15 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.aiMemory.deleteMany({ where: { userId } });
   await p.aiAction.deleteMany({ where: { userId } });
   await p.rateLimit.deleteMany({ where: { key: { startsWith: "chat:" } } });
+  // Phase 11: a Life-Board import or the routine step changes pillars and settings.
+  await p.pillar.updateMany({
+    where: { userId },
+    data: { score: null, nowText: null, targetText: null, nextText: null, statusUpdatedAt: null },
+  });
+  await p.user.update({
+    where: { id: userId },
+    data: { onboardedAt: new Date(), quietStartMin: 1350, quietEndMin: 390 },
+  });
   // Sessions cleared so the cookie set in a previous test doesn't bleed.
   await markDayStarted(userId);
 }

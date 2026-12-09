@@ -69,6 +69,8 @@ test.describe("M8 — Health", () => {
     await expect(checkupDialog).toBeHidden();
     await checkups.getByRole("button", { name: "Mark Dental done today" }).click();
     await expect(checkups.getByText(/Last done/)).toBeVisible();
+    // Scrolled to the bottom, the sticky top bar covers the trends chart; check from the top.
+    await page.evaluate(() => window.scrollTo(0, 0));
 
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -76,7 +78,9 @@ test.describe("M8 — Health", () => {
     const blocking = results.violations.filter(
       (v) => v.impact === "serious" || v.impact === "critical",
     );
-    expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+    expect(
+      blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`),
+    ).toEqual([]);
   });
 
   test("check-in on a phone @mobile", async ({ authedPage: page }) => {

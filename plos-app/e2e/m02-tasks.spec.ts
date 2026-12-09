@@ -39,7 +39,10 @@ test.describe("Tasks", () => {
     await expect(today.getByText("0/1 subtasks")).toBeVisible();
 
     await today.getByRole("checkbox", { name: "Mark 'Book dentist' done" }).check({ force: true });
-    await expect(page.getByText("Done", { exact: true })).toBeVisible();
+    // The "Done" toast (the Tasks page also has a "Done" view link).
+    await expect(
+      page.getByRole("region", { name: /^Notifications/ }).getByText("Done", { exact: true }),
+    ).toBeVisible();
     await expect(today.getByText("Book dentist")).toBeHidden({ timeout: 10_000 });
 
     await page.getByRole("link", { name: "Done" }).click();
