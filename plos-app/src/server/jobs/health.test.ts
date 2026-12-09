@@ -56,7 +56,7 @@ describe("system health checks (F10)", () => {
       statusOf(
         facts({
           financeImportAt: ago(8 * DAY),
-          plannerSyncAt: ago(32 * DAY),
+          plannerSyncAt: ago(31 * DAY),
           lastTickAt: ago(31 * MIN),
           lastBackupAt: null,
         }),

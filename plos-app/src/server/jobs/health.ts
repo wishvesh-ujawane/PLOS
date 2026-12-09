@@ -1,4 +1,4 @@
-import { STALE_IMPORT_DAYS } from "@/server/nudges/finance-rules";
+import { STALE_IMPORT_DAYS, STALE_SNAPSHOT_DAYS } from "@/server/nudges/finance-rules";
 
 /**
  * System health (IMPLEMENTATION-PLAN F10, ARCHITECTURE §14). Pure: the
@@ -7,7 +7,6 @@ import { STALE_IMPORT_DAYS } from "@/server/nudges/finance-rules";
  */
 export const TICK_STALE_MS = 30 * 60 * 1000;
 export const BACKUP_STALE_MS = 35 * 24 * 60 * 60 * 1000;
-export const PLANNER_SYNC_STALE_DAYS = 31;
 const AI_ERROR_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -98,7 +97,7 @@ export function healthChecks(f: HealthFacts): HealthCheck[] {
   };
   return [
     importCheck("finance_import", f.financeImportAt, now, STALE_IMPORT_DAYS),
-    importCheck("planner_sync", f.plannerSyncAt, now, PLANNER_SYNC_STALE_DAYS),
+    importCheck("planner_sync", f.plannerSyncAt, now, STALE_SNAPSHOT_DAYS),
     scheduler,
     backup,
     ai,
