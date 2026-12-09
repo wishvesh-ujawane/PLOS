@@ -75,6 +75,7 @@ interface Board {
   aiStatus: "OK" | "FALLBACK";
   secondIncome: { last30Days: string; target: string | null };
   jobsStopped: boolean;
+  backupOverdue: boolean;
 }
 
 export const BOARD_KEY = ["board"] as const;
@@ -230,6 +231,11 @@ export function BoardPage() {
       {b.jobsStopped ? (
         <Notice tone="danger">
           Scheduled jobs aren&apos;t running, so reminders and the morning brief are paused.
+        </Notice>
+      ) : null}
+      {b.backupOverdue ? (
+        <Notice tone="attention">
+          Your last database backup is more than 35 days old. Run the backup (see the runbook).
         </Notice>
       ) : null}
       {b.aiStatus === "FALLBACK" ? (

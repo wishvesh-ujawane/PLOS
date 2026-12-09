@@ -2,7 +2,7 @@ import "server-only";
 import { todayIst } from "@/lib/dates";
 import { aiStatusFor } from "@/server/ai/gateway";
 import { listApprovals, type ApprovalDto } from "@/server/approvals/service";
-import { jobsStopped } from "@/server/jobs/status";
+import { backupOverdue, jobsStopped } from "@/server/jobs/status";
 import { getActiveFocus, listVisions, type FocusDto, type VisionDto } from "@/server/focus/service";
 import { secondIncome, type SecondIncome } from "@/server/businesses/service";
 import { habitProgress, type HabitProgress } from "@/server/habits/service";
@@ -71,6 +71,8 @@ export interface BoardDto {
   secondIncome: SecondIncome;
   /** No scheduler tick for 30 minutes after ticks had been running (ARCHITECTURE §14). */
   jobsStopped: boolean;
+  /** No database backup recorded in 35 days while the scheduler runs (PRD §8.6). */
+  backupOverdue: boolean;
 }
 
 export async function getBoard(
@@ -97,6 +99,7 @@ export async function getBoard(
     deltas,
     income,
     stopped,
+    noBackup,
   ] = await Promise.all([
     getRanking(userId, date, now),
     listOpenNudges(userId, { limit: 50, now }),
@@ -113,6 +116,7 @@ export async function getBoard(
     scoreDeltas(userId),
     secondIncome(userId, date),
     jobsStopped(now),
+    backupOverdue(now),
   ]);
 
   const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
@@ -155,5 +159,6 @@ export async function getBoard(
     aiStatus,
     secondIncome: income,
     jobsStopped: stopped,
+    backupOverdue: noBackup,
   };
 }

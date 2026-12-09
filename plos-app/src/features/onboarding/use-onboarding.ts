@@ -128,6 +128,20 @@ export function useRenamePillars() {
   });
 }
 
+/** Saves the pillar order (POST /api/pillars/reorder, all 8 ids). */
+export function useReorderPillars() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) =>
+      apiFetch("/api/pillars/reorder", { method: "POST", body: { ids } }),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["pillars"] }),
+        client.invalidateQueries({ queryKey: ["board"] }),
+      ]),
+  });
+}
+
 export function useCompleteOnboarding() {
   const client = useQueryClient();
   return useMutation({

@@ -175,12 +175,12 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/me/password` | Change password | `{ currentPassword, newPassword }` | `200`; other sessions deleted |
 | `POST /api/onboarding/complete` | Mark onboarding done | — | `{ user }`. Sets `onboardedAt` the first time only; `/onboarding` can still be opened again later. Until it's set, the Board shows "Let's set up your board" |
 | `GET /api/diagnostics` | Owner diagnostics (ARCHITECTURE §14) | — | `{ lastTickAt, lastBackupAt, jobFailures: [{ job, errorCode, at }], aiUsageThisMonth: { calls, tokensIn, tokensOut, costEstimate } }` |
-| `GET /api/ai-usage` | AI usage by feature | `?month=YYYY-MM` | `{ rows: [{ feature, calls, tokensIn, tokensOut, costEstimate }] }` |
+| `GET /api/ai-usage` | AI usage by feature | `?month=YYYY-MM` (default: this IST month) | `{ month, rows: [{ feature, calls, tokensIn, tokensOut, costEstimate }] }` (`costEstimate` in US$ as a string) |
 
 ### 7.3 Board and pillars
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], dayBlocks: TimeBlock[] (the whole day in time order, task blocks included), progress: { tasks: { done, total }, overdue, blocks: { done, total }, habits: { done, due, longestStreak }, habitWeek: [{ date, done, due }] (7 days, oldest first) }, approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK", secondIncome: { last30Days, target }, jobsStopped }`. `secondIncome` feeds the Business pillar card (FR-BIZ-06). `jobsStopped` is true when ticks had been running but none has run for 30 minutes (the Board shows "Scheduled jobs aren't running"; a setup with no scheduler yet shows nothing). Reasons are the stored ones (AI-worded when available, never waited for); `aiStatus` is `FALLBACK` when the AI is off or the owner's latest ranking-wording call in the last day failed (the client then shows "AI is paused") |
+| `GET /api/board` | The single aggregated Board request (PRD NFR) | `?date=YYYY-MM-DD` (default today IST) | `{ date, alerts: Nudge[≤5] + alertCount, dailyEntry, oneThingSuggestion, doNow: RankedItem[≤3], today: RankedItem[≤5], dayBlocks: TimeBlock[] (the whole day in time order, task blocks included), progress: { tasks: { done, total }, overdue, blocks: { done, total }, habits: { done, due, longestStreak }, habitWeek: [{ date, done, due }] (7 days, oldest first) }, approvals: { count, top: Approval[≤3] }, pillars: PillarCard[8], focus, visions, keyDates: UpcomingKeyDate[], aiStatus: "OK"\|"FALLBACK", secondIncome: { last30Days, target }, jobsStopped, backupOverdue }`. `backupOverdue` is true when the scheduler runs and no backup was recorded in 35 days (PRD §8.6). `secondIncome` feeds the Business pillar card (FR-BIZ-06). `jobsStopped` is true when ticks had been running but none has run for 30 minutes (the Board shows "Scheduled jobs aren't running"; a setup with no scheduler yet shows nothing). Reasons are the stored ones (AI-worded when available, never waited for); `aiStatus` is `FALLBACK` when the AI is off or the owner's latest ranking-wording call in the last day failed (the client then shows "AI is paused") |
 | `GET /api/pillars` | All 8 pillars | — | `Pillar[]` (with `score`, `nowText`, `targetText`, `nextText`) |
 | `GET /api/pillars/:key` | Pillar detail | `:key` = `PillarKey` | `{ pillar, scoreHistory: [{ weekStart, score }], signals: Signal[], goals, habits (+ streak), openTasks (≤20), memories (≤10) }` |
 | `PATCH /api/pillars/:id` | Rename / icon / status text | `{ name?, icon?, nowText?, targetText?, nextText?, expectedUpdatedAt? }` | `Pillar` |
@@ -455,9 +455,9 @@ Pending memories appear in `GET /api/approvals` as `kind: "MEMORY"`, `type: "mem
 ### 7.18 Data rights
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/data/export` | Download everything | — | `application/json` attachment `plos-export-YYYY-MM-DD.json` (schema-versioned). Excludes Secret columns and push subscriptions (DATABASE §15.2) |
-| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (≤ 4 MB) + `confirmation: "RESTORE"` | `{ restoredCounts }`; sessions other than the current one are deleted |
-| `POST /api/account/delete` | Delete the account and all data (incl. Storage files) | `{ password, confirmation: "DELETE" }` | `{ data: null }`, cookie cleared |
+| `GET /api/data/export` | Download everything | — | `application/json` attachment `plos-export-YYYY-MM-DD.json`: `{ format: "plos-export", schemaVersion (the last migration), exportedAt, settings, tables: { <table>: rows[] } }`, read as one consistent snapshot. Every user table except sessions, reset tokens, access tokens, push devices, idempotency keys and job runs (DATABASE §15.2); `settings` never includes email or password |
+| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (≤ 4 MB) + `confirmation: "RESTORE"` | `{ restoredCounts }`; sessions other than the current one are deleted. `IMPORT_INVALID_FORMAT` (nothing changed) when the file isn't an export, comes from another schema version, has a row without an id, or has a reference to a row that isn't in the file (a file can't link to anything outside it) |
+| `POST /api/account/delete` | Delete the account and all data (incl. Storage files) | `{ password, confirmation: "DELETE" }` | `{ data: null }`, cookie cleared. Wrong password → `422` with `fields.password`. Stored pictures are removed after the rows (a Storage failure is logged, not undone) |
 
 ### 7.19 Onboarding helpers
 | Method & path | Purpose | Request | Response |
@@ -516,7 +516,7 @@ PLOS receives **no third-party webhooks** in MVP: no Resend or push-service deli
 | Endpoint | Caller | Verification | Behaviour | Response |
 |---|---|---|---|---|
 | `POST /api/cron/tick` | Supabase `pg_cron` + `pg_net`, every 5 min (ARCHITECTURE §16.4) | `Authorization: Bearer <CRON_SECRET>`, constant-time comparison; body ignored | Replies immediately, then runs due jobs in `after()`: briefs, prompts, review drafts, notification dispatch, upkeep, retries. Every job claims a unique `job_runs.key`, so repeated or overlapping ticks are harmless. Records a `tick` job run | `202 { data: { accepted: true } }`; `401` on a bad secret |
-| `POST /api/cron/backup-recorded` | GitHub Actions `backup.yml` after a successful encrypted backup (ARCHITECTURE §16.5) | `Authorization: Bearer <CRON_SECRET>` (stored as the GitHub secret `CRON_SECRET_PROD`) | Inserts a `job_runs` row `backup:{date}` (repeat-safe) with `counts: { sizeBytes }` | `200 { data: { recorded: true } }` |
+| `POST /api/cron/backup-recorded` | GitHub Actions `backup.yml` after a successful encrypted backup (ARCHITECTURE §16.5) | `Authorization: Bearer <CRON_SECRET>` (stored as the GitHub secret `CRON_SECRET_PROD`) | Body `{ sizeBytes? }`. Upserts the `job_runs` row `backup:{IST date}` (repeat-safe) with `counts: { sizeBytes }` | `200 { data: { recorded: true } }` |
 
 **Rules for both:**
 - Never return personal data.

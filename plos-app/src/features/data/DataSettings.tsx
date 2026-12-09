@@ -1,0 +1,271 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Download } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog } from "@/components/ui/dialog";
+import { Field, FileDrop } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Notice } from "@/components/ui/notice";
+import { ApiError } from "@/lib/query";
+import { EXPORT_URL, useDeleteAccount, useRestore } from "./use-data";
+
+const RESTORE_MAX = 4 * 1024 * 1024;
+
+const message = (err: unknown) =>
+  err instanceof ApiError
+    ? err.message
+    : "Something went wrong. Check your connection and try again.";
+
+/** Settings → Data and Account (DESIGN §14.13; PRD FR-DAT-01..03). */
+export function DataSettings() {
+  return (
+    <div className="mx-auto max-w-[720px] space-y-4">
+      <Link
+        href="/settings"
+        className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Settings
+      </Link>
+      <h1 className="text-title font-semibold">Data &amp; account</h1>
+      <ExportCard />
+      <RestoreCard />
+      <DangerZone />
+    </div>
+  );
+}
+
+function ExportCard() {
+  return (
+    <Card as="section" aria-labelledby="export-heading">
+      <CardHeader>
+        <CardTitle as="h2" id="export-heading">
+          Export
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-body text-ink-muted">
+          Download everything PLOS holds about you as one JSON file. Passwords, sign-in tokens and
+          device keys aren&apos;t included.
+        </p>
+        <a href={EXPORT_URL} download className={buttonVariants({ variant: "secondary" })}>
+          <Download aria-hidden="true" />
+          Download my data
+        </a>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Typed confirmation (DESIGN §14.13 danger zone): the action unlocks after the word is typed. */
+function TypedConfirm({
+  open,
+  onOpenChange,
+  title,
+  description,
+  word,
+  actionLabel,
+  loading,
+  error,
+  onConfirm,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  word: string;
+  actionLabel: string;
+  loading: boolean;
+  error: string | null;
+  onConfirm: () => void;
+  children?: React.ReactNode;
+}) {
+  const [typed, setTyped] = React.useState("");
+  const [problem, setProblem] = React.useState<string | null>(null);
+  // Each opening starts empty, so the word is typed again every time.
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setTyped("");
+      setProblem(null);
+    }
+  }
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      role="alertdialog"
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            loading={loading}
+            onClick={() => {
+              if (typed.trim() !== word) {
+                setProblem(`Type ${word} to confirm.`);
+                return;
+              }
+              onConfirm();
+            }}
+          >
+            {actionLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {children}
+        <Field label={`Type ${word} to confirm`} {...(problem ? { error: problem } : {})}>
+          {(control) => (
+            <Input
+              {...control}
+              value={typed}
+              autoComplete="off"
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          )}
+        </Field>
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+      </div>
+    </Dialog>
+  );
+}
+
+function RestoreCard() {
+  const restore = useRestore();
+  const [file, setFile] = React.useState<File | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [done, setDone] = React.useState<number | null>(null);
+
+  async function confirm() {
+    if (!file) return;
+    setError(null);
+    try {
+      const res = await restore.mutateAsync(file);
+      setDone(Object.values(res.restoredCounts).reduce((n, c) => n + c, 0));
+      setFile(null);
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby="restore-heading">
+      <CardHeader>
+        <CardTitle as="h2" id="restore-heading">
+          Restore
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-body text-ink-muted">
+          Replace everything in PLOS with an export file from this version. It all happens at once,
+          or nothing changes. Your other devices are signed out.
+        </p>
+        {done !== null ? (
+          <Notice tone="success">Restored {done.toLocaleString("en-IN")} items.</Notice>
+        ) : null}
+        <FileDrop
+          label="Export file"
+          accept=".json,application/json"
+          acceptLabel="JSON"
+          maxBytes={RESTORE_MAX}
+          onFile={(f) => {
+            setDone(null);
+            setError(null);
+            setFile(f);
+          }}
+        />
+        <TypedConfirm
+          open={file !== null}
+          onOpenChange={(open) => !open && setFile(null)}
+          title="Replace all your data?"
+          description="Everything in PLOS now is replaced by this file. This can't be undone."
+          word="RESTORE"
+          actionLabel="Restore"
+          loading={restore.isPending}
+          error={error}
+          onConfirm={() => void confirm()}
+        >
+          <p className="text-body">
+            File: <strong>{file?.name}</strong>
+          </p>
+        </TypedConfirm>
+      </CardContent>
+    </Card>
+  );
+}
+
+function DangerZone() {
+  const router = useRouter();
+  const remove = useDeleteAccount();
+  const [open, setOpen] = React.useState(false);
+  const [password, setPassword] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function confirm() {
+    setError(null);
+    try {
+      await remove.mutateAsync(password);
+      router.replace("/login");
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.fields?.password ? err.fields.password : message(err),
+      );
+    }
+  }
+
+  return (
+    <section aria-labelledby="danger-heading" className="space-y-3 border-t border-line pt-4">
+      <h2 id="danger-heading" className="text-heading font-semibold">
+        Danger zone
+      </h2>
+      <p className="text-body text-ink-muted">
+        Delete your account and everything in it, including pictures. Download your data first if
+        you want to keep it.
+      </p>
+      <Button variant="destructive-ghost" onClick={() => setOpen(true)}>
+        Delete my account
+      </Button>
+      <TypedConfirm
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) {
+            setPassword("");
+            setError(null);
+          }
+        }}
+        title="Delete your account?"
+        description="All your data is deleted for good. This can't be undone."
+        word="DELETE"
+        actionLabel="Delete account"
+        loading={remove.isPending}
+        error={error}
+        onConfirm={() => void confirm()}
+      >
+        <Field label="Password">
+          {(control) => (
+            <Input
+              {...control}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          )}
+        </Field>
+      </TypedConfirm>
+    </section>
+  );
+}

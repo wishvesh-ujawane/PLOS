@@ -259,7 +259,7 @@ export async function readJsonBody(req: NextRequest, maxBytes: number): Promise<
 export async function readUploadedText(
   req: NextRequest,
   maxBytes: number,
-): Promise<{ name: string; text: string }> {
+): Promise<{ name: string; text: string; fields: Record<string, string> }> {
   if (!(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data")) {
     throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Upload the file as a form with a 'file' field.");
   }
@@ -279,9 +279,14 @@ export async function readUploadedText(
     });
   }
   if (file.size > maxBytes) throw new AppError("PAYLOAD_TOO_LARGE");
+  // The form's other text fields, e.g. a typed confirmation next to the file.
+  const fields: Record<string, string> = {};
+  for (const [key, value] of form.entries()) {
+    if (key !== "file" && typeof value === "string") fields[key] = value;
+  }
   try {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    return { name: file instanceof File ? file.name : "upload", text };
+    return { name: file instanceof File ? file.name : "upload", text, fields };
   } catch {
     throw new AppError("UNSUPPORTED_MEDIA_TYPE", "The file must be UTF-8 text.");
   }

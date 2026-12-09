@@ -69,6 +69,20 @@ export default function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
+          <CardTitle>Pillars</CardTitle>
+          <CardDescription>Rename the eight pillars and set their order.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/settings/pillars"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Edit pillars
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
           <CardTitle>Notifications</CardTitle>
           <CardDescription>Reminders by push and email, quiet hours and devices.</CardDescription>
         </CardHeader>
@@ -124,6 +138,50 @@ export default function SettingsPage() {
           />
         </CardContent>
       </Card>
+      {SECTION_LINKS.map((s) => (
+        <Card key={s.href}>
+          <CardHeader>
+            <CardTitle>{s.title}</CardTitle>
+            <CardDescription>{s.description}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href={s.href}
+              className="font-semibold text-accent underline-offset-4 hover:underline"
+            >
+              {s.link}
+            </Link>
+          </CardContent>
+        </Card>
+      ))}
     </div>
   );
 }
+
+/** The remaining DESIGN §14.13 sections. */
+const SECTION_LINKS = [
+  {
+    title: "Imports & mappings",
+    description: "Finance Clarity and planner imports, and your category mappings.",
+    href: "/finance?tab=imports",
+    link: "Open imports",
+  },
+  {
+    title: "AI usage",
+    description: "AI calls, tokens and cost by feature and month.",
+    href: "/settings/ai-usage",
+    link: "View AI usage",
+  },
+  {
+    title: "Diagnostics",
+    description: "Scheduled jobs, backups and failures.",
+    href: "/settings/diagnostics",
+    link: "Open diagnostics",
+  },
+  {
+    title: "Data & account",
+    description: "Export, restore, or delete your account.",
+    href: "/settings/data",
+    link: "Manage data",
+  },
+] as const;

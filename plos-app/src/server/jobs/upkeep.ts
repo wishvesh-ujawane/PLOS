@@ -1,13 +1,11 @@
 import "server-only";
+import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { expirePendingActions } from "@/server/approvals/service";
 import { expirePreviews } from "@/server/imports/service";
 import { runMemoryUpkeep } from "@/server/memory/retrieval";
 
-/**
- * Daily upkeep: the DATABASE §16 retention rules for the tables that exist so
- * far. Later phases add their tables here (rankings, notification logs).
- */
+/** Daily upkeep: every DATABASE §16 retention rule. */
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** The longest rate-limit window in API §11 is one day. */
@@ -51,6 +49,12 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
   const notificationLogs = await prisma.notificationLog.deleteMany({
     where: { createdAt: { lt: ago(180 * DAY_MS) } },
   });
+  // Calendar-day rules count IST days.
+  const monthAgo = toDbDate(addDays(todayIst(now), -30));
+  const rankings = await prisma.dailyRanking.deleteMany({ where: { date: { lt: monthAgo } } });
+  const rankingFeedback = await prisma.rankingFeedback.deleteMany({
+    where: { untilDate: { lt: monthAgo } },
+  });
 
   return {
     sessions: sessions.count,
@@ -65,5 +69,7 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     ...memories,
     aiUsage: aiUsage.count,
     notificationLogs: notificationLogs.count,
+    rankings: rankings.count,
+    rankingFeedback: rankingFeedback.count,
   };
 }

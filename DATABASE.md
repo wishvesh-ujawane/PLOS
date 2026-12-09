@@ -1014,7 +1014,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | Minimum storage | Raw import files are never stored. `import_batches.preview` is cleared once the import is applied or expires. `rate_limits` keys use hashed emails. `sessions.user_agent` is cut short. No IP addresses are stored |
 | No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text |
 | Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
-| Export | `/data/export` includes S1–S3 data but **excludes** every Secret column and `push_subscriptions` |
+| Export | `/data/export` includes S1–S3 data but **excludes** every Secret column: `sessions`, `password_reset_tokens`, `api_tokens` and `push_subscriptions` aren't exported, nor the short-lived `idempotency_keys` and `job_runs`; from `users` only the settings travel |
 | Files | Vision images: private bucket, path `{userId}/vision/{id}`; removed with the row and on account deletion |
 | Test data | Seeds and fixtures contain only made-up data. Production data is never copied into development or test databases |
 
