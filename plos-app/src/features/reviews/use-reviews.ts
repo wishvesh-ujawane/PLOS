@@ -11,7 +11,7 @@ export interface WeekMetric {
   key: string;
   label: string;
   value: string;
-  kind: "count" | "percent" | "money";
+  kind: "count" | "number" | "percent" | "money";
 }
 
 export interface PillarWeekStats {

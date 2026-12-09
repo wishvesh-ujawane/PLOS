@@ -5,6 +5,7 @@ import { PILLARS } from "@/lib/pillars";
 import { weekEndOf } from "@/lib/reviews";
 import { rangeFinance } from "@/server/finance/service";
 import { habitRangeStats } from "@/server/habits/service";
+import { rangeHealth } from "@/server/health/service";
 import { listEntries } from "@/server/journal/service";
 import { listPillars } from "@/server/pillars/service";
 import { taskRangeSummary } from "@/server/tasks/service";
@@ -16,7 +17,7 @@ import { taskRangeSummary } from "@/server/tasks/service";
  */
 const TITLE_LIMIT = 10;
 
-export type MetricKind = "count" | "percent" | "money";
+export type MetricKind = "count" | "number" | "percent" | "money";
 
 export interface WeekMetric {
   key: string;
@@ -65,7 +66,7 @@ export interface PillarExtra {
   sources: WeekSource[];
 }
 
-/** Module numbers per pillar (finance here; business and health join with their modules). */
+/** Module numbers per pillar. */
 export type PillarExtras = Partial<Record<PillarKey, PillarExtra>>;
 
 async function financeExtras(userId: string, from: string, to: string): Promise<PillarExtras> {
@@ -94,9 +95,39 @@ async function financeExtras(userId: string, from: string, to: string): Promise<
   };
 }
 
+/** Health averages for the week (FR-REV-02); nothing when nothing was logged. */
+async function healthExtras(userId: string, from: string, to: string): Promise<PillarExtras> {
+  const h = await rangeHealth(userId, from, to);
+  if (h.checkInDays === 0) return {};
+  const metrics: WeekMetric[] = [
+    { key: "check_in_days", label: "Check-in days", value: String(h.checkInDays), kind: "count" },
+    { key: "workout_days", label: "Workout days", value: String(h.workoutDays), kind: "count" },
+  ];
+  if (h.sleepAverage !== null) {
+    metrics.push({
+      key: "sleep_average",
+      label: "Average sleep (hrs)",
+      value: String(h.sleepAverage),
+      kind: "number",
+    });
+  }
+  if (h.stepsAverage !== null) {
+    metrics.push({
+      key: "steps_average",
+      label: "Average steps",
+      value: String(Math.round(h.stepsAverage)),
+      kind: "count",
+    });
+  }
+  return { HEALTH: { metrics, sources: [{ label: "Health", href: "/health" }] } };
+}
+
 /** Every module's extras for the range, merged per pillar. */
 async function moduleExtras(userId: string, from: string, to: string): Promise<PillarExtras> {
-  const parts = await Promise.all([financeExtras(userId, from, to)]);
+  const parts = await Promise.all([
+    financeExtras(userId, from, to),
+    healthExtras(userId, from, to),
+  ]);
   const merged: PillarExtras = {};
   for (const part of parts) {
     for (const [key, extra] of Object.entries(part) as Array<[PillarKey, PillarExtra]>) {

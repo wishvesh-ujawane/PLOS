@@ -36,9 +36,14 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.dailyEntry.deleteMany({ where: { userId } });
   await p.journal.deleteMany({ where: { userId } });
   await p.healthLog.deleteMany({ where: { userId } });
+  await p.medication.deleteMany({ where: { userId } });
+  await p.checkup.deleteMany({ where: { userId } });
+  await p.review.deleteMany({ where: { userId } });
   await p.learningItem.deleteMany({ where: { userId } });
   await p.inboxItem.deleteMany({ where: { userId } });
   await p.goal.deleteMany({ where: { userId } });
+  // After goals: a goal measured by a KPI can't outlive its business (goals CHECK).
+  await p.business.deleteMany({ where: { userId } });
   await p.project.deleteMany({ where: { userId } });
   await p.focus.deleteMany({ where: { userId } });
   await p.vision.deleteMany({ where: { userId } });

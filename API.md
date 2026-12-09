@@ -381,6 +381,11 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | `POST /api/checkups/:id/done` | Mark done; moves `nextDueOn` forward | `{ doneOn }` | `Checkup` |
 | `POST /api/health/coach` | AI health coach suggestions (wellness only; guardrails ARCHITECTURE §9.8) | — | `{ proposals: Approval[≤3], aiStatus }` |
 
+- **Check-in:** a field left out stays as it is; `null` clears it. Future days and values outside the plausible ranges (DATABASE §8.5) → `422`, nothing written. `CheckIn` = `{ date, sleepHours, steps, workoutMin, workoutType, weightKg, waterL, mood, energy, logged }`.
+- **Trends:** `days` defaults to 7; `streak` (days in a row with a workout, up to today or yesterday) is only returned for `WORKOUT_MIN`.
+- **Doses:** `scheduledFor` must be one of the medicine's times on a day up to today (`422` otherwise); recording again replaces the status, including `MISSED`. The hourly `doses` job writes `MISSED` 2 hours after an unrecorded time.
+- **Checkups:** without `nextDueOn`, it's last done + interval; changing either recomputes it. `done` sets `lastDoneOn` and moves `nextDueOn` on by the interval.
+
 ### 7.14 Relationships and learning
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|

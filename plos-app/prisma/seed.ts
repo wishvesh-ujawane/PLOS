@@ -68,6 +68,7 @@ async function wipeDemoUserData(userId: string) {
   await prisma.dailyEntry.deleteMany({ where: { userId } });
   await prisma.journal.deleteMany({ where: { userId } });
   await prisma.healthLog.deleteMany({ where: { userId } });
+  await prisma.checkup.deleteMany({ where: { userId } });
   await prisma.learningItem.deleteMany({ where: { userId } });
   await prisma.inboxItem.deleteMany({ where: { userId } });
   await prisma.goal.deleteMany({ where: { userId } });
@@ -438,34 +439,49 @@ async function main() {
 
   // 7. Health logs ────────────────────────────────────────────────────────────
   const healthLogs: Prisma.HealthLogCreateManyInput[] = [];
+  const round = (n: number, places: number) => Number(n.toFixed(places));
   for (let d = 0; d < 14; d++) {
     healthLogs.push({
       userId: user.id,
-      type: "STEPS",
+      metric: "STEPS",
       date: daysAgo(d),
       value: 5000 + Math.round(Math.random() * 6000),
-      unit: "steps",
     });
     healthLogs.push({
       userId: user.id,
-      type: "SLEEP",
+      metric: "SLEEP_HOURS",
       date: daysAgo(d),
-      value: 6 + Math.random() * 2.5,
-      unit: "hr",
+      value: round(6 + Math.random() * 2.5, 2),
     });
     healthLogs.push({
       userId: user.id,
-      type: "WATER",
+      metric: "WATER_L",
       date: daysAgo(d),
-      value: 1.5 + Math.random() * 1.5,
-      unit: "L",
+      value: round(1.5 + Math.random() * 1.5, 2),
     });
+    if (d % 2 === 0) {
+      healthLogs.push({
+        userId: user.id,
+        metric: "WORKOUT_MIN",
+        date: daysAgo(d),
+        value: 30,
+        workoutType: "Walk",
+      });
+    }
   }
-  healthLogs.push({ userId: user.id, type: "WEIGHT", date: daysAgo(0), value: 72.4, unit: "kg" });
-  healthLogs.push({ userId: user.id, type: "WEIGHT", date: daysAgo(7), value: 72.9, unit: "kg" });
-  healthLogs.push({ userId: user.id, type: "WEIGHT", date: daysAgo(14), value: 73.2, unit: "kg" });
+  healthLogs.push({ userId: user.id, metric: "WEIGHT_KG", date: daysAgo(0), value: 72.4 });
+  healthLogs.push({ userId: user.id, metric: "WEIGHT_KG", date: daysAgo(7), value: 72.9 });
   await prisma.healthLog.createMany({ data: healthLogs });
-  console.log(`   ✓ health    ${healthLogs.length} entries (steps + sleep + water + weight)`);
+  await prisma.checkup.create({
+    data: {
+      userId: user.id,
+      type: "Blood work",
+      intervalMonths: 12,
+      lastDoneOn: daysAgo(330),
+      nextDueOn: daysAgo(-35),
+    },
+  });
+  console.log(`   ✓ health    ${healthLogs.length} entries + 1 checkup (fake values)`);
 
   // 8. Learning items ─────────────────────────────────────────────────────────
   await prisma.learningItem.createMany({

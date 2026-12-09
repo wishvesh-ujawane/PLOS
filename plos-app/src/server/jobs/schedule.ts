@@ -40,6 +40,12 @@ export function nudgesKey(ctx: JobContext, userId: string): string {
   return `nudges:${userId}:${ctx.today}T${hour}`;
 }
 
+/** Hourly per user: unrecorded doses past 2 hours become MISSED (DATABASE §8.7). */
+export function dosesKey(ctx: JobContext, userId: string): string {
+  const hour = String(Math.floor(ctx.minutesIst / 60)).padStart(2, "0");
+  return `doses:${userId}:${ctx.today}T${hour}`;
+}
+
 /** The morning job (ranking, AI wording, brief) runs once per user and day, from 6:00 AM IST. */
 export const MORNING_FROM_MINUTES = 6 * 60;
 

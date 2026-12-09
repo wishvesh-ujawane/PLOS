@@ -1,11 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import { isAiConfigured } from "@/server/ai/gateway";
+import { markMissedDoses } from "@/server/health/medicines";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { refreshProfileAi } from "@/server/profile/ai";
 import { prepareWeeklyDraft } from "@/server/reviews/service";
 import { runMorning } from "./morning";
 import {
+  dosesKey,
   morningKey,
   nudgesKey,
   profileKey,
@@ -59,6 +61,12 @@ export const JOBS: readonly JobDefinition[] = [
         failed: r.failed.length,
       };
     },
+  },
+  {
+    name: "doses",
+    scope: "user",
+    key: dosesKey,
+    run: async (ctx, userId) => ({ missed: await markMissedDoses(userId, ctx.now) }),
   },
   {
     name: "morning",

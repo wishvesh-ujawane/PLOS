@@ -1,27 +1,89 @@
 /**
- * M8 — Health.
+ * M8 — Health (IMPLEMENTATION-PLAN 11.4, PRD J4 evening check-in, DESIGN §14.7):
+ * the check-in saves in one go and shows as a summary, trends pick it up, a
+ * medicine's dose is ticked and a checkup is marked done.
  */
-import { test, expect } from "../e2e/fixtures";
-import { prismaTest } from "../e2e/helpers/db";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "./fixtures";
 
 test.describe("M8 — Health", () => {
-  test("health page renders heading", async ({ authedPage }) => {
-    await authedPage.goto("/health");
-    await expect(authedPage.getByRole("heading", { name: "Health" })).toBeVisible();
+  test("evening check-in, trends, a dose and a checkup (J4)", async ({
+    authedPage: page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "desktop layout; the phone has its own test");
+    await page.goto("/health");
+    await expect(page.getByRole("heading", { level: 1, name: "Health" })).toBeVisible();
+    await expect(page.getByText("General wellness guidance, not medical advice.")).toBeVisible();
+
+    const checkIn = page.getByRole("region", { name: "Today's check-in" });
+    await checkIn.getByLabel("Sleep").fill("7.5");
+    await checkIn.getByLabel("Steps").fill("8000");
+    await checkIn.getByLabel("Workout", { exact: true }).fill("30");
+    await checkIn.getByLabel("Workout type").fill("Run");
+    await checkIn
+      .getByRole("group", { name: "Mood" })
+      .getByRole("radio", { name: "4 Good" })
+      .check({ force: true });
+    await checkIn
+      .getByRole("group", { name: "Energy" })
+      .getByRole("radio", { name: "3 OK" })
+      .check({ force: true });
+    await checkIn.getByRole("button", { name: "Save check-in" }).click();
+
+    const summary = checkIn.getByRole("list", { name: "Today's check-in" });
+    await expect(summary.getByText("Sleep 7.5 hrs")).toBeVisible();
+    await expect(summary.getByText("Workout 30 min (Run)")).toBeVisible();
+    await expect(summary.getByText("Mood 4/5")).toBeVisible();
+
+    await page.reload();
+    await expect(summary.getByText("8,000 steps")).toBeVisible();
+    await checkIn.getByRole("button", { name: "Edit" }).click();
+    await checkIn.getByLabel("Steps").fill("9500");
+    await checkIn.getByRole("button", { name: "Save check-in" }).click();
+    await expect(summary.getByText("9,500 steps")).toBeVisible();
+
+    const trends = page.getByRole("region", { name: "Trends" });
+    await expect(trends.getByText("7.5 hrs")).toBeVisible();
+    await trends.getByRole("tab", { name: "Workout" }).click();
+    await expect(trends.getByText("1 day", { exact: true })).toBeVisible();
+
+    const medicines = page.getByRole("region", { name: "Medicines" });
+    await medicines.getByRole("button", { name: "Add" }).click();
+    const medDialog = page.getByRole("dialog", { name: "Add a medicine" });
+    await medDialog.getByLabel("Name").fill("Vitamin D");
+    await medDialog.getByLabel("Dose as prescribed").fill("1 tablet");
+    await medDialog.getByLabel("Time 1").fill("08:00");
+    await medDialog.getByRole("button", { name: "Add medicine" }).click();
+    await expect(medDialog).toBeHidden();
+    const doses = medicines.getByRole("list", { name: "Today's doses" });
+    await doses.getByRole("button", { name: "Mark Vitamin D at 8:00 AM taken" }).click();
+    await expect(doses.getByText("Taken", { exact: true })).toBeVisible();
+
+    const checkups = page.getByRole("region", { name: "Checkups" });
+    await checkups.getByRole("button", { name: "Add" }).click();
+    const checkupDialog = page.getByRole("dialog", { name: "Add a checkup" });
+    await checkupDialog.getByLabel("Checkup").fill("Dental");
+    await checkupDialog.getByLabel("Repeats every (months)").fill("6");
+    await checkupDialog.getByRole("button", { name: "Add checkup" }).click();
+    await expect(checkupDialog).toBeHidden();
+    await checkups.getByRole("button", { name: "Mark Dental done today" }).click();
+    await expect(checkups.getByText(/Last done/)).toBeVisible();
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const blocking = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical",
+    );
+    expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
   });
 
-  test("can log a health entry via API", async ({ authedRequest, e2eUserId }) => {
-    const today = new Date().toISOString().slice(0, 10);
-    const res = await authedRequest.post("/api/health", {
-      data: { type: "STEPS", value: 8500, date: today },
-    });
-    expect(res.ok()).toBe(true);
-
-    const row = await prismaTest().healthLog.findFirst({
-      where: { userId: e2eUserId, type: "STEPS" },
-      orderBy: { date: "desc" },
-    });
-    expect(row).not.toBeNull();
-    expect(row?.value).toBe(8500);
+  test("check-in on a phone @mobile", async ({ authedPage: page }) => {
+    await page.goto("/health");
+    const checkIn = page.getByRole("region", { name: "Today's check-in" });
+    await checkIn.getByLabel("Sleep").fill("6");
+    await checkIn.getByRole("button", { name: "Save check-in" }).click();
+    await expect(checkIn.getByText("Sleep 6 hrs")).toBeVisible();
   });
 });

@@ -88,15 +88,6 @@ enum GoalHorizon {
   LONG
 }
 
-enum HealthType {
-  STEPS
-  SLEEP
-  WATER
-  WORKOUT
-  WEIGHT
-  MOOD
-}
-
 enum LearningType {
   COURSE
   BOOK
@@ -346,25 +337,28 @@ model User {
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
 
-  projects       Project[]
-  tasks          Task[]
-  habits         Habit[]
-  habitLogs      HabitLog[]
-  journals       Journal[]
-  dailyEntries   DailyEntry[]
-  focuses        Focus[]
-  visions        Vision[]
-  goals          Goal[]
-  inboxItems     InboxItem[]
-  healthLogs     HealthLog[]
-  learningItems  LearningItem[]
-  timeBlocks     TimeBlock[]
-  templateBlocks TemplateBlock[]
-  backlogItems   BacklogItem[]
-  chatSessions   ChatSession[]
-  chatMessages   ChatMessage[]
-  aiMemories     AiMemory[]
-  nudges         Nudge[]
+  projects        Project[]
+  tasks           Task[]
+  habits          Habit[]
+  habitLogs       HabitLog[]
+  journals        Journal[]
+  dailyEntries    DailyEntry[]
+  focuses         Focus[]
+  visions         Vision[]
+  goals           Goal[]
+  inboxItems      InboxItem[]
+  healthLogs      HealthLog[]
+  medications     Medication[]
+  medicationDoses MedicationDose[]
+  checkups        Checkup[]
+  learningItems   LearningItem[]
+  timeBlocks      TimeBlock[]
+  templateBlocks  TemplateBlock[]
+  backlogItems    BacklogItem[]
+  chatSessions    ChatSession[]
+  chatMessages    ChatMessage[]
+  aiMemories      AiMemory[]
+  nudges          Nudge[]
 
   financeCategories   FinanceCategory[]
   financeAliases      FinanceCategoryAlias[]
@@ -759,19 +753,23 @@ model InboxItem {
 
 // --- Health -------------------------------------------------------------------
 
+/// One value per metric, day and source; the check-in updates it in place (DATABASE §8.5).
 model HealthLog {
-  id        String     @id @default(cuid())
-  userId    String
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      HealthType
-  date      DateTime   @db.Date
-  value     Float // steps count, hours of sleep, liters of water, kg of weight, etc.
-  unit      String? // "steps" | "hr" | "L" | "kg" | "min"
-  note      String?
-  createdAt DateTime   @default(now())
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  date        DateTime     @db.Date
+  metric      HealthMetric
+  value       Decimal      @db.Decimal(8, 2)
+  workoutType String?      @map("workout_type")
+  source      DataSource   @default(MANUAL)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, type, date])
-  @@index([userId, date(sort: Desc)])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, metric, source])
+  @@index([userId, metric, date])
+  @@map("health_logs")
 }
 
 // --- Learning -----------------------------------------------------------------
@@ -1758,4 +1756,79 @@ model KpiEntry {
   @@unique([kpiId, weekStart])
   @@index([userId])
   @@map("kpi_entries")
+}
+
+// ── Health (PRD §7.11, DATABASE §8.5–8.8, Phase 11.4) ───────────────────────
+
+enum DataSource {
+  MANUAL
+  /// Reserved for future wearable sync (FR-HLT-08).
+  DEVICE
+}
+
+enum DoseStatus {
+  TAKEN
+  SKIPPED
+  MISSED
+}
+
+model Medication {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  name       String
+  /// Free text as prescribed; PLOS never calculates or suggests doses.
+  dose       String
+  /// Times of day, minutes from midnight (IST).
+  timesMin   Int[]     @map("times_min") @db.SmallInt
+  /// ISO weekdays 1–7; empty = daily.
+  daysOfWeek Int[]     @default([]) @map("days_of_week") @db.SmallInt
+  startDate  DateTime  @map("start_date") @db.Date
+  endDate    DateTime? @map("end_date") @db.Date
+  active     Boolean   @default(true)
+  notes      String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doses MedicationDose[]
+
+  @@index([userId], map: "medications_active_idx", where: raw("active"))
+  @@map("medications")
+}
+
+model MedicationDose {
+  id           String     @id @default(cuid())
+  userId       String     @map("user_id")
+  medicationId String     @map("medication_id")
+  scheduledFor DateTime   @map("scheduled_for") @db.Timestamptz(3)
+  /// TAKEN/SKIPPED by the owner; MISSED written by the tick 2 h after the time.
+  status       DoseStatus
+  recordedAt   DateTime   @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@unique([medicationId, scheduledFor])
+  @@index([userId, scheduledFor])
+  @@map("medication_doses")
+}
+
+model Checkup {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  /// e.g. "Blood work".
+  type           String
+  intervalMonths Int?      @map("interval_months") @db.SmallInt
+  lastDoneOn     DateTime? @map("last_done_on") @db.Date
+  /// From last done + interval when both are set; can be edited.
+  nextDueOn      DateTime? @map("next_due_on") @db.Date
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, nextDueOn])
+  @@map("checkups")
 }
