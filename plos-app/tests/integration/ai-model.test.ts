@@ -2,6 +2,7 @@ import { NextRequest, type NextResponse } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GET as modelGet, PUT as modelPut } from "@/app/api/ai/model/route";
 import { prisma } from "@/lib/db";
+import { env } from "@/lib/env";
 import { complete, defaultModel, setAiProviderForTesting } from "@/server/ai/gateway";
 import { setFakeResponder } from "@/server/ai/providers/fake";
 import { AiError, type AiProvider, type ProviderRequest } from "@/server/ai/types";
@@ -97,13 +98,21 @@ describe("Settings → AI model (F1)", () => {
       },
     };
     setAiProviderForTesting(provider);
+    // The saved model only overrides AI_MODEL, which must be set (ADL #49).
+    const serverDefault = env.AI_MODEL;
+    env.AI_MODEL = "@test-provider/server-default";
     await prisma.user.update({ where: { id: userId }, data: { aiModel: SLUG } });
-    await complete({
-      feature: "chat",
-      size: "small",
-      userId,
-      messages: [{ role: "user", content: "Hi" }],
-    });
+    try {
+      await complete({
+        feature: "chat",
+        size: "small",
+        userId,
+        messages: [{ role: "user", content: "Hi" }],
+      });
+    } finally {
+      if (serverDefault === undefined) delete env.AI_MODEL;
+      else env.AI_MODEL = serverDefault;
+    }
     expect(seen).toEqual([SLUG]);
     const row = await prisma.aiUsage.findFirstOrThrow({ where: { userId, feature: "chat" } });
     expect(row.model).toBe(SLUG);
