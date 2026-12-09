@@ -111,6 +111,9 @@ export function oldestFirst(data: InfiniteData<MessagePage> | undefined): ChatMe
 
 export interface LiveReply {
   userText: string | null;
+  /** Ids from the first stream event; the live bubbles hide once the history has them. */
+  userMessageId: string | null;
+  assistantMessageId: string | null;
   text: string;
   tool: string | null;
   streaming: boolean;
@@ -118,7 +121,15 @@ export interface LiveReply {
   sendError: { code: string; message: string; text: string | null } | null;
 }
 
-const IDLE: LiveReply = { userText: null, text: "", tool: null, streaming: false, sendError: null };
+const IDLE: LiveReply = {
+  userText: null,
+  userMessageId: null,
+  assistantMessageId: null,
+  text: "",
+  tool: null,
+  streaming: false,
+  sendError: null,
+};
 
 /**
  * Sends a message (or retries a failed reply) and follows the streamed reply
@@ -141,6 +152,13 @@ export function useChatStream(sessionId: string | null) {
           const d = (data ?? {}) as Record<string, unknown>;
           setLive((cur) => {
             switch (event) {
+              case "message":
+                return {
+                  ...cur,
+                  userMessageId: typeof d.userMessageId === "string" ? d.userMessageId : null,
+                  assistantMessageId:
+                    typeof d.assistantMessageId === "string" ? d.assistantMessageId : null,
+                };
               case "token":
                 return { ...cur, text: cur.text + String(d.text ?? ""), tool: null };
               case "tool":

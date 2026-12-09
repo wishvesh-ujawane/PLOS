@@ -58,16 +58,19 @@ test.describe("Chat", () => {
     const input = page.getByLabel("Message");
     await input.fill("[fake:fail] plan my afternoon");
     await input.press("Enter");
-    await expect(page.getByText("AI is paused. Your message is saved.")).toBeVisible();
-    await expect(page.getByText("[fake:fail] plan my afternoon").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
-    await page.getByRole("button", { name: "Retry" }).click();
-    await expect(page.getByText("AI is paused. Your message is saved.")).toBeVisible();
-    await expect(page.getByText("[fake:fail] plan my afternoon")).toHaveCount(2);
+    const conversation = page.getByRole("region", { name: "Conversation" });
+    await expect(conversation.getByText("AI is paused. Your message is saved.")).toBeVisible();
+    // The chat's title and the message itself.
+    await expect(conversation.getByText("[fake:fail] plan my afternoon")).toHaveCount(2);
+    await conversation.getByRole("button", { name: "Retry" }).click();
+    await expect(conversation.getByText("AI is paused. Your message is saved.")).toBeVisible();
+    // Retrying doesn't add a second copy of the message.
+    await expect(conversation.getByText("[fake:fail] plan my afternoon")).toHaveCount(2);
   });
 });
 
-test("chat on a phone @mobile", async ({ authedPage: page }) => {
+test("chat on a phone @mobile", async ({ authedPage: page, isMobile }) => {
+  test.skip(!isMobile, "phone layout");
   await page.goto("/chat");
   await page.getByRole("button", { name: "New chat" }).first().click();
   const input = page.getByLabel("Message");
@@ -76,6 +79,6 @@ test("chat on a phone @mobile", async ({ authedPage: page }) => {
   await expect(page.getByText("(Fake AI) You said: Hello there")).toBeVisible();
   await page.getByRole("button", { name: "Chats" }).click();
   const sheet = page.getByRole("dialog", { name: "Chats" });
-  await expect(sheet.getByRole("button", { name: "Hello there" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Hello there", exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
 });

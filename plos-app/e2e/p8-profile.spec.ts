@@ -29,6 +29,17 @@ test.describe("About me", () => {
     ).toBeVisible();
     await expect(basics.getByText(/^Latest life event: Our second child was born/)).toBeVisible();
 
+    // The life event makes the (fake) AI rewrite Basics after the response (FR-PRF-06).
+    await expect(async () => {
+      await page.reload();
+      await expect(
+        page.getByRole("region", { name: "Basics" }).getByText(/^You keep basics in view/),
+      ).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await expect(
+      page.getByRole("region", { name: "Basics" }).getByText(/^Updated by AI/),
+    ).toBeVisible();
+
     const notes = basics.getByLabel("My notes");
     await notes.fill("Two kids now; mornings are for school runs.");
     await basics.getByRole("heading", { name: "Basics" }).click();
@@ -54,9 +65,15 @@ test.describe("About me", () => {
     await expect(basicsAgain.getByText("Saved")).toBeVisible();
     await basicsAgain.getByRole("button", { name: "History of 'Basics'" }).click();
     const panel = page.getByRole("dialog", { name: "History: Basics" });
-    await expect(panel.getByRole("listitem")).toHaveCount(2);
-    await panel.getByRole("button", { name: "Restore this version" }).click();
-    await expect(page.getByText("Restored version 2")).toBeVisible();
+    // Newest first: your second notes, your first notes, the AI summary.
+    await expect(panel.getByRole("listitem")).toHaveCount(3);
+    await expect(panel.getByText(/^Written from your latest facts and notes\./)).toBeVisible();
+    await panel
+      .getByRole("listitem")
+      .nth(1)
+      .getByRole("button", { name: "Restore this version" })
+      .click();
+    await expect(page.getByText("Restored version 3")).toBeVisible();
     await expect(page.getByRole("region", { name: "Basics" }).getByLabel("My notes")).toHaveValue(
       "Two kids now; mornings are for school runs.",
     );

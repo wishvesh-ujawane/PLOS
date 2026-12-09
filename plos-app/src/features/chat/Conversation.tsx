@@ -29,6 +29,11 @@ export function Conversation({ session }: { session: ChatSession }) {
   const { update } = useSessionMutations();
   const bottom = React.useRef<HTMLDivElement>(null);
   const list = oldestFirst(messages.data);
+  const shown = new Set(list.map((m) => m.id));
+  const liveUser =
+    live.streaming && live.userText && !(live.userMessageId && shown.has(live.userMessageId));
+  const liveReply =
+    live.streaming && !(live.assistantMessageId && shown.has(live.assistantMessageId));
   const last = list.at(-1);
   const lastFailed = last?.role === "ASSISTANT" && last.errorCode ? last : undefined;
 
@@ -92,8 +97,8 @@ export function Conversation({ session }: { session: ChatSession }) {
               </>
             )}
           </QueryRegion>
-          {live.userText && live.streaming ? <UserBubble text={live.userText} /> : null}
-          {live.streaming ? (
+          {liveUser && live.userText ? <UserBubble text={live.userText} /> : null}
+          {liveReply ? (
             <div className="max-w-[72ch]">
               {live.text ? <AiText text={live.text} /> : null}
               <p className="mt-1 flex items-center gap-2 text-small text-ink-muted">
