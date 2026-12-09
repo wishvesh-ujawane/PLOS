@@ -68,6 +68,11 @@ export async function wipeUserData(userId: string): Promise<void> {
   await p.aiMemory.deleteMany({ where: { userId } });
   await p.aiAction.deleteMany({ where: { userId } });
   await p.rateLimit.deleteMany({ where: { key: { startsWith: "chat:" } } });
+  // Phase 12: notification settings, devices and the delivery log.
+  await p.notificationPref.deleteMany({ where: { userId } });
+  await p.pushSubscription.deleteMany({ where: { userId } });
+  await p.notificationLog.deleteMany({ where: { userId } });
+  await p.rateLimit.deleteMany({ where: { key: { startsWith: "notify-test:" } } });
   // Phase 11: a Life-Board import or the routine step changes pillars and settings.
   await p.pillar.updateMany({
     where: { userId },

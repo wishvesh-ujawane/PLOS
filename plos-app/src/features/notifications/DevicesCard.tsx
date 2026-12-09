@@ -115,7 +115,9 @@ export function DevicesCard() {
             : "Test notification sent"
           : r.status === "SKIPPED"
             ? "No active device to send to"
-            : "Couldn't send the test. Check the device's status.",
+            : body.channel === "EMAIL"
+              ? "Couldn't send the test email. Try again later."
+              : "Couldn't send the test. Check the device's status.",
       );
     } catch (err) {
       notify(message(err, "Couldn't send the test. Try again."));
