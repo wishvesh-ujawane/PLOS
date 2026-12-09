@@ -789,7 +789,7 @@ Two panes on desktop (sessions list + conversation). The conversation is at read
   - "Create token": a dialog (name, scope, allowed origin). The token is shown **once**, with Copy and a notice that it won't be shown again.
   - Planner sync status: last sync time + result chip.
 - **AI usage:** read-only table of usage by feature and month (no budget controls).
-- **Memory:** a searchable list with filter chips; each row shows its source link and actions Pin / Edit / Delete / "Never remember this".
+- **Memory:** a searchable list with filter chips; each row shows its source link and actions Pin / Edit / Delete / "Never remember this". "Add a memory" (primary) in the header, and a "Let AI learn from journal" switch (off by default) above the list.
 - **Danger zone** (Account): separated by a divider at the end; uses Destructive ghost buttons that open typed-confirmation dialogs.
 
 ### 14.14 Onboarding (`/onboarding`) and Auth

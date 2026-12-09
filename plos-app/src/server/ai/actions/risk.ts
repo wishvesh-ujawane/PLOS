@@ -54,9 +54,9 @@ const UNDOABLE = new Set([
   "business.step",
 ]);
 
-const MONEY =
+export const MONEY =
   /(₹|\b(rs\.?|inr|rupees?|spend|spent|spending|buy|purchase|pay|paid|payment|invest(ment|ing)?|sip|mutual funds?|stocks?|shares?|equity|loans?|emi|borrow(ing)?|lend(ing)?|credit cards?|debt|insurance|premium|budget|salary|bank)\b)/i;
-const MEDICAL =
+export const MEDICAL =
   /\b(medicines?|medications?|tablets?|doses?|dosage|pills?|doctor|symptoms?|diagnos\w*|labs?|blood tests?|reports?|prescriptions?|\d+\s?mg|hospital|therapy|clinic|surgery)\b/i;
 
 export interface RiskInput {

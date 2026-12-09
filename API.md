@@ -413,10 +413,12 @@ Rate limit (§11) is applied before the model is called.
 | `POST /api/ai-actions/:id/reject` | Reject | — | `{ action }` |
 | `POST /api/ai-actions/:id/undo` | Undo a Tier-1 action within its window | — | `{ action }`; `409` if the window has passed or the owner edited the target |
 | `POST /api/ai-actions/bulk` | Bulk decision | `{ ids (≤50), decision: "APPROVE"\|"REJECT" }` | `{ results: [{ id, ok, errorCode? }] }` (each item handled separately) |
-| `GET /api/memories` | Search / filter | `?q&pillarId&kind&status&sourceType&cursor&limit` (pinned, then `updatedAt` desc) | `Memory[]` |
+| `GET /api/memories` | Search / filter | `?q&pillarId&kind&status&sourceType&cursor&limit` (pinned, then `updatedAt` desc). Without `status`, REJECTED ("never remember") memories are left out | `Memory[]` |
 | `POST /api/memories` | Add a memory by hand | `{ content, kind, pillarId?, salience?, pinned? }` | `201 Memory` (source MANUAL, ACTIVE) |
 | `PATCH /api/memories/:id` · `DELETE /api/memories/:id` | Edit / pin / delete | `{ content?, kind?, pillarId?, salience?, pinned? }` | `Memory` / `null` |
-| `POST /api/memories/:id/approve` · `POST /api/memories/:id/reject` | Decide a pending memory; `reject` also means "Never remember this" | — | `Memory` |
+| `POST /api/memories/:id/approve` · `POST /api/memories/:id/reject` | Decide a pending memory; `reject` also means "Never remember this" and works on ACTIVE memories too | — | `Memory` |
+
+Pending memories appear in `GET /api/approvals` as `kind: "MEMORY"`, `type: "memory.create"`. They are decided through the memory endpoints (edit first with `PATCH`, then approve); `ai-actions/bulk` takes AI action ids only.
 
 ### 7.17 Notifications, push and tokens
 | Method & path | Purpose | Request | Response |

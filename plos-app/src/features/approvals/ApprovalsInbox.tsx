@@ -15,6 +15,8 @@ import { diffDays, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
 import {
   APPROVALS_KEY,
+  decisionUrl,
+  editableField,
   eyebrowFor,
   sourceLabel,
   useApprovals,
@@ -46,7 +48,9 @@ export function ApprovalsInbox() {
   const [editing, setEditing] = React.useState<Approval | null>(null);
   const [editTitle, setEditTitle] = React.useState("");
   const [editError, setEditError] = React.useState<string | undefined>();
-  const pendingRejects = React.useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const pendingRejects = React.useRef(
+    new Map<string, { approval: Approval; timer: ReturnType<typeof setTimeout> }>(),
+  );
 
   const refresh = React.useCallback(
     () => client.invalidateQueries({ queryKey: APPROVALS_KEY }),
@@ -64,14 +68,14 @@ export function ApprovalsInbox() {
     });
 
   const sendReject = React.useCallback(
-    async (id: string) => {
-      pendingRejects.current.delete(id);
+    async (a: Approval) => {
+      pendingRejects.current.delete(a.id);
       try {
-        await apiFetch(`/api/ai-actions/${id}/reject`, { method: "POST" });
+        await apiFetch(decisionUrl(a, "reject"), { method: "POST" });
       } catch (err) {
         if (!(err instanceof ApiError && err.status === 409)) {
           setError("Couldn't reject a proposal. It's back in the list. Try again.");
-          setHidden((cur) => new Set([...cur].filter((x) => x !== id)));
+          setHidden((cur) => new Set([...cur].filter((x) => x !== a.id)));
         }
       } finally {
         void refresh();
@@ -84,9 +88,9 @@ export function ApprovalsInbox() {
   React.useEffect(() => {
     const pending = pendingRejects.current;
     return () => {
-      for (const [id, timer] of pending) {
+      for (const { approval, timer } of pending.values()) {
         clearTimeout(timer);
-        void apiFetch(`/api/ai-actions/${id}/reject`, { method: "POST" }).catch(() => {});
+        void apiFetch(decisionUrl(approval, "reject"), { method: "POST" }).catch(() => {});
       }
       pending.clear();
     };
@@ -96,13 +100,24 @@ export function ApprovalsInbox() {
     setError(null);
     setBusyFor(a.id, true);
     try {
-      await apiFetch(`/api/ai-actions/${a.id}/approve`, {
-        method: "POST",
-        body: editedPayload ? { editedPayload } : {},
-      });
+      if (a.kind === "MEMORY") {
+        // A memory is edited first, then approved (API §7.16).
+        if (editedPayload) {
+          await apiFetch(`/api/memories/${a.id}`, {
+            method: "PATCH",
+            body: { content: editedPayload.content },
+          });
+        }
+        await apiFetch(decisionUrl(a, "approve"), { method: "POST" });
+      } else {
+        await apiFetch(decisionUrl(a, "approve"), {
+          method: "POST",
+          body: editedPayload ? { editedPayload } : {},
+        });
+      }
       hide([a.id]);
       notify(`Approved: ${a.title}`);
-      await client.invalidateQueries({ queryKey: ["tasks"] });
+      await client.invalidateQueries({ queryKey: [a.kind === "MEMORY" ? "memories" : "tasks"] });
       void refresh();
       return true;
     } catch (err) {
@@ -121,13 +136,13 @@ export function ApprovalsInbox() {
   function reject(a: Approval) {
     setError(null);
     hide([a.id]);
-    pendingRejects.current.set(
-      a.id,
-      setTimeout(() => void sendReject(a.id), REJECT_UNDO_MS),
-    );
+    pendingRejects.current.set(a.id, {
+      approval: a,
+      timer: setTimeout(() => void sendReject(a), REJECT_UNDO_MS),
+    });
     notifyUndo(`Rejected: ${a.title}`, () => {
-      const timer = pendingRejects.current.get(a.id);
-      if (timer) clearTimeout(timer);
+      const pending = pendingRejects.current.get(a.id);
+      if (pending) clearTimeout(pending.timer);
       pendingRejects.current.delete(a.id);
       show([a.id]);
     });
@@ -136,13 +151,30 @@ export function ApprovalsInbox() {
   async function bulk(decision: "APPROVE" | "REJECT") {
     const ids = [...selected];
     if (ids.length === 0) return;
+    const items = (approvals.data?.items ?? []).filter((a) => selected.has(a.id));
+    const actionIds = items.filter((a) => a.kind === "ACTION").map((a) => a.id);
+    const memories = items.filter((a) => a.kind === "MEMORY");
     setError(null);
     hide(ids);
     try {
-      const { results } = await apiFetch<{ results: Array<{ id: string; ok: boolean }> }>(
-        "/api/ai-actions/bulk",
-        { method: "POST", body: { ids, decision } },
-      );
+      const results: Array<{ id: string; ok: boolean }> = [];
+      if (actionIds.length > 0) {
+        const r = await apiFetch<{ results: Array<{ id: string; ok: boolean }> }>(
+          "/api/ai-actions/bulk",
+          { method: "POST", body: { ids: actionIds, decision } },
+        );
+        results.push(...r.results);
+      }
+      // Memories have no bulk endpoint: each is decided on its own (API §7.16).
+      for (const m of memories) {
+        const ok = await apiFetch(decisionUrl(m, decision === "APPROVE" ? "approve" : "reject"), {
+          method: "POST",
+        }).then(
+          () => true,
+          () => false,
+        );
+        results.push({ id: m.id, ok });
+      }
       const failed = results.filter((r) => !r.ok).map((r) => r.id);
       show(failed);
       notify(`${decision === "APPROVE" ? "Approved" : "Rejected"} ${ids.length - failed.length}`);
@@ -154,6 +186,7 @@ export function ApprovalsInbox() {
       setSelected(new Set());
       setSelecting(false);
       await client.invalidateQueries({ queryKey: ["tasks"] });
+      await client.invalidateQueries({ queryKey: ["memories"] });
       void refresh();
     }
   }
@@ -242,10 +275,10 @@ export function ApprovalsInbox() {
                       }
                       onApprove={() => void approve(a)}
                       onEdit={
-                        typeof a.proposal.title === "string"
+                        typeof a.proposal[editableField(a)] === "string"
                           ? () => {
                               setEditing(a);
-                              setEditTitle(String(a.proposal.title));
+                              setEditTitle(String(a.proposal[editableField(a)]));
                               setEditError(undefined);
                             }
                           : undefined
@@ -263,7 +296,7 @@ export function ApprovalsInbox() {
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
         title="Edit and approve"
-        dirty={editing !== null && editTitle !== String(editing.proposal.title)}
+        dirty={editing !== null && editTitle !== String(editing.proposal[editableField(editing)])}
         footer={
           <>
             <Button variant="secondary" onClick={() => setEditing(null)}>
@@ -274,10 +307,13 @@ export function ApprovalsInbox() {
               onClick={async () => {
                 if (!editing) return;
                 if (!editTitle.trim()) {
-                  setEditError("Enter a title.");
+                  setEditError(editing.kind === "MEMORY" ? "Write the memory." : "Enter a title.");
                   return;
                 }
-                const ok = await approve(editing, { ...editing.proposal, title: editTitle.trim() });
+                const ok = await approve(editing, {
+                  ...editing.proposal,
+                  [editableField(editing)]: editTitle.trim(),
+                });
                 if (ok) setEditing(null);
               }}
             >
@@ -286,12 +322,12 @@ export function ApprovalsInbox() {
           </>
         }
       >
-        <Field label="Title" error={editError}>
+        <Field label={editing?.kind === "MEMORY" ? "Memory" : "Title"} error={editError}>
           {(p) => (
             <Input
               {...p}
               value={editTitle}
-              maxLength={200}
+              maxLength={editing?.kind === "MEMORY" ? 500 : 200}
               onChange={(e) => setEditTitle(e.target.value)}
             />
           )}

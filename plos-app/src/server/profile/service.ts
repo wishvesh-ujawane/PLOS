@@ -249,9 +249,7 @@ export function refreshProfile(): { aiStatus: "FALLBACK" } {
 }
 
 /** Section summaries and owner notes for AI context (FR-PRF-07); empty sections are left out. */
-export async function profileForContext(
-  userId: string,
-): Promise<
+export async function profileForContext(userId: string): Promise<
   Array<{
     title: string;
     pillarKey: string | null;

@@ -2,11 +2,11 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { expirePendingActions } from "@/server/approvals/service";
 import { expirePreviews } from "@/server/imports/service";
+import { runMemoryUpkeep } from "@/server/memory/retrieval";
 
 /**
  * Daily upkeep: the DATABASE §16 retention rules for the tables that exist so
- * far. Later phases add their tables here (import previews, memories, rankings,
- * notification logs, AI usage).
+ * far. Later phases add their tables here (rankings, notification logs).
  */
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -44,6 +44,10 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     where: { startedAt: { lt: ago(180 * DAY_MS) } },
   });
   const importPreviews = await expirePreviews(now);
+  const memories = await runMemoryUpkeep(now);
+  const aiUsage = await prisma.aiUsage.deleteMany({
+    where: { createdAt: { lt: ago(180 * DAY_MS) } },
+  });
 
   return {
     sessions: sessions.count,
@@ -55,5 +59,7 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     aiActionsDeleted: aiActionsDeleted.count,
     jobRuns: jobRuns.count,
     importPreviews,
+    ...memories,
+    aiUsage: aiUsage.count,
   };
 }

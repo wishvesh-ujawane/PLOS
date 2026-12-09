@@ -5,7 +5,7 @@ import { apiFetchList } from "@/lib/query";
 
 export interface Approval {
   id: string;
-  kind: "ACTION";
+  kind: "ACTION" | "MEMORY";
   type: string;
   approvalType: "TASK" | "GOAL" | "MEMORY" | "MONEY" | "HEALTH" | "PEOPLE" | "PLANNING";
   title: string;
@@ -60,4 +60,16 @@ const EYEBROWS: Record<Approval["approvalType"], string> = {
 
 export function eyebrowFor(a: Approval): string {
   return EYEBROWS[a.approvalType];
+}
+
+/** Endpoints for one approval: AI actions and pending memories are decided separately (API §7.16). */
+export function decisionUrl(a: Pick<Approval, "id" | "kind">, decision: "approve" | "reject") {
+  return a.kind === "MEMORY"
+    ? `/api/memories/${a.id}/${decision}`
+    : `/api/ai-actions/${a.id}/${decision}`;
+}
+
+/** The text the owner can edit before approving: a memory's content or an action's title. */
+export function editableField(a: Pick<Approval, "kind">): "content" | "title" {
+  return a.kind === "MEMORY" ? "content" : "title";
 }

@@ -5,6 +5,8 @@ import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { getAction, type ApprovalType } from "@/server/ai/actions/registry";
 import { assessTier } from "@/server/ai/actions/risk";
+import { sourceLink } from "@/server/ai/sources";
+import { pendingMemories, type MemoryDto } from "@/server/memory/service";
 
 /**
  * AI action log and approvals (PRD §8.4, ARCHITECTURE §9.5, API §7.16).
@@ -37,7 +39,7 @@ export interface ActionDto {
 
 export interface ApprovalDto {
   id: string;
-  kind: "ACTION";
+  kind: "ACTION" | "MEMORY";
   type: string;
   approvalType: ApprovalType;
   title: string;
@@ -48,15 +50,8 @@ export interface ApprovalDto {
   createdAt: string;
 }
 
-const SOURCE_LINKS: Partial<Record<SourceType, string>> = {
-  CHAT_MESSAGE: "/chat",
-  JOURNAL: "/journal",
-  DAILY_ENTRY: "/board",
-  REVIEW: "/reviews/weekly",
-};
-
 function sourceOf(a: AiAction): ActionDto["source"] {
-  return { type: a.sourceType, id: a.sourceId, link: SOURCE_LINKS[a.sourceType] ?? null };
+  return { type: a.sourceType, id: a.sourceId, link: sourceLink(a.sourceType) };
 }
 
 export function toActionDto(a: AiAction): ActionDto {
@@ -171,6 +166,24 @@ export async function getActionDetail(userId: string, id: string): Promise<Actio
   return toActionDto(await ownedAction(userId, id));
 }
 
+function memoryApproval(m: MemoryDto, now: Date): ApprovalDto {
+  return {
+    id: m.id,
+    kind: "MEMORY",
+    type: "memory.create",
+    approvalType: "MEMORY",
+    title: m.content,
+    proposal: { content: m.content, kind: m.kind, pillarKey: m.pillarKey },
+    reason:
+      m.sensitivity === "SENSITIVE"
+        ? "It's about health or money, so PLOS asks before remembering it."
+        : "It's about your private life or other people, so PLOS asks before remembering it.",
+    source: m.source,
+    expiresAt: m.expiresAt ?? now.toISOString(),
+    createdAt: m.createdAt,
+  };
+}
+
 export async function listApprovals(
   userId: string,
   options: { type?: ApprovalType; cursor?: string; limit?: number },
@@ -184,13 +197,13 @@ export async function listApprovals(
     expiresAt: { gt: now },
     NOT: { type: { startsWith: "planning." } },
   };
-  const rows = await prisma.aiAction.findMany({
-    where,
-    orderBy: [{ expiresAt: "asc" }, { id: "asc" }],
-  });
-  const all = rows
-    .map(toApprovalDto)
-    .filter((a) => !options.type || a.approvalType === options.type);
+  const [rows, memories] = await Promise.all([
+    prisma.aiAction.findMany({ where, orderBy: [{ expiresAt: "asc" }, { id: "asc" }] }),
+    pendingMemories(userId, now),
+  ]);
+  const all = [...rows.map(toApprovalDto), ...memories.map((m) => memoryApproval(m, now))]
+    .filter((a) => !options.type || a.approvalType === options.type)
+    .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt) || a.id.localeCompare(b.id));
   const start = options.cursor ? all.findIndex((a) => a.id === options.cursor) + 1 : 0;
   const items = all.slice(start, start + limit);
   const nextCursor = start + limit < all.length ? (items.at(-1)?.id ?? null) : null;

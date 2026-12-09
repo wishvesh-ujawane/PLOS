@@ -530,14 +530,15 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Removed actions:** `log_expense` / `log_income` are removed from the registry (D4).
 
 ### 9.6 Memory
-- **Extraction** runs in `after()` following a chat turn, a review finalisation, a profile import, and journal saves (only when the "Let AI learn from journal" setting is on).
-- The small model proposes `{ kind, pillar, content, salience, sensitivity, evidence }[]`.
+- **Extraction** runs in `after()` following a chat turn, a review finalisation, a profile import, and journal saves (only when the "Let AI learn from journal" setting is on; at most once per entry every 30 minutes, and only for entries of 200+ characters, because the journal autosaves).
+- The small model proposes `{ kind, pillar, content, salience, sensitivity, evidence }[]` (at most 5), given the most salient known memories so it doesn't repeat them.
 - **Server-side handling:**
   1. Blocked patterns are dropped.
-  2. Near-duplicates (normalised text match, same kind and pillar) update the existing memory.
-  3. `NORMAL` → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval.
+  2. Near-duplicates (normalised text or ≥80% word overlap, same kind and pillar) update the existing memory.
+  3. `NORMAL` → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval for 7 days. Pending memories live in `ai_memories` (not `ai_actions`) and are decided through the memory endpoints (API §7.16).
 - **Sensitivity is assigned by code rules** (health, money, other people's details → at least PERSONAL/SENSITIVE), and the model's own label can only make it stricter, never looser.
 - **Retrieval:** structured query (pinned, pillar, salience, recency). Vector search is Future (pgvector), added only if memory volume makes structured retrieval inadequate.
+- **Upkeep (daily):** expired CONTEXT memories and unanswered proposals are deleted; near-duplicate ACTIVE memories are merged.
 
 ### 9.7 Ranking (next best action)
 - `server/ranking` is **deterministic code** (PRD §8.3 formula). Inputs: candidates from the modules, the routine/time blocks, pillar neglect signals, feedback.

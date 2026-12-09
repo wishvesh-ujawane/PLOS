@@ -5,7 +5,6 @@ import Link from "next/link";
 import { api } from "@/lib/fetcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { MemorySection } from "@/components/settings/MemorySection";
 import { Switch } from "@/components/ui/field";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -84,7 +83,23 @@ export default function SettingsPage() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Keyboard</CardTitle>
+          <CardTitle>Memory</CardTitle>
+          <CardDescription>
+            What PLOS remembers about you, and what it shouldn&apos;t.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link
+            href="/settings/memory"
+            className="font-semibold text-accent underline-offset-4 hover:underline"
+          >
+            Manage memory
+          </Link>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Keyboard</CardTitle>{" "}
         </CardHeader>
         <CardContent>
           <Switch
@@ -95,7 +110,6 @@ export default function SettingsPage() {
           />
         </CardContent>
       </Card>
-      <MemorySection />
     </div>
   );
 }

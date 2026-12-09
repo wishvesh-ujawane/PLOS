@@ -3,8 +3,10 @@ import type { DailyEntry, Journal, Prisma } from "@/generated/prisma/client";
 import { diffDays, fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { runAfterResponse } from "@/lib/http";
 import { docToText } from "@/lib/tiptap";
 import type { DailyEntryInput, JournalInput } from "@/lib/validations/journal";
+import { learnFromJournal } from "@/server/memory/extract";
 
 /**
  * Daily entries and the rich-text journal (PRD FR-JRN-01..04, API §7.7).
@@ -154,6 +156,11 @@ export async function getJournal(userId: string, date: string): Promise<JournalD
 }
 
 /** Autosave of the rich-text journal; `content_text` is derived here, never sent by the client. */
+/** FR-AIM-02: a saved journal may teach the AI (only when the owner turned it on). */
+async function learnAfterSave(userId: string, row: Journal): Promise<JournalDto> {
+  await runAfterResponse(() => learnFromJournal(userId, { id: row.id, text: row.contentText }));
+  return toJournalDto(row);
+}
 export async function saveJournal(
   userId: string,
   date: string,
@@ -168,7 +175,8 @@ export async function saveJournal(
   if (!current) {
     if (input.expectedUpdatedAt) throw new AppError("CONFLICT", STALE);
     try {
-      return toJournalDto(
+      return await learnAfterSave(
+        userId,
         await prisma.journal.create({
           data: { userId, date: toDbDate(date), contentJson, contentText },
         }),
@@ -187,5 +195,8 @@ export async function saveJournal(
     data: { contentJson, contentText },
   });
   if (count === 0) throw new AppError("CONFLICT", STALE);
-  return toJournalDto(await prisma.journal.findUniqueOrThrow({ where: { id: current.id } }));
+  return learnAfterSave(
+    userId,
+    await prisma.journal.findUniqueOrThrow({ where: { id: current.id } }),
+  );
 }

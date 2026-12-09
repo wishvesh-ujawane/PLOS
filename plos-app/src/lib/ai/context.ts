@@ -116,7 +116,11 @@ export async function buildUserContext(userId: string): Promise<ContextBundle> {
       select: { date: true, contentText: true },
     }),
     prisma.aiMemory.findMany({
-      where: { userId, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+      where: {
+        userId,
+        status: "ACTIVE",
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       orderBy: [{ pinned: "desc" }, { salience: "desc" }, { updatedAt: "desc" }],
       take: MAX_MEMORIES,
       select: { id: true, kind: true, content: true, salience: true },

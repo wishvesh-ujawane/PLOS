@@ -1,7 +1,9 @@
 import "server-only";
+import type { PillarKey } from "@/generated/prisma/client";
 import { formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
 import { workModeForDate } from "@/lib/planning";
 import { getActiveFocus } from "@/server/focus/service";
+import { memoriesForContext } from "@/server/memory/retrieval";
 import { listPillars } from "@/server/pillars/service";
 import { listTemplateBlocks, weekdayModes } from "@/server/planning/service";
 import { profileForContext } from "@/server/profile/service";
@@ -88,8 +90,9 @@ export interface BuildContextOptions {
   feature: AiFeature;
   /** Health pillar text is included only when the feature needs it (ARCHITECTURE §9.4). */
   includeHealth?: boolean;
+  /** Pillars the question is about: their memories are preferred. */
+  pillarKeys?: PillarKey[];
   sections?: ContextSection[];
-  memories?: ContextMemory[];
   now?: Date;
 }
 
@@ -140,11 +143,19 @@ async function essentials(
 /** Builds the context text for one AI call. */
 export async function buildContext(userId: string, options: BuildContextOptions): Promise<string> {
   const now = options.now ?? new Date();
-  const base = await essentials(userId, options.includeHealth ?? false, now);
+  const includeHealth = options.includeHealth ?? false;
+  const [base, memories] = await Promise.all([
+    essentials(userId, includeHealth, now),
+    memoriesForContext(
+      userId,
+      { includeHealth, ...(options.pillarKeys ? { pillarKeys: options.pillarKeys } : {}) },
+      now,
+    ),
+  ]);
   return renderContext(
     {
       essentials: base.lines,
-      memories: options.memories ?? [],
+      memories,
       sections: [base.profile, ...(options.sections ?? [])],
     },
     CONTEXT_BUDGET[options.feature],

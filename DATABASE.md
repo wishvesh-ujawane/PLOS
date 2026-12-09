@@ -729,7 +729,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | source_type | SourceType | no | | |
 | source_id | text | yes | | Provenance (FR-MEM-03) |
 | pinned | boolean | no | false | |
-| expires_at | timestamptz | yes | | CONTEXT memories: +90 days unless pinned |
+| expires_at | timestamptz | yes | | CONTEXT memories: +90 days unless pinned; PENDING memories: +7 days (FR-APR-02), then deleted by upkeep |
 | last_used_at | timestamptz | yes | | |
 | use_count | integer | no | 0 | |
 
@@ -1029,7 +1029,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `rate_limits` | Deleted once older than their window | Daily upkeep |
 | `nudges` | Deleted 14 days after expiry, dismissal or action | Daily upkeep |
 | `ai_actions` | PENDING → EXPIRED after 7 days; all rows deleted after 12 months | Daily upkeep |
-| `ai_memories` | CONTEXT memories expire after 90 days unless pinned; REJECTED kept (blocked list) | Daily upkeep |
+| `ai_memories` | CONTEXT memories expire after 90 days unless pinned; PENDING proposals are deleted after 7 days; near-duplicate ACTIVE memories are merged; REJECTED kept (blocked list) | Daily upkeep |
 | `daily_rankings` | Kept 30 days | Daily upkeep |
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
 | `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |

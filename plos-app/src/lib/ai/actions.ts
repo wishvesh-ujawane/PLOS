@@ -213,8 +213,10 @@ export async function applyAction(opts: {
             kind: action.kind,
             content: action.content,
             salience: action.salience,
-            source: "CHAT",
-            sourceSessionId: sourceSessionId ?? null,
+            // v1 chat (replaced in 10.5): an explicit "remember" is the owner's own words.
+            status: "ACTIVE",
+            sourceType: "CHAT_MESSAGE",
+            sourceId: sourceSessionId ?? null,
           },
           select: { id: true, content: true },
         });
