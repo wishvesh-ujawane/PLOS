@@ -61,27 +61,12 @@ export function Composer({
 
   return (
     <form
-      className="flex items-end gap-2 rounded-md border border-line-strong bg-surface p-2"
+      className="space-y-2 rounded-lg border border-line bg-surface p-3 shadow-[0_8px_30px_-18px_var(--shadow-color)] transition-colors duration-200 focus-within:border-accent-line"
       onSubmit={(e) => {
         e.preventDefault();
         send();
       }}
     >
-      <label className="sr-only" htmlFor="chat-persona">
-        Persona
-      </label>
-      <Select
-        id="chat-persona"
-        className="w-auto shrink-0"
-        value={persona}
-        onChange={(e) => isPersonaId(e.target.value) && onPersonaChange(e.target.value)}
-      >
-        {personaOptions.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.label}
-          </option>
-        ))}
-      </Select>
       <label className="sr-only" htmlFor="chat-input">
         Message
       </label>
@@ -92,7 +77,7 @@ export function Composer({
         value={text}
         maxLength={MAX}
         placeholder="Ask anything, or say what to add"
-        className="min-h-11 flex-1 resize-none border-0 tablet:min-h-10"
+        className="min-h-11 w-full resize-none border-0 bg-transparent px-1 tablet:min-h-10"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -101,15 +86,32 @@ export function Composer({
           }
         }}
       />
-      {streaming ? (
-        <Button type="button" variant="secondary" size="icon" aria-label="Stop" onClick={onStop}>
-          <Square aria-hidden="true" />
-        </Button>
-      ) : (
-        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()}>
-          <ArrowUp aria-hidden="true" />
-        </Button>
-      )}
+      <div className="flex items-center justify-between gap-2">
+        <label className="sr-only" htmlFor="chat-persona">
+          Persona
+        </label>
+        <Select
+          id="chat-persona"
+          className="w-auto shrink-0"
+          value={persona}
+          onChange={(e) => isPersonaId(e.target.value) && onPersonaChange(e.target.value)}
+        >
+          {personaOptions.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </Select>
+        {streaming ? (
+          <Button type="button" variant="secondary" size="icon" aria-label="Stop" onClick={onStop}>
+            <Square aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()}>
+            <ArrowUp aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { Loader2 } from "lucide-react";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { AiText } from "@/components/ui/AiText";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { TOOL_LABELS, type PersonaId } from "@/lib/chat";
+import { PERSONA_OPTIONS, TOOL_LABELS, type PersonaId } from "@/lib/chat";
 import { ApiError } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { ActionChips } from "./ActionChips";
@@ -52,7 +52,10 @@ export function Conversation({ session }: { session: ChatSession }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <h1 className="mb-2 truncate text-subheading font-semibold">{session.title}</h1>
+      <header className="mb-3 border-b border-line pb-3">
+        <h1 className="truncate text-heading font-semibold">{session.title}</h1>
+        <p className="text-small text-ink-muted">Your assistant in PLOS</p>
+      </header>
       <div
         className="min-h-0 flex-1 overflow-y-auto pr-1"
         aria-live="polite"
@@ -64,10 +67,16 @@ export function Conversation({ session }: { session: ChatSession }) {
             loadingLabel="Loading messages"
             isEmpty={(data) => data.pages.every((p) => p.items.length === 0) && !live.userText}
             empty={
-              <EmptyState
-                title="What's on your mind?"
-                description="Try “Plan my afternoon”, “How much did I spend on dining last month?” or “Add a task to call the bank tomorrow”."
-              />
+              <div className="flex flex-col items-center gap-3 py-10 text-center">
+                <BrandMark className="size-12" />
+                <h2 className="text-page font-semibold tablet:text-hero">
+                  What&apos;s on your mind?
+                </h2>
+                <p className="max-w-[48ch] text-body text-ink-muted">
+                  Try “Plan my afternoon”, “How much did I spend on dining last month?” or “Add a
+                  task to call the bank tomorrow”.
+                </p>
+              </div>
             }
           >
             {() => (
@@ -87,6 +96,7 @@ export function Conversation({ session }: { session: ChatSession }) {
                     key={m.id}
                     message={m}
                     sessionId={session.id}
+                    persona={session.persona}
                     onRetry={
                       m.id === lastFailed?.id && !live.streaming
                         ? () => void retry(m.id)
@@ -99,22 +109,19 @@ export function Conversation({ session }: { session: ChatSession }) {
           </QueryRegion>
           {liveUser && live.userText ? <UserBubble text={live.userText} /> : null}
           {liveReply ? (
-            <div className="max-w-[72ch]">
+            <AssistantFrame persona={session.persona}>
               {live.text ? <AiText text={live.text} /> : null}
               <p className="mt-1 flex items-center gap-2 text-small text-ink-muted">
-                <Loader2
-                  aria-hidden="true"
-                  className="size-4 animate-spin motion-reduce:animate-none"
-                />
+                <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                 {live.tool ? (TOOL_LABELS[live.tool] ?? "Looking something up…") : "Writing…"}
               </p>
-            </div>
+            </AssistantFrame>
           ) : null}
           {live.sendError ? <Notice tone="danger">{live.sendError.message}</Notice> : null}
           <div ref={bottom} />
         </div>
       </div>
-      <div className="mx-auto w-full max-w-[760px]">
+      <div className="mx-auto w-full max-w-[760px] space-y-1">
         <Composer
           persona={session.persona}
           onPersonaChange={changePersona}
@@ -123,6 +130,7 @@ export function Conversation({ session }: { session: ChatSession }) {
           streaming={live.streaming}
           restoreText={live.sendError?.text ?? null}
         />
+        <p className="text-center text-small text-ink-muted">Double-check important details.</p>
       </div>
     </div>
   );
@@ -130,8 +138,30 @@ export function Conversation({ session }: { session: ChatSession }) {
 
 function UserBubble({ text }: { text: string }) {
   return (
-    <div className="max-w-[85%] self-end whitespace-pre-wrap rounded-md bg-accent-soft px-3 py-2 text-body">
-      {text}
+    <div className="flex max-w-[85%] animate-rise flex-col items-end gap-1 self-end">
+      <span aria-hidden="true" className="text-small text-ink-muted">
+        You
+      </span>
+      <div className="whitespace-pre-wrap rounded-lg border border-accent-line bg-accent-soft px-4 py-2.5 text-body">
+        {text}
+      </div>
+    </div>
+  );
+}
+
+/** An assistant reply: the PLOS mark and persona, then the content. */
+function AssistantFrame({ persona, children }: { persona: string; children: React.ReactNode }) {
+  const label = PERSONA_OPTIONS.find((p) => p.id === persona)?.label ?? "PLOS";
+  return (
+    <div className="flex max-w-[80ch] animate-rise gap-3">
+      <BrandMark className="size-8" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <p aria-hidden="true" className="text-small">
+          <span className="font-semibold text-accent">PLOS</span>
+          <span className="text-ink-muted"> · {label}</span>
+        </p>
+        {children}
+      </div>
     </div>
   );
 }
@@ -139,33 +169,37 @@ function UserBubble({ text }: { text: string }) {
 function Message({
   message: m,
   sessionId,
+  persona,
   onRetry,
 }: {
   message: ChatMessage;
   sessionId: string;
+  persona: string;
   onRetry: (() => void) | undefined;
 }) {
   if (m.role === "USER") return <UserBubble text={m.content} />;
   return (
-    <div className={cn("max-w-[72ch]", m.errorCode && "space-y-2")}>
-      {m.content ? <AiText text={m.content} /> : null}
-      {m.errorCode ? (
-        <Notice
-          tone="attention"
-          action={
-            onRetry ? (
-              <Button variant="secondary" size="sm" onClick={onRetry}>
-                Retry
-              </Button>
-            ) : undefined
-          }
-        >
-          {m.errorCode.startsWith("AI_")
-            ? "AI is paused. Your message is saved."
-            : "This reply didn't finish."}
-        </Notice>
-      ) : null}
-      <ActionChips chips={m.actions} sessionId={sessionId} />
-    </div>
+    <AssistantFrame persona={persona}>
+      <div className={cn(m.errorCode && "space-y-2")}>
+        {m.content ? <AiText text={m.content} /> : null}
+        {m.errorCode ? (
+          <Notice
+            tone="attention"
+            action={
+              onRetry ? (
+                <Button variant="secondary" size="sm" onClick={onRetry}>
+                  Retry
+                </Button>
+              ) : undefined
+            }
+          >
+            {m.errorCode.startsWith("AI_")
+              ? "AI is paused. Your message is saved."
+              : "This reply didn't finish."}
+          </Notice>
+        ) : null}
+        <ActionChips chips={m.actions} sessionId={sessionId} />
+      </div>
+    </AssistantFrame>
   );
 }

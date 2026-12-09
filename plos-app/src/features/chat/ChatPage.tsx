@@ -3,7 +3,10 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { MessagesSquare, Plus } from "lucide-react";
+import { BrandMark } from "@/components/layout/BrandMark";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Radar } from "@/components/ui/radar";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
@@ -54,8 +57,12 @@ export function ChatPage() {
   );
 
   return (
-    <div className="flex h-[calc(100dvh-8rem)] min-h-[28rem] gap-5 tablet:h-[calc(100dvh-6rem)]">
-      <aside className="hidden w-72 shrink-0 flex-col gap-3 desktop:flex" aria-label="Chats">
+    <div className="flex h-[calc(100dvh-10rem)] min-h-[28rem] gap-5 tablet:h-[calc(100dvh-9rem)]">
+      <aside
+        className="hidden w-72 shrink-0 animate-rise flex-col gap-3 border-r border-line pr-5 desktop:flex"
+        aria-label="Chats"
+      >
+        <h2 className="text-heading font-semibold">Conversations</h2>
         <Button onClick={() => void newChat()} loading={create.isPending}>
           <Plus aria-hidden="true" />
           New chat
@@ -78,17 +85,35 @@ export function ChatPage() {
           <Conversation key={current.id} session={current} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
-            <EmptyState
-              title={
-                sessionId && sessions.isSuccess ? "This chat doesn't exist." : "Ask PLOS anything."
-              }
-              description="Plan your day, think something through, or ask about your own data."
-              action={
-                <Button onClick={() => void newChat()} loading={create.isPending}>
-                  New chat
-                </Button>
-              }
-            />
+            {sessionId && sessions.isSuccess ? (
+              <EmptyState
+                title="This chat doesn't exist."
+                description="Plan your day, think something through, or ask about your own data."
+                action={
+                  <Button onClick={() => void newChat()} loading={create.isPending}>
+                    New chat
+                  </Button>
+                }
+              />
+            ) : (
+              <Card variant="hero" className="relative w-full max-w-[880px] overflow-hidden">
+                <Radar className="-right-16 top-1/2 hidden size-[340px] -translate-y-1/2 tablet:block" />
+                <div className="relative space-y-4 p-6 tablet:p-10 tablet:pr-[300px]">
+                  <BrandMark className="size-10" />
+                  <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">
+                    Personal Life OS
+                  </p>
+                  <h2 className="text-page font-semibold tablet:text-hero">Ask PLOS anything.</h2>
+                  <p className="max-w-[44ch] text-body text-ink-muted">
+                    Plan your day, think something through, or ask about your own data.
+                  </p>
+                  <Button onClick={() => void newChat()} loading={create.isPending}>
+                    <Plus aria-hidden="true" />
+                    New chat
+                  </Button>
+                </div>
+              </Card>
+            )}
           </div>
         )}
       </section>
