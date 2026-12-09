@@ -191,6 +191,8 @@ export function ReviewFlow({ review }: { review: Review }) {
             form={forms[row.pillarId]!}
             onChange={(f) => setForms((cur) => ({ ...cur, [row.pillarId]: f }))}
             onSkip={() => {
+              // While Continue is saving, this step is still on screen: a Skip would drop its answers.
+              if (busy) return;
               setForms((cur) => ({ ...cur, [row.pillarId]: formOf(row) }));
               setStep((s) => s + 1);
             }}

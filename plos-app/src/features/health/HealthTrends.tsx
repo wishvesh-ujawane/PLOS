@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LineChart } from "@/components/ui/charts/charts";
 import { SegmentedControl } from "@/components/ui/field";
 import { Stat } from "@/components/ui/stat";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { addDays, formatDay, todayIst } from "@/lib/dates";
 import { HEALTH_METRICS, METRIC_LABELS, METRIC_UNITS, type HealthMetric } from "@/lib/health";
 import { useTrend } from "./use-health";
@@ -49,50 +49,53 @@ export function HealthTrends() {
               </TabsTrigger>
             ))}
           </TabsList>
-        </Tabs>
-        <QueryRegion
-          query={trend}
-          loadingLabel="Loading the trend"
-          isEmpty={(t) => t.points.length === 0}
-          empty={
-            <p className="text-body text-ink-muted">
-              Nothing logged in the last {days} days. Your check-ins appear here.
-            </p>
-          }
-        >
-          {(t) => {
-            const byDate = new Map(t.points.map((p) => [p.date, p.value]));
-            return (
-              <div className="space-y-3">
-                <div className="flex flex-wrap gap-6">
-                  <Stat
-                    label={`Average, ${days} days`}
-                    value={
-                      t.average !== null ? `${t.average.toLocaleString("en-IN")} ${unit}` : "—"
-                    }
-                  />
-                  {t.streak !== undefined ? (
-                    <Stat
-                      label="Workout streak"
-                      value={`${t.streak} ${t.streak === 1 ? "day" : "days"}`}
+          {/* The selected tab's panel, so its aria-controls points at a real element. */}
+          <TabsContent value={metric} className="mt-4">
+            <QueryRegion
+              query={trend}
+              loadingLabel="Loading the trend"
+              isEmpty={(t) => t.points.length === 0}
+              empty={
+                <p className="text-body text-ink-muted">
+                  Nothing logged in the last {days} days. Your check-ins appear here.
+                </p>
+              }
+            >
+              {(t) => {
+                const byDate = new Map(t.points.map((p) => [p.date, p.value]));
+                return (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap gap-6">
+                      <Stat
+                        label={`Average, ${days} days`}
+                        value={
+                          t.average !== null ? `${t.average.toLocaleString("en-IN")} ${unit}` : "—"
+                        }
+                      />
+                      {t.streak !== undefined ? (
+                        <Stat
+                          label="Workout streak"
+                          value={`${t.streak} ${t.streak === 1 ? "day" : "days"}`}
+                        />
+                      ) : null}
+                    </div>
+                    <LineChart
+                      summary={`${METRIC_LABELS[metric]} for the last ${days} days`}
+                      categories={dates.map((d) => formatDay(d, { today }))}
+                      series={[
+                        {
+                          name: `${METRIC_LABELS[metric]} (${unit})`,
+                          values: dates.map((d) => byDate.get(d) ?? null),
+                          kind: "actual",
+                        },
+                      ]}
                     />
-                  ) : null}
-                </div>
-                <LineChart
-                  summary={`${METRIC_LABELS[metric]} for the last ${days} days`}
-                  categories={dates.map((d) => formatDay(d, { today }))}
-                  series={[
-                    {
-                      name: `${METRIC_LABELS[metric]} (${unit})`,
-                      values: dates.map((d) => byDate.get(d) ?? null),
-                      kind: "actual",
-                    },
-                  ]}
-                />
-              </div>
-            );
-          }}
-        </QueryRegion>
+                  </div>
+                );
+              }}
+            </QueryRegion>
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );

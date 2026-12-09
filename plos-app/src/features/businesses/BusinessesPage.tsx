@@ -12,7 +12,7 @@ import { Sparkline } from "@/components/ui/charts/charts";
 import { Money, Stat } from "@/components/ui/stat";
 import { EmptyState } from "@/components/ui/states";
 import { STAGE_LABELS, STATUS_LABELS } from "@/lib/businesses";
-import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { relativeDayInText, todayIst } from "@/lib/dates";
 import { BusinessFormDialog, TargetDialog } from "./BusinessDialogs";
 import { useBusinesses, type BusinessSummary } from "./use-businesses";
 
@@ -63,7 +63,7 @@ function BusinessCard({ b, today }: { b: BusinessSummary; today: string }) {
           </span>
           <span className="text-ink-muted">
             {b.lastActivityAt
-              ? `Active ${formatRelativeDay(todayIst(new Date(b.lastActivityAt)), today).toLowerCase()}`
+              ? `Active ${relativeDayInText(todayIst(new Date(b.lastActivityAt)), today)}`
               : "No activity yet"}
           </span>
         </div>

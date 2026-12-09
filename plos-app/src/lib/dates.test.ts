@@ -12,6 +12,7 @@ import {
   istDayRange,
   istMinutes,
   monthEnd,
+  relativeDayInText,
   monthStart,
   toDbDate,
   todayIst,
@@ -103,6 +104,12 @@ describe("display", () => {
     expect(formatRelativeDay("2026-12-09", today)).toBe("In 3 days");
     expect(formatRelativeDay("2026-12-04", today)).toBe("2 days ago");
     expect(formatRelativeDay("2026-12-14", today)).toBe("14 Dec");
+  });
+
+  it("relativeDayInText lowers the first word only", () => {
+    expect(relativeDayInText("2026-12-06", today)).toBe("today");
+    expect(relativeDayInText("2026-12-09", today)).toBe("in 3 days");
+    expect(relativeDayInText("2026-12-14", today)).toBe("14 Dec");
   });
 
   it("formats 12-hour times", () => {

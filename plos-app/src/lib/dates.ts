@@ -146,6 +146,12 @@ export function formatRelativeDay(iso: string, today: string = todayIst()): stri
   return formatDay(iso, { today });
 }
 
+/** `formatRelativeDay` inside a sentence: "due today", "in 3 days", "9 Jun" (months keep their capital). */
+export function relativeDayInText(iso: string, today: string = todayIst()): string {
+  const text = formatRelativeDay(iso, today);
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
 /** Minutes from midnight (0–1440) as 12-hour time: `6:30 AM`, `12:00 PM`. */
 export function formatMinutes(minutes: number): string {
   if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) {

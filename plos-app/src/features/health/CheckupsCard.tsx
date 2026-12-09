@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
-import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
+import { formatDay, relativeDayInText, todayIst } from "@/lib/dates";
 import { daysUntil } from "@/lib/health";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { useCheckups, useRefreshHealth, type Checkup } from "./use-health";
@@ -220,8 +220,7 @@ export function CheckupsCard() {
                         <StatusChip
                           tone={days < 0 ? "danger" : days <= SOON_DAYS ? "attention" : "neutral"}
                         >
-                          {days < 0 ? "Overdue" : "Due"}{" "}
-                          {formatRelativeDay(c.nextDueOn, today).toLowerCase()}
+                          {days < 0 ? "Overdue" : "Due"} {relativeDayInText(c.nextDueOn, today)}
                         </StatusChip>
                       ) : null}
                       <Button

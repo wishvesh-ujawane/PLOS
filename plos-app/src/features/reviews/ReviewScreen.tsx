@@ -41,7 +41,8 @@ export function ReviewScreen({ id }: { id: string }) {
             Week of {weekLabel(data.weekStart, data.weekEnd, today)}
           </p>
         ) : null}
-        {review.isError ? (
+        {/* A failed background refresh (draft polling) keeps the flow and its unsaved answers. */}
+        {review.isError && !data ? (
           <Notice tone="danger">
             Couldn&apos;t load this review. Nothing was changed.{" "}
             <Link href="/reviews" className="font-semibold underline">

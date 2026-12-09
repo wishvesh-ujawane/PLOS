@@ -305,7 +305,10 @@ export function FileDrop({
   const [dragging, setDragging] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
   const hintId = React.useId();
-  const limit = `${Math.round(maxBytes / 1024 / 1024) || 1} MB`;
+  const limit =
+    maxBytes < 1024 * 1024
+      ? `${Math.round(maxBytes / 1024)} KB`
+      : `${Math.round(maxBytes / 1024 / 1024)} MB`;
   const extensions = accept
     .split(",")
     .map((t) => t.trim().toLowerCase())
