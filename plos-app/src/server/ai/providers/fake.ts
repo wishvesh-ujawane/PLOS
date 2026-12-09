@@ -117,6 +117,8 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
     }),
   morning_brief: () =>
     JSON.stringify({ brief: "A good day to make progress. Start with your top item first." }),
+  // Nudge bodies stay as the rules wrote them (rewording is optional, 10.8).
+  nudge_reword: () => '{"items":[]}',
   planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
 };
 

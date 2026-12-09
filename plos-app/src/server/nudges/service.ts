@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { istMinutes, todayIst } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
+import { rewordNudges } from "./ai";
 import { DETECTORS, type Detector } from "./detectors";
 import type { DetectorContext, NudgeDraft } from "./rules";
 
@@ -107,21 +108,39 @@ export async function runNudgeDetectors(
       userId,
       OR: [{ dedupeKey: { in: keys } }, { kind: { in: ranKinds }, ...OPEN }],
     },
-    select: { id: true, dedupeKey: true, dismissedAt: true, actedAt: true, expiresAt: true },
+    select: {
+      id: true,
+      dedupeKey: true,
+      dismissedAt: true,
+      actedAt: true,
+      expiresAt: true,
+      title: true,
+      source: true,
+    },
   });
   const isOpen = (n: (typeof existing)[number]) => !n.dismissedAt && !n.actedAt;
 
+  const toReword: string[] = [];
   for (const draft of drafts.values()) {
     const same = existing.filter((n) => n.dedupeKey === draft.dedupeKey);
     const open = same.find(isOpen);
     if (open) {
-      await prisma.nudge.update({ where: { id: open.id }, data: fieldsOf(draft) });
+      // An AI-worded body is kept while the nudge says the same thing (10.8).
+      const keepAiBody = open.source === "AI" && open.title === draft.title;
+      const { body, source, ...rest } = fieldsOf(draft);
+      await prisma.nudge.update({
+        where: { id: open.id },
+        data: keepAiBody ? rest : { ...rest, body, source },
+      });
+      if (open.title !== draft.title) toReword.push(open.id);
       result.updated++;
     } else if (same.length === 0) {
       try {
-        await prisma.nudge.create({
+        const created = await prisma.nudge.create({
           data: { userId, dedupeKey: draft.dedupeKey, ...fieldsOf(draft) },
+          select: { id: true },
         });
+        toReword.push(created.id);
         result.created++;
       } catch (err) {
         // A concurrent run created the same open nudge first.
@@ -141,6 +160,7 @@ export async function runNudgeDetectors(
     });
     result.resolved = count;
   }
+  await rewordNudges(userId, toReword);
   return result;
 }
 

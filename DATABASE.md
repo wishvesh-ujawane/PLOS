@@ -761,7 +761,7 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | kind | text | no | | Detector name (registry) |
 | pillar_id | text | yes | FK pillars SET NULL | |
 | severity | Severity | no | `INFO` | |
-| source | NudgeSource | no | `SYSTEM` | |
+| source | NudgeSource | no | `SYSTEM` | `AI` once the body was reworded by the AI (10.8): one sentence with no numbers, money amounts or health values. The title is always the detector's. An AI body is kept on later runs while the title is unchanged |
 | title, body | text | no | | Neutral text; no money amounts or health values (they may appear in-app later, but titles stay neutral) |
 | link_url | text | yes | CHECK starts with `/` | Links inside the app only |
 | entity_type, entity_id | text | yes | | |

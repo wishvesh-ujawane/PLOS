@@ -1,10 +1,11 @@
 import { NextRequest, type NextResponse } from "next/server";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as actRoute } from "@/app/api/nudges/[id]/act/route";
 import { POST as dismissRoute } from "@/app/api/nudges/[id]/dismiss/route";
 import { GET as nudgesGet } from "@/app/api/nudges/route";
 import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
 import { createSession } from "@/server/auth/session";
 import type { Detector } from "@/server/nudges/detectors";
 import { runNudgeDetectors } from "@/server/nudges/service";
@@ -62,6 +63,8 @@ beforeEach(async () => {
   userId = user.id;
   token = (await createSession(userId, "vitest")).token;
 });
+
+afterEach(() => setFakeResponder(null));
 
 afterAll(async () => {
   await prisma.user.deleteMany();
@@ -145,6 +148,56 @@ describe("runNudgeDetectors", () => {
   });
 });
 
+describe("AI rewording (10.8)", () => {
+  /** Rewords every nudge it's given; `body` may be a function of the rule body. */
+  const reword = (body: (n: { id: string; title: string }) => string) => {
+    let calls = 0;
+    setFakeResponder((req) => {
+      calls += 1;
+      const data = /<data name="nudges">\n([\s\S]*?)\n<\/data>/.exec(
+        req.messages.at(-1)!.content,
+      )![1]!;
+      const nudges = JSON.parse(data) as Array<{ id: string; title: string }>;
+      return fakeResult(
+        JSON.stringify({ items: nudges.map((n) => ({ id: n.id, body: body(n) })) }),
+      );
+    });
+    return () => calls;
+  };
+
+  it("rewords new nudge bodies, keeps the neutral titles, and doesn't redo them hourly", async () => {
+    const calls = reword(() => "A few high-priority tasks are waiting; finish one before lunch.");
+    await addOverdueTasks(3);
+    await runNudgeDetectors(userId, { now: morning() });
+    const overdue = await prisma.nudge.findFirstOrThrow({
+      where: { userId, kind: "overdue_tasks" },
+    });
+    expect(overdue).toMatchObject({
+      source: "AI",
+      body: "A few high-priority tasks are waiting; finish one before lunch.",
+    });
+    expect(overdue.title).not.toContain("finish");
+    expect(calls()).toBe(1);
+
+    await addOverdueTasks(1);
+    await runNudgeDetectors(userId, { now: morning() });
+    expect(calls()).toBe(1);
+    expect(await prisma.nudge.findFirstOrThrow({ where: { id: overdue.id } })).toMatchObject({
+      source: "AI",
+    });
+  });
+
+  it("keeps the rule body when the AI's wording has amounts or values", async () => {
+    reword(() => "You have 3 overdue tasks worth ₹500.");
+    await addOverdueTasks(3);
+    await runNudgeDetectors(userId, { now: morning() });
+    const overdue = await prisma.nudge.findFirstOrThrow({
+      where: { userId, kind: "overdue_tasks" },
+    });
+    expect(overdue.source).toBe("SYSTEM");
+    expect(overdue.body).toContain("3 P1/P2 tasks");
+  });
+});
 describe("nudge endpoints", () => {
   it("lists open nudges, most severe first, with a total", async () => {
     await addOverdueTasks(5);
