@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
 import { ApiError } from "@/lib/query";
@@ -135,9 +136,7 @@ export function DevicesCard() {
         {devices.isError ? (
           <Notice tone="danger">Couldn&apos;t load your devices. Refresh to try again.</Notice>
         ) : !devices.data ? (
-          <p role="status" className="text-body text-ink-muted">
-            Loading devices…
-          </p>
+          <SkeletonRegion label="Loading devices" />
         ) : devices.data.length === 0 ? (
           <p className="text-body text-ink-muted">
             No device gets push notifications yet, so reminders go to your email.
@@ -165,6 +164,7 @@ export function DevicesCard() {
                       size="sm"
                       variant="secondary"
                       aria-label={`Send a test to ${d.deviceLabel}`}
+                      loading={test.isPending && test.variables.subscriptionId === d.id}
                       onClick={() => void sendTest({ channel: "PUSH", subscriptionId: d.id })}
                     >
                       Send test
@@ -173,6 +173,7 @@ export function DevicesCard() {
                       size="sm"
                       variant="destructive-ghost"
                       aria-label={`Remove ${d.deviceLabel}`}
+                      loading={remove.isPending && remove.variables === d.id}
                       onClick={() =>
                         remove.mutate(d.id, {
                           onSuccess: () => notify("Device removed"),
@@ -193,7 +194,11 @@ export function DevicesCard() {
           <Button variant="secondary" onClick={() => setPrompting(true)}>
             Set up this device
           </Button>
-          <Button variant="ghost" onClick={() => void sendTest({ channel: "EMAIL" })}>
+          <Button
+            variant="ghost"
+            loading={test.isPending && test.variables.channel === "EMAIL"}
+            onClick={() => void sendTest({ channel: "EMAIL" })}
+          >
             Send a test email
           </Button>
         </div>

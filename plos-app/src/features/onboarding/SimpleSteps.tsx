@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { ApiError } from "@/lib/query";
@@ -41,9 +42,7 @@ export function PillarsStep() {
       {pillars.isError ? (
         <Notice tone="danger">Couldn&apos;t load your pillars. You can rename them later.</Notice>
       ) : !pillars.data ? (
-        <p role="status" className="text-body text-ink-muted">
-          Loading pillars…
-        </p>
+        <SkeletonRegion label="Loading pillars" lines={3} />
       ) : (
         <div className="grid gap-3 tablet:grid-cols-2">
           {pillars.data.map((p) => (

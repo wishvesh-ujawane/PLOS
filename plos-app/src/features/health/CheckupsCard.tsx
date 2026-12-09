@@ -162,15 +162,19 @@ export function CheckupsCard() {
   const [editing, setEditing] = React.useState<Checkup | null>(null);
   const [deleting, setDeleting] = React.useState<Checkup | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [marking, setMarking] = React.useState<string | null>(null);
 
-  async function run(action: () => Promise<unknown>, done: string) {
+  async function run(action: () => Promise<unknown>, done: string, id?: string) {
     setError(null);
+    if (id) setMarking(id);
     try {
       await action();
       await refresh();
       notify(done);
     } catch (err) {
       setError(message(err));
+    } finally {
+      if (id) setMarking(null);
     }
   }
 
@@ -227,6 +231,7 @@ export function CheckupsCard() {
                         variant="secondary"
                         size="sm"
                         aria-label={`Mark ${c.type} done today`}
+                        loading={marking === c.id}
                         onClick={() =>
                           void run(
                             () =>
@@ -235,6 +240,7 @@ export function CheckupsCard() {
                                 body: { doneOn: today },
                               }),
                             `${c.type} marked done`,
+                            c.id,
                           )
                         }
                       >

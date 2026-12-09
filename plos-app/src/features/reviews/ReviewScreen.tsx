@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { Stat } from "@/components/ui/stat";
 import { AiText } from "@/components/ui/AiText";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { formatDay, todayIst } from "@/lib/dates";
 import { FocusChips, PillarNumbers } from "./ReviewParts";
 import { ReviewFlow } from "./ReviewFlow";
@@ -50,9 +51,7 @@ export function ReviewScreen({ id }: { id: string }) {
             </Link>
           </Notice>
         ) : !data ? (
-          <p role="status" className="text-body text-ink-muted">
-            Loading your week…
-          </p>
+          <SkeletonRegion label="Loading your week" lines={3} />
         ) : data.status === "FINAL" ? (
           <ReviewReadOnly review={data} />
         ) : (

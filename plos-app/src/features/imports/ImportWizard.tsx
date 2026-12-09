@@ -43,6 +43,7 @@ export function ImportWizard() {
   const [preview, setPreview] = React.useState<Preview | null>(null);
   const [step, setStep] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
+  const [leaving, setLeaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
 
@@ -83,6 +84,7 @@ export function ImportWizard() {
   }
 
   async function leave() {
+    setLeaving(true);
     await dropPreview();
     router.push("/finance?tab=imports");
   }
@@ -150,7 +152,7 @@ export function ImportWizard() {
             <Upload aria-hidden="true" className="size-6 text-accent" />
             Import
           </h1>
-          <Button variant="ghost" onClick={() => void leave()}>
+          <Button variant="ghost" loading={leaving} onClick={() => void leave()}>
             {done ? "Close" : "Cancel"}
           </Button>
         </header>

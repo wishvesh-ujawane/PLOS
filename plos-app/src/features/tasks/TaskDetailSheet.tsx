@@ -164,6 +164,7 @@ function Subtasks({ task }: { task: TaskDetail }) {
   const [title, setTitle] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
+  const [removing, setRemoving] = React.useState<string | null>(null);
 
   async function run(action: () => Promise<unknown>) {
     setError(null);
@@ -173,6 +174,12 @@ function Subtasks({ task }: { task: TaskDetail }) {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     }
+  }
+
+  async function removeSubtask(id: string) {
+    setRemoving(id);
+    await run(() => apiFetch(`/api/subtasks/${id}`, { method: "DELETE" }));
+    setRemoving(null);
   }
 
   async function add() {
@@ -229,9 +236,8 @@ function Subtasks({ task }: { task: TaskDetail }) {
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Delete subtask '${s.title}'`}
-                onClick={() =>
-                  void run(() => apiFetch(`/api/subtasks/${s.id}`, { method: "DELETE" }))
-                }
+                loading={removing === s.id}
+                onClick={() => void removeSubtask(s.id)}
               >
                 <Trash2 aria-hidden="true" />
               </Button>

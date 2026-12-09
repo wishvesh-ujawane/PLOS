@@ -263,8 +263,8 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             <Button type="button" variant="ghost" onClick={onDone}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!title.trim() || create.isPending}>
-              {create.isPending ? "Adding…" : "Add"}
+            <Button type="submit" disabled={!title.trim()} loading={create.isPending}>
+              Add
             </Button>
           </div>
         </div>
@@ -379,7 +379,8 @@ function BacklogRow({ item }: { item: BacklogItem }) {
                 variant="ghost"
                 size="sm"
                 onClick={remove}
-                disabled={del.isPending}
+                loading={del.isPending}
+                aria-label="Delete"
                 className="ml-auto text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="h-3.5 w-3.5" />

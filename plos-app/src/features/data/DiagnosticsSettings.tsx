@@ -7,6 +7,7 @@ import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { addMonths, formatMonth, formatTime, formatRelativeDay, todayIst } from "@/lib/dates";
 import { useAiUsage, useDiagnostics } from "./use-data";
 
@@ -40,9 +41,7 @@ export function DiagnosticsSettings() {
       {diagnostics.isError ? (
         <Notice tone="danger">Couldn&apos;t load diagnostics. Refresh to try again.</Notice>
       ) : !d ? (
-        <p role="status" className="text-body text-ink-muted">
-          Loading diagnostics…
-        </p>
+        <SkeletonRegion label="Loading diagnostics" lines={3} />
       ) : (
         <>
           <Card as="section" aria-labelledby="jobs-heading">
@@ -143,9 +142,7 @@ export function AiUsageSettings() {
       {usage.isError ? (
         <Notice tone="danger">Couldn&apos;t load AI usage. Refresh to try again.</Notice>
       ) : !usage.data ? (
-        <p role="status" className="text-body text-ink-muted">
-          Loading AI usage…
-        </p>
+        <SkeletonRegion label="Loading AI usage" lines={3} />
       ) : rows.length === 0 ? (
         <p className="text-body text-ink-muted">No AI calls in {formatMonth(month)}.</p>
       ) : (

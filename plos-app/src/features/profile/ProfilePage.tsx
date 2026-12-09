@@ -13,6 +13,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
@@ -83,10 +84,13 @@ export function ProfilePage() {
   const [eventDeleting, setEventDeleting] = React.useState<LifeEvent | null>(null);
   const [history, setHistory] = React.useState<Section | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [refreshing, setRefreshing] = React.useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: PROFILE_KEY });
 
   async function refreshProfile() {
+    if (refreshing) return;
     setError(null);
+    setRefreshing(true);
     try {
       const result = await apiFetch<{ aiStatus: "OK" | "FALLBACK" }>("/api/profile/refresh", {
         method: "POST",
@@ -101,6 +105,8 @@ export function ProfilePage() {
       }
     } catch (err) {
       setError(message(err));
+    } finally {
+      setRefreshing(false);
     }
   }
 
@@ -122,7 +128,7 @@ export function ProfilePage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => void refreshProfile()}>
+          <Button variant="secondary" loading={refreshing} onClick={() => void refreshProfile()}>
             <RefreshCw aria-hidden="true" />
             Refresh profile
           </Button>
@@ -144,9 +150,7 @@ export function ProfilePage() {
       ) : null}
       {!data ? (
         query.isError ? null : (
-          <p role="status" className="text-body text-ink-muted">
-            Loading…
-          </p>
+          <SkeletonRegion label="Loading" lines={3} />
         )
       ) : (
         <>
@@ -262,10 +266,12 @@ function SectionCard({
   }
   const [editingSummary, setEditingSummary] = React.useState(false);
   const [status, setStatus] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
   const headingId = `section-${section.id}`;
 
   async function save(body: { ownerNotes?: string; summary?: string }) {
     setStatus("Saving…");
+    setSaving(true);
     try {
       await apiFetch(`/api/profile/sections/${section.id}`, {
         method: "PATCH",
@@ -279,6 +285,8 @@ function SectionCard({
           ? "This changed somewhere else. Reload to see the latest."
           : message(err),
       );
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -364,7 +372,7 @@ function SectionCard({
                 )}
               </Field>
               <div className="flex gap-2">
-                <Button type="submit" size="sm">
+                <Button type="submit" size="sm" loading={saving}>
                   Save summary
                 </Button>
                 <Button
@@ -439,10 +447,12 @@ function HistoryPanel({
     enabled: section !== null,
   });
   const [error, setError] = React.useState<string | null>(null);
+  const [restoring, setRestoring] = React.useState<string | null>(null);
 
   async function restore(r: Revision) {
-    if (!section) return;
+    if (!section || restoring) return;
     setError(null);
+    setRestoring(r.id);
     try {
       await apiFetch(`/api/profile/sections/${section.id}/revisions/${r.id}/restore`, {
         method: "POST",
@@ -452,6 +462,8 @@ function HistoryPanel({
       onClose();
     } catch (err) {
       setError(message(err));
+    } finally {
+      setRestoring(null);
     }
   }
 
@@ -464,11 +476,15 @@ function HistoryPanel({
     >
       <div className="space-y-3 p-4">
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {(revisions.data ?? []).length === 0 ? (
+        {revisions.isPending ? (
+          <SkeletonRegion label="Loading versions" lines={3} />
+        ) : revisions.isError ? (
+          <Notice tone="danger">Couldn&apos;t load the history. Close and try again.</Notice>
+        ) : revisions.data.length === 0 ? (
           <p className="text-body text-ink-muted">No changes yet.</p>
         ) : (
           <ul aria-label="Versions" className="space-y-3">
-            {revisions.data!.map((r, i) => (
+            {revisions.data.map((r, i) => (
               <li
                 key={r.id}
                 className="flex items-start justify-between gap-2 border-b border-line pb-2"
@@ -482,7 +498,12 @@ function HistoryPanel({
                   </p>
                 </div>
                 {i > 0 ? (
-                  <Button variant="secondary" size="sm" onClick={() => void restore(r)}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={restoring === r.id}
+                    onClick={() => void restore(r)}
+                  >
                     Restore this version
                   </Button>
                 ) : (

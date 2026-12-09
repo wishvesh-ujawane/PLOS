@@ -144,14 +144,8 @@ export function SignInForm({
           error={errors.password}
           required
         />
-        <Button type="submit" disabled={busy} className="h-11 w-full">
-          {mode === "sign-in"
-            ? busy
-              ? "Signing in…"
-              : "Sign in"
-            : busy
-              ? "Creating account…"
-              : "Create account"}
+        <Button type="submit" loading={busy} className="h-11 w-full">
+          {mode === "sign-in" ? "Sign in" : "Create account"}
         </Button>
       </form>
 

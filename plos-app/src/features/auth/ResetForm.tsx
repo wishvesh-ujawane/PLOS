@@ -76,8 +76,8 @@ export function ResetForm({ token }: { token: string }) {
         error={errors.confirm}
         required
       />
-      <Button type="submit" disabled={busy} className="h-11 w-full">
-        {busy ? "Saving…" : "Save new password"}
+      <Button type="submit" loading={busy} className="h-11 w-full">
+        Save new password
       </Button>
     </form>
   );

@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, Switch } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { fromTimeInput, toTimeInput } from "@/features/planning/timeline";
 import {
@@ -105,9 +106,7 @@ function RemindersCard() {
         {prefs.isError ? (
           <Notice tone="danger">Couldn&apos;t load your reminders. Refresh to try again.</Notice>
         ) : !current ? (
-          <p role="status" className="text-body text-ink-muted">
-            Loading reminders…
-          </p>
+          <SkeletonRegion label="Loading reminders" lines={3} />
         ) : (
           NOTIFICATION_TYPES.map((type) => {
             const info = NOTIFICATION_INFO[type];
@@ -213,9 +212,7 @@ function QuietHoursCard() {
         {me.isError ? (
           <Notice tone="danger">Couldn&apos;t load your quiet hours. Refresh to try again.</Notice>
         ) : !current ? (
-          <p role="status" className="text-body text-ink-muted">
-            Loading quiet hours…
-          </p>
+          <SkeletonRegion label="Loading quiet hours" lines={3} />
         ) : (
           <div className="grid gap-3 tablet:grid-cols-2">
             <Field label="From">

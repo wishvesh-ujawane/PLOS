@@ -58,7 +58,8 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       {...props}
     >
       {loading ? <LoaderCircle aria-hidden="true" className="animate-spin" /> : null}
-      {children}
+      {/* DESIGN §8.1: while loading, the spinner replaces the button's own icon. */}
+      {loading ? <span className="contents [&_svg]:hidden">{children}</span> : children}
     </button>
   ),
 );

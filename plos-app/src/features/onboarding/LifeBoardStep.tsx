@@ -4,6 +4,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { FileDrop } from "@/components/ui/field";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/query";
 import {
   discardImport,
@@ -41,6 +42,7 @@ export function LifeBoardStep({ onDone }: { onDone: () => void }) {
   const [preview, setPreview] = React.useState<LifeBoardPreview | null>(null);
   const [result, setResult] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [discarding, setDiscarding] = React.useState(false);
 
   async function pick(picked: File) {
     setError(null);
@@ -67,9 +69,12 @@ export function LifeBoardStep({ onDone }: { onDone: () => void }) {
   }
 
   async function startOver() {
+    if (discarding) return;
+    setDiscarding(true);
     if (preview) await discardImport(preview.id);
     setPreview(null);
     setFile(null);
+    setDiscarding(false);
   }
 
   if (result) return <Notice tone="success">{result}</Notice>;
@@ -103,17 +108,13 @@ export function LifeBoardStep({ onDone }: { onDone: () => void }) {
             <Button onClick={() => void apply()} loading={confirm.isPending}>
               Import
             </Button>
-            <Button variant="secondary" onClick={() => void startOver()}>
+            <Button variant="secondary" loading={discarding} onClick={() => void startOver()}>
               Choose another file
             </Button>
           </div>
         </div>
       )}
-      {upload.isPending ? (
-        <p role="status" className="text-small text-ink-muted">
-          Reading the backup…
-        </p>
-      ) : null}
+      {upload.isPending ? <SkeletonRegion label="Reading the backup" /> : null}
     </div>
   );
 }

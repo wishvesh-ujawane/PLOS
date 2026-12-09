@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { formatDay, todayIst } from "@/lib/dates";
 import { PILLARS, type PillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch } from "@/lib/query";
@@ -89,11 +90,7 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
     return <Notice tone="danger">Couldn&apos;t load this pillar. Refresh to try again.</Notice>;
   }
   if (!d) {
-    return (
-      <p role="status" className="text-body text-ink-muted">
-        Loading…
-      </p>
-    );
+    return <SkeletonRegion label="Loading" lines={3} />;
   }
 
   return (

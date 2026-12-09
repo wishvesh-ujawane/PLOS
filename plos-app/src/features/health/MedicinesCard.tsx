@@ -260,10 +260,10 @@ function MedicationDialog({
 
 function DoseRow({ dose }: { dose: Dose }) {
   const refresh = useRefreshHealth();
-  const [busy, setBusy] = React.useState(false);
+  const [busy, setBusy] = React.useState<"TAKEN" | "SKIPPED" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   async function record(status: "TAKEN" | "SKIPPED") {
-    setBusy(true);
+    setBusy(status);
     setError(null);
     try {
       await apiFetch(`/api/medications/${dose.medicationId}/doses`, {
@@ -274,7 +274,7 @@ function DoseRow({ dose }: { dose: Dose }) {
     } catch (err) {
       setError(message(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   const label = `${dose.name} at ${formatMinutes(dose.timeMin)}`;
@@ -300,7 +300,7 @@ function DoseRow({ dose }: { dose: Dose }) {
             <Button
               variant="ghost"
               size="sm"
-              disabled={busy}
+              loading={busy === "TAKEN"}
               onClick={() => void record("TAKEN")}
               aria-label={`Mark ${label} taken`}
             >
@@ -313,7 +313,8 @@ function DoseRow({ dose }: { dose: Dose }) {
           <Button
             variant="secondary"
             size="sm"
-            loading={busy}
+            loading={busy === "TAKEN"}
+            disabled={busy === "SKIPPED"}
             onClick={() => void record("TAKEN")}
             aria-label={`Mark ${label} taken`}
           >
@@ -322,7 +323,8 @@ function DoseRow({ dose }: { dose: Dose }) {
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy}
+            loading={busy === "SKIPPED"}
+            disabled={busy === "TAKEN"}
             onClick={() => void record("SKIPPED")}
             aria-label={`Skip ${label}`}
           >

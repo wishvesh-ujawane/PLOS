@@ -12,6 +12,7 @@ import { Checklist } from "@/components/ui/flow";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { CoachSteps } from "@/features/approvals/CoachSteps";
@@ -78,6 +79,7 @@ function ChecklistCard({
 }) {
   const refresh = useRefreshBusinesses();
   const [text, setText] = React.useState("");
+  const [adding, setAdding] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [key, setKey] = React.useState(newIdempotencyKey);
   const items = business.checklist.filter((c) => c.stage === business.stage);
@@ -94,8 +96,9 @@ function ChecklistCard({
   }
 
   async function add() {
-    if (!text.trim()) return;
+    if (!text.trim() || adding) return;
     setError(null);
+    setAdding(true);
     try {
       await apiFetch(`/api/businesses/${business.id}/checklist`, {
         method: "POST",
@@ -107,6 +110,8 @@ function ChecklistCard({
       await refresh();
     } catch (err) {
       setError(message(err));
+    } finally {
+      setAdding(false);
     }
   }
 
@@ -144,7 +149,7 @@ function ChecklistCard({
           maxLength={200}
           onChange={(e) => setText(e.target.value)}
         />
-        <Button type="submit" variant="secondary">
+        <Button type="submit" variant="secondary" loading={adding}>
           <Plus aria-hidden="true" />
           Add
         </Button>
@@ -180,11 +185,7 @@ export function BusinessDetailPage({ id }: { id: string }) {
     );
   }
   if (!b) {
-    return (
-      <p role="status" className="text-body text-ink-muted">
-        Loading…
-      </p>
-    );
+    return <SkeletonRegion label="Loading" lines={3} />;
   }
   const next = nextStage(b.stage);
 

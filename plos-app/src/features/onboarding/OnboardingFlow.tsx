@@ -58,7 +58,7 @@ export function OnboardingFlow() {
             <Compass aria-hidden="true" className="size-6 text-accent" />
             Set up PLOS
           </h1>
-          <Button variant="ghost" onClick={() => void finish()} disabled={complete.isPending}>
+          <Button variant="ghost" onClick={() => void finish()} loading={complete.isPending}>
             Skip setup
           </Button>
         </header>

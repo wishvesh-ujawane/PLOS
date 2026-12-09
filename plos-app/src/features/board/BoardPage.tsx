@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ActionItem, RoundCheck, type SnoozeChoice } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
@@ -182,11 +183,7 @@ export function BoardPage() {
   }
   const b = board.data;
   if (!b) {
-    return (
-      <p role="status" className="text-body text-ink-muted">
-        Loading your Board…
-      </p>
-    );
+    return <SkeletonRegion label="Loading your Board" lines={3} />;
   }
 
   const keyDates = b.keyDates.filter((k) => k.daysAway <= KEY_DATE_DAYS);
@@ -505,6 +502,7 @@ function CaptureBox({ onSaved }: { onSaved: () => void }) {
 
 function AlertsCard({ board, onChange }: { board: Board; onChange: () => void }) {
   const empty = board.alerts.length === 0;
+  const [dismissing, setDismissing] = React.useState<string | null>(null);
   return (
     <Card
       as="section"
@@ -546,9 +544,13 @@ function AlertsCard({ board, onChange }: { board: Board; onChange: () => void })
                   variant="ghost"
                   size="icon-sm"
                   aria-label={`Dismiss '${n.title}'`}
-                  onClick={() =>
-                    void apiFetch(`/api/nudges/${n.id}/dismiss`, { method: "POST" }).then(onChange)
-                  }
+                  loading={dismissing === n.id}
+                  onClick={() => {
+                    setDismissing(n.id);
+                    void apiFetch(`/api/nudges/${n.id}/dismiss`, { method: "POST" })
+                      .then(onChange)
+                      .finally(() => setDismissing(null));
+                  }}
                 >
                   <X aria-hidden="true" />
                 </Button>
@@ -570,11 +572,13 @@ function OneThingCard({ board, onChange }: { board: Board; onChange: () => void 
   const entry = board.dailyEntry;
   const [editing, setEditing] = React.useState(false);
   const [text, setText] = React.useState("");
+  const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const value = entry?.oneThing ?? null;
 
   async function save(body: Record<string, unknown>) {
     setError(null);
+    setSaving(true);
     try {
       await apiFetch(`/api/daily-entries/${board.date}`, {
         method: "PUT",
@@ -584,6 +588,8 @@ function OneThingCard({ board, onChange }: { board: Board; onChange: () => void 
       onChange();
     } catch (err) {
       setError(message(err));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -614,7 +620,9 @@ function OneThingCard({ board, onChange }: { board: Board; onChange: () => void 
                 )}
               </Field>
             </div>
-            <Button type="submit">Set</Button>
+            <Button type="submit" loading={saving}>
+              Set
+            </Button>
           </form>
         ) : value ? (
           <div className="flex items-center gap-2">
@@ -648,7 +656,11 @@ function OneThingCard({ board, onChange }: { board: Board; onChange: () => void 
             <p className="text-subheading font-semibold">{board.oneThingSuggestion}</p>
             <p className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
               Suggested from your top task.
-              <Button size="sm" onClick={() => void save({ oneThing: board.oneThingSuggestion })}>
+              <Button
+                size="sm"
+                loading={saving}
+                onClick={() => void save({ oneThing: board.oneThingSuggestion })}
+              >
                 Accept
               </Button>
               <Button

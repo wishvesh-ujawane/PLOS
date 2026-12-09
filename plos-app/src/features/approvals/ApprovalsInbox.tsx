@@ -42,6 +42,7 @@ export function ApprovalsInbox() {
   const approvals = useApprovals();
   const [hidden, setHidden] = React.useState<Set<string>>(new Set());
   const [selecting, setSelecting] = React.useState(false);
+  const [bulking, setBulking] = React.useState<"APPROVE" | "REJECT" | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState<Set<string>>(new Set());
   const [error, setError] = React.useState<string | null>(null);
@@ -155,6 +156,7 @@ export function ApprovalsInbox() {
     const actionIds = items.filter((a) => a.kind === "ACTION").map((a) => a.id);
     const memories = items.filter((a) => a.kind === "MEMORY");
     setError(null);
+    setBulking(decision);
     hide(ids);
     try {
       const results: Array<{ id: string; ok: boolean }> = [];
@@ -183,6 +185,7 @@ export function ApprovalsInbox() {
       show(ids);
       setError("Couldn't save your decisions. Nothing changed. Try again.");
     } finally {
+      setBulking(null);
       setSelected(new Set());
       setSelecting(false);
       await client.invalidateQueries({ queryKey: ["tasks"] });
@@ -220,12 +223,17 @@ export function ApprovalsInbox() {
           </span>
           <Button
             variant="ghost"
-            disabled={selected.size === 0}
+            disabled={selected.size === 0 || bulking === "APPROVE"}
+            loading={bulking === "REJECT"}
             onClick={() => void bulk("REJECT")}
           >
             Reject selected
           </Button>
-          <Button disabled={selected.size === 0} onClick={() => void bulk("APPROVE")}>
+          <Button
+            disabled={selected.size === 0 || bulking === "REJECT"}
+            loading={bulking === "APPROVE"}
+            onClick={() => void bulk("APPROVE")}
+          >
             Approve selected
           </Button>
         </div>

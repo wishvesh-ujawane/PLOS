@@ -35,6 +35,7 @@ export function InboxPage() {
   const [saving, setSaving] = React.useState(false);
   const [deleting, setDeleting] = React.useState<InboxItem | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [converting, setConverting] = React.useState<string | null>(null);
   const today = todayIst();
 
   const list = useInfiniteQuery({
@@ -59,14 +60,17 @@ export function InboxPage() {
       client.invalidateQueries({ queryKey: ["projects"] }),
     ]);
 
-  async function run(action: () => Promise<unknown>, message: string) {
+  async function run(action: () => Promise<unknown>, message: string, id?: string) {
     setError(null);
+    if (id) setConverting(id);
     try {
       await action();
       notify(message);
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
+    } finally {
+      if (id) setConverting(null);
     }
   }
 
@@ -103,6 +107,7 @@ export function InboxPage() {
           body: { to, fields: { title: title(item) } },
         }),
       to === "TASK" ? "Turned into a task" : "Turned into a project idea",
+      item.id,
     );
 
   return (
@@ -184,6 +189,7 @@ export function InboxPage() {
                         <Button
                           variant="secondary"
                           size="sm"
+                          loading={converting === item.id}
                           onClick={() => void convert(item, "TASK")}
                         >
                           To task

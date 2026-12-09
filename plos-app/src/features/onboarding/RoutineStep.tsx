@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRegion } from "@/components/ui/skeleton";
 import { fromTimeInput, toTimeInput } from "@/features/planning/timeline";
 import { ApiError } from "@/lib/query";
 import type { RoutineInput, RoutineSuggestion } from "@/lib/validations/onboarding";
@@ -141,11 +142,7 @@ export function RoutineStep({
   if (me.isError)
     return <Notice tone="danger">Couldn&apos;t load your settings. Try again.</Notice>;
   if (!current) {
-    return (
-      <p role="status" className="text-body text-ink-muted">
-        Loading your settings…
-      </p>
-    );
+    return <SkeletonRegion label="Loading your settings" lines={3} />;
   }
 
   const time = (key: keyof Times, label: string, hint?: string) => (

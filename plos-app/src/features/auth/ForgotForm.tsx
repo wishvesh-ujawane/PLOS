@@ -65,8 +65,8 @@ export function ForgotForm() {
         error={error}
         required
       />
-      <Button type="submit" disabled={busy} className="h-11 w-full">
-        {busy ? "Sending…" : "Send reset link"}
+      <Button type="submit" loading={busy} className="h-11 w-full">
+        Send reset link
       </Button>
       <p className="text-center text-sm">
         <Link
