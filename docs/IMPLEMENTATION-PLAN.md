@@ -556,11 +556,16 @@ Each task follows the same steps:
 ---
 
 ## Future upgrades (after MVP, owner-requested; not scheduled)
-Out of scope until the owner schedules one. Each needs PRD/ARCHITECTURE/DATABASE/API updates and an ADL entry when it is picked up.
+Out of scope until the owner schedules one. Each needs PRD/ARCHITECTURE/DATABASE/API updates and an ADL entry when it is picked up. F1–F6 were picked up and built on 10 Dec 2026 (ADL #49).
 
 | # | Upgrade | Notes |
 |---|---|---|
-| F1 | **Change the AI model from the app** (owner request, 9 Dec 2026) | A model picker in Settings → AI, so the model can be changed without editing `AI_MODEL` in Vercel and redeploying. The saved choice overrides `AI_MODEL`, which stays as the default. Before saving, a short test call checks the model; the previous model stays if it fails. Only Portkey model-catalog slugs are allowed, and keys stay in Portkey. `ai_usage.model` already records which model answered |
+| F1 | **Change the AI model from the app** (owner request, 9 Dec 2026) | A model picker in Settings → AI, so the model can be changed without editing `AI_MODEL` in Vercel and redeploying. The saved choice overrides `AI_MODEL`, which stays as the default. Before saving, a short test call checks the model; the previous model stays if it fails. Only Portkey model-catalog slugs are allowed, and keys stay in Portkey. `ai_usage.model` already records which model answered. **✅ Done 10 Dec 2026** (`d096cbb`, `4782b34`, ADL #49): Settings → AI model; `users.ai_model`; `GET/PUT /api/ai/model` |
+| F2 | **Archive old chats automatically** (owner request, 9 Dec 2026) | Plan first: the age limit (days since `chat_sessions.updated_at`), whether pinned chats are skipped, and how it runs (a scheduled job in the Phase 12 registry, recorded in `job_runs`). Archiving means setting `chat_sessions.archived_at` (DATABASE §9.1), which hides the chat from the list but keeps it, so it can be restored. PRD §12 keeps chats "until you delete them", so deleting chats automatically needs a PRD change approved by the owner. Procedure goes in `docs/RUNBOOK.md`. **✅ Done 10 Dec 2026** (`28ccfcb`, ADL #49): daily `chat_archive` job archives chats idle for 120 days (pinned skipped); Chat → Archived chats → Restore |
+| F3 | **Plan my day: loading state on Enter** (owner request, 9 Dec 2026) | When planning the day for the first time, pressing Enter gives no feedback while the plan is created. Show a Skeleton shimmer (DESIGN §8) until it finishes. **✅ Done 10 Dec 2026** (`fa1ff1b`): skeletons while the day loads and tasks are placed; Add shows a spinner |
+| F4 | **Plan my day: set a task's time** (owner request, 9 Dec 2026) | There is no field for a task's time or duration, so every task gets the 5-minute default. Add a time/duration input when adding a task. **✅ Done 10 Dec 2026** (`fa1ff1b`): optional Minutes field (duration only, 1–720) |
+| F5 | **Plan my day: new task added as already checked** (owner-reported bug, 9 Dec 2026) | Pressing Enter adds the task with its checkbox ticked. New tasks must start unchecked. Fix with a failing test first (AGENTS §14.1). **✅ Done 10 Dec 2026** (`fa1ff1b`): new tasks start unticked; p7 E2E covers it |
+| F6 | **Loading states everywhere** (owner request, 9 Dec 2026) | Every action that waits on the server shows a loading icon or shimmer (Skeleton, Button loading state) so it's clear something is processing (DESIGN §10). Audit all pages and mutations. **✅ Done 10 Dec 2026** (`5fef145`): Button loading on every server action, scoped to the pressed row; SkeletonRegion replaces plain "Loading…" text |
 
 ---
 
