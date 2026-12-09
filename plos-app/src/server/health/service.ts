@@ -178,3 +178,36 @@ export async function rangeHealth(userId: string, from: string, to: string): Pro
     checkInDays: new Set(rows.map((r) => fromDbDate(r.date))).size,
   };
 }
+
+/**
+ * Each metric's latest value and 7-day average, for goals measured by a
+ * health metric (FR-GOL-01): weight uses the latest value, the rest the average.
+ */
+export async function metricValues(
+  userId: string,
+  today = todayIst(),
+): Promise<Map<HealthMetric, { latest: number | null; average7: number | null }>> {
+  const from = addDays(today, -6);
+  const [latest, week] = await Promise.all([
+    prisma.healthLog.findMany({
+      where: { userId, source: "MANUAL", date: { lte: toDbDate(today) } },
+      orderBy: { date: "desc" },
+      distinct: ["metric"],
+      select: { metric: true, value: true },
+    }),
+    prisma.healthLog.findMany({
+      where: { userId, source: "MANUAL", date: { gte: toDbDate(from), lte: toDbDate(today) } },
+      select: { metric: true, value: true },
+    }),
+  ]);
+  const result = new Map<HealthMetric, { latest: number | null; average7: number | null }>();
+  for (const row of latest) {
+    result.set(row.metric, {
+      latest: row.value.toNumber(),
+      average7: averageOf(
+        week.filter((w) => w.metric === row.metric).map((w) => w.value.toNumber()),
+      ),
+    });
+  }
+  return result;
+}

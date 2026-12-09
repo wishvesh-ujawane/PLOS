@@ -4,12 +4,13 @@ import { diffDays } from "./dates";
 export const GOAL_HORIZONS = ["SHORT", "MEDIUM", "LONG"] as const;
 export type GoalHorizon = (typeof GOAL_HORIZONS)[number];
 
-/** Measures that can be chosen today; the health measure comes with the Health module. */
+/** Every goal measure (FR-GOL-01). */
 export const AVAILABLE_MEASURES = [
   "MANUAL",
   "HABIT_STREAK",
   "PLANNER_GOAL",
   "BUSINESS_KPI",
+  "HEALTH_METRIC",
 ] as const;
 export type GoalMeasure =
   "MANUAL" | "PLANNER_GOAL" | "BUSINESS_KPI" | "HABIT_STREAK" | "HEALTH_METRIC";

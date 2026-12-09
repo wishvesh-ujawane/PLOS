@@ -558,7 +558,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Rendering:** AI text is rendered as plain text with a small whitelist formatter (paragraphs, lists, bold, links that only go to PLOS's own pages). No raw HTML, no external links that open automatically.
 
 ### 9.9 Chat data tools (read-only)
-- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`. `get_health_summary` and `get_business_kpis` arrive with the Health and Businesses modules (Phase 11, owner decision 9 Dec 2026).
+- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`. `get_health_summary` is offered only when the conversation is about health (it is refused otherwise).
 - Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4).
 - At most 3 tool calls per turn; each tool has a 5 s time limit.
 

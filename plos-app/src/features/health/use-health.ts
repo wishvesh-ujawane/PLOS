@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Approval } from "@/features/approvals/use-approvals";
 import type { HealthMetric } from "@/lib/health";
 import { apiFetch } from "@/lib/query";
 
@@ -88,6 +89,14 @@ export function useCheckups() {
   return useQuery({
     queryKey: [...HEALTH_KEY, "checkups"],
     queryFn: () => apiFetch<Checkup[]>("/api/checkups"),
+  });
+}
+
+/** The health coach's steps waiting for a decision (FR-HLT-05). */
+export function useHealthCoach() {
+  return useQuery({
+    queryKey: [...HEALTH_KEY, "coach"],
+    queryFn: () => apiFetch<{ proposals: Approval[] }>("/api/health/coach"),
   });
 }
 

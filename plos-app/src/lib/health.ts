@@ -54,6 +54,9 @@ export const TREND_DAYS = [7, 30, 90] as const;
 /** A dose not recorded 2 hours after its time is MISSED (DATABASE §8.7). */
 export const MISSED_AFTER_MINUTES = 120;
 
+/** Below this 7-day sleep average the coach and the low-sleep nudge step in (PRD §8.6). */
+export const SLEEP_TARGET_HOURS = 7;
+
 export const WELLNESS_DISCLAIMER = "General wellness guidance, not medical advice.";
 
 export function isHealthMetric(value: string): value is HealthMetric {

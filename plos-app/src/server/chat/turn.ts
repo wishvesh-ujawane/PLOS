@@ -186,7 +186,9 @@ export async function* runTurn(
         size: "large",
         userId: turn.userId,
         messages,
-        ...(toolsUsed < MAX_TOOL_CALLS ? { tools: toolSpecs() } : {}),
+        ...(toolsUsed < MAX_TOOL_CALLS
+          ? { tools: toolSpecs({ health: pillarKeys.includes("HEALTH") }) }
+          : {}),
         ...(signal ? { signal } : {}),
       })) {
         if (event.type === "tool_calls") {
@@ -218,7 +220,9 @@ export async function* runTurn(
         messages.push({
           role: "tool",
           toolCallId: call.id,
-          content: await runTool(turn.userId, call, now),
+          content: await runTool(turn.userId, call, now, {
+            health: pillarKeys.includes("HEALTH"),
+          }),
         });
       }
     }

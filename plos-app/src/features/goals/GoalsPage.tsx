@@ -17,6 +17,7 @@ import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
 import { useKpiOptions } from "@/features/businesses/use-businesses";
 import { useHoldings } from "@/features/finance/use-finance";
+import { HEALTH_METRICS, METRIC_LABELS, METRIC_UNITS, type HealthMetric } from "@/lib/health";
 import { useHabitList } from "@/features/habits/use-habits";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
@@ -47,6 +48,7 @@ interface Goal {
   habitId: string | null;
   plannerGoalKey: string | null;
   businessKpiId: string | null;
+  healthMetric: HealthMetric | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -104,6 +106,12 @@ export function GoalsPage() {
       return g.targetValue === null
         ? "Planner goal not in the latest planner data"
         : `Planner: ${formatMoney(g.currentValue ?? 0)} of ${formatMoney(g.targetValue)}`;
+    }
+    if (g.measure === "HEALTH_METRIC" && g.healthMetric) {
+      const unit = METRIC_UNITS[g.healthMetric];
+      return g.currentValue === null
+        ? `${METRIC_LABELS[g.healthMetric]}: nothing logged yet`
+        : `${METRIC_LABELS[g.healthMetric]}: ${g.currentValue} of ${g.targetValue ?? "?"} ${unit}`;
     }
     if (g.measure === "BUSINESS_KPI") {
       return g.currentValue === null
@@ -263,10 +271,11 @@ interface GoalForm {
   pillarId: string;
   horizon: GoalHorizon;
   targetDate: string;
-  measure: "MANUAL" | "HABIT_STREAK" | "PLANNER_GOAL" | "BUSINESS_KPI";
+  measure: "MANUAL" | "HABIT_STREAK" | "PLANNER_GOAL" | "BUSINESS_KPI" | "HEALTH_METRIC";
   habitId: string;
   plannerGoalKey: string;
   businessKpiId: string;
+  healthMetric: HealthMetric;
   unit: string;
   targetValue: string;
   currentValue: string;
@@ -283,12 +292,14 @@ function formFrom(g?: Goal | null): GoalForm {
     measure:
       g?.measure === "HABIT_STREAK" ||
       g?.measure === "PLANNER_GOAL" ||
-      g?.measure === "BUSINESS_KPI"
+      g?.measure === "BUSINESS_KPI" ||
+      g?.measure === "HEALTH_METRIC"
         ? g.measure
         : "MANUAL",
     habitId: g?.habitId ?? "",
     plannerGoalKey: g?.plannerGoalKey ?? "",
     businessKpiId: g?.businessKpiId ?? "",
+    healthMetric: g?.healthMetric ?? "WEIGHT_KG",
     unit: g?.unit ?? "",
     targetValue:
       g?.measure !== "PLANNER_GOAL" && g?.targetValue !== null && g?.targetValue !== undefined
@@ -344,6 +355,7 @@ function GoalFormDialog({
       habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
       plannerGoalKey: form.measure === "PLANNER_GOAL" ? form.plannerGoalKey || null : null,
       businessKpiId: form.measure === "BUSINESS_KPI" ? form.businessKpiId || null : null,
+      healthMetric: form.measure === "HEALTH_METRIC" ? form.healthMetric : null,
       unit: form.measure === "MANUAL" ? form.unit : null,
       targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
       currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
@@ -454,6 +466,7 @@ function GoalFormDialog({
               <option value="HABIT_STREAK">A habit streak</option>
               <option value="PLANNER_GOAL">A Master Planner goal</option>
               <option value="BUSINESS_KPI">A business KPI</option>
+              <option value="HEALTH_METRIC">A health metric</option>
             </Select>
           )}
         </Field>
@@ -480,6 +493,40 @@ function GoalFormDialog({
               </Select>
             )}
           </Field>
+        ) : form.measure === "HEALTH_METRIC" ? (
+          <div className="grid gap-4 tablet:grid-cols-2">
+            <Field
+              label="Health metric"
+              hint="Weight uses your latest check-in; the others their 7-day average."
+              error={fields.healthMetric}
+            >
+              {(p) => (
+                <Select
+                  {...p}
+                  value={form.healthMetric}
+                  onChange={(e) => patch({ healthMetric: e.target.value as HealthMetric })}
+                >
+                  {HEALTH_METRICS.map((m) => (
+                    <option key={m} value={m}>
+                      {METRIC_LABELS[m]} ({METRIC_UNITS[m]})
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Value to reach" error={fields.targetValue}>
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={form.targetValue}
+                  onChange={(e) => patch({ targetValue: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
         ) : form.measure === "BUSINESS_KPI" ? (
           <div className="grid gap-4 tablet:grid-cols-2">
             <Field

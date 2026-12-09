@@ -123,6 +123,22 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
   profile_refresh: (req) => fakeProfile(lastUserText(req)),
   review_draft: (req) => fakeReview(lastUserText(req)),
   business_coach: (req) => fakeCoach(lastUserText(req)),
+  health_coach: () =>
+    JSON.stringify({
+      steps: [
+        {
+          title: "A 20-minute walk after dinner",
+          timesPerWeek: 3,
+          minutes: 20,
+          reason: "It builds on the walks you already log.",
+        },
+        {
+          title: "Lights out by 11 on weeknights",
+          timesPerWeek: 5,
+          reason: "Steady sleep makes the rest easier.",
+        },
+      ],
+    }),
 };
 
 /** Business coach: one step per open checklist item, up to 3. */

@@ -1,11 +1,12 @@
 import "server-only";
-import type { Goal } from "@/generated/prisma/client";
+import type { Goal, HealthMetric } from "@/generated/prisma/client";
 import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { goalStatus, valueProgress, type GoalMeasure, type GoalStatus } from "@/lib/goals";
 import type { GoalCreateInput, GoalUpdateInput } from "@/lib/validations/goal";
 import { kpiValues } from "@/server/businesses/kpis";
+import { metricValues } from "@/server/health/service";
 import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
 import { habitStatuses } from "@/server/habits/service";
 
@@ -32,6 +33,7 @@ export interface GoalDto {
   habitId: string | null;
   plannerGoalKey: string | null;
   businessKpiId: string | null;
+  healthMetric: HealthMetric | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -47,19 +49,29 @@ interface Measures {
   streaks: Map<string, number>;
   planner: Map<string, PlannerGoalValue>;
   kpis: Map<string, { latest: number | null; target: number | null }>;
+  health: Map<HealthMetric, { latest: number | null; average7: number | null }>;
 }
 
 async function measures(userId: string): Promise<Measures> {
-  const [statuses, planner, kpis] = await Promise.all([
+  const [statuses, planner, kpis, health] = await Promise.all([
     habitStatuses(userId, { includeArchived: true }),
     plannerGoalValues(userId),
     kpiValues(userId),
+    metricValues(userId),
   ]);
   return {
     streaks: new Map(statuses.map((s) => [s.habit.id, s.before + (s.doneToday ? 1 : 0)])),
     planner,
     kpis,
+    health,
   };
+}
+
+/** Weight goals track the latest value; the other metrics their 7-day average. */
+function healthCurrent(metric: HealthMetric, health: Measures["health"]): number | null {
+  const v = health.get(metric);
+  if (!v) return null;
+  return metric === "WEIGHT_KG" ? v.latest : v.average7;
 }
 
 function measuredValues(g: Goal, m: Measures): { target: number | null; current: number | null } {
@@ -75,6 +87,9 @@ function measuredValues(g: Goal, m: Measures): { target: number | null; current:
     const k = m.kpis.get(g.businessKpiId);
     return { target: num(g.targetValue) ?? k?.target ?? null, current: k?.latest ?? null };
   }
+  if (g.measure === "HEALTH_METRIC" && g.healthMetric) {
+    return { target: num(g.targetValue), current: healthCurrent(g.healthMetric, m.health) };
+  }
   return { target: num(g.targetValue), current: num(g.currentValue) };
 }
 
@@ -82,6 +97,12 @@ function measuredProgress(g: Goal, m: Measures): number {
   if (g.completedAt) return 100;
   if (g.measure === "MANUAL") return g.progress;
   const v = measuredValues(g, m);
+  // A health goal that goes down (e.g. weight) measures the way from its starting value,
+  // which is kept in `current_value` when the goal is set.
+  const start = g.measure === "HEALTH_METRIC" ? num(g.currentValue) : null;
+  if (start !== null && v.target !== null && v.current !== null && v.target < start) {
+    return Math.max(0, Math.min(100, Math.round(((start - v.current) / (start - v.target)) * 100)));
+  }
   return valueProgress(v.target, v.current) ?? g.progress;
 }
 
@@ -104,6 +125,7 @@ function toGoalDto(g: Goal, m: Measures, today: string): GoalDto {
     habitId: g.habitId,
     plannerGoalKey: g.plannerGoalKey,
     businessKpiId: g.businessKpiId,
+    healthMetric: g.healthMetric,
     milestones: g.milestones,
     completedAt: g.completedAt?.toISOString() ?? null,
     archivedAt: g.archivedAt?.toISOString() ?? null,
@@ -192,6 +214,7 @@ interface MeasureFields {
   habitId: string | null;
   plannerGoalKey: string | null;
   businessKpiId: string | null;
+  healthMetric: HealthMetric | null;
   targetValue: number | null;
   currentValue: number | null;
   progress: number;
@@ -204,18 +227,38 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
     if (!next.targetValue || next.targetValue < 1) {
       invalid("targetValue", "Enter the streak length to reach, in days.");
     }
-    return { ...next, plannerGoalKey: null, businessKpiId: null, currentValue: null };
+    return {
+      ...next,
+      plannerGoalKey: null,
+      businessKpiId: null,
+      healthMetric: null,
+      currentValue: null,
+    };
   }
   if (next.measure === "PLANNER_GOAL") {
     if (!next.plannerGoalKey)
       invalid("plannerGoalKey", "Pick the planner goal that measures this goal.");
     // Saved and target amounts come from the latest planner snapshot.
-    return { ...next, habitId: null, businessKpiId: null, targetValue: null, currentValue: null };
+    return {
+      ...next,
+      habitId: null,
+      businessKpiId: null,
+      healthMetric: null,
+      targetValue: null,
+      currentValue: null,
+    };
   }
   if (next.measure === "BUSINESS_KPI") {
     if (!next.businessKpiId) invalid("businessKpiId", "Pick the KPI that measures this goal.");
     // The current value comes from the KPI's latest week; a target here overrides the KPI's.
-    return { ...next, habitId: null, plannerGoalKey: null, currentValue: null };
+    return { ...next, habitId: null, plannerGoalKey: null, healthMetric: null, currentValue: null };
+  }
+  if (next.measure === "HEALTH_METRIC") {
+    if (!next.healthMetric)
+      invalid("healthMetric", "Pick the health metric that measures this goal.");
+    if (!next.targetValue) invalid("targetValue", "Enter the value to reach.");
+    // current_value holds the starting value, so goals that go down can be measured.
+    return { ...next, habitId: null, plannerGoalKey: null, businessKpiId: null };
   }
   const fromValues = valueProgress(next.targetValue, next.currentValue);
   return {
@@ -223,19 +266,31 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
     habitId: null,
     plannerGoalKey: null,
     businessKpiId: null,
+    healthMetric: null,
     progress: fromValues ?? next.progress,
   };
 }
 
+/** The starting value of a health-measured goal (kept in current_value). */
+async function healthStart(userId: string, metric: HealthMetric | null | undefined) {
+  if (!metric) return null;
+  return healthCurrent(metric, await metricValues(userId));
+}
+
 export async function createGoal(userId: string, input: GoalCreateInput): Promise<GoalDto> {
   await checkLinks(userId, input);
+  const measure = (input.measure ?? "MANUAL") as GoalMeasure;
   const m = resolveMeasure({
-    measure: (input.measure ?? "MANUAL") as GoalMeasure,
+    measure,
     habitId: input.habitId ?? null,
     plannerGoalKey: input.plannerGoalKey ?? null,
     businessKpiId: input.businessKpiId ?? null,
+    healthMetric: input.healthMetric ?? null,
     targetValue: input.targetValue ?? null,
-    currentValue: input.currentValue ?? null,
+    currentValue:
+      measure === "HEALTH_METRIC"
+        ? await healthStart(userId, input.healthMetric)
+        : (input.currentValue ?? null),
     progress: input.progress ?? 0,
   });
   const goal = await prisma.goal.create({
@@ -269,18 +324,32 @@ export async function updateGoal(
     habitId,
     plannerGoalKey,
     businessKpiId,
+    healthMetric,
     targetValue,
     currentValue,
     progress,
     ...rest
   } = input;
+  const nextMeasure = (measure ?? current.measure) as GoalMeasure;
+  const nextMetric = healthMetric !== undefined ? healthMetric : current.healthMetric;
+  // A new health measure (or metric) starts from today's value; otherwise the start stays.
+  const restart =
+    nextMeasure === "HEALTH_METRIC" &&
+    (current.measure !== "HEALTH_METRIC" || nextMetric !== current.healthMetric);
   const m = resolveMeasure({
-    measure: (measure ?? current.measure) as GoalMeasure,
+    measure: nextMeasure,
     habitId: habitId !== undefined ? habitId : current.habitId,
     plannerGoalKey: plannerGoalKey !== undefined ? plannerGoalKey : current.plannerGoalKey,
     businessKpiId: businessKpiId !== undefined ? businessKpiId : current.businessKpiId,
+    healthMetric: nextMetric,
     targetValue: targetValue !== undefined ? targetValue : num(current.targetValue),
-    currentValue: currentValue !== undefined ? currentValue : num(current.currentValue),
+    currentValue: restart
+      ? await healthStart(userId, nextMetric)
+      : nextMeasure === "HEALTH_METRIC"
+        ? num(current.currentValue)
+        : currentValue !== undefined
+          ? currentValue
+          : num(current.currentValue),
     progress: progress ?? current.progress,
   });
   const goal = await prisma.goal.update({

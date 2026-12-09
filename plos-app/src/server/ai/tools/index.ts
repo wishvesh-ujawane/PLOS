@@ -7,6 +7,7 @@ import { getBusiness, listBusinesses } from "@/server/businesses/service";
 import { getBudgets, spendingByCategory } from "@/server/finance/service";
 import { listGoals } from "@/server/goals/service";
 import { habitProgress, habitStatuses } from "@/server/habits/service";
+import { rangeHealth } from "@/server/health/service";
 import { listMemories } from "@/server/memory/service";
 import { upcomingKeyDates } from "@/server/relations/service";
 import { listTasks } from "@/server/tasks/service";
@@ -16,8 +17,8 @@ import type { AiToolCall, AiToolSpec } from "../types";
  * Read-only data tools for chat (ARCHITECTURE §9.9, FR-CHT-04). Each is a
  * Zod-typed wrapper over a service, always called with the session's user,
  * returning a small summary with money rounded. At most 3 calls per turn
- * (enforced by the chat loop), 5 s each. The health tool arrives with its
- * module (Phase 11.5).
+ * (enforced by the chat loop), 5 s each. The health tool is offered only in
+ * health conversations.
  */
 export const TOOL_TIMEOUT_MS = 5_000;
 export const MAX_TOOL_CALLS = 3;
@@ -33,6 +34,8 @@ interface ToolDefinition<A> {
   /** What the chat shows while it runs ("Looking up spending…"). */
   label: string;
   schema: ZodType<A>;
+  /** Offered only when the conversation is about health (ARCHITECTURE §9.4). */
+  healthOnly?: boolean;
   run: (userId: string, args: A, today: string) => Promise<unknown>;
 }
 
@@ -181,6 +184,26 @@ const TOOLS: ToolDefinition<unknown>[] = [
     },
   }),
   define({
+    name: "get_health_summary",
+    description:
+      "The owner's health logs for the last days: check-in days, average sleep and steps, workouts and the latest weight. Wellness only.",
+    label: "Checking your health logs",
+    healthOnly: true,
+    schema: z.object({ days: z.number().int().min(1).max(30).optional() }).strict(),
+    run: async (userId, args, today) => {
+      const days = args.days ?? 7;
+      const h = await rangeHealth(userId, addDays(today, -(days - 1)), today);
+      return {
+        days,
+        checkInDays: h.checkInDays,
+        averageSleepHours: h.sleepAverage,
+        averageSteps: h.stepsAverage === null ? null : Math.round(h.stepsAverage),
+        workoutDays: h.workoutDays,
+        latestWeightKg: h.latestWeight,
+      };
+    },
+  }),
+  define({
     name: "search_memories",
     description: "Search what PLOS remembers about the owner.",
     label: "Searching memory",
@@ -195,8 +218,8 @@ const TOOLS: ToolDefinition<unknown>[] = [
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
-export function toolSpecs(): AiToolSpec[] {
-  return TOOLS.map((t) => ({
+export function toolSpecs(options: { health?: boolean } = {}): AiToolSpec[] {
+  return TOOLS.filter((t) => !t.healthOnly || options.health).map((t) => ({
     name: t.name,
     description: t.description,
     parameters: z.toJSONSchema(t.schema),
@@ -222,9 +245,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
  * bad name, bad arguments, a time-out or a failure become `{ "error": … }`
  * (failures are logged by tool name), so the model can answer without it.
  */
-export async function runTool(userId: string, call: AiToolCall, now = new Date()): Promise<string> {
+export async function runTool(
+  userId: string,
+  call: AiToolCall,
+  now = new Date(),
+  options: { health?: boolean } = {},
+): Promise<string> {
   const tool = BY_NAME.get(call.name);
-  if (!tool) return JSON.stringify({ error: "Unknown tool." });
+  if (!tool || (tool.healthOnly && !options.health))
+    return JSON.stringify({ error: "Unknown tool." });
   let raw: unknown;
   try {
     raw = JSON.parse(call.arguments || "{}");

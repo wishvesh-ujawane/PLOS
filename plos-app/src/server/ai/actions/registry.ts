@@ -254,11 +254,52 @@ const BUSINESS_STEP: ActionDefinition<BusinessStep> = {
   },
 };
 
+const habitStep = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    details: z.string().trim().max(300).optional(),
+    timesPerWeek: z.number().int().min(1).max(7).optional(),
+    minutes: z.number().int().min(5).max(120).optional(),
+  })
+  .strict();
+type HabitStep = z.infer<typeof habitStep>;
+
+/** A small habit from the health coach (FR-HLT-05): accepted → a Health habit. */
+const HABIT_STEP: ActionDefinition<HabitStep> = {
+  type: "habit.step",
+  schema: habitStep,
+  title: (p) => p.title,
+  approvalType: () => "HEALTH",
+  apply: async ({ userId, tx }, p) => {
+    const pillar = await tx.pillar.findFirst({
+      where: { userId, key: "HEALTH" },
+      select: { id: true },
+    });
+    const cadence = [
+      p.timesPerWeek ? `${p.timesPerWeek}× a week` : null,
+      p.minutes ? `${p.minutes} minutes` : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    const habit = await tx.habit.create({
+      data: {
+        userId,
+        title: p.title,
+        description: [p.details, cadence].filter(Boolean).join(" · ") || null,
+        pillarId: pillar?.id ?? null,
+      },
+      select: { id: true },
+    });
+    return { targetType: "habit", targetId: habit.id };
+  },
+};
+
 const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
   [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
   [GOAL_CREATE.type, GOAL_CREATE as ActionDefinition<unknown>],
   [BUSINESS_STEP.type, BUSINESS_STEP as ActionDefinition<unknown>],
+  [HABIT_STEP.type, HABIT_STEP as ActionDefinition<unknown>],
 ]);
 
 export function getAction(type: string): ActionDefinition<unknown> | undefined {

@@ -356,7 +356,7 @@ export async function expirePendingActions(now = new Date()): Promise<number> {
 export async function approvalsForSource(
   userId: string,
   sourceType: SourceType,
-  sourceId: string,
+  sourceId: string | null,
 ): Promise<Array<ApprovalDto & { status: AiAction["status"] }>> {
   const rows = await prisma.aiAction.findMany({
     where: { userId, sourceType, sourceId },
@@ -369,7 +369,7 @@ export async function approvalsForSource(
 export async function expireSourceProposals(
   userId: string,
   sourceType: SourceType,
-  sourceId: string,
+  sourceId: string | null,
   now = new Date(),
 ): Promise<number> {
   const result = await prisma.aiAction.updateMany({

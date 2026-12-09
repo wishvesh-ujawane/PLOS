@@ -6,6 +6,7 @@ import { habitStatuses } from "@/server/habits/service";
 import { lastContactDays } from "@/server/relations/service";
 import { BUSINESS_DETECTORS } from "./business-detectors";
 import { FINANCE_DETECTORS } from "./finance-detectors";
+import { HEALTH_DETECTORS } from "./health-detectors";
 import {
   STALE_GOAL_DAYS,
   STALE_GOAL_LIMIT,
@@ -300,4 +301,5 @@ export const DETECTORS: readonly Detector[] = [
   eveningCloseout,
   ...FINANCE_DETECTORS,
   ...BUSINESS_DETECTORS,
+  ...HEALTH_DETECTORS,
 ];
