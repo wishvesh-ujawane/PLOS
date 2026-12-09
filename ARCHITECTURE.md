@@ -260,6 +260,7 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cron`). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
 - morning brief (`morning`: detectors, ranking, AI wording, brief; from 6:00 AM);
 - nightly About me rewrite (`profile`, from 2:00 AM, only with the AI on);
+- idle chats (`chat_archive`, daily from 3:00 AM): unpinned chats unused for 120 days are archived, never deleted (F2);
 - weekly review draft (`review_draft`, Sundays from 5:00 PM, only with the AI on: starts the week's review if needed and writes its AI draft);
 - missed doses (`doses`, hourly: unrecorded medicine times older than 2 hours become `MISSED`);
 - notification dispatch (`notify`, every tick: morning brief, evening check-in prompt, weekly review, medicines, checkups, key dates, approvals older than 24 h; API §7.17);

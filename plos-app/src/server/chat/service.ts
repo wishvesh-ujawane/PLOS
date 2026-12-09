@@ -80,14 +80,32 @@ export async function ownedSession(userId: string, id: string): Promise<ChatSess
   return session;
 }
 
-/** Open chats, pinned first, then the most recently used. */
-export async function listSessions(userId: string): Promise<ChatSessionDto[]> {
+/** Open chats, pinned first, then the most recently used; or the archived ones, newest first. */
+export async function listSessions(
+  userId: string,
+  options: { archived?: boolean } = {},
+): Promise<ChatSessionDto[]> {
   const rows = await prisma.chatSession.findMany({
-    where: { userId, archivedAt: null },
-    orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
+    where: { userId, archivedAt: options.archived ? { not: null } : null },
+    orderBy: options.archived
+      ? [{ archivedAt: "desc" }, { id: "asc" }]
+      : [{ pinned: "desc" }, { updatedAt: "desc" }, { id: "asc" }],
     take: 200,
   });
   return rows.map(toSessionDto);
+}
+
+/** F2: a chat unused this long is archived (hidden, kept, restorable). Pinned chats stay. */
+export const CHAT_ARCHIVE_DAYS = 120;
+
+/** Daily: archives every owner's idle, unpinned chats. Returns how many. */
+export async function archiveIdleChats(now = new Date()): Promise<number> {
+  const before = new Date(now.getTime() - CHAT_ARCHIVE_DAYS * 24 * 60 * 60 * 1000);
+  const { count } = await prisma.chatSession.updateMany({
+    where: { archivedAt: null, pinned: false, updatedAt: { lt: before } },
+    data: { archivedAt: now },
+  });
+  return count;
 }
 
 export async function createSession(

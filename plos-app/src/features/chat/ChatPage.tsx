@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
 import { ApiError } from "@/lib/query";
 import { Conversation } from "./Conversation";
+import { ArchivedChats } from "./ArchivedChats";
 import { SessionList } from "./SessionList";
 import { useSessionMutations, useSessions } from "./use-chat";
 
@@ -41,12 +42,15 @@ export function ChatPage() {
   };
 
   const list = (
-    <SessionList
-      sessions={sessions}
-      selectedId={sessionId}
-      onSelect={open}
-      onDeleted={(id) => id === sessionId && open(null)}
-    />
+    <div className="space-y-2">
+      <SessionList
+        sessions={sessions}
+        selectedId={sessionId}
+        onSelect={open}
+        onDeleted={(id) => id === sessionId && open(null)}
+      />
+      <ArchivedChats onRestored={open} />
+    </div>
   );
 
   return (

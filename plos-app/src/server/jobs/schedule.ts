@@ -34,6 +34,11 @@ export function upkeepKey(ctx: JobContext): string | null {
   return ctx.minutesIst >= UPKEEP_FROM_MINUTES ? `upkeep:${ctx.today}` : null;
 }
 
+/** F2: idle chats are archived once a day, with the upkeep. */
+export function chatArchiveKey(ctx: JobContext): string | null {
+  return ctx.minutesIst >= UPKEEP_FROM_MINUTES ? `chat_archive:${ctx.today}` : null;
+}
+
 /** Hourly per user: `nudges:{userId}:{date}T{HH}` (IST hour). */
 export function nudgesKey(ctx: JobContext, userId: string): string {
   const hour = String(Math.floor(ctx.minutesIst / 60)).padStart(2, "0");

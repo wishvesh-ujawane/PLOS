@@ -13,6 +13,7 @@ import { parseSse, type SseEvent } from "@/lib/query";
 import { HEALTH_SAFE_TEXT } from "@/server/ai/guardrails";
 import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
 import { createSession } from "@/server/auth/session";
+import { archiveIdleChats } from "@/server/chat/service";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 
 /** 10.5 Chat (PRD §7.15, ARCHITECTURE §5.5, API §7.15), fake AI provider only. */
@@ -85,6 +86,41 @@ afterEach(() => setFakeResponder(null));
 afterAll(async () => {
   await prisma.user.deleteMany();
   await prisma.$disconnect();
+});
+
+describe("archiving idle chats (F2)", () => {
+  it("archives unpinned chats unused for 120 days; they stay listable and restorable", async () => {
+    const now = new Date();
+    const old = new Date(now.getTime() - 121 * 24 * 60 * 60 * 1000);
+    const pinned = await prisma.chatSession.create({
+      data: { userId, title: "Pinned old", pinned: true },
+    });
+    const idle = await prisma.chatSession.create({ data: { userId, title: "Idle old" } });
+    // updated_at is set by Prisma on write, so age the rows directly.
+    await prisma.$executeRaw`UPDATE chat_sessions SET updated_at = ${old} WHERE id IN (${pinned.id}, ${idle.id})`;
+
+    expect(await archiveIdleChats(now)).toBe(1);
+    const open = await call<Array<{ id: string }>>(sessionsGet);
+    expect(open.json.data.map((s) => s.id).sort()).toEqual([pinned.id, sessionId].sort());
+
+    const archivedReq = (as?: "other") =>
+      new NextRequest(`${ORIGIN}/api/chat/sessions?archived=true`, {
+        headers: { origin: ORIGIN, cookie: `plos_session=${as ? otherToken : token}` },
+      });
+    const archived = (await (await sessionsGet(archivedReq())).json()) as {
+      data: Array<{ id: string; archived: boolean }>;
+    };
+    expect(archived.data).toEqual([expect.objectContaining({ id: idle.id, archived: true })]);
+    const foreign = (await (await sessionsGet(archivedReq("other"))).json()) as { data: unknown[] };
+    expect(foreign.data).toEqual([]);
+
+    await call(sessionPatch, {
+      method: "PATCH",
+      params: { id: idle.id },
+      body: { archived: false },
+    });
+    expect(await archiveIdleChats(now)).toBe(0);
+  });
 });
 
 describe("sessions", () => {

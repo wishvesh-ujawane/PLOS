@@ -61,9 +61,10 @@ describe("POST /api/cron/tick", () => {
 describe("runTick", () => {
   it("runs each due job once, however many ticks arrive", async () => {
     const first = await runTick(NOW);
-    expect(first).toEqual({ ran: 6, skipped: 0, failed: 0 });
+    expect(first).toEqual({ ran: 7, skipped: 0, failed: 0 });
     const keys = (await prisma.jobRun.findMany({ orderBy: { key: "asc" } })).map((r) => r.key);
     expect(keys).toEqual([
+      "chat_archive:2026-12-07",
       `doses:${userId}:2026-12-07T10`,
       `morning:${userId}:2026-12-07`,
       `notify:${userId}:2026-12-07T04:30Z`,
@@ -76,7 +77,7 @@ describe("runTick", () => {
     // Only notification dispatch runs again: it has a key per 5-minute slot.
     expect(await runTick(new Date(NOW.getTime() + 5 * 60_000))).toEqual({
       ran: 1,
-      skipped: 5,
+      skipped: 6,
       failed: 0,
     });
     const overlapping = await Promise.all([runTick(NOW), runTick(NOW)]);

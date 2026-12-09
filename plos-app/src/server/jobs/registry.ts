@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { isAiConfigured } from "@/server/ai/gateway";
+import { archiveIdleChats } from "@/server/chat/service";
 import { markMissedDoses } from "@/server/health/medicines";
 import { dispatchNotifications } from "@/server/notifications/dispatcher";
 import { runNudgeDetectors } from "@/server/nudges/service";
@@ -8,6 +9,7 @@ import { refreshProfileAi } from "@/server/profile/ai";
 import { prepareWeeklyDraft } from "@/server/reviews/service";
 import { runMorning } from "./morning";
 import {
+  chatArchiveKey,
   dosesKey,
   morningKey,
   notifyKey,
@@ -49,6 +51,12 @@ export const JOBS: readonly JobDefinition[] = [
     scope: "global",
     key: upkeepKey,
     run: (ctx) => runUpkeep(ctx.now),
+  },
+  {
+    name: "chat_archive",
+    scope: "global",
+    key: chatArchiveKey,
+    run: async (ctx) => ({ archived: await archiveIdleChats(ctx.now) }),
   },
   {
     name: "nudges",

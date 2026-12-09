@@ -54,6 +54,15 @@ export function useSessions() {
   });
 }
 
+/** Archived chats (F2), loaded only while their list is open. */
+export function useArchivedSessions(enabled: boolean) {
+  return useQuery({
+    queryKey: [...SESSIONS_KEY, "archived"],
+    queryFn: () => apiFetch<ChatSession[]>("/api/chat/sessions?archived=true"),
+    enabled,
+  });
+}
+
 export function useSessionMutations() {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: SESSIONS_KEY });

@@ -29,6 +29,11 @@ export const messagesQuerySchema = z
 
 export const MESSAGE_MAX = 4_000;
 
+/** `GET /api/chat/sessions?archived=true` lists archived chats (F2). */
+export const sessionsQuerySchema = z
+  .object({ archived: z.enum(["true", "false"]).optional() })
+  .strict();
+
 export const sendMessageSchema = z
   .object({
     content: z

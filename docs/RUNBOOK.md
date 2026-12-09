@@ -366,3 +366,16 @@ Practise this once before go-live, and again after big schema changes. Use a **n
 - Delete the drill project afterwards.
 
 **Restore drill log:** _not done yet_.
+
+---
+
+## 7. Routine behaviour you might notice
+
+### 7.1 Old chats are archived
+Once a day (with the 3 AM clean-up), chats you haven't used for **120 days** are archived, except pinned ones. Archived chats are hidden from the list but kept.
+
+- To see or bring one back: **Chat → Archived chats → Restore**. A restored chat gets a fresh 120 days.
+- To keep a chat in the list for good, pin it.
+- Nothing is deleted automatically; delete a chat yourself from its menu.
+
+**Check:** in Supabase, `job_runs` has a `chat_archive:<date>` row each day; its `counts.archived` says how many were archived.
