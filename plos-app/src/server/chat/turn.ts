@@ -162,7 +162,10 @@ export async function* runTurn(
   const splitter = new ActionBlockSplitter();
   let visible = "";
   try {
-    const pillarKeys = detectPillars(turn.userMessage.content);
+    const persona = getPersona(turn.session.persona);
+    const pillarKeys = [
+      ...new Set([...persona.pillars, ...detectPillars(turn.userMessage.content)]),
+    ];
     const [context, past] = await Promise.all([
       buildContext(turn.userId, {
         feature: "chat",
@@ -173,7 +176,7 @@ export async function* runTurn(
       history(turn),
     ]);
     const messages: AiMessage[] = [
-      { role: "system", content: chatSystemPrompt(getPersona(turn.session.persona), context) },
+      { role: "system", content: chatSystemPrompt(persona, context) },
       ...past,
       { role: "user", content: turn.userMessage.content },
     ];

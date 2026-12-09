@@ -211,6 +211,29 @@ describe("a chat turn", () => {
     expect(again.json.error?.code).toBe("CONFLICT");
   });
 
+  it("a domain coach always gets its pillar's tools; the default coach doesn't", async () => {
+    const seen: Array<{ tools: string[]; system: string }> = [];
+    setFakeResponder((req) => {
+      if (req.json) return fakeResult('{"memories":[]}');
+      seen.push({
+        tools: (req.tools ?? []).map((t) => t.name),
+        system: req.messages[0]!.content,
+      });
+      return fakeResult("Noted.");
+    });
+    await send("How am I doing this week?");
+    await call(sessionPatch, {
+      method: "PATCH",
+      params: { id: sessionId },
+      body: { persona: "fitness" },
+    });
+    await send("How am I doing this week?");
+
+    expect(seen[0]!.tools).not.toContain("get_health_summary");
+    expect(seen[1]!.tools).toContain("get_health_summary");
+    expect(seen[1]!.system).toContain("PLOS Fitness coach");
+  });
+
   it("replaces a reply that breaks the health guardrail", async () => {
     setFakeResponder((req) =>
       req.json ? fakeResult('{"memories":[]}') : fakeResult("Take 500 mg of paracetamol."),

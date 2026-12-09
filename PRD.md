@@ -347,7 +347,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 ### 7.15 Chat (`/chat`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-CHT-01 | Keep sessions, history, pinning and personas (coach, mentor, tactician; builder per **[D7]**) | MUST |
+| FR-CHT-01 | Keep sessions, history, pinning and personas (coach, mentor, tactician; builder per **[D7]**), plus domain-expert personas: PLOS manager, Business coach, Fitness coach and Finance coach (owner decision 9 Dec 2026). A domain coach always works with its pillar's data; the wellness and no-product-advice rules apply to all personas | MUST |
 | FR-CHT-02 | The assistant uses: your profile memories, memories relevant to the question, today's Board state, and pillar summaries (§8.1) | MUST |
 | FR-CHT-03 | Actions from chat follow the risk tiers (§8.4); "Saved X" / "Needs approval" chips appear on the message | MUST |
 | FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server | MUST |
