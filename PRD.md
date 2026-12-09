@@ -441,8 +441,8 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 | Tier | Behaviour | Examples |
 |---|---|---|
 | 0: silent | Applied automatically, listed in the activity log | NORMAL memory, nudge creation, ranking |
-| 1: automatic with undo | Created with an "AI" badge, undo available for 24 hours | Create a task or idea in a non-sensitive context; add to Today; a habit step; a business step ≤2 hours; a learning task |
-| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks |
+| 1: automatic with undo | Created with an "AI" badge, undo available for 24 hours | Create a task or idea in a non-sensitive context; add to Today; a learning task |
+| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks; coach next steps (business steps ≤2 hours, habit steps; owner decision 9 Dec 2026: you accept each one) |
 | 3: never | Not available to the AI | Deleting data; contacting anyone; creating finance transactions; giving medical diagnosis or dosing; changing settings or permissions |
 
 Every AI action is stored with: tier, proposal content, source, resulting state, and who decided (auto or owner).

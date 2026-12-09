@@ -10,7 +10,7 @@ import { Notice } from "@/components/ui/notice";
 import { Stat } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
 import { APPROVALS_KEY, decisionUrl, eyebrowFor } from "@/features/approvals/use-approvals";
-import { formatRelativeDay } from "@/lib/dates";
+import { formatRelativeDay, todayIst } from "@/lib/dates";
 import type { PillarKey } from "@/lib/pillars";
 import { MAX_FOCUS_PILLARS } from "@/lib/reviews";
 import { ApiError, apiFetch } from "@/lib/query";
@@ -250,7 +250,7 @@ export function ReviewFlow({ review }: { review: Review }) {
                     title={p.title}
                     reason={p.reason}
                     sourceLabel="This review"
-                    expiresLabel={`Expires ${formatRelativeDay(p.expiresAt.slice(0, 10)).toLowerCase()}`}
+                    expiresLabel={`Expires ${formatRelativeDay(todayIst(new Date(p.expiresAt))).toLowerCase()}`}
                     onApprove={() => void decide(p.id, "approve")}
                     onReject={() => void decide(p.id, "reject")}
                     busy={deciding === p.id}

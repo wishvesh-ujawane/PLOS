@@ -15,6 +15,7 @@ import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { useKpiOptions } from "@/features/businesses/use-businesses";
 import { useHoldings } from "@/features/finance/use-finance";
 import { useHabitList } from "@/features/habits/use-habits";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
@@ -45,6 +46,7 @@ interface Goal {
   progress: number;
   habitId: string | null;
   plannerGoalKey: string | null;
+  businessKpiId: string | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -102,6 +104,11 @@ export function GoalsPage() {
       return g.targetValue === null
         ? "Planner goal not in the latest planner data"
         : `Planner: ${formatMoney(g.currentValue ?? 0)} of ${formatMoney(g.targetValue)}`;
+    }
+    if (g.measure === "BUSINESS_KPI") {
+      return g.currentValue === null
+        ? "KPI: no weekly value yet"
+        : `KPI: ${g.currentValue}${g.targetValue !== null ? ` of ${g.targetValue}` : ""}`;
     }
     if (g.targetValue !== null) {
       return `${g.currentValue ?? 0} of ${g.targetValue}${g.unit ? ` ${g.unit}` : ""}`;
@@ -256,9 +263,10 @@ interface GoalForm {
   pillarId: string;
   horizon: GoalHorizon;
   targetDate: string;
-  measure: "MANUAL" | "HABIT_STREAK" | "PLANNER_GOAL";
+  measure: "MANUAL" | "HABIT_STREAK" | "PLANNER_GOAL" | "BUSINESS_KPI";
   habitId: string;
   plannerGoalKey: string;
+  businessKpiId: string;
   unit: string;
   targetValue: string;
   currentValue: string;
@@ -272,9 +280,15 @@ function formFrom(g?: Goal | null): GoalForm {
     pillarId: g?.pillarId ?? "",
     horizon: g?.horizon ?? "MEDIUM",
     targetDate: g?.targetDate ?? "",
-    measure: g?.measure === "HABIT_STREAK" || g?.measure === "PLANNER_GOAL" ? g.measure : "MANUAL",
+    measure:
+      g?.measure === "HABIT_STREAK" ||
+      g?.measure === "PLANNER_GOAL" ||
+      g?.measure === "BUSINESS_KPI"
+        ? g.measure
+        : "MANUAL",
     habitId: g?.habitId ?? "",
     plannerGoalKey: g?.plannerGoalKey ?? "",
+    businessKpiId: g?.businessKpiId ?? "",
     unit: g?.unit ?? "",
     targetValue:
       g?.measure !== "PLANNER_GOAL" && g?.targetValue !== null && g?.targetValue !== undefined
@@ -302,6 +316,7 @@ function GoalFormDialog({
   const pillars = usePillarOptions();
   const habits = useHabitList();
   const plan = useHoldings();
+  const kpis = useKpiOptions(open);
   const [form, patch] = useFormOnOpen(open, () => formFrom(goal));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
@@ -328,6 +343,7 @@ function GoalFormDialog({
       measure: form.measure,
       habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
       plannerGoalKey: form.measure === "PLANNER_GOAL" ? form.plannerGoalKey || null : null,
+      businessKpiId: form.measure === "BUSINESS_KPI" ? form.businessKpiId || null : null,
       unit: form.measure === "MANUAL" ? form.unit : null,
       targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
       currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
@@ -437,6 +453,7 @@ function GoalFormDialog({
               <option value="MANUAL">My own numbers</option>
               <option value="HABIT_STREAK">A habit streak</option>
               <option value="PLANNER_GOAL">A Master Planner goal</option>
+              <option value="BUSINESS_KPI">A business KPI</option>
             </Select>
           )}
         </Field>
@@ -463,6 +480,48 @@ function GoalFormDialog({
               </Select>
             )}
           </Field>
+        ) : form.measure === "BUSINESS_KPI" ? (
+          <div className="grid gap-4 tablet:grid-cols-2">
+            <Field
+              label="KPI"
+              hint="Progress uses the KPI's latest weekly value."
+              error={fields.businessKpiId}
+            >
+              {(p) => (
+                <Select
+                  {...p}
+                  value={form.businessKpiId}
+                  onChange={(e) => patch({ businessKpiId: e.target.value })}
+                >
+                  <option value="">
+                    {kpis.length ? "Pick a KPI" : "Add a KPI to a business first"}
+                  </option>
+                  {kpis.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.label}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field
+              label="Value to reach"
+              optional
+              hint="Leave empty to use the KPI's own target."
+              error={fields.targetValue}
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={form.targetValue}
+                  onChange={(e) => patch({ targetValue: e.target.value })}
+                />
+              )}
+            </Field>
+          </div>
         ) : form.measure === "HABIT_STREAK" ? (
           <div className="grid gap-4 tablet:grid-cols-2">
             <Field label="Habit" error={fields.habitId}>

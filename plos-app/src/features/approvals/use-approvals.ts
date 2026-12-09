@@ -43,6 +43,7 @@ const SOURCE_LABELS: Record<string, string> = {
   JOB: "Morning brief",
   MANUAL: "You",
   LIFE_EVENT: "Life event",
+  COACH: "Coach",
 };
 
 export function sourceLabel(type: string): string {

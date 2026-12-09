@@ -309,6 +309,8 @@ enum SourceType {
   JOB
   MANUAL
   LIFE_EVENT
+  /// Next steps from a domain coach (business 11.3, health 11.5); always tier 2.
+  COACH
 }
 
 enum ThemePref {
@@ -713,6 +715,7 @@ model Goal {
   progress       Int           @default(0) @db.SmallInt
   plannerGoalKey String?       @map("planner_goal_key")
   habitId        String?       @map("habit_id")
+  businessKpiId  String?       @map("business_kpi_id")
   healthMetric   HealthMetric? @map("health_metric")
   milestones     String[]      @default([])
   completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
@@ -720,14 +723,16 @@ model Goal {
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
-  habit  Habit?  @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar      Pillar?      @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  habit       Habit?       @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  businessKpi BusinessKpi? @relation(fields: [businessKpiId], references: [id], onDelete: SetNull)
 
   tasks Task[]
 
   @@index([userId, pillarId], map: "goals_active_idx", where: raw("archived_at IS NULL"))
   @@index([habitId])
+  @@index([businessKpiId])
   @@map("goals")
 }
 
@@ -1729,6 +1734,7 @@ model BusinessKpi {
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   business    Business   @relation("BusinessKpis", fields: [businessId], references: [id], onDelete: Cascade)
   entries     KpiEntry[]
+  goals       Goal[]
   northStarOf Business[] @relation("NorthStarKpi")
 
   @@unique([businessId, name])

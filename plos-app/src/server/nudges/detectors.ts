@@ -4,6 +4,7 @@ import { addDays, fromDbDate, istDayRange, toDbDate, todayIst } from "@/lib/date
 import { nextOccurrence, reachOutStatus } from "@/lib/relations";
 import { habitStatuses } from "@/server/habits/service";
 import { lastContactDays } from "@/server/relations/service";
+import { BUSINESS_DETECTORS } from "./business-detectors";
 import { FINANCE_DETECTORS } from "./finance-detectors";
 import {
   STALE_GOAL_DAYS,
@@ -298,4 +299,5 @@ export const DETECTORS: readonly Detector[] = [
   reviewDue,
   eveningCloseout,
   ...FINANCE_DETECTORS,
+  ...BUSINESS_DETECTORS,
 ];

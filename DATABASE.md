@@ -82,7 +82,7 @@
 | `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
 | `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
 | `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
-| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9) |
+| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2) |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
 | `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
 | `ProfileAuthor` | `RULES`, `AI`, `OWNER` |

@@ -13,6 +13,7 @@ export const AI_FEATURES = [
   "nudge_reword",
   "profile_refresh",
   "review_draft",
+  "business_coach",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

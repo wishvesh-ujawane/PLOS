@@ -51,7 +51,7 @@ export interface ApprovalDto {
 }
 
 function sourceOf(a: AiAction): ActionDto["source"] {
-  return { type: a.sourceType, id: a.sourceId, link: sourceLink(a.sourceType) };
+  return { type: a.sourceType, id: a.sourceId, link: sourceLink(a.sourceType, a.sourceId) };
 }
 
 export function toActionDto(a: AiAction): ActionDto {

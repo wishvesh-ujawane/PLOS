@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import { addDays, todayIst } from "@/lib/dates";
 import { logger } from "@/lib/logger";
 import { formatMoneyRounded } from "@/lib/money";
+import { getBusiness, listBusinesses } from "@/server/businesses/service";
 import { getBudgets, spendingByCategory } from "@/server/finance/service";
 import { listGoals } from "@/server/goals/service";
 import { habitProgress, habitStatuses } from "@/server/habits/service";
@@ -15,8 +16,8 @@ import type { AiToolCall, AiToolSpec } from "../types";
  * Read-only data tools for chat (ARCHITECTURE §9.9, FR-CHT-04). Each is a
  * Zod-typed wrapper over a service, always called with the session's user,
  * returning a small summary with money rounded. At most 3 calls per turn
- * (enforced by the chat loop), 5 s each. Health and business tools arrive with
- * their modules (Phase 11).
+ * (enforced by the chat loop), 5 s each. The health tool arrives with its
+ * module (Phase 11.5).
  */
 export const TOOL_TIMEOUT_MS = 5_000;
 export const MAX_TOOL_CALLS = 3;
@@ -146,6 +147,38 @@ const TOOLS: ToolDefinition<unknown>[] = [
         daysAway: k.daysAway,
       })),
     }),
+  }),
+  define({
+    name: "get_business_kpis",
+    description:
+      "The owner's side businesses: stage, KPIs (latest week vs target) and the last 30 days' income and profit. Optionally one business by id.",
+    label: "Checking your businesses",
+    schema: z.object({ businessId: z.string().max(40).optional() }).strict(),
+    run: async (userId, args, today) => {
+      const { items, secondIncome } = await listBusinesses(userId, { today });
+      const wanted = items.filter((b) => !args.businessId || b.id === args.businessId).slice(0, 8);
+      const details = await Promise.all(wanted.map((b) => getBusiness(userId, b.id, today)));
+      return {
+        secondIncome: {
+          last30Days: formatMoneyRounded(secondIncome.last30Days),
+          monthlyTarget: secondIncome.target ? formatMoneyRounded(secondIncome.target) : null,
+        },
+        businesses: wanted.map((b, i) => ({
+          id: b.id,
+          name: b.name,
+          stage: b.stage,
+          status: b.status,
+          incomeLast30: formatMoneyRounded(b.incomeLast30),
+          profitLast30: formatMoneyRounded(b.profitLast30),
+          kpis: (details[i]?.kpis ?? []).map((k) => ({
+            name: k.name,
+            unit: k.unit,
+            latest: k.entries.at(-1)?.value ?? null,
+            target: k.target,
+          })),
+        })),
+      };
+    },
   }),
   define({
     name: "search_memories",

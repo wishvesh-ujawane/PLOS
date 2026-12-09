@@ -162,10 +162,39 @@ export async function updateKpi(
   return dto!;
 }
 
+/** Goals it measured become manual first (the goals CHECK needs a KPI for that measure). */
 export async function deleteKpi(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.businessKpi.deleteMany({ where: { id, userId } });
+  const count = await prisma.$transaction(async (tx) => {
+    await tx.goal.updateMany({
+      where: { userId, businessKpiId: id },
+      data: { measure: "MANUAL", businessKpiId: null },
+    });
+    return (await tx.businessKpi.deleteMany({ where: { id, userId } })).count;
+  });
   if (count === 0) throw new AppError("NOT_FOUND", KPI_NOT_FOUND);
   return null;
+}
+
+/** Latest weekly value and target per KPI (goal measure BUSINESS_KPI, FR-GOL-01). */
+export async function kpiValues(
+  userId: string,
+): Promise<Map<string, { latest: number | null; target: number | null }>> {
+  const [kpis, latest] = await Promise.all([
+    prisma.businessKpi.findMany({ where: { userId }, select: { id: true, target: true } }),
+    prisma.kpiEntry.findMany({
+      where: { userId },
+      orderBy: { weekStart: "desc" },
+      distinct: ["kpiId"],
+      select: { kpiId: true, value: true },
+    }),
+  ]);
+  const values = new Map(latest.map((e) => [e.kpiId, e.value.toNumber()]));
+  return new Map(
+    kpis.map((k) => [
+      k.id,
+      { latest: values.get(k.id) ?? null, target: k.target ? k.target.toNumber() : null },
+    ]),
+  );
 }
 
 /** Saves the week's value (one per KPI and week; saving again replaces it). */

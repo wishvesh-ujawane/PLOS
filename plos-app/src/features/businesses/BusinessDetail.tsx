@@ -14,6 +14,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Notice } from "@/components/ui/notice";
 import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
+import { CoachSteps } from "@/features/approvals/CoachSteps";
 import {
   BUSINESS_STAGES,
   STAGE_LABELS,
@@ -277,6 +278,18 @@ export function BusinessDetailPage({ id }: { id: string }) {
 
       <div className="grid gap-4 desktop:grid-cols-2">
         <div className="space-y-4">
+          <Card as="div">
+            <CardContent className="p-4">
+              <CoachSteps
+                title="Next steps"
+                steps={b.nextSteps}
+                suggestUrl={`/api/businesses/${b.id}/next-steps`}
+                sourceLabel="Business coach"
+                emptyText={`Ask the coach for the next 3 steps for the ${STAGE_LABELS[b.stage]} stage, each up to 2 hours.`}
+                onChanged={refresh}
+              />
+            </CardContent>
+          </Card>
           <Card as="section" aria-label="Stage checklist">
             <CardContent className="p-4">
               <ChecklistCard business={b} onMove={setMoving} />

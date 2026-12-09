@@ -18,9 +18,7 @@ describe("AI risk tiers (PRD §8.4)", () => {
     expect(tier("task.create", { title: "Draft the newsletter outline" })).toBe(1);
     expect(tier("idea.create", { title: "A podcast about running" })).toBe(1);
     expect(tier("today.add", { title: "Stretch for 10 minutes", pillarKey: "HEALTH" })).toBe(1);
-    expect(tier("habit.step", { title: "Read 5 pages" })).toBe(1);
     expect(tier("learning.task", { title: "Finish module 3" })).toBe(1);
-    expect(tier("business.step", { title: "Write the landing page", effortMin: 120 })).toBe(1);
   });
 
   it("tier 2: spending, investing and borrowing", () => {
@@ -51,7 +49,11 @@ describe("AI risk tiers (PRD §8.4)", () => {
     expect(tier("memory.create", { sensitivity: "PERSONAL" })).toBe(2);
     expect(tier("memory.create", { sensitivity: "SENSITIVE" })).toBe(2);
     expect(tier("memory.update")).toBe(2);
-    expect(tier("business.step", { title: "Rebuild the app", effortMin: 600 })).toBe(2);
+    // Coach steps are accepted by the owner (owner decision 9 Dec 2026).
+    expect(tier("business.step", { title: "Write the landing page", effortMin: 60 }, "COACH")).toBe(
+      2,
+    );
+    expect(tier("habit.step", { title: "Walk after dinner" }, "COACH")).toBe(2);
     expect(tier("task.create", { title: "Tidy the desk" }, "REVIEW")).toBe(2);
     expect(tier("task.create", { title: "Plan the nursery" }, "LIFE_EVENT")).toBe(2);
   });

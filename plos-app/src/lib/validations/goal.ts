@@ -29,7 +29,7 @@ const goalFields = {
     .string()
     .refine(
       (m) => (AVAILABLE_MEASURES as readonly string[]).includes(m),
-      "This measure arrives with its module. Use Manual, Habit streak or Planner goal for now.",
+      "This measure arrives with its module. Use Manual, Habit streak, Planner goal or Business KPI for now.",
     )
     .optional(),
   unit: z
@@ -43,6 +43,7 @@ const goalFields = {
   currentValue: value,
   progress: z.number().int().min(0, "Use 0 to 100.").max(100, "Use 0 to 100.").optional(),
   habitId: id.nullable().optional(),
+  businessKpiId: id.nullable().optional(),
   /** The Master Planner goal id (FR-GOL-01, DATABASE §6.10). */
   plannerGoalKey: z.string().trim().min(1).max(100).nullable().optional(),
   milestones: z.array(z.string().trim().min(1).max(200)).max(50).optional(),

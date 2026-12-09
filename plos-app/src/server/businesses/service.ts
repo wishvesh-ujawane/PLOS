@@ -11,6 +11,7 @@ import type {
   ChecklistCreateInput,
   ChecklistUpdateInput,
 } from "@/lib/validations/business";
+import { approvalsForSource, type ApprovalDto } from "@/server/approvals/service";
 import {
   businessMonthly,
   businessTotals,
@@ -76,11 +77,20 @@ export interface BusinessDetailDto extends BusinessDto {
   projects: Array<{ id: string; title: string; stage: string }>;
   tasks: Array<{ id: string; title: string; dueDate: string | null }>;
   lastActivityAt: string | null;
+  /** The coach's next steps still waiting for a decision (FR-BIZ-05). */
+  nextSteps: ApprovalDto[];
 }
 
 export interface SecondIncome {
   last30Days: string;
   target: string | null;
+}
+
+/** The business's coach steps still waiting for a decision. */
+export async function pendingSteps(userId: string, businessId: string): Promise<ApprovalDto[]> {
+  return (await approvalsForSource(userId, "COACH", businessId)).filter(
+    (a) => a.status === "PENDING",
+  );
 }
 
 export function toBusinessDto(b: Business): BusinessDto {
@@ -211,7 +221,7 @@ export async function getBusiness(
   today = todayIst(),
 ): Promise<BusinessDetailDto> {
   const business = await ownedBusiness(userId, id);
-  const [checklist, kpiRows, pnl, projects, tasks, activity] = await Promise.all([
+  const [checklist, kpiRows, pnl, projects, tasks, activity, steps] = await Promise.all([
     prisma.businessChecklistItem.findMany({
       where: { userId, businessId: id },
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }, { id: "asc" }],
@@ -233,6 +243,7 @@ export async function getBusiness(
       select: { id: true, title: true, dueDate: true },
     }),
     lastActivity(userId),
+    pendingSteps(userId, id),
   ]);
   return {
     ...toBusinessDto(business),
@@ -250,6 +261,7 @@ export async function getBusiness(
       dueDate: t.dueDate ? fromDbDate(t.dueDate) : null,
     })),
     lastActivityAt: activity.get(id)?.toISOString() ?? null,
+    nextSteps: steps,
   };
 }
 
@@ -344,7 +356,14 @@ export async function updateBusiness(
 
 /** Deletes the business; its tasks, projects and transactions stay, unlinked. */
 export async function deleteBusiness(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.business.deleteMany({ where: { id, userId } });
+  const count = await prisma.$transaction(async (tx) => {
+    // Goals measured by its KPIs become manual (the goals CHECK needs a KPI for that measure).
+    await tx.goal.updateMany({
+      where: { userId, businessKpi: { businessId: id } },
+      data: { measure: "MANUAL", businessKpiId: null },
+    });
+    return (await tx.business.deleteMany({ where: { id, userId } })).count;
+  });
   if (count === 0) throw new AppError("NOT_FOUND", BUSINESS_NOT_FOUND);
   return null;
 }

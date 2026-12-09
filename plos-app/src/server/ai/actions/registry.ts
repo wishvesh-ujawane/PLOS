@@ -210,10 +210,55 @@ const GOAL_CREATE: ActionDefinition<GoalCreate> = {
   },
 };
 
+const businessStep = z
+  .object({
+    businessId: z.string().min(1),
+    title: z.string().trim().min(1).max(200),
+    firstStep: z.string().trim().max(300).optional(),
+    effortMin: z.number().int().min(5).max(120),
+    slot: z.enum(["WEEKNIGHT", "WEEKEND"]).optional(),
+  })
+  .strict();
+type BusinessStep = z.infer<typeof businessStep>;
+
+/** A next step from the business coach (FR-BIZ-05): accepted → a task linked to the business. */
+const BUSINESS_STEP: ActionDefinition<BusinessStep> = {
+  type: "business.step",
+  schema: businessStep,
+  title: (p) => p.title,
+  approvalType: (p) => (MONEY_HINT.test(p.title) ? "MONEY" : "TASK"),
+  apply: async ({ userId, actionId, tx }, p) => {
+    const business = await tx.business.findFirst({
+      where: { id: p.businessId, userId },
+      select: { id: true },
+    });
+    if (!business) throw new AppError("NOT_FOUND", "The business for this step doesn't exist.");
+    const pillar = await tx.pillar.findFirst({
+      where: { userId, key: "BUSINESS" },
+      select: { id: true },
+    });
+    const task = await tx.task.create({
+      data: {
+        userId,
+        title: p.title,
+        notes: p.firstStep ? `First step: ${p.firstStep}` : null,
+        businessId: p.businessId,
+        pillarId: pillar?.id ?? null,
+        estimateMin: p.effortMin,
+        source: "AI",
+        aiActionId: actionId,
+      },
+      select: { id: true },
+    });
+    return { targetType: "task", targetId: task.id };
+  },
+};
+
 const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
   [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
   [GOAL_CREATE.type, GOAL_CREATE as ActionDefinition<unknown>],
+  [BUSINESS_STEP.type, BUSINESS_STEP as ActionDefinition<unknown>],
 ]);
 
 export function getAction(type: string): ActionDefinition<unknown> | undefined {

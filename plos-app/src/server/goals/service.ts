@@ -5,13 +5,15 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { goalStatus, valueProgress, type GoalMeasure, type GoalStatus } from "@/lib/goals";
 import type { GoalCreateInput, GoalUpdateInput } from "@/lib/validations/goal";
+import { kpiValues } from "@/server/businesses/kpis";
 import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
 import { habitStatuses } from "@/server/habits/service";
 
 /**
  * Goals (PRD FR-GOL-01..02, API §7.6). Manual goals take a progress value or
  * current/target values; habit-streak goals are measured from the habit's
- * streak; planner goals from the latest planner snapshot (saved vs target). Every id is looked up with the owner (API §2.2).
+ * streak; planner goals from the latest planner snapshot (saved vs target); KPI goals from the
+ * KPI's latest weekly value. Every id is looked up with the owner (API §2.2).
  */
 const GOAL_NOT_FOUND = "This goal doesn't exist.";
 
@@ -29,6 +31,7 @@ export interface GoalDto {
   progress: number;
   habitId: string | null;
   plannerGoalKey: string | null;
+  businessKpiId: string | null;
   milestones: string[];
   completedAt: string | null;
   archivedAt: string | null;
@@ -43,16 +46,19 @@ const num = (d: { toNumber(): number } | null) => (d === null ? null : d.toNumbe
 interface Measures {
   streaks: Map<string, number>;
   planner: Map<string, PlannerGoalValue>;
+  kpis: Map<string, { latest: number | null; target: number | null }>;
 }
 
 async function measures(userId: string): Promise<Measures> {
-  const [statuses, planner] = await Promise.all([
+  const [statuses, planner, kpis] = await Promise.all([
     habitStatuses(userId, { includeArchived: true }),
     plannerGoalValues(userId),
+    kpiValues(userId),
   ]);
   return {
     streaks: new Map(statuses.map((s) => [s.habit.id, s.before + (s.doneToday ? 1 : 0)])),
     planner,
+    kpis,
   };
 }
 
@@ -63,6 +69,11 @@ function measuredValues(g: Goal, m: Measures): { target: number | null; current:
   if (g.measure === "PLANNER_GOAL" && g.plannerGoalKey) {
     const p = m.planner.get(g.plannerGoalKey);
     return p ? { target: p.target, current: p.current } : { target: null, current: null };
+  }
+  if (g.measure === "BUSINESS_KPI" && g.businessKpiId) {
+    // The goal's own target wins; otherwise the KPI's weekly target.
+    const k = m.kpis.get(g.businessKpiId);
+    return { target: num(g.targetValue) ?? k?.target ?? null, current: k?.latest ?? null };
   }
   return { target: num(g.targetValue), current: num(g.currentValue) };
 }
@@ -92,6 +103,7 @@ function toGoalDto(g: Goal, m: Measures, today: string): GoalDto {
     progress,
     habitId: g.habitId,
     plannerGoalKey: g.plannerGoalKey,
+    businessKpiId: g.businessKpiId,
     milestones: g.milestones,
     completedAt: g.completedAt?.toISOString() ?? null,
     archivedAt: g.archivedAt?.toISOString() ?? null,
@@ -142,7 +154,12 @@ function invalid(field: string, message: string): never {
 
 async function checkLinks(
   userId: string,
-  input: { pillarId?: string | null; habitId?: string | null; plannerGoalKey?: string | null },
+  input: {
+    pillarId?: string | null;
+    habitId?: string | null;
+    plannerGoalKey?: string | null;
+    businessKpiId?: string | null;
+  },
 ) {
   if (input.pillarId) {
     const pillar = await prisma.pillar.findFirst({
@@ -158,6 +175,13 @@ async function checkLinks(
     });
     if (!habit) throw new AppError("NOT_FOUND", "This habit doesn't exist.");
   }
+  if (input.businessKpiId) {
+    const kpi = await prisma.businessKpi.findFirst({
+      where: { id: input.businessKpiId, userId },
+      select: { id: true },
+    });
+    if (!kpi) throw new AppError("NOT_FOUND", "This KPI doesn't exist.");
+  }
   if (input.plannerGoalKey && !(await plannerGoalValues(userId)).has(input.plannerGoalKey)) {
     throw new AppError("NOT_FOUND", "This goal isn't in your latest planner data.");
   }
@@ -167,6 +191,7 @@ interface MeasureFields {
   measure: GoalMeasure;
   habitId: string | null;
   plannerGoalKey: string | null;
+  businessKpiId: string | null;
   targetValue: number | null;
   currentValue: number | null;
   progress: number;
@@ -179,16 +204,27 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
     if (!next.targetValue || next.targetValue < 1) {
       invalid("targetValue", "Enter the streak length to reach, in days.");
     }
-    return { ...next, plannerGoalKey: null, currentValue: null };
+    return { ...next, plannerGoalKey: null, businessKpiId: null, currentValue: null };
   }
   if (next.measure === "PLANNER_GOAL") {
     if (!next.plannerGoalKey)
       invalid("plannerGoalKey", "Pick the planner goal that measures this goal.");
     // Saved and target amounts come from the latest planner snapshot.
-    return { ...next, habitId: null, targetValue: null, currentValue: null };
+    return { ...next, habitId: null, businessKpiId: null, targetValue: null, currentValue: null };
+  }
+  if (next.measure === "BUSINESS_KPI") {
+    if (!next.businessKpiId) invalid("businessKpiId", "Pick the KPI that measures this goal.");
+    // The current value comes from the KPI's latest week; a target here overrides the KPI's.
+    return { ...next, habitId: null, plannerGoalKey: null, currentValue: null };
   }
   const fromValues = valueProgress(next.targetValue, next.currentValue);
-  return { ...next, habitId: null, plannerGoalKey: null, progress: fromValues ?? next.progress };
+  return {
+    ...next,
+    habitId: null,
+    plannerGoalKey: null,
+    businessKpiId: null,
+    progress: fromValues ?? next.progress,
+  };
 }
 
 export async function createGoal(userId: string, input: GoalCreateInput): Promise<GoalDto> {
@@ -197,6 +233,7 @@ export async function createGoal(userId: string, input: GoalCreateInput): Promis
     measure: (input.measure ?? "MANUAL") as GoalMeasure,
     habitId: input.habitId ?? null,
     plannerGoalKey: input.plannerGoalKey ?? null,
+    businessKpiId: input.businessKpiId ?? null,
     targetValue: input.targetValue ?? null,
     currentValue: input.currentValue ?? null,
     progress: input.progress ?? 0,
@@ -231,6 +268,7 @@ export async function updateGoal(
     measure,
     habitId,
     plannerGoalKey,
+    businessKpiId,
     targetValue,
     currentValue,
     progress,
@@ -240,6 +278,7 @@ export async function updateGoal(
     measure: (measure ?? current.measure) as GoalMeasure,
     habitId: habitId !== undefined ? habitId : current.habitId,
     plannerGoalKey: plannerGoalKey !== undefined ? plannerGoalKey : current.plannerGoalKey,
+    businessKpiId: businessKpiId !== undefined ? businessKpiId : current.businessKpiId,
     targetValue: targetValue !== undefined ? targetValue : num(current.targetValue),
     currentValue: currentValue !== undefined ? currentValue : num(current.currentValue),
     progress: progress ?? current.progress,

@@ -122,7 +122,23 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
   planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
   profile_refresh: (req) => fakeProfile(lastUserText(req)),
   review_draft: (req) => fakeReview(lastUserText(req)),
+  business_coach: (req) => fakeCoach(lastUserText(req)),
 };
+
+/** Business coach: one step per open checklist item, up to 3. */
+function fakeCoach(prompt: string): string {
+  const data = /<data name="business">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1] ?? "";
+  const open = [...data.matchAll(/\[open\] ([^;\n.]+)/g)].map((m) => m[1]!.trim()).slice(0, 3);
+  return JSON.stringify({
+    steps: open.map((item, i) => ({
+      title: `Work on: ${item}`,
+      firstStep: "Block the time and write down what done looks like.",
+      effortMin: i === 0 ? 45 : 90,
+      slot: i === 0 ? "WEEKNIGHT" : "WEEKEND",
+      reason: "It moves this stage's checklist forward.",
+    })),
+  });
+}
 
 /** Weekly review: a summary for each pillar in the week's numbers, and one proposed task. */
 function fakeReview(prompt: string): string {

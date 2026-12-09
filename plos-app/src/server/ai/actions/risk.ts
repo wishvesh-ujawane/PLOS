@@ -17,7 +17,8 @@ export type ActionSource =
   | "IMPORT_BATCH"
   | "JOB"
   | "MANUAL"
-  | "LIFE_EVENT";
+  | "LIFE_EVENT"
+  | "COACH";
 
 /** Tier 3: never available to the AI, whatever the payload. */
 const NEVER = [
@@ -34,8 +35,13 @@ const NEVER = [
 /** Silent (tier 0) action types. */
 const SILENT = new Set(["nudge.create", "ranking.set"]);
 
-/** Always need approval (tier 2). */
+/**
+ * Always need approval (tier 2). Coach steps (business, habit) are proposals the
+ * owner accepts (owner decision 9 Dec 2026, FR-BIZ-05, FR-HLT-05).
+ */
 const APPROVAL = new Set([
+  "business.step",
+  "habit.step",
   "goal.create",
   "goal.update",
   "business.stage",
@@ -46,14 +52,7 @@ const APPROVAL = new Set([
 ]);
 
 /** Low-risk creations: tier 1 unless the content raises them to tier 2. */
-const UNDOABLE = new Set([
-  "task.create",
-  "idea.create",
-  "today.add",
-  "habit.step",
-  "learning.task",
-  "business.step",
-]);
+const UNDOABLE = new Set(["task.create", "idea.create", "today.add", "learning.task"]);
 
 export const MONEY =
   /(₹|\b(rs\.?|inr|rupees?|spend|spent|spending|buy|purchase|pay|paid|payment|invest(ment|ing)?|sip|mutual funds?|stocks?|shares?|equity|loans?|emi|borrow(ing)?|lend(ing)?|credit cards?|debt|insurance|premium|budget|salary|bank)\b)/i;
@@ -94,10 +93,6 @@ export function assessTier({ type, payload, sourceType }: RiskInput): Tier {
     // Tasks proposed by a review or after a life event always go to Approvals (PRD §8.4, FR-PRF-06).
     if (sourceType === "REVIEW" || sourceType === "LIFE_EVENT") return 2;
     if (isSensitiveContent(payload)) return 2;
-    if (type === "business.step") {
-      const minutes = typeof payload.effortMin === "number" ? payload.effortMin : Infinity;
-      return minutes <= 120 ? 1 : 2;
-    }
     return 1;
   }
 

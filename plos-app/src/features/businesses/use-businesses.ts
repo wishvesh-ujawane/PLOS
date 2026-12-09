@@ -1,6 +1,7 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Approval } from "@/features/approvals/use-approvals";
 import type { BusinessStage, BusinessStatus, BusinessType } from "@/lib/businesses";
 import { apiFetch, apiFetchList } from "@/lib/query";
 
@@ -67,6 +68,7 @@ export interface BusinessDetail extends Business {
   projects: Array<{ id: string; title: string; stage: string }>;
   tasks: Array<{ id: string; title: string; dueDate: string | null }>;
   lastActivityAt: string | null;
+  nextSteps: Approval[];
 }
 
 export interface SecondIncome {
@@ -94,6 +96,20 @@ export function useBusiness(id: string) {
     queryKey: [...BUSINESSES_KEY, "detail", id],
     queryFn: () => apiFetch<BusinessDetail>(`/api/businesses/${id}`),
   });
+}
+
+/** Every active KPI as "Business: KPI" options (goal measure BUSINESS_KPI, FR-GOL-01). */
+export function useKpiOptions(enabled: boolean) {
+  const list = useBusinesses();
+  const details = useQueries({
+    queries: (enabled ? (list.data?.items ?? []) : []).map((b) => ({
+      queryKey: [...BUSINESSES_KEY, "detail", b.id],
+      queryFn: () => apiFetch<BusinessDetail>(`/api/businesses/${b.id}`),
+    })),
+  });
+  return details.flatMap((d) =>
+    (d.data?.kpis ?? []).map((k) => ({ id: k.id, label: `${d.data!.name}: ${k.name}` })),
+  );
 }
 
 /** Refreshes everything a business change can affect (lists, detail, Board tile). */

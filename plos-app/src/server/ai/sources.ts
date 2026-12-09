@@ -11,6 +11,8 @@ const SOURCE_LINKS: Partial<Record<SourceType, string>> = {
   LIFE_EVENT: "/profile",
 };
 
-export function sourceLink(type: SourceType): string | null {
+export function sourceLink(type: SourceType, sourceId?: string | null): string | null {
+  // Coach steps: the business they're for, or the health coach (no source row).
+  if (type === "COACH") return sourceId ? `/businesses/${sourceId}` : "/health";
   return SOURCE_LINKS[type] ?? null;
 }
