@@ -493,7 +493,7 @@ After the checklist passes, a security review of the auth module is done before 
 **Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, estimated cost, latency, outcome code). This is for visibility only; there's no budget cap (D10).
 
 ### 9.2 Model routing
-Every feature uses one model, `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
+Every feature uses one model: the owner's choice in Settings → AI model (`users.ai_model`, F1, ADL #49) when set, else `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
 
 | Size | Features |
 |---|---|
@@ -610,7 +610,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | `PORTKEY_API_KEY` | server | preview, prod | Portkey key |
 | `PORTKEY_BASE_URL` | server | preview, prod | Portkey gateway URL |
 | `PORTKEY_CONFIG_ID` | server | optional | Portkey routing/fallback config |
-| `AI_MODEL` | server | preview, prod | Portkey model id used by every AI feature |
+| `AI_MODEL` | server | preview, prod | Default Portkey model id for every AI feature; the owner can override it in Settings → AI model (F1). Still required: without it the AI counts as not set up |
 | `RESEND_API_KEY` | server | preview, prod | Email |
 | `EMAIL_FROM` | server | preview, prod | Sender address |
 | `VAPID_PUBLIC_KEY` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | server / public | preview, prod | Web Push public key |

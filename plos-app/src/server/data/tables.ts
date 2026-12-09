@@ -158,8 +158,9 @@ export const SETTINGS_FIELDS = [
   "secondIncomeTarget",
   "workModeByWeekday",
   "onboardedAt",
+  "aiModel",
 ] as const;
 
 /** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612101400_notifications";
+export const EXPORT_SCHEMA_VERSION = "202612101500_user_ai_model";
 export const EXPORT_FORMAT = "plos-export";

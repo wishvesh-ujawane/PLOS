@@ -783,7 +783,7 @@ Filter chips by type (task, goal, memory, money, health, people) → approval ca
 Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On smaller screens a "Chats" button opens the sessions in a sheet. The open chat is kept in the URL (`/chat?s=<id>`).
 
 ### 14.13 Settings (`/settings`)
-- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI usage · Imports & mappings · Data · Account.
+- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI model · AI usage · Imports & mappings · Data · Account.
 - Forms at reading width (720 px).
 - **Connections:**
   - List of personal access tokens: name, scopes as chips, allowed origin, last used, Revoke (destructive ghost).

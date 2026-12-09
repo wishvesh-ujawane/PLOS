@@ -16,6 +16,7 @@ export const AI_FEATURES = [
   "business_coach",
   "health_coach",
   "profile_import",
+  "model_check",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch } from "@/lib/query";
 
 /** Settings → Data, Diagnostics and AI usage (API §7.2, §7.18). */
@@ -56,5 +56,31 @@ export function useDeleteAccount() {
         method: "POST",
         body: { password, confirmation: "DELETE" },
       }),
+  });
+}
+
+/** F1: Settings → AI model. */
+export interface AiModelSetting {
+  model: string | null;
+  defaultModel: string | null;
+  activeModel: string | null;
+  configured: boolean;
+}
+
+const AI_MODEL_KEY = ["ai-model"] as const;
+
+export function useAiModel() {
+  return useQuery({
+    queryKey: AI_MODEL_KEY,
+    queryFn: () => apiFetch<AiModelSetting>("/api/ai/model"),
+  });
+}
+
+export function useSaveAiModel() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (model: string | null) =>
+      apiFetch<AiModelSetting>("/api/ai/model", { method: "PUT", body: { model } }),
+    onSuccess: (data) => client.setQueryData(AI_MODEL_KEY, data),
   });
 }

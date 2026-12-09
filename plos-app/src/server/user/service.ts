@@ -31,3 +31,13 @@ export async function updateMe(userId: string, input: MeUpdateInput): Promise<Pu
   });
   return toPublicUser(user);
 }
+
+/** F1: the AI model the owner chose in Settings, or null for the server default. */
+export async function getAiModel(userId: string): Promise<string | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { aiModel: true } });
+  return user?.aiModel ?? null;
+}
+
+export async function setAiModel(userId: string, model: string | null): Promise<void> {
+  await prisma.user.update({ where: { id: userId }, data: { aiModel: model } });
+}

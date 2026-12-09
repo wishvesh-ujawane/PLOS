@@ -195,6 +195,7 @@ erDiagram
 | work_mode_by_weekday | jsonb | no | `{"1":"WFO",…,"6":"SATURDAY","7":"SUNDAY"}` | Zod `WeekdayWorkModes` (FR-PLN-01) |
 | ai_provider | text | yes | | **Kept but ignored** (PRD D5) |
 | onboarded_at | timestamptz | yes | | Set when the onboarding wizard finishes |
+| ai_model | text | yes | CHECK 3–120 chars | Portkey model slug chosen in Settings → AI model (F1); NULL = the server's `AI_MODEL` |
 | created_at, updated_at | timestamptz | no | | |
 
 The "single owner" rule (sign-up only while there are 0 users) is enforced by the auth service inside a transaction that first takes a Postgres advisory lock, so concurrent sign-ups run one after another (ARCHITECTURE §7.5 #3). It isn't a database constraint, so the table stays multi-user-ready.

@@ -850,6 +850,22 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #49 — Future items F1–F6 (2026-12-10)
+
+**Context.** The owner asked to build the IMPLEMENTATION-PLAN future items F1–F6.
+
+**Decision.**
+- **F1 AI model from the app:** `users.ai_model` (Portkey slug) overrides `AI_MODEL` for that owner's calls; the gateway reads it per call (one small query). A new slug is saved only after a `model_check` call answers. `AI_MODEL` stays required as the default (owner decision 10 Dec 2026: typed slug, checked by a test call).
+- **F2 idle chats:** a daily `chat_archive` job archives unpinned chats unused for 120 days (owner decision); archived chats are listed and restorable in Chat. Nothing is deleted, so PRD §12 is unchanged.
+- **F3–F5 Plan your day:** new tasks start unticked; an optional minutes field on add (duration only, owner decision); skeletons while the day loads and tasks are placed.
+- **F6 loading states:** every server-waiting action shows a button loading state or a skeleton (audit across pages).
+
+**Consequences.** Migration `202612101500_user_ai_model`; export schema version follows it. API §7.2 (`/api/ai/model`), §7.15 (`?archived=true`), §11; ARCHITECTURE §5.6, §9; DATABASE `users`; DESIGN §14.4b, §14.13; RUNBOOK §7.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

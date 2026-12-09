@@ -139,6 +139,7 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
         },
       ],
     }),
+  model_check: () => "OK",
   profile_import: () =>
     JSON.stringify({
       memories: [

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { z, ZodType } from "zod";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { getAiModel as savedModel } from "@/server/user/service";
 import { fakeProvider } from "./providers/fake";
 import { createPortkeyProvider } from "./providers/portkey";
 import { insertUsage, latestOutcome } from "./repo";
@@ -62,6 +63,44 @@ function resolve(size: AiSize): { provider: AiProvider; model: string } | null {
   return env.AI_MODEL ? { provider, model: env.AI_MODEL } : null;
 }
 
+/**
+ * The model for one call (F1): an explicit model (the Settings check), else
+ * the owner's saved choice, else `AI_MODEL`. The fake provider keeps its names.
+ */
+async function resolveFor(
+  input: CallInput,
+): Promise<{ provider: AiProvider; model: string } | null> {
+  const provider = override ?? configuredProvider();
+  if (!provider) return null;
+  if (provider.id === "fake") return { provider, model: FAKE_MODEL[input.size] };
+  const model =
+    input.model ?? (input.userId ? await savedModel(input.userId) : null) ?? env.AI_MODEL;
+  return model ? { provider, model } : null;
+}
+
+/** The server's default model (`AI_MODEL`), shown in Settings next to the saved one. */
+export function defaultModel(): string | null {
+  return env.AI_MODEL ?? null;
+}
+
+/**
+ * Settings → AI model check (F1): one tiny call to `model`. Throws `AiError`
+ * when it doesn't answer, so the previous choice stays.
+ */
+export async function checkModel(userId: string, model: string): Promise<void> {
+  await call(
+    {
+      feature: "model_check",
+      size: "small",
+      userId,
+      model,
+      maxOutputTokens: 5,
+      messages: [{ role: "user", content: "Reply with the single word OK." }],
+    },
+    false,
+  );
+}
+
 /** True when a provider and model are configured (screens use it to label fallbacks). */
 export function isAiConfigured(size: AiSize = "small"): boolean {
   return resolve(size) !== null;
@@ -96,6 +135,8 @@ interface CallInput {
   maxOutputTokens?: number;
   traceId?: string;
   signal?: AbortSignal;
+  /** Settings check only: call this model instead of the configured one. */
+  model?: string;
 }
 
 interface Usage {
@@ -139,7 +180,7 @@ async function call(
   json: boolean,
   isValid: (result: ProviderResult) => boolean = () => true,
 ): Promise<ProviderResult> {
-  const target = resolve(input.size);
+  const target = await resolveFor(input);
   if (!target) {
     await logUsage({
       userId: input.userId,
@@ -233,7 +274,7 @@ export function complete(input: CallInput): Promise<ProviderResult> {
  * (if any). The usage row is written when the stream ends, fails or is stopped.
  */
 export async function* stream(input: CallInput): AsyncIterable<StreamEvent> {
-  const target = resolve(input.size);
+  const target = await resolveFor(input);
   if (!target) {
     await logUsage({
       userId: input.userId,

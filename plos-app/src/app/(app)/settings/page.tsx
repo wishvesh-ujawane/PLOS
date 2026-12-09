@@ -167,6 +167,12 @@ const SECTION_LINKS = [
     link: "Open imports",
   },
   {
+    title: "AI model",
+    description: "Which AI model PLOS uses, without redeploying.",
+    href: "/settings/ai",
+    link: "Change AI model",
+  },
+  {
     title: "AI usage",
     description: "AI calls, tokens and cost by feature and month.",
     href: "/settings/ai-usage",

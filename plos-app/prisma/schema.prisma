@@ -330,6 +330,8 @@ model User {
   /// Kept but ignored (PRD D5); the v1 provider selector reads it until Phase 10.
   aiProvider         String?   @map("ai_provider")
   onboardedAt        DateTime? @map("onboarded_at") @db.Timestamptz(3)
+  /// F1: Portkey model slug chosen in Settings; overrides `AI_MODEL` when set.
+  aiModel            String?   @map("ai_model")
   /// v1 single work mode; replaced by `workModeByWeekday` in the Planning rebuild (Phase 7).
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

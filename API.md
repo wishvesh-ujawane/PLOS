@@ -175,6 +175,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/me/password` | Change password | `{ currentPassword, newPassword }` | `200`; other sessions deleted |
 | `POST /api/onboarding/complete` | Mark onboarding done | — | `{ user }`. Sets `onboardedAt` the first time only; `/onboarding` can still be opened again later. Until it's set, the Board shows "Let's set up your board" |
 | `GET /api/diagnostics` | Owner diagnostics (ARCHITECTURE §14) | — | `{ lastTickAt, lastBackupAt, jobFailures: [{ job, errorCode, at }], aiUsageThisMonth: { calls, tokensIn, tokensOut, costEstimate } }` |
+| `GET /api/ai/model` · `PUT` | AI model (F1) | PUT `{ model: "@provider/model" \| null }` | `{ model, defaultModel, activeModel, configured }`. `model` is the owner's choice (overrides `AI_MODEL` for their calls), `null` = the default. A new slug must look like a Portkey model-catalog slug and is saved only after a short test call (feature `model_check`) answers; otherwise `422` with `fields.model` and the previous choice stays. `AI_UNAVAILABLE` when no AI provider is set up. Counts toward the AI rate limit (§11) |
 | `GET /api/ai-usage` | AI usage by feature | `?month=YYYY-MM` (default: this IST month) | `{ month, rows: [{ feature, calls, tokensIn, tokensOut, costEstimate }] }` (`costEstimate` in US$ as a string) |
 
 ### 7.3 Board and pillars
@@ -585,7 +586,7 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 | Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
 | Per user | `POST /api/me/password` | 5 / hour |
 | Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
-| Per user | Other AI-triggering endpoints: `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh` | 20 / hour (combined) |
+| Per user | Other AI-triggering endpoints: `PUT ai/model`, `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh` | 20 / hour (combined) |
 | Per user | `POST /api/imports/*` (uploads) | 30 / hour |
 | Per token | `POST /api/ext/v1/ingest/planner` | 30 / hour |
 | Per user | `POST /api/uploads/sign` | 60 / hour |

@@ -32,6 +32,8 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   health_coach: 1_200,
   // No context: the imported profile is the whole input.
   profile_import: 0,
+  // F1: the Settings check sends one fixed line, no context.
+  model_check: 0,
 };
 
 export interface ContextMemory {
