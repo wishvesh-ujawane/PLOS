@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as tickRoute } from "@/app/api/cron/tick/route";
+import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import type { JobDefinition } from "@/server/jobs/registry";
 import { runTick } from "@/server/jobs/runner";
@@ -194,6 +195,34 @@ describe("daily upkeep", () => {
     await prisma.jobRun.create({
       data: { key: "old-run", job: "upkeep", status: "SUCCEEDED", startedAt: ago(181 * DAY) },
     });
+    const log = {
+      userId,
+      type: "TEST" as const,
+      channel: "EMAIL" as const,
+      status: "SENT" as const,
+    };
+    await prisma.notificationLog.createMany({
+      data: [
+        { ...log, key: "log-old", createdAt: ago(181 * DAY) },
+        { ...log, key: "log-new", createdAt: ago(DAY) },
+      ],
+    });
+    // Rankings and feedback: kept 30 IST days (NOW is 7 Dec, so 7 Nov stays).
+    await prisma.dailyRanking.createMany({
+      data: ["2026-11-06", "2026-11-07"].map((d) => ({
+        userId,
+        date: toDbDate(d),
+        items: [],
+        computedAt: NOW,
+      })),
+    });
+    const feedback = { userId, kind: "NOT_RELEVANT" as const };
+    await prisma.rankingFeedback.createMany({
+      data: [
+        { ...feedback, candidateKey: "old", untilDate: toDbDate("2026-11-06") },
+        { ...feedback, candidateKey: "new", untilDate: toDbDate("2026-11-07") },
+      ],
+    });
 
     await runTick(NOW);
 
@@ -211,6 +240,12 @@ describe("daily upkeep", () => {
       1,
     );
     expect(await prisma.jobRun.count({ where: { key: "old-run" } })).toBe(0);
+    expect((await prisma.notificationLog.findMany()).map((r) => r.key)).toEqual(["log-new"]);
+    expect(
+      await prisma.dailyRanking.count({ where: { date: { lt: toDbDate("2026-11-07") } } }),
+    ).toBe(0);
+    expect(await prisma.dailyRanking.count({ where: { date: toDbDate("2026-11-07") } })).toBe(1);
+    expect((await prisma.rankingFeedback.findMany()).map((r) => r.candidateKey)).toEqual(["new"]);
     const run = await prisma.jobRun.findUniqueOrThrow({ where: { key: "upkeep:2026-12-07" } });
     expect(run.counts).toMatchObject({
       sessions: 1,
@@ -221,6 +256,9 @@ describe("daily upkeep", () => {
       aiActionsExpired: 1,
       aiActionsDeleted: 1,
       jobRuns: 1,
+      notificationLogs: 1,
+      rankings: 1,
+      rankingFeedback: 1,
     });
   });
 });

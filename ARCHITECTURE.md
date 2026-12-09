@@ -772,8 +772,8 @@ After that, one module per pull request.
 ### 16.5 Backups (AD2)
 | Item | Rule |
 |---|---|
-| Mechanism | GitHub Actions workflow `backup.yml`, triggered by hand only (`workflow_dispatch`). The owner runs it weekly or monthly |
-| Steps | 1. Run `pg_dump` (custom format) against `DIRECT_URL_PROD`, using a Postgres client image that matches the server's major version.<br>2. Encrypt the dump with **age** using the owner's public key (`BACKUP_AGE_RECIPIENT` secret). **The unencrypted dump never leaves the runner.**<br>3. Upload the encrypted file as a workflow artifact with 7-day retention, named `plos-backup-<YYYY-MM-DD>.dump.age`.<br>4. The owner downloads it and keeps it offline (their own storage) |
+| Mechanism | GitHub Actions workflow `backup.yml`, triggered by hand only (`workflow_dispatch`, target `stage` or `production`). The owner runs it weekly or monthly (RUNBOOK §4) |
+| Steps | 1. Run `pg_dump` (custom format) against `DIRECT_URL_PROD`, using a Postgres client image that matches the server's major version.<br>2. Encrypt the dump with **age** using the owner's public key (`BACKUP_AGE_RECIPIENT` secret). **The unencrypted dump never leaves the runner.**<br>3. Upload the encrypted file (a tar of `database.dump` and the bucket's files) as a workflow artifact with 7-day retention, named `plos-backup-<target>-<YYYY-MM-DD>.tar.gz.age`.<br>4. The owner downloads it and keeps it offline (their own storage) |
 | What's included | The database. Storage files (vision images) are exported by the same workflow from the private bucket into the same encrypted archive |
 | Keys | The private age key stays only with the owner (never in GitHub, Vercel or the repo). Losing it means losing the backups |
 | Restore | Documented in `docs/RUNBOOK.md`: decrypt with the private key → `pg_restore` into a new Supabase project or a local Postgres → point `DATABASE_URL`/`DIRECT_URL` at it → smoke check. **Practise a restore once before go-live**, then after major schema changes |

@@ -7,7 +7,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 1. Your PC and testing | What you can run on the office PC | Ready |
 | 2. Stage website and production branch | One-time setup of the test website | Ready (do this now) |
 | 3. Scheduler | Running jobs every 5 minutes on production | Ready (production at go-live; stage optional) |
-| 4. Backups | Taking and restoring backups | Written in Phase 13 |
+| 4. Backups | Taking and restoring backups | Ready (stage now; production at go-live) |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
 
@@ -324,3 +324,45 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
 - Changing `CRON_SECRET` means updating it in Vercel **and** in the Vault (`plos_cron_secret`).
 - If the site is behind Vercel Authentication (stage), the call is refused; keep stage on manual ticks (2.6).
 - To stop the scheduler: `select cron.unschedule('plos-tick');`
+
+---
+
+## 4. Backups
+A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, weekly or monthly. PLOS shows the last backup in **Settings → Diagnostics**, and the Board reminds you when it's more than 35 days old.
+
+### 4.1 One-time setup
+1. **Your backup key (age).** On a computer where you're allowed to install it, install `age` (https://age-encryption.org), then run `age-keygen -o plos-backup-key.txt`.
+   - The file holds your **private key**. Keep it offline (password manager or a USB stick). Never put it in GitHub, Vercel or the repo. **If you lose it, your backups can't be opened.**
+   - The line starting with `age1…` (also printed on screen) is the **public key**.
+2. In GitHub → the PLOS repo → **Settings → Secrets and variables → Actions**, add these **secrets**:
+   - `BACKUP_AGE_RECIPIENT` = the public key (`age1…`)
+   - Stage: `DIRECT_URL_STAGING` (already there), `CRON_SECRET_STAGING` (the stage `CRON_SECRET`), and for pictures `SUPABASE_URL_STAGING` and `SUPABASE_SERVICE_ROLE_KEY_STAGING`
+   - Only if stage has Vercel Authentication on: `VERCEL_BYPASS_STAGING` (step 2.6)
+   - Production (at go-live): `DIRECT_URL_PROD`, `CRON_SECRET_PROD`, `SUPABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY_PROD`
+3. Under **Variables**, add `STAGE_APP_URL` (e.g. `https://plos-stage.vercel.app`) and, at go-live, `PROD_APP_URL`. Add `STORAGE_BUCKET` only if your bucket isn't called `plos-private`.
+
+### 4.2 Take a backup
+1. GitHub → **Actions → Backup → Run workflow**. Choose `stage` or `production`. Leave the Postgres version at `17` unless Supabase shows a different major version (**Project Settings → Infrastructure**).
+2. When it finishes, open the run and download the artifact `plos-backup-<target>-<date>.tar.gz.age`. It's kept for 7 days only.
+3. Store it offline, next to (but not in the same place as) your key.
+
+**Check:** Settings → Diagnostics shows **Last backup: Today**.
+
+### 4.3 Restore (and the restore drill)
+Practise this once before go-live, and again after big schema changes. Use a **new, empty** Supabase project for the drill (e.g. `plos-restore-drill`), never the live one. You need a computer with `age` and the Postgres 17 client (`pg_restore`), for example a GitHub Codespace.
+
+1. Unlock: `age -d -i plos-backup-key.txt -o backup.tar.gz plos-backup-<target>-<date>.tar.gz.age`
+2. Unpack: `tar -xzf backup.tar.gz` → `database.dump` and a `storage/` folder.
+3. In the new Supabase project, copy the **direct** connection string (port 5432).
+4. Restore the database:
+   `pg_restore --no-owner --no-privileges --dbname "<direct connection string>" database.dump`
+5. Pictures (if any): in the new project create the private bucket `plos-private` and upload the `storage/` folder's contents, keeping the same folders (`<user id>/vision/…`).
+6. Point a test deployment at it (`DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and sign in.
+
+**Check:** you can sign in, the Board shows your data, and a vision picture loads. Write the date of the drill and anything that went wrong at the end of this section.
+
+**Good to know:**
+- The in-app **Settings → Data & account → Download my data** file is a second, simpler copy. It can be restored from the same page (it replaces everything at once).
+- Delete the drill project afterwards.
+
+**Restore drill log:** _not done yet_.

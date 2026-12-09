@@ -1,0 +1,97 @@
+name: Backup
+
+# ARCHITECTURE.md §16.5, IMPLEMENTATION-PLAN 13.5. Run by hand only. Dumps the
+# database (custom format) and copies the private Storage bucket, encrypts both
+# with the owner's age public key, and keeps the encrypted file as a 7-day
+# artifact. The unencrypted files never leave the runner. Finally it tells the
+# app, so Diagnostics and the Board know when the last backup was.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which database to back up
+        type: choice
+        options: [stage, production]
+        default: stage
+      postgres_major:
+        description: Postgres client version (match the server's major version)
+        type: string
+        default: "17"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted backup (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DIRECT_URL: ${{ inputs.target == 'production' && secrets.DIRECT_URL_PROD || secrets.DIRECT_URL_STAGING }}
+      SUPABASE_URL: ${{ inputs.target == 'production' && secrets.SUPABASE_URL_PROD || secrets.SUPABASE_URL_STAGING }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ inputs.target == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY_PROD || secrets.SUPABASE_SERVICE_ROLE_KEY_STAGING }}
+      STORAGE_BUCKET: ${{ vars.STORAGE_BUCKET || 'plos-private' }}
+      AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
+      APP_URL: ${{ inputs.target == 'production' && vars.PROD_APP_URL || vars.STAGE_APP_URL }}
+      CRON_SECRET: ${{ inputs.target == 'production' && secrets.CRON_SECRET_PROD || secrets.CRON_SECRET_STAGING }}
+      VERCEL_BYPASS: ${{ inputs.target == 'stage' && secrets.VERCEL_BYPASS_STAGING || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check settings
+        run: |
+          for name in DIRECT_URL AGE_RECIPIENT APP_URL CRON_SECRET; do
+            if [ -z "${!name}" ]; then echo "::error::$name is not set for ${{ inputs.target }}"; exit 1; fi
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-app/.nvmrc
+
+      - name: Install the Postgres client and age
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common age
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq "postgresql-client-${{ inputs.postgres_major }}"
+
+      - name: Dump the database
+        run: |
+          mkdir -p "$RUNNER_TEMP/backup"
+          "/usr/lib/postgresql/${{ inputs.postgres_major }}/bin/pg_dump" \
+            --format=custom --no-owner --no-privileges --schema=public \
+            --file "$RUNNER_TEMP/backup/database.dump" "$DIRECT_URL"
+
+      - name: Copy Storage files
+        if: env.SUPABASE_URL != '' && env.SUPABASE_SERVICE_ROLE_KEY != ''
+        working-directory: plos-app
+        run: node scripts/backup-storage.ts "$RUNNER_TEMP/backup/storage"
+
+      - name: Encrypt
+        id: encrypt
+        run: |
+          name="plos-backup-${{ inputs.target }}-$(TZ=Asia/Kolkata date +%F).tar.gz.age"
+          tar -C "$RUNNER_TEMP/backup" -czf - . | age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/$name"
+          rm -rf "$RUNNER_TEMP/backup"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c %s "$RUNNER_TEMP/$name")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.encrypt.outputs.name }}
+          path: ${{ runner.temp }}/${{ steps.encrypt.outputs.name }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Record the backup in PLOS
+        run: |
+          extra=()
+          if [ -n "$VERCEL_BYPASS" ]; then extra=(-H "x-vercel-protection-bypass: $VERCEL_BYPASS"); fi
+          curl --fail --silent --show-error -X POST "${APP_URL%/}/api/cron/backup-recorded" \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" "${extra[@]}" \
+            -d "{\"sizeBytes\": ${{ steps.encrypt.outputs.size }}}"
