@@ -7,6 +7,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { toDbDate, todayIst } from "@/lib/dates";
 import { expect, test } from "./fixtures";
 import { markDayStarted, prismaTest } from "./helpers/db";
+import { settle } from "./support/settle";
 
 test.describe("Plan your day", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -27,6 +28,7 @@ test.describe("Plan your day", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Plan your day" })).toBeVisible();
     await expect(page.getByRole("list", { name: "Today at a glance" })).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

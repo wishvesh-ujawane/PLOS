@@ -4,6 +4,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Businesses", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -42,6 +43,7 @@ test.describe("Businesses", () => {
     await step.getByRole("button", { name: "Approve" }).click();
     await expect(page.getByText(`Added task: ${title}`)).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

@@ -6,6 +6,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { addDays, todayIst } from "@/lib/dates";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Board", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -44,6 +45,7 @@ test.describe("Board", () => {
       oneThing.getByRole("checkbox", { name: "Mark 'Pay electricity bill' done" }),
     ).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();
@@ -113,6 +115,7 @@ test.describe("Board", () => {
     await page.reload();
     await expect(page.getByLabel("Now")).toHaveValue("Walking 3 times a week");
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

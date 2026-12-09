@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Focus and visions", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -39,6 +40,7 @@ test.describe("Focus and visions", () => {
       board.getByRole("list", { name: "Visions" }).getByText("Trip to Japan"),
     ).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .include("section[aria-labelledby='focus-card']")
       .include("section[aria-labelledby='vision-board']")

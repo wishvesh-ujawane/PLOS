@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Goals", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -33,6 +34,7 @@ test.describe("Goals", () => {
       learning.getByRole("progressbar", { name: "Read 12 books progress" }),
     ).toHaveAttribute("aria-valuenow", "25");
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

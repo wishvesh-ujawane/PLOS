@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 const buttonVariants = cva(
   [
     "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-body font-semibold",
-    "transition-[background-color,color,transform] duration-[120ms] ease-enter active:scale-[0.98]",
+    "transition-[background-color,border-color,color,transform,box-shadow] duration-200 ease-[var(--ease-standard)] active:scale-[0.97]",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
     "disabled:cursor-not-allowed disabled:opacity-50 aria-busy:cursor-progress",
     "[&_svg]:size-4 [&_svg]:shrink-0",
@@ -21,14 +21,18 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent text-on-accent hover:bg-accent/90",
-        secondary: "border border-line-strong bg-surface text-ink hover:bg-surface-sunken",
+        primary:
+          "bg-accent text-on-accent shadow-[0_0_0_0_var(--accent-soft)] hover:-translate-y-px hover:bg-accent/90 hover:shadow-[0_6px_20px_-8px_var(--accent)]",
+        secondary:
+          "border border-line bg-surface-sunken text-ink hover:border-accent-line hover:bg-surface",
         ghost: "text-ink hover:bg-surface-sunken",
         destructive: "bg-danger text-on-danger hover:bg-danger/90",
         "destructive-ghost": "text-danger hover:bg-danger-soft",
         // v1 aliases
-        default: "bg-accent text-on-accent hover:bg-accent/90",
-        outline: "border border-line-strong bg-surface text-ink hover:bg-surface-sunken",
+        default:
+          "bg-accent text-on-accent hover:-translate-y-px hover:bg-accent/90 hover:shadow-[0_6px_20px_-8px_var(--accent)]",
+        outline:
+          "border border-line bg-surface-sunken text-ink hover:border-accent-line hover:bg-surface",
       },
       size: {
         default: "h-11 px-4 tablet:h-10",

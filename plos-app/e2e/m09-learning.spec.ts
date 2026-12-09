@@ -6,6 +6,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { addDays, todayIst } from "@/lib/dates";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Learning", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -36,6 +37,7 @@ test.describe("Learning", () => {
     await expect(certs.getByText(/Exam .* · in 10 days/)).toBeVisible();
     await expect(certs.getByText(/Voucher \$150 expires .* · in 20 days/)).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

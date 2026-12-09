@@ -5,6 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { addDays, todayIst } from "../src/lib/dates";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Tasks", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -51,6 +52,7 @@ test.describe("Tasks", () => {
       page.getByRole("list", { name: "Done tasks" }).getByText("Book dentist"),
     ).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

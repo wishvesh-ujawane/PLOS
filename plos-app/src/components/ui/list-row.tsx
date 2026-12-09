@@ -6,6 +6,7 @@ import { Check, Clock, Ellipsis, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PillarKey } from "@/lib/pillars";
 import { AiBadge, PillarChip, PillarDot, StatusChip } from "./badge";
+import { celebrate, originOf } from "./confetti";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "./menu";
 import { IconButton } from "./tooltip";
 import { PILLARS } from "@/lib/pillars";
@@ -59,7 +60,7 @@ export function ListRow({
   return (
     <li
       className={cn(
-        "flex min-h-12 items-center gap-3 border-t border-line first:border-t-0",
+        "flex min-h-12 animate-rise items-center gap-3 rounded-md border-t border-line transition-colors duration-200 first:border-t-0 hover:bg-surface-sunken/60",
         className,
       )}
     >
@@ -97,24 +98,39 @@ export function RoundCheck({
   size?: "default" | "large";
 }) {
   return (
-    <label className="grid size-11 cursor-pointer place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-4px] has-[:focus-visible]:outline-accent">
+    <label className="group/check relative grid size-11 cursor-pointer place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-4px] has-[:focus-visible]:outline-accent">
       <input
         type="checkbox"
         checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
+        onChange={(e) => {
+          // A small burst where it was ticked (DESIGN §11.2).
+          if (e.target.checked) celebrate(originOf(e.currentTarget.parentElement), "small");
+          onChange(e.target.checked);
+        }}
         aria-label={label}
         className="sr-only"
       />
       <span
         aria-hidden="true"
         className={cn(
-          "grid place-items-center rounded-full border-2 transition-colors duration-[120ms]",
+          "relative grid place-items-center rounded-full border-2 transition-[background-color,border-color,transform] duration-200 group-active/check:scale-90",
           size === "large" ? "size-8" : "size-6",
-          checked ? "border-accent bg-accent text-on-accent" : "border-line-strong bg-surface",
+          checked
+            ? "border-accent bg-accent text-on-accent"
+            : "border-line-strong bg-surface group-hover/check:border-accent",
         )}
       >
         {checked ? (
-          <Check className={size === "large" ? "size-5" : "size-4"} strokeWidth={3} />
+          <>
+            <span className="absolute inset-0 animate-[plos-ping_600ms_var(--ease-enter)_1] rounded-full bg-accent" />
+            <Check
+              className={cn(
+                "relative animate-[plos-check-pop_360ms_var(--ease-spring)_both]",
+                size === "large" ? "size-5" : "size-4",
+              )}
+              strokeWidth={3}
+            />
+          </>
         ) : null}
       </span>
     </label>
@@ -231,7 +247,7 @@ export function ActionItem({
   onNotRelevant: () => void;
 }) {
   return (
-    <li className="flex gap-3 border-t border-line py-3 first:border-t-0">
+    <li className="flex animate-rise gap-3 rounded-md border-t border-line py-3 transition-colors duration-200 first:border-t-0 hover:bg-surface-sunken/60">
       <RoundCheck checked={done} onChange={onToggle} label={`Mark '${title}' done`} />
       <div className="min-w-0 flex-1 pt-2.5">
         <p

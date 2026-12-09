@@ -51,7 +51,7 @@
 | Runtime | **Node.js 24 LTS** | Current LTS, supported by Vercel |
 | Framework | **Next.js 16 (App Router)**, TypeScript 5 (strict) | Upgrade from 14 (D2). Server Components for fast first paint (Board ≤2 s); route handlers for the JSON API; `after()` for post-response work |
 | UI | **React 19** | Required by Next.js 16 |
-| Styling | **Tailwind CSS 4**, configured in CSS through the DESIGN.md design tokens | Tokens become CSS variables; light/dark through `prefers-color-scheme` + a manual override |
+| Styling | **Tailwind CSS 4**, configured in CSS through the DESIGN.md design tokens | Tokens become CSS variables; dark by default, light when the owner picks it (`data-theme` set on the server, ADL #51) |
 | Accessible primitives | **Radix UI** (only: Dialog, Popover, DropdownMenu, Tabs, Tooltip) | Focus trapping, keyboard support and ARIA done correctly; unstyled, so DESIGN.md controls the look |
 | Server state (client) | **TanStack Query 5** | Already used; caching, instant updates with rollback, retries |
 | Forms | **React Hook Form + Zod 4** | Already used; the same Zod schemas validate on client and server |

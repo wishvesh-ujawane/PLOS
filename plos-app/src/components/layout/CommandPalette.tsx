@@ -42,7 +42,7 @@ export function CommandPalette() {
       label="Command palette"
       shouldFilter={!showHelp}
       overlayClassName="fixed inset-0 z-60 bg-overlay"
-      contentClassName="fixed inset-x-3 top-[12vh] z-60 mx-auto max-w-[560px] overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-float motion-safe:animate-[plos-pop-in_200ms_var(--ease-enter)]"
+      contentClassName="fixed inset-x-3 top-[12vh] z-60 mx-auto max-w-[560px] overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-float animate-[plos-pop-in_200ms_var(--ease-enter)]"
     >
       <div className="flex items-center gap-2 border-b border-line px-3">
         <Search aria-hidden="true" className="size-5 text-ink-muted" />

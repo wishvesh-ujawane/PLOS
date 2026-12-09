@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Projects", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -51,6 +52,7 @@ test.describe("Projects", () => {
       "Write the outline",
     );
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

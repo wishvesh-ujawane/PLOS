@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("M8 — Health", () => {
   test("evening check-in, trends, a dose and a checkup (J4)", async ({
@@ -72,6 +73,7 @@ test.describe("M8 — Health", () => {
     // Scrolled to the bottom, the sticky top bar covers the trends chart; check from the top.
     await page.evaluate(() => window.scrollTo(0, 0));
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

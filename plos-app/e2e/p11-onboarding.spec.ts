@@ -7,6 +7,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
 import { prismaTest } from "./helpers/db";
+import { settle } from "./support/settle";
 
 const BACKUP = path.join(process.cwd(), "tests", "fixtures", "lifeboard", "backup.json");
 const PROFILE = `# About me
@@ -32,6 +33,7 @@ test.describe("J1 First run @mobile", () => {
     await expect(page.getByText("Step 1 of 5 · Pillars")).toBeVisible();
     await expect(page.getByLabel("Health")).toHaveValue("Health");
     if (!isMobile) {
+      await settle(page);
       const results = await new AxeBuilder({ page })
         .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
         .analyze();

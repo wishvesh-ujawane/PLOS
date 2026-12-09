@@ -35,8 +35,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4f1ea" },
-    { media: "(prefers-color-scheme: dark)", color: "#161b1f" },
+    { media: "(prefers-color-scheme: light)", color: "#101718" },
+    { media: "(prefers-color-scheme: dark)", color: "#101718" },
   ],
 };
 
@@ -45,8 +45,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // nonce set in proxy.ts needs (Next.js adds it to its own scripts).
   await headers();
   // The owner's theme (DESIGN DD1) is applied on the server, so there's no flash.
+  // Dark is the default (owner decision 9 Dec 2026, ADL #51); only LIGHT opts out.
   const theme = (await getPageSession())?.user.theme;
-  const dataTheme = theme === "LIGHT" ? "light" : theme === "DARK" ? "dark" : undefined;
+  const dataTheme = theme === "LIGHT" ? "light" : "dark";
   return (
     <html lang="en-IN" data-theme={dataTheme}>
       <body>

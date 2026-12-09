@@ -38,7 +38,10 @@ export function ProgressBar({
         className="relative h-2 overflow-visible rounded-full bg-line"
       >
         <div
-          className={cn("h-full rounded-full", behind ? "bg-attention" : "bg-accent")}
+          className={cn(
+            "h-full origin-left rounded-full transition-[width] duration-700 ease-[var(--ease-standard)] animate-[plos-grow_900ms_var(--ease-enter)_both]",
+            behind ? "bg-attention" : "bg-accent",
+          )}
           style={{ width: pct(value) }}
         />
         {target !== undefined ? (
@@ -75,7 +78,11 @@ export function ScoreScale({
       {Array.from({ length: 10 }, (_, i) => (
         <span
           key={i}
-          className={cn("h-2 flex-1 rounded-sm", i < filled ? "bg-accent" : "bg-line")}
+          className={cn(
+            "h-2 flex-1 rounded-sm transition-colors duration-300",
+            i < filled ? "bg-accent animate-[plos-rise_400ms_var(--ease-enter)_both]" : "bg-line",
+          )}
+          style={i < filled ? { animationDelay: `${i * 40}ms` } : undefined}
         />
       ))}
     </div>
@@ -128,7 +135,7 @@ export function ProgressRing({
               strokeWidth={RING_STROKE}
               strokeLinecap="round"
               strokeDasharray={`${ratio * length} ${length}`}
-              className="stroke-accent"
+              className="stroke-accent transition-[stroke-dasharray] duration-700 ease-[var(--ease-standard)]"
             />
           ) : null}
         </svg>

@@ -4,6 +4,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("Habits", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -32,6 +33,7 @@ test.describe("Habits", () => {
     const strip = morning.getByRole("group", { name: "Meditate 10 minutes, last 7 days" });
     await expect(strip.getByRole("button", { pressed: true })).toHaveCount(1);
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

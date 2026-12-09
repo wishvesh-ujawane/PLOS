@@ -33,7 +33,7 @@ export function Tooltip({
         <RadixTooltip.Content
           side={side}
           sideOffset={6}
-          className="z-30 max-w-64 rounded-sm bg-ink px-2 py-1 text-small text-bg shadow-float motion-safe:animate-[plos-fade-in_120ms_var(--ease-enter)]"
+          className="z-30 max-w-64 rounded-sm bg-ink px-2 py-1 text-small text-bg shadow-float animate-[plos-fade-in_120ms_var(--ease-enter)]"
         >
           {content}
         </RadixTooltip.Content>

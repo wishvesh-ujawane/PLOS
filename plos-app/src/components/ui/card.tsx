@@ -4,17 +4,18 @@ import type { PillarKey } from "@/lib/pillars";
 import { PILLARS } from "@/lib/pillars";
 
 /**
- * Card (DESIGN §8.2): `surface`, 1 px `line`, `radius-lg`, no shadow. Accent
- * variants add a left rule: alert (5 px attention, or accent when empty),
- * focus (5 px accent) and pillar (3 px pillar colour). Cards never nest.
+ * Card (DESIGN §8.2): `surface`, 1 px `line`, `radius-lg`, no shadow; it rises
+ * in when it appears. Accent variants add a left rule: alert (5 px attention,
+ * or accent when empty), focus (5 px accent) and pillar (3 px pillar colour).
+ * `hero` is the green feature card (One Thing, Day at a glance). Cards never nest.
  */
-type CardVariant = "default" | "alert" | "alert-clear" | "focus" | "pillar";
+type CardVariant = "default" | "alert" | "alert-clear" | "focus" | "pillar" | "hero";
 
 export interface CardProps extends React.HTMLAttributes<HTMLElement> {
   variant?: CardVariant;
   pillar?: PillarKey;
   /** Render as `section` (default `div`) when the card is a page region. */
-  as?: "div" | "section" | "article" | "li";
+  as?: "div" | "section" | "article" | "li" | "aside";
 }
 
 const RULES: Record<CardVariant, string> = {
@@ -23,6 +24,7 @@ const RULES: Record<CardVariant, string> = {
   "alert-clear": "border-l-[5px] border-l-accent",
   focus: "border-l-[5px] border-l-accent",
   pillar: "border-l-[3px]",
+  hero: "border-accent-line bg-accent-soft",
 };
 
 export const Card = React.forwardRef<HTMLDivElement, CardProps>(
@@ -32,7 +34,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       <Tag
         ref={ref}
         className={cn(
-          "rounded-lg border border-line bg-surface text-ink",
+          "animate-rise rounded-lg border border-line bg-surface text-ink",
           RULES[variant],
           className,
         )}
@@ -63,7 +65,10 @@ CardHeader.displayName = "CardHeader";
 export function CardEyebrow({ className, ...props }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <p
-      className={cn("text-eyebrow font-semibold uppercase text-ink-muted", className)}
+      className={cn(
+        "text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent",
+        className,
+      )}
       {...props}
     />
   );
@@ -74,7 +79,7 @@ export const CardTitle = React.forwardRef<
   React.HTMLAttributes<HTMLHeadingElement> & { as?: "h2" | "h3" }
 >(({ className, as = "h3", ...props }, ref) => {
   const Tag = as;
-  return <Tag ref={ref} className={cn("text-subheading font-semibold", className)} {...props} />;
+  return <Tag ref={ref} className={cn("text-heading font-semibold", className)} {...props} />;
 });
 CardTitle.displayName = "CardTitle";
 

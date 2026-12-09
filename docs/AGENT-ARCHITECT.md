@@ -882,6 +882,23 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #51 — Mockup redesign, dark by default, always-on motion (2026-12-09)
+
+**Context.** The owner shared mockups (Board, Planning, Settings, Notifications template, Memory, Chat, About me) and asked for a more attractive, animated app without changing what it does. Two bugs prompted it: the top loader stopped half-way and button spinners froze mid-turn. Both came from honouring the system's reduced-motion setting (the owner's Windows has animations off), which cut every animation to a single 0.01 ms frame.
+
+**Decision.**
+- **Motion is always on** (owner decision): the reduced-motion override and the `motion-safe:` gates are removed. The top loader is rebuilt as a bar that sweeps the full width and fades out. New motion: page, card and row entrances; count-ups; growing progress fills; a ticking pop with a small confetti burst; a full burst when the One Thing or a goal is done; live dots and the radar on hero cards. Confetti and count-ups are small local helpers (`components/ui/confetti.ts`, `lib/use-count-up.ts`), not packages.
+- **Look:** the mockups' green-black palette becomes the dark theme, with a matching light theme. **Dark is the default**: SYSTEM and DARK show dark; only LIGHT opts out. Radii grow (8/10/16 px), and page titles use the new `page`/`hero` sizes.
+- **Shared pieces:** `PageHeader`, `SettingsGroup`/`SettingsRow`, `Card variant="hero"`, `Radar`, `BrandMark`. Every page takes the header style; Board, Planning, Settings, Memory and Chat follow their mockups.
+- **Function kept:** every control, label and region name stays. Where the mockup would remove a feature (Planning's proportional, draggable timeline) or add one (chat search, "pick up where you left off", clickable prompt cards, About me "On this page"), the current behaviour stays.
+- **Tests:** axe checks wait for entrance animations to finish (`e2e/support/settle.ts`). Settings links are now named by their titles, so three specs use the new names.
+
+**Consequences.** DESIGN §1, §2, §3.1, §4.2, §6.2, §7.4a, §8.17, §8.28, §8.29, §11.2, §13, §14.1, §14.4a, §14.12, §14.13 and DD1 are updated. No API, schema or behaviour change.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

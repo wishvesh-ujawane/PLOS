@@ -11,21 +11,20 @@
 
 ## 1. Visual direction
 
-**"A calm paper notebook that thinks."**
+**"A calm, alive workspace at night."** (Owner decision 9 Dec 2026, ADL #51; replaces "a calm paper notebook".)
 
-PLOS should feel like a well-kept personal notebook on warm paper: quiet, legible, organised. It should not feel like a dashboard showing off. The intelligence shows in *what* is surfaced, not in visual effects.
+PLOS uses a deep green-black workspace with mint accents, taken from the owner's mockups (Board, Planning, Settings, Memory, Notifications, Chat, About me). Pages lead with a large title; feature cards (One Thing, Day at a glance, the chat welcome) are deep green with a slowly moving radar. Motion makes the product feel live: things rise in, numbers count up, ticks pop, and finishing a task or goal throws confetti.
 
 | Do | Don't |
 |---|---|
-| Warm off-white paper background, ink-dark text, one deep teal accent | Pure-white/pure-black canvases, neon accents, purple-blue gradients |
-| Flat surfaces separated by thin lines | Glassmorphism, glows, heavy drop shadows, blurred backdrops |
+| Deep green-black canvas, mint accent, one green "hero" card per page at most | Neon colours other than the mint accent, purple-blue gradients |
+| Cards with 1 px hairlines; a soft lift and glow on hover | Heavy drop shadows on resting cards |
 | Plain, specific language ("3 tasks overdue") | Hype copy ("Supercharge your life!"), emoji in system text |
-| Numbers and words carry meaning | Decorative illustrations, mascots, hero banners, stock imagery |
-| AI shown as a quiet "AI" label and a dashed border | Sparkle icons, shimmering "magic" effects, chat bubbles everywhere |
-| Density that fits a daily-use tool | Oversized cards with one number each |
-| Colour used for meaning (state, pillar marker) | Colour used for decoration |
+| Numbers and words carry meaning; numbers count up to their value | Decorative illustrations, mascots, stock imagery |
+| AI shown as a quiet "AI" label and a dashed border | Shimmering "magic" effects on AI content |
+| Colour used for meaning (state, pillar marker) | Colour used for decoration, apart from the radar on hero cards |
 
-The only imagery in the product is what the owner adds (vision board images, user-picked emoji on visions and projects).
+The only imagery in the product is what the owner adds (vision board images, user-picked emoji on visions and projects) and the PLOS mark (a four-point star on a mint tile).
 
 ---
 
@@ -35,7 +34,7 @@ The only imagery in the product is what the owner adds (vision board images, use
 2. **One accent, one meaning.** Teal means "primary action / on track". Rust means "needs attention". Red means "destructive / error". No other colours carry state.
 3. **Show the source.** Any number, score or AI suggestion can be expanded to show where it came from.
 4. **Proposed is visibly different from confirmed.** Anything the AI created or proposed looks different until you accept it (§3.5).
-5. **Calm by default.** No unprompted animation, no badges without a count, no red unless something is truly wrong.
+5. **Calm, but alive.** Motion is short and purposeful (entrances, progress, feedback), plus slow ambient motion on hero cards; no badges without a count, no red unless something is truly wrong.
 6. **Thumb-first, keyboard-complete.** Every daily action works one-handed on a phone and fully by keyboard on desktop.
 7. **Same thing, same look.** A task row, pillar chip or money value looks identical everywhere. Don't style one-offs; extend the system instead.
 
@@ -48,24 +47,26 @@ All colours are used **only through tokens**. Light and dark themes are both req
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `bg` | `#F4F1EA` | `#161B1F` | Page canvas (paper) |
-| `surface` | `#FFFFFF` | `#1F262B` | Cards, sheets, dialogs, inputs on the canvas |
-| `surface-sunken` | `#EEEAE1` | `#12171A` | Inputs inside cards, table header rows, code-like blocks |
-| `ink` | `#24303A` | `#E6EAED` | Primary text, icons |
-| `ink-muted` | `#5F6B74` | `#94A1AB` | Secondary text, hints, metadata, placeholders |
-| `line` | `#E2DDD2` | `#313A41` | Dividers, card borders (decorative) |
-| `line-strong` | `#8A9095` | `#6B7680` | Borders of interactive controls (inputs, checkboxes, outline buttons) |
-| `accent` | `#2A7262` | `#5CBFA8` | Primary buttons, links, focus ring, selected state, "on track", progress fills |
-| `accent-soft` | `#E3F1ED` | `#1D3A34` | Selected backgrounds, success notices |
-| `on-accent` | `#FFFFFF` | `#10201C` | Text/icons on `accent` |
-| `attention` | `#A34A20` | `#E89A6C` | Alerts, "at risk", overdue, over budget |
+| `bg` | `#F2F6F4` | `#101718` | Page canvas |
+| `surface` | `#FFFFFF` | `#182223` | Cards, sheets, dialogs, inputs on the canvas |
+| `surface-sunken` | `#E9EFEC` | `#131C1D` | Inputs inside cards, stat tiles, table header rows |
+| `surface-nav` | `#F8FBFA` | `#121A1B` | Sidebar and mobile tab bar |
+| `ink` | `#10201D` | `#EFF6F2` | Primary text, icons |
+| `ink-muted` | `#4F625D` | `#9AAEA9` | Secondary text, hints, metadata, placeholders |
+| `line` | `#D7E2DE` | `#2B3939` | Dividers, card borders (decorative) |
+| `line-strong` | `#7A8C87` | `#6A7D79` | Borders of interactive controls (inputs, checkboxes, outline buttons) |
+| `accent` | `#1B7A5A` | `#9EF1CB` | Primary buttons, links, focus ring, selected state, "on track", progress fills, eyebrows |
+| `accent-soft` | `#DCF3E8` | `#173830` | Hero cards, selected backgrounds, success notices, active nav item |
+| `accent-line` | `#A9D9C4` | `#366052` | Borders of hero cards and focus blocks; hover border of interactive cards |
+| `on-accent` | `#FFFFFF` | `#0F2A21` | Text/icons on `accent` |
+| `attention` | `#A34A20` | `#F0A77A` | Alerts, "at risk", overdue, over budget |
 | `attention-soft` | `#FBEEE6` | `#3A2A20` | Alert card and notice backgrounds |
 | `danger` | `#B3261E` | `#F28B82` | Errors, destructive actions, failed states |
 | `danger-soft` | `#FCEAE8` | `#3B1F1D` | Error notice backgrounds |
-| `overlay` | `#24303A` at 40% | `#000000` at 60% | Backdrop behind dialogs and sheets |
+| `overlay` | `#10201D` at 45% | `#000000` at 60% | Backdrop behind dialogs and sheets |
 
 Notes:
-- `accent`, `attention` and `ink-muted` are slightly darkened from the Life-Board originals so that text meets WCAG AA on both `bg` and the soft backgrounds.
+- Dark values come from the owner's mockups (9 Dec 2026). Light values are derived to match, and every text pair meets WCAG AA on `bg`, `surface` and the soft backgrounds.
 - `line` is decorative only. Any boundary a user must see to operate a control uses `line-strong` (≥3:1, WCAG 1.4.11).
 
 ### 3.2 Semantic usage rules
@@ -134,15 +135,17 @@ Rules:
 ### 4.2 Type scale
 | Token | Size / line height | Weight | Use |
 |---|---|---|---|
-| `display` | 28 / 34 | 600 | One per screen at most: Board greeting date, big numbers in a stat hero |
-| `title` | 22 / 28 | 600 | Page titles (h1) |
+| `hero` | 44 / 48 | 600, −0.025em | Page titles (h1) on desktop; big numbers on hero cards |
+| `page` | 34 / 40 | 600, −0.02em | Page titles (h1) below desktop; section titles such as "Life pillars"; stat tiles |
+| `display` | 28 / 34 | 600 | Large values inside cards |
+| `title` | 22 / 28 | 600 | One Thing text on mobile, sub-page titles |
 | `heading` | 18 / 24 | 600 | Section titles (h2), dialog titles |
 | `subheading` | 16 / 22 | 600 | Card titles (h3), One Thing text |
 | `body` | 15 / 22 | 400 | Default text, table cells |
 | `body-strong` | 15 / 22 | 600 | Inline emphasis, row titles |
 | `small` | 13 / 18 | 400 | Hints, metadata, helper text, timestamps |
 | `label` | 13 / 18 | 600 | Form field labels |
-| `eyebrow` | 12 / 16 | 600, uppercase, +0.04em letter spacing | Small section labels above a value (e.g. "TODAY", "NET WORTH") |
+| `eyebrow` | 12 / 16 | 600, uppercase, +0.14em letter spacing, `accent` above titles | Small labels above a title or value (e.g. "DAILY PLANNER", "NET WORTH") |
 
 Rules:
 - **Mobile (<700 px):** form inputs render at **16 px** to stop the browser zooming in when a field is focused. Body text stays 15.
@@ -211,13 +214,14 @@ Rules:
 | `control-h` | 40 px desktop / 44 px mobile | Buttons, inputs, selects, segmented controls |
 | `control-h-sm` | 32 px (desktop only) | Dense table actions, chips with actions |
 | `row-h` | ≥48 px | List rows (tasks, transactions, people) |
-| `radius-sm` | 6 px | Chips, badges, checkboxes |
-| `radius-md` | 8 px | Buttons, inputs, menus |
-| `radius-lg` | 12 px | Cards, dialogs, sheets (top corners only on sheets) |
+| `radius-sm` | 8 px | Chips, badges, checkboxes |
+| `radius-md` | 10 px | Buttons, inputs, menus, stat tiles, timeline blocks |
+| `radius-lg` | 16 px | Cards, dialogs, sheets (top corners only on sheets) |
 | `radius-full` | 999 px | Count badges, avatars, toggles |
 | `border` | 1 px | All borders. Accent rules on cards are 3 px (pillar) or 5 px (alert / focus card) on the left edge |
 | `elevation-0` | No shadow | Everything in the page flow |
-| `elevation-1` | Soft shadow (y 4, blur 16, ink at 12% light / black at 40% dark) | **Only** floating layers: menus, popovers, toasts, dialogs, sheets, the command palette |
+| `elevation-1` | Soft shadow (y 4, blur 16, ink at 12% light / black at 45% dark) | Floating layers: menus, popovers, toasts, dialogs, sheets, the command palette |
+| `shadow-lift` | y 10, blur 28, spread −12 | Interactive cards on hover (with a 2 px rise and an `accent-line` border) |
 
 ### 6.3 Layout grid and breakpoints
 | Name | Width | Columns | Page side padding | Navigation |
@@ -277,6 +281,12 @@ Follows PRD §10. Groups and order are fixed:
 - **Opens with:** Ctrl/⌘ K, or the top-bar search.
 - **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories).
 - Results show their icon and pillar dot. Fully usable by keyboard (arrow keys, Enter, Esc).
+
+### 7.4a Top bar and page header
+- **Top bar (tablet and up):** 64 px, translucent with blur. Left: "Workspace › <section>"; right: the search field (opens the palette, shows Ctrl K) and the primary **Capture** button.
+- **Sidebar:** the PLOS mark (mint tile with a four-point star that turns on hover), "PLOS" and "Personal Life OS"; group labels in spaced eyebrows; the active item is an `accent-soft` pill with `accent` text.
+- **Mobile app bar:** 56 px with the PLOS mark (or a back arrow on detail pages), the title and a search button. The tab bar's active item is an `accent-soft` tile.
+- **Page header** (`PageHeader`): an `accent` eyebrow (or a back link such as "All settings" on detail pages), the h1 in `page`/`hero`, one sentence of context, and the page's actions on the right. Settings detail pages use the header with the "All settings" back link, then their sections; a page may add a supporting column (guidance, related settings) on desktop.
 
 ### 7.5 Keyboard shortcuts (desktop)
 Shortcuts are listed in the palette (type "?").
@@ -426,7 +436,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 
 ### 8.17 Skeleton
 - Blocks in `surface-sunken`, matching the real layout's shapes (title line, 2 text lines, row heights).
-- Static by default; a subtle opacity pulse (1.2 s) only when reduced motion is off.
+- A sheen sweeps across the skeleton while it loads (1.4 s, looping).
 
 ### 8.18 Empty state
 - Inside the card or region it belongs to (never a full-page illustration).
@@ -482,6 +492,14 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
   - Current block: `accent-soft` background and an "Now" chip; the first later block gets a "Next" chip.
   - When the current time falls between blocks, a "Now · 10:40 AM" line (2 px `accent` with a dot) sits between the rows.
   - Scrolls inside its card (max 70% of the viewport height) and opens at the current time. Read-only; the card header links to Planning. Updates every minute.
+
+### 8.28 Settings group and row
+- **Group:** a card with a `heading` title and one line of context, then rows separated by hairlines.
+- **Row:** an `accent-soft` icon tile, the title (`body`, 600) and a description (`small`, `ink-muted`). A navigation row's title is its link and covers the whole row, with a chevron that slides on hover; a control row has its switch or button on the right.
+
+### 8.29 Hero card and radar
+- `Card variant="hero"`: `accent-soft` background, `accent-line` border. At most one per page (One Thing, Day at a glance, the chat welcome).
+- The radar (decorative, hidden from screen readers): rings and dashed axes in `accent`, two orbiting dots (18 s and 30 s), a pinging core and a breathing four-point star.
 
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
@@ -594,15 +612,20 @@ Error text never includes raw server messages, stack traces, money amounts, heal
 - **Tooltips:** for icon-only buttons and truncated values only. They appear after 500 ms on hover or immediately on keyboard focus, close with Esc, and never contain interactive content.
 
 ### 11.2 Motion
+Owner decision 9 Dec 2026 (ADL #51): **PLOS always animates**, whatever the system's reduced-motion setting, so loaders never freeze half-way.
+
 | Token | Duration | Easing | Use |
 |---|---|---|---|
-| `motion-fast` | 120 ms | ease-out | Checkbox tick, button press, chip toggle |
-| `motion-base` | 200 ms | ease-out (enter) / ease-in (exit) | Menus, popovers, toasts, row collapse |
-| `motion-slow` | 280 ms | standard ease-in-out | Sheets, dialogs, side panels |
+| `motion-fast` | 120–200 ms | ease-out | Button press (scale 0.97), chip toggle, hover colour |
+| `motion-base` | 200–300 ms | standard | Menus, popovers, toasts, hover lift, switch thumb (spring) |
+| `motion-slow` | 280 ms | standard | Sheets, dialogs, side panels |
+| `motion-enter` | 420 ms | ease-out | Page header, cards and list rows rise in (10 px, fade); grids and lists stagger by 50 ms per item |
+| `motion-value` | 700–900 ms | ease-out | Progress fills grow, numbers count up to their value |
 
-- **Only these properties animate:** opacity, transform (translate and scale ≥0.98) and height (rows collapsing).
-- **Not allowed:** bounce, overshoot, parallax, auto-playing animation, looping decoration, animated gradients, number count-ups.
-- **Reduced motion** (when "prefers-reduced-motion" is on): every transition becomes an instant change or a ≤100 ms fade; skeletons don't pulse; smooth scrolling is turned off.
+- **Feedback:** a tick pops (spring, 360 ms) with a ring that fades out and a small confetti burst where it was ticked; completing the One Thing or a goal throws a full-screen burst (1.6 s). Confetti is drawn on a temporary canvas and never blocks input.
+- **Live (looping):** the top loader sweeps the full width while any request runs; spinners turn; "Now" dots ping; hero cards have a slowly orbiting radar, a breathing star and a drifting glow.
+- **Not allowed:** parallax, animation that moves page layout, anything flashing more than 3 times a second.
+- Automated accessibility checks wait for entrance animations to finish (`e2e/support/settle.ts`), so they measure the settled page.
 
 ### 11.3 Focus management
 - When a dialog or sheet opens, focus moves to its first field (or its title if there are no fields). Focus stays inside it while open and returns to the control that opened it when it closes.
@@ -650,7 +673,7 @@ Rules:
 | Re-entering data | Don't ask for information the user already gave in the same flow (3.3.7). Onboarding reuses imported data |
 | Dragging | A non-drag alternative for every drag action (2.5.7) |
 | Target size | §12 |
-| Motion | Reduced motion honoured (§11.2); nothing flashes more than 3 times per second |
+| Motion | Always on (owner decision, §11.2); nothing flashes more than 3 times per second; no motion moves layout under the pointer |
 | Zoom | Usable at 200% zoom and with text spacing increased (1.4.12) without loss of content |
 | Charts | Text summary + "Show as table" (§8.11) |
 | Time limits | Undo windows and approval expiry are informational and don't block; toasts with an action stay while focused |
@@ -664,6 +687,7 @@ Rules:
 Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 ### 14.1 Board (`/board`)
+- **Mockup layout (9 Dec 2026, ADL #51):** header with the date as eyebrow, h1 "Today" and "Your focus, schedule and progress at a glance"; "Nothing needs your attention" is a chip in the header (alerts become a card only when there are some). Main column: One Thing hero card (radar) → Today's progress as three count-up tiles (Tasks, Day plan, Habits) with Overdue, One Thing and "All tasks" below → Capture card → Do now → Today. Side column: Your day (NOW row highlighted with a live dot), Approvals, Key dates. Then "LOOK BEYOND TODAY / Life pillars" (2 columns on mobile, 4 on desktop; icon tile, chevron, whole card clickable), then 90-day focus and Vision board side by side. The rest of this section describes content, which is unchanged.
 **Desktop:** a main column (2/3) and a side column (1/3). Header: `display` date "Sat, 6 Dec" + `small` "Day 34 of 90".
 
 | Order | Block | Component | Column |
@@ -716,6 +740,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Order:** day navigator (§8.25) → Daily entry card (One Thing + done, What I did, What pulled me off track, Mood, Energy; autosave) → Journal card (rich text, autosave) → recent days list.
 
 ### 14.4a Planning (`/planning`)
+- **Mockup layout (9 Dec 2026, ADL #51):** eyebrow "DAILY PLANNER", h1 and "Plan your time around what matters", actions New block (primary), Re-plan with AI, More. A date bar card holds the day navigator and "DAY PRESET" segmented control. The timeline sits in a "Schedule" card with the day's time range; blocks are rounded cards, focus types in `accent-soft`, the current block outlined in `accent` with a "Now" tag, and the now-line glows. Side column: Day at a glance (hero card: blocks done as a count-up and one segment per block, the current block), Unscheduled today ("All set" when empty), Focus blocks. The proportional timeline, drag-to-move and overlap lanes stay (the mockup's plain list would lose them).
 - **Header:** title + day navigator (§8.25) + work-mode segmented control (WFH / WFO / Sat / Sun) + "Re-plan with AI" (secondary) + "New block" (primary).
 - **Desktop:** two columns:
   - Left (2/3): the day timeline (§8.26), from 6:00 AM to midnight, scrolled to the current time on open.
@@ -783,9 +808,11 @@ Segmented: Active / Certifications / Completed. Certification rows show exam dat
 Filter chips by type (task, goal, memory, money, health, people) → approval cards (§8.22) sorted by expiry (soonest first) → bulk select bar when items are selected.
 
 ### 14.12 Chat (`/chat`)
+- **Mockup layout (9 Dec 2026, ADL #51):** a "Conversations" column (New chat, the list, Archived chats) separated by a hairline. No chat open: a hero card "Ask PLOS anything." with the radar and New chat. A chat: title with "Your assistant in PLOS" under it; your messages in `accent-soft` bubbles labelled "You"; replies start with the PLOS mark and "PLOS · <persona>"; an empty chat shows "What's on your mind?". The composer is a card with the message on top, the persona select and Send below, and "Double-check important details." under it.
 Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On smaller screens a "Chats" button opens the sessions in a sheet. The open chat is kept in the URL (`/chat?s=<id>`).
 
 ### 14.13 Settings (`/settings`)
+- **Mockup layout (9 Dec 2026, ADL #51):** eyebrow "WORKSPACE PREFERENCES". Left column: Personal setup (About me, Profile & routine, Pillars), AI & memory (Memory, AI model, AI usage), Workspace (Connections, Imports & mappings, System health), as Settings groups (§8.28). Right column: Account (signed-in email, Sign out, Data & account) and Preferences (Notifications, Single-key shortcuts). Sub-pages use the settings detail template (§7.4a); Memory has a supporting column ("You're in control", related About me).
 - Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI model · AI usage · System health · Imports & mappings · Data · Account.
 - Forms at reading width (720 px).
 - **Connections:**
@@ -807,7 +834,7 @@ Two panes on desktop (sessions list + conversation). The conversation is at read
 
 | ID | Decision | Recommendation |
 |---|---|---|
-| DD1 | Theme default | Follow the system light/dark setting, with a manual override in Settings (Light / Dark / System) |
+| DD1 | Theme default | **Dark** (owner decision 9 Dec 2026, ADL #51). The owner's LIGHT preference switches to the light theme; SYSTEM and DARK show dark |
 | DD2 | Typeface | System UI stack (no web font) for speed and continuity with the Life-Board |
 | DD3 | Pillar colours fixed by the system (owner can't change them) | Fixed, so accessibility and distinct hues are guaranteed |
 | DD4 | Mobile swipe gestures on rows | Include, as shortcuts only (right = done, left = snooze) |

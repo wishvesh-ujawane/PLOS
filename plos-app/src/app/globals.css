@@ -27,23 +27,25 @@
 
 :root {
   color-scheme: light;
-  --bg: #f4f1ea;
+  --bg: #f2f6f4;
   --surface: #ffffff;
-  --surface-sunken: #eeeae1;
-  --ink: #24303a;
-  --ink-muted: #5f6b74;
-  --line: #e2ddd2;
-  --line-strong: #8a9095;
-  --accent: #2a7262;
-  --accent-soft: #e3f1ed;
+  --surface-sunken: #e9efec;
+  --surface-nav: #f8fbfa;
+  --ink: #10201d;
+  --ink-muted: #4f625d;
+  --line: #d7e2de;
+  --line-strong: #7a8c87;
+  --accent: #1b7a5a;
+  --accent-soft: #dcf3e8;
+  --accent-line: #a9d9c4;
   --on-accent: #ffffff;
   --attention: #a34a20;
   --attention-soft: #fbeee6;
   --danger: #b3261e;
   --danger-soft: #fceae8;
   --on-danger: #ffffff;
-  --overlay: rgb(36 48 58 / 0.4);
-  --shadow-color: rgb(36 48 58 / 0.12);
+  --overlay: rgb(16 32 29 / 0.45);
+  --shadow-color: rgb(16 32 29 / 0.12);
 
   --pillar-health: #3f7d4e;
   --pillar-finance: #8c6d1f;
@@ -57,23 +59,25 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #161b1f;
-  --surface: #1f262b;
-  --surface-sunken: #12171a;
-  --ink: #e6eaed;
-  --ink-muted: #94a1ab;
-  --line: #313a41;
-  --line-strong: #6b7680;
-  --accent: #5cbfa8;
-  --accent-soft: #1d3a34;
-  --on-accent: #10201c;
-  --attention: #e89a6c;
+  --bg: #101718;
+  --surface: #182223;
+  --surface-sunken: #131c1d;
+  --surface-nav: #121a1b;
+  --ink: #eff6f2;
+  --ink-muted: #9aaea9;
+  --line: #2b3939;
+  --line-strong: #6a7d79;
+  --accent: #9ef1cb;
+  --accent-soft: #173830;
+  --accent-line: #366052;
+  --on-accent: #0f2a21;
+  --attention: #f0a77a;
   --attention-soft: #3a2a20;
   --danger: #f28b82;
   --danger-soft: #3b1f1d;
   --on-danger: #2a0f0d;
   --overlay: rgb(0 0 0 / 0.6);
-  --shadow-color: rgb(0 0 0 / 0.4);
+  --shadow-color: rgb(0 0 0 / 0.45);
 
   --pillar-health: #7cc48f;
   --pillar-finance: #d6b35a;
@@ -88,23 +92,25 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #161b1f;
-    --surface: #1f262b;
-    --surface-sunken: #12171a;
-    --ink: #e6eaed;
-    --ink-muted: #94a1ab;
-    --line: #313a41;
-    --line-strong: #6b7680;
-    --accent: #5cbfa8;
-    --accent-soft: #1d3a34;
-    --on-accent: #10201c;
-    --attention: #e89a6c;
+    --bg: #101718;
+    --surface: #182223;
+    --surface-sunken: #131c1d;
+    --surface-nav: #121a1b;
+    --ink: #eff6f2;
+    --ink-muted: #9aaea9;
+    --line: #2b3939;
+    --line-strong: #6a7d79;
+    --accent: #9ef1cb;
+    --accent-soft: #173830;
+    --accent-line: #366052;
+    --on-accent: #0f2a21;
+    --attention: #f0a77a;
     --attention-soft: #3a2a20;
     --danger: #f28b82;
     --danger-soft: #3b1f1d;
     --on-danger: #2a0f0d;
     --overlay: rgb(0 0 0 / 0.6);
-    --shadow-color: rgb(0 0 0 / 0.4);
+    --shadow-color: rgb(0 0 0 / 0.45);
 
     --pillar-health: #7cc48f;
     --pillar-finance: #d6b35a;
@@ -122,12 +128,14 @@
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-surface-sunken: var(--surface-sunken);
+  --color-surface-nav: var(--surface-nav);
   --color-ink: var(--ink);
   --color-ink-muted: var(--ink-muted);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
   --color-on-accent: var(--on-accent);
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
@@ -175,12 +183,14 @@
   --font-sans: "Segoe UI", Roboto, system-ui, -apple-system, "SF Pro Text", sans-serif;
 
   /* Radius (DESIGN §6.2) */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
 
   /* Elevation (DESIGN §6.2): floating layers only */
   --shadow-float: 0 4px 16px var(--shadow-color);
+  /* Hover lift on interactive cards (DESIGN §11.2). */
+  --shadow-lift: 0 10px 28px -12px var(--shadow-color);
 
   /* Breakpoints (DESIGN §6.3): mobile < 700 ≤ tablet < 1024 ≤ desktop < 1280 ≤ wide */
   --breakpoint-tablet: 700px;
@@ -188,6 +198,12 @@
   --breakpoint-wide: 1280px;
 
   /* Type scale (DESIGN §4.2); only weights 400 and 600 */
+  --text-hero: 44px;
+  --text-hero--line-height: 48px;
+  --text-hero--letter-spacing: -0.025em;
+  --text-page: 34px;
+  --text-page--line-height: 40px;
+  --text-page--letter-spacing: -0.02em;
   --text-display: 28px;
   --text-display--line-height: 34px;
   --text-title: 22px;
@@ -208,9 +224,13 @@
   --ease-enter: cubic-bezier(0, 0, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Motion keyframes for overlays; durations come from DESIGN §11.2. */
+/*
+ * Motion keyframes (DESIGN §11.2). Owner decision 9 Dec 2026 (ADL #51): PLOS
+ * always animates, whatever the system's reduced-motion setting.
+ */
 @keyframes plos-fade-in {
   from {
     opacity: 0;
@@ -235,6 +255,124 @@
 @keyframes plos-pulse {
   50% {
     opacity: 0.55;
+  }
+}
+/* Page and card entrance. */
+@keyframes plos-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* Skeleton sheen. */
+@keyframes plos-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+/* Top loader: a bar that sweeps the whole width, again and again. */
+@keyframes plos-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* A tick lands with a small bounce. */
+@keyframes plos-check-pop {
+  0% {
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* Progress fills grow from the start. */
+@keyframes plos-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* Live dot and radar rings. */
+@keyframes plos-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes plos-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes plos-breathe {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}
+@keyframes plos-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@utility animate-rise {
+  animation: plos-rise 420ms var(--ease-enter) both;
+}
+
+/* Children enter one after another (cards, rows). */
+@utility stagger {
+  & > * {
+    animation: plos-rise 420ms var(--ease-enter) both;
+  }
+  & > *:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  & > *:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  & > *:nth-child(4) {
+    animation-delay: 150ms;
+  }
+  & > *:nth-child(5) {
+    animation-delay: 200ms;
+  }
+  & > *:nth-child(6) {
+    animation-delay: 250ms;
+  }
+  & > *:nth-child(7) {
+    animation-delay: 300ms;
+  }
+  & > *:nth-child(n + 8) {
+    animation-delay: 350ms;
+  }
+}
+
+/* Interactive cards lift on hover and press in on click. */
+@utility lift {
+  transition:
+    transform 200ms var(--ease-standard),
+    box-shadow 200ms var(--ease-standard),
+    border-color 200ms var(--ease-standard);
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+    border-color: var(--accent-line);
+  }
+  &:active {
+    transform: translateY(0) scale(0.99);
   }
 }
 
@@ -284,22 +422,16 @@
     outline-offset: 2px;
   }
 
+  /* Headings focused after navigation (DESIGN §11.3) aren't controls, so no ring. */
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+
   @media (max-width: 699px) {
     input,
     select,
     textarea {
       font-size: 16px;
-    }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
     }
   }
 }

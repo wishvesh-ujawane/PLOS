@@ -417,14 +417,16 @@ export function Switch({
         aria-describedby={description ? `${id}-desc` : undefined}
         onClick={() => onChange(!checked)}
         className={cn(
-          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors duration-[120ms]",
-          checked ? "border-accent bg-accent" : "border-line-strong bg-surface-sunken",
+          "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-[background-color,border-color,box-shadow] duration-300 active:scale-95",
+          checked
+            ? "border-accent bg-accent shadow-[0_0_14px_-4px_var(--accent)]"
+            : "border-line-strong bg-surface-sunken",
         )}
       >
         <span
           aria-hidden="true"
           className={cn(
-            "size-5 rounded-full shadow-float transition-transform duration-[120ms]",
+            "size-5 rounded-full shadow-float transition-transform duration-300 ease-[var(--ease-spring)]",
             checked ? "translate-x-[22px] bg-on-accent" : "translate-x-0.5 bg-ink-muted",
           )}
         />

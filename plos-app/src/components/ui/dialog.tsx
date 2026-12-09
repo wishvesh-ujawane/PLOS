@@ -30,7 +30,7 @@ const FIELD_SELECTOR =
   "input:not([type=hidden]):not([disabled]), textarea:not([disabled]), select:not([disabled])";
 
 export const overlayClass =
-  "fixed inset-0 z-40 bg-overlay motion-safe:animate-[plos-fade-in_200ms_var(--ease-enter)]";
+  "fixed inset-0 z-40 bg-overlay animate-[plos-fade-in_200ms_var(--ease-enter)]";
 
 /**
  * Radix returns focus only to its own `Dialog.Trigger`. Our dialogs open from
@@ -96,9 +96,9 @@ export function Dialog({
           className={cn(
             "fixed z-40 flex max-h-[92dvh] flex-col bg-surface text-ink shadow-float",
             // Mobile: bottom sheet
-            "inset-x-0 bottom-0 rounded-t-lg pb-[env(safe-area-inset-bottom)] motion-safe:animate-[plos-sheet-up_280ms_var(--ease-standard)]",
+            "inset-x-0 bottom-0 rounded-t-lg pb-[env(safe-area-inset-bottom)] animate-[plos-sheet-up_280ms_var(--ease-standard)]",
             // Tablet and desktop: centred dialog
-            "tablet:inset-x-auto tablet:bottom-auto tablet:left-1/2 tablet:top-[10vh] tablet:max-h-[80vh] tablet:w-[calc(100%-2rem)] tablet:max-w-[560px] tablet:-translate-x-1/2 tablet:rounded-lg tablet:pb-0 tablet:motion-safe:animate-[plos-pop-in_280ms_var(--ease-standard)]",
+            "tablet:inset-x-auto tablet:bottom-auto tablet:left-1/2 tablet:top-[10vh] tablet:max-h-[80vh] tablet:w-[calc(100%-2rem)] tablet:max-w-[560px] tablet:-translate-x-1/2 tablet:rounded-lg tablet:pb-0 tablet:animate-[plos-pop-in_280ms_var(--ease-standard)]",
             className,
           )}
         >
@@ -193,7 +193,7 @@ export function ConfirmDialog({
           }}
           onCloseAutoFocus={returnFocus}
           {...(description ? {} : { "aria-describedby": undefined })}
-          className="fixed inset-x-4 top-1/2 z-40 mx-auto max-w-[440px] -translate-y-1/2 rounded-lg bg-surface p-6 text-ink shadow-float motion-safe:animate-[plos-pop-in_200ms_var(--ease-enter)]"
+          className="fixed inset-x-4 top-1/2 z-40 mx-auto max-w-[440px] -translate-y-1/2 rounded-lg bg-surface p-6 text-ink shadow-float animate-[plos-pop-in_200ms_var(--ease-enter)]"
         >
           <RadixDialog.Title className="text-heading font-semibold">{title}</RadixDialog.Title>
           {description ? (

@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { settle } from "./support/settle";
 
 test.describe("J7 Weekly review", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
@@ -19,6 +20,7 @@ test.describe("J7 Weekly review", () => {
     await expect(page.getByText(/^Step 1 of \d+ · Overview/)).toBeVisible();
     await expect(page.getByText("Tasks done")).toBeVisible();
 
+    await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
       .analyze();

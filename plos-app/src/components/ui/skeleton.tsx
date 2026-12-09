@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Skeleton (DESIGN §8.17): `surface-sunken` blocks matching the real layout.
- * Pulses only when reduced motion is off. Loading timing (show after 150 ms,
+ * A sheen sweeps across it while loading. Loading timing (show after 150 ms,
  * keep ≥300 ms) is handled by `useDelayedLoading` in `@/lib/query`.
  */
 export function Skeleton({ className }: { className?: string }) {
@@ -10,7 +10,7 @@ export function Skeleton({ className }: { className?: string }) {
     <div
       aria-hidden="true"
       className={cn(
-        "rounded-md bg-surface-sunken motion-safe:animate-[plos-pulse_1.2s_ease-in-out_infinite]",
+        "rounded-md bg-[linear-gradient(90deg,var(--surface-sunken)_25%,var(--line)_37%,var(--surface-sunken)_63%)] bg-[length:400%_100%] animate-[plos-shimmer_1.4s_ease-in-out_infinite]",
         className,
       )}
     />

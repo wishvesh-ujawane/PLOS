@@ -47,8 +47,8 @@ export function Sheet({
           className={cn(
             "fixed z-40 flex flex-col bg-surface text-ink shadow-float",
             side === "bottom"
-              ? "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-lg pb-[env(safe-area-inset-bottom)] motion-safe:animate-[plos-sheet-up_280ms_var(--ease-standard)]"
-              : "inset-y-0 right-0 w-full max-w-[420px] border-l border-line motion-safe:animate-[plos-panel-in_280ms_var(--ease-standard)]",
+              ? "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-lg pb-[env(safe-area-inset-bottom)] animate-[plos-sheet-up_280ms_var(--ease-standard)]"
+              : "inset-y-0 right-0 w-full max-w-[420px] border-l border-line animate-[plos-panel-in_280ms_var(--ease-standard)]",
             className,
           )}
         >

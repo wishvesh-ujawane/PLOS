@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * go last, after a separator.
  */
 const floatingClass =
-  "z-30 min-w-48 rounded-md border border-line bg-surface p-1 text-ink shadow-float motion-safe:animate-[plos-pop-in_200ms_var(--ease-enter)]";
+  "z-30 min-w-48 rounded-md border border-line bg-surface p-1 text-ink shadow-float animate-[plos-pop-in_200ms_var(--ease-enter)]";
 
 export const Menu = RadixMenu.Root;
 export const MenuTrigger = RadixMenu.Trigger;
