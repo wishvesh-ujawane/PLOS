@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatMoney,
   formatMoneyInput,
+  formatMoneyRounded,
   fromPaise,
   parseMoneyInput,
   sumMoney,
@@ -75,5 +76,20 @@ describe("parseMoneyInput", () => {
     expect(formatMoneyInput("185000.00")).toBe("1,85,000");
     expect(formatMoneyInput("1250.50")).toBe("1,250.50");
     expect(formatMoneyInput("0")).toBe("0");
+  });
+});
+
+describe("formatMoneyRounded (AI context)", () => {
+  it.each([
+    ["0", "₹0"],
+    ["49.99", "₹0"],
+    ["12345.67", "₹12,300"],
+    ["99960", "₹1,00,000"],
+    ["350000", "₹3.5 L"],
+    ["1234567", "₹12.3 L"],
+    ["12500000", "₹1.3 Cr"],
+    ["-4560", "−₹4,600"],
+  ])("%s → %s", (value, expected) => {
+    expect(formatMoneyRounded(value)).toBe(expected);
   });
 });

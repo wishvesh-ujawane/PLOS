@@ -510,7 +510,7 @@ Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is
 
 **Minimisation:**
 - Money is rounded (to the nearest ₹100, or lakhs for large values) unless the feature needs exact figures.
-- Health values are included only for health features.
+- Health values are included only for health features (the About me Health section too; the profile refresh is a health feature, FR-PRF-03).
 - Other people's details are limited to name + relationship.
 - Lab files are never sent once their values have been extracted (R2).
 

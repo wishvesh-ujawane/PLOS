@@ -88,6 +88,23 @@ export function formatMoney(value: MoneyInput, options: FormatMoneyOptions = {})
 }
 
 /**
+ * Rounded amount for AI context (data minimisation, ARCHITECTURE §9.4):
+ * nearest ₹100 below a lakh (`₹12,300`), then one decimal of lakhs or crores
+ * (`₹3.5 L`, `₹1.2 Cr`).
+ */
+export function formatMoneyRounded(value: MoneyInput): string {
+  const paise = toPaise(value);
+  const abs = Math.abs(paise);
+  const body =
+    abs >= CRORE_PAISE
+      ? `${trimDecimals(Math.round((abs / CRORE_PAISE) * 10) / 10)} Cr`
+      : abs >= LAKH_PAISE
+        ? `${trimDecimals(Math.round((abs / LAKH_PAISE) * 10) / 10)} L`
+        : groupIndian(String(Math.round(abs / 10_000) * 100));
+  return `${paise < 0 ? MINUS : ""}₹${body}`;
+}
+
+/**
  * Parses a money form field ("1,85,000", "₹ 1250.5"). Returns the API string,
  * or `null` when the text isn't a non-negative amount with at most 2 decimals.
  */
