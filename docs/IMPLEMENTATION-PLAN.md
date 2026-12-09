@@ -533,6 +533,15 @@ Each task follows the same steps:
 
 ---
 
+## Future upgrades (after MVP, owner-requested; not scheduled)
+Out of scope until the owner schedules one. Each needs PRD/ARCHITECTURE/DATABASE/API updates and an ADL entry when it is picked up.
+
+| # | Upgrade | Notes |
+|---|---|---|
+| F1 | **Change the AI model from the app** (owner request, 9 Dec 2026) | A model picker in Settings → AI, so the model can be changed without editing `AI_MODEL` in Vercel and redeploying. The saved choice overrides `AI_MODEL`, which stays as the default. Before saving, a short test call checks the model; the previous model stays if it fails. Only Portkey model-catalog slugs are allowed, and keys stay in Portkey. `ai_usage.model` already records which model answered |
+
+---
+
 ## Dependency overview
 
 ```
