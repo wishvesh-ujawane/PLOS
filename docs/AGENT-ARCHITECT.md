@@ -796,6 +796,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 **Decision.**
 - **One gateway, fail-closed:** every AI call goes through `server/ai/gateway`. When `AI_PROVIDER` is unset, local runs use the fake provider and hosted runs return `AI_UNAVAILABLE`, so a missing key never reaches a real model by accident. Portkey runs with do-not-track on; the metadata carries only the feature name.
+- **One model (owner decision, 9 Dec 2026):** every feature uses `AI_MODEL`; the small/large size sets only time limits and output caps. `AI_MODEL_SMALL`/`AI_MODEL_LARGE` were removed.
 - **`aiStatus` from `ai_usage`:** each feature's status is its latest outcome within 24 hours, so the Board and pages need no extra state table.
 - **Memory proposals live in `ai_memories`** (status PENDING, 7-day expiry), not `ai_actions`. REJECTED rows are the blocked list. Sensitivity is set by code rules; the model can only raise it.
 - **Journal learning is throttled:** the setting must be on, the entry 200+ characters, and each entry is learnt from at most once every 30 minutes.

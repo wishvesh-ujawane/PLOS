@@ -492,10 +492,12 @@ After the checklist passes, a security review of the auth module is done before 
 **Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, estimated cost, latency, outcome code). This is for visibility only; there's no budget cap (D10).
 
 ### 9.2 Model routing
-| Size | Env var | Features |
-|---|---|---|
-| `small` | `AI_MODEL_SMALL` | Memory extraction, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
-| `large` | `AI_MODEL_LARGE` | Chat, weekly review draft, business coach, planning re-plan |
+Every feature uses one model, `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
+
+| Size | Features |
+|---|---|
+| `small` | Memory extraction, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
+| `large` | Chat, weekly review draft, business coach, planning re-plan |
 
 Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is 120 s).
 
@@ -607,7 +609,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | `PORTKEY_API_KEY` | server | preview, prod | Portkey key |
 | `PORTKEY_BASE_URL` | server | preview, prod | Portkey gateway URL |
 | `PORTKEY_CONFIG_ID` | server | optional | Portkey routing/fallback config |
-| `AI_MODEL_SMALL` / `AI_MODEL_LARGE` | server | preview, prod | Model ids per size |
+| `AI_MODEL` | server | preview, prod | Portkey model id used by every AI feature |
 | `RESEND_API_KEY` | server | preview, prod | Email |
 | `EMAIL_FROM` | server | preview, prod | Sender address |
 | `VAPID_PUBLIC_KEY` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | server / public | preview, prod | Web Push public key |

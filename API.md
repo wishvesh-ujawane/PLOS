@@ -516,7 +516,7 @@ All outbound calls are made **only from the server**. Credentials never reach th
 |---|---|
 | Call | OpenAI-compatible `POST {PORTKEY_BASE_URL}/chat/completions` through the `openai` SDK (streaming for chat) |
 | Headers | `x-portkey-api-key`; `x-portkey-trace-id = requestId`; `x-portkey-metadata = { "feature": "<feature>" }` (**no personal data**); `x-portkey-config` when `PORTKEY_CONFIG_ID` is set; Portkey's do-not-track setting (`x-portkey-debug: false`) on every call |
-| Body | `model` from `AI_MODEL_SMALL`/`AI_MODEL_LARGE` by feature; minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn) |
+| Body | `model` from `AI_MODEL` (one model for every feature); minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn) |
 | Timeouts | Small 20 s; large 60 s; chat stream up to 120 s |
 | Retries | The SDK doesn't retry (`maxRetries: 0`); Portkey's config handles retries and fallbacks. PLOS retries **once** only after invalid structured output (with the validation error) |
 | Error mapping | Timeout → `AI_TIMEOUT`; 429 or 5xx after Portkey → `AI_UNAVAILABLE`; invalid output twice → `AI_INVALID_OUTPUT`. Every outcome is written to `ai_usage` |
@@ -592,7 +592,7 @@ Validated at startup (`lib/env.ts`); a missing required value stops the app from
 | `CRON_SECRET` | `/api/cron/*` verification (§9) | Server (also in Supabase Vault and as the GitHub secret `CRON_SECRET_PROD`) |
 | `AI_PROVIDER` | AI gateway (`portkey` \| `fake`) | Server |
 | `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` (optional) | §10.1 | Server |
-| `AI_MODEL_SMALL`, `AI_MODEL_LARGE` | §10.1 | Server |
+| `AI_MODEL` | §10.1 | Server |
 | `RESEND_API_KEY`, `EMAIL_FROM` | §10.2 | Server |
 | `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY` | §10.3 | Server |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browser push subscription | **Public** (public key by design) |

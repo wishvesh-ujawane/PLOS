@@ -23,7 +23,8 @@ import {
  * The only code that talks to a model provider (ARCHITECTURE §9.1–9.3).
  * - Provider from `AI_PROVIDER`: `portkey` (hosted) or `fake` (tests, E2E, local
  *   default). Hosted without it configured fails closed → rule-based fallbacks.
- * - Model by size (`AI_MODEL_SMALL` / `AI_MODEL_LARGE`), time limits 20 s / 60 s.
+ * - One model (`AI_MODEL`, owner decision ADL #46); size sets only the time
+ *   limits (20 s / 60 s) and output caps.
  * - Structured output is Zod-validated with one retry that includes the error.
  * - Every call writes an `ai_usage` row (no prompts or outputs).
  * Never call inside a database transaction.
@@ -58,8 +59,7 @@ function resolve(size: AiSize): { provider: AiProvider; model: string } | null {
   const provider = override ?? configuredProvider();
   if (!provider) return null;
   if (provider.id === "fake") return { provider, model: FAKE_MODEL[size] };
-  const model = size === "small" ? env.AI_MODEL_SMALL : env.AI_MODEL_LARGE;
-  return model ? { provider, model } : null;
+  return env.AI_MODEL ? { provider, model: env.AI_MODEL } : null;
 }
 
 /** True when a provider and model are configured (screens use it to label fallbacks). */
