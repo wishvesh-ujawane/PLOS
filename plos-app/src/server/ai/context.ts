@@ -6,7 +6,7 @@ import { getActiveFocus } from "@/server/focus/service";
 import { memoriesForContext } from "@/server/memory/retrieval";
 import { listPillars } from "@/server/pillars/service";
 import { listTemplateBlocks, weekdayModes } from "@/server/planning/service";
-import { profileForContext } from "@/server/profile/service";
+import { profileForContext } from "@/server/profile/sections";
 import { DATA_RULES, dataSection } from "./guardrails";
 import type { AiFeature } from "./types";
 

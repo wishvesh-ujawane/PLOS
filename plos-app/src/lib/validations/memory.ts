@@ -12,6 +12,7 @@ export const MEMORY_SOURCES = [
   "IMPORT_BATCH",
   "JOB",
   "MANUAL",
+  "LIFE_EVENT",
 ] as const;
 
 const content = z

@@ -16,7 +16,8 @@ export type ActionSource =
   | "PROFILE_IMPORT"
   | "IMPORT_BATCH"
   | "JOB"
-  | "MANUAL";
+  | "MANUAL"
+  | "LIFE_EVENT";
 
 /** Tier 3: never available to the AI, whatever the payload. */
 const NEVER = [
@@ -90,8 +91,8 @@ export function assessTier({ type, payload, sourceType }: RiskInput): Tier {
   if (APPROVAL.has(type)) return 2;
 
   if (UNDOABLE.has(type)) {
-    // Tasks proposed by a review always go to Approvals (PRD §8.4).
-    if (sourceType === "REVIEW") return 2;
+    // Tasks proposed by a review or after a life event always go to Approvals (PRD §8.4, FR-PRF-06).
+    if (sourceType === "REVIEW" || sourceType === "LIFE_EVENT") return 2;
     if (isSensitiveContent(payload)) return 2;
     if (type === "business.step") {
       const minutes = typeof payload.effortMin === "number" ? payload.effortMin : Infinity;

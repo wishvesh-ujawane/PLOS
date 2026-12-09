@@ -8,6 +8,7 @@ const SOURCE_LINKS: Partial<Record<SourceType, string>> = {
   REVIEW: "/reviews",
   PROFILE_IMPORT: "/profile",
   IMPORT_BATCH: "/finance?tab=imports",
+  LIFE_EVENT: "/profile",
 };
 
 export function sourceLink(type: SourceType): string | null {

@@ -83,7 +83,7 @@ describe("About me profile", () => {
   it("has basics, one section per pillar, and the four general sections, with facts", async () => {
     await ensureStarterRoutine(userId);
     const p = await profile();
-    expect(p.aiStatus).toBe("FALLBACK");
+    expect(p.aiStatus).toBe("OK");
     expect(p.sections).toHaveLength(13);
     expect(p.sections[0]!.title).toBe("Basics");
     expect(p.sections.slice(-4).map((s) => s.title)).toEqual([

@@ -8,7 +8,14 @@ import type {
   LifeEventUpdateInput,
   SectionUpdateInput,
 } from "@/lib/validations/profile";
+import { runAfterResponse } from "@/lib/http";
+import { aiStatusFor, isAiConfigured } from "@/server/ai/gateway";
+import { refreshProfileAi } from "./ai";
 import { computeFacts, type Fact } from "./facts";
+import { afterLifeEvent } from "./life-event-ai";
+import { ensureSections, GENERAL_ORDER, TITLES } from "./sections";
+
+export { ensureSections };
 
 /**
  * About me profile (PRD §7.21, API §7.3). Sections are created on first read;
@@ -17,14 +24,6 @@ import { computeFacts, type Fact } from "./facts";
  */
 const SECTION_NOT_FOUND = "This profile section doesn't exist.";
 const REVISION_LIMIT = 50;
-const GENERAL_ORDER = ["BASICS", "WORK_STYLE", "GOALS", "PEOPLE", "PATTERNS"] as const;
-const TITLES: Record<string, string> = {
-  BASICS: "Basics",
-  WORK_STYLE: "How I work best",
-  GOALS: "Goals and priorities",
-  PEOPLE: "People and dates",
-  PATTERNS: "Patterns over time",
-};
 
 export interface ProfileSectionDto {
   id: string;
@@ -79,27 +78,18 @@ const toRevisionDto = (r: ProfileRevision): ProfileRevisionDto => ({
   createdAt: r.createdAt.toISOString(),
 });
 
-/** One row per general section and per pillar; safe to call on every read. */
-export async function ensureSections(userId: string): Promise<void> {
-  const pillars = await prisma.pillar.findMany({ where: { userId }, select: { id: true } });
-  await prisma.profileSection.createMany({
-    data: [
-      ...GENERAL_ORDER.map((key) => ({ userId, key })),
-      ...pillars.map((p) => ({ userId, key: "PILLAR" as const, pillarId: p.id })),
-    ],
-    skipDuplicates: true,
-  });
-}
-
-export async function getProfile(
-  userId: string,
-): Promise<{ sections: ProfileSectionDto[]; lifeEvents: LifeEventDto[]; aiStatus: "FALLBACK" }> {
+export async function getProfile(userId: string): Promise<{
+  sections: ProfileSectionDto[];
+  lifeEvents: LifeEventDto[];
+  aiStatus: "OK" | "FALLBACK";
+}> {
   await ensureSections(userId);
-  const [rows, pillars, facts, events] = await Promise.all([
+  const [rows, pillars, facts, events, aiStatus] = await Promise.all([
     prisma.profileSection.findMany({ where: { userId } }),
     prisma.pillar.findMany({ where: { userId }, orderBy: { sortOrder: "asc" } }),
     computeFacts(userId),
     prisma.lifeEvent.findMany({ where: { userId }, orderBy: [{ date: "desc" }, { id: "asc" }] }),
+    aiStatusFor(userId, "profile_refresh", "large"),
   ]);
   const general = (key: (typeof GENERAL_ORDER)[number]) =>
     rows.find((r) => r.key === key && !r.pillarId)!;
@@ -135,7 +125,7 @@ export async function getProfile(
       ),
     ],
     lifeEvents: events.map(toLifeEventDto),
-    aiStatus: "FALLBACK",
+    aiStatus,
   };
 }
 
@@ -154,7 +144,16 @@ export async function updateSection(
   input: SectionUpdateInput,
 ): Promise<{ id: string; version: number }> {
   const current = await ownedSection(userId, id);
-  if (current.version !== input.expectedVersion) throw new AppError("CONFLICT", STALE);
+  if (current.version !== input.expectedVersion) {
+    // A notes-only edit isn't stale if the only newer versions are AI summary
+    // rewrites (10.9): the owner's notes and the AI's summary don't clash.
+    const newer = await prisma.profileRevision.findMany({
+      where: { sectionId: id, userId, version: { gt: input.expectedVersion } },
+      select: { author: true },
+    });
+    const onlyAi = newer.length > 0 && newer.every((r) => r.author === "AI");
+    if (input.summary !== undefined || !onlyAi) throw new AppError("CONFLICT", STALE);
+  }
   const summaryChanged = input.summary !== undefined && input.summary !== current.summary;
   const notesChanged = input.ownerNotes !== undefined && input.ownerNotes !== current.ownerNotes;
   if (!summaryChanged && !notesChanged) return { id, version: current.version };
@@ -243,39 +242,16 @@ export async function restoreRevision(
   return { id, version: next };
 }
 
-/** "Refresh profile" (FR-PRF-03): facts are always fresh; the AI rewrite arrives in Phase 10. */
-export function refreshProfile(): { aiStatus: "FALLBACK" } {
-  return { aiStatus: "FALLBACK" };
-}
-
-/** Section summaries and owner notes for AI context (FR-PRF-07); empty sections are left out. */
-export async function profileForContext(userId: string): Promise<
-  Array<{
-    title: string;
-    pillarKey: string | null;
-    summary: string | null;
-    ownerNotes: string | null;
-  }>
-> {
-  const rows = await prisma.profileSection.findMany({
-    where: { userId, OR: [{ summary: { not: null } }, { ownerNotes: { not: null } }] },
-    include: { pillar: { select: { name: true, key: true, sortOrder: true } } },
+/**
+ * "Refresh profile" (FR-PRF-03): facts are always fresh; the AI rewrites the
+ * sections whose inputs changed after the response (202).
+ */
+export async function refreshProfile(userId: string): Promise<{ aiStatus: "OK" | "FALLBACK" }> {
+  if (!isAiConfigured("large")) return { aiStatus: "FALLBACK" };
+  await runAfterResponse(async () => {
+    await refreshProfileAi(userId);
   });
-  // Same order as the page: Basics, the pillars, then the other general sections.
-  const order = (r: (typeof rows)[number]) =>
-    r.pillar
-      ? 1 + r.pillar.sortOrder / 100
-      : r.key === "BASICS"
-        ? 0
-        : 2 + GENERAL_ORDER.findIndex((k) => k === r.key);
-  return [...rows]
-    .sort((a, b) => order(a) - order(b))
-    .map((r) => ({
-      title: r.pillar?.name ?? TITLES[r.key] ?? r.key,
-      pillarKey: r.pillar?.key ?? null,
-      summary: r.summary,
-      ownerNotes: r.ownerNotes,
-    }));
+  return { aiStatus: "OK" };
 }
 
 // Life events (FR-PRF-06)
@@ -312,6 +288,8 @@ export async function createLifeEvent(
       notes: input.notes ?? null,
     },
   });
+  // FR-PRF-06: the affected sections are rewritten and follow-ups proposed, after the response.
+  await runAfterResponse(() => afterLifeEvent(userId, row.id));
   return toLifeEventDto(row);
 }
 

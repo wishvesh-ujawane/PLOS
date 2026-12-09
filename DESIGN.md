@@ -704,7 +704,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 ### 14.2b About me (`/profile`)
 - **Reading width (720 px).** Opened from Settings → About me and from each pillar page ("What PLOS knows").
-- **Header:** title + "Refresh profile" (secondary; Phase 10) + "Add life event" (primary).
+- **Header:** title + "Refresh profile" (secondary) + "Add life event" (primary). When the AI is paused, a neutral notice says the facts are up to date and the summaries update when it's back. AI-written summaries are rendered with `AiText`.
 - **Life events:** a short timeline (newest first) with kind icon, date and title; edit or delete from each row's menu.
 - **Sections** as cards in PRD order: "From your data" (fact list), "Summary" (with "Updated by AI · 2 days ago" or "Edited by you", and "History"), "My notes" (autosave, labelled "Only you write this; PLOS treats it as true").
 - **History:** side panel / sheet listing revisions (author, time, reason) with "Restore this version".

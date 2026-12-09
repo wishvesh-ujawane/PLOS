@@ -258,7 +258,8 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 
 ### 5.6 Scheduled work (tick)
 The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cron`). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
-- morning brief;
+- morning brief (`morning`: detectors, ranking, AI wording, brief; from 6:00 AM);
+- nightly About me rewrite (`profile`, from 2:00 AM, only with the AI on);
 - evening prompt;
 - weekly draft;
 - notification dispatch (medicines, checkups, key dates, approvals older than 24 h);
@@ -557,6 +558,11 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`. `get_health_summary` and `get_business_kpis` arrive with the Health and Businesses modules (Phase 11, owner decision 9 Dec 2026).
 - Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4).
 - At most 3 tool calls per turn; each tool has a 5 s time limit.
+
+### 9.10 About me profile (AI)
+- `server/profile/ai.ts` rewrites section summaries (large model, up to 5 sections per call) from the facts, active memories, life events and the owner's notes. Health and Finance details are included (owner decision, FR-PRF-03); the Health and Finance guardrails apply.
+- A section is rewritten only when its inputs changed (`profile_sections.ai_inputs_hash`) and never when the owner wrote or edited its summary (FR-PRF-05). Each rewrite is a new version with an AI revision and its "what changed and why" (FR-PRF-04).
+- Runs nightly (`profile` job), on "Refresh profile" (after the response), and after a new life event for the affected sections (its pillar, Basics, and People for family events). A life event may also propose up to 3 follow-ups (`task.create`, `goal.create`) with source `LIFE_EVENT`, which always wait in Approvals (FR-PRF-06).
 
 ---
 

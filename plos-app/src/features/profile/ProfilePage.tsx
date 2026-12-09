@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, History, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { AiText } from "@/components/ui/AiText";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
@@ -87,9 +88,17 @@ export function ProfilePage() {
   async function refreshProfile() {
     setError(null);
     try {
-      await apiFetch("/api/profile/refresh", { method: "POST" });
+      const result = await apiFetch<{ aiStatus: "OK" | "FALLBACK" }>("/api/profile/refresh", {
+        method: "POST",
+      });
       await refresh();
-      notify("Facts are up to date. AI-written summaries arrive in a later update.");
+      if (result.aiStatus === "OK") {
+        notify("PLOS is updating your summaries. They'll appear in a minute.");
+        // The rewrite runs after the response; look again shortly.
+        for (const ms of [8_000, 30_000]) setTimeout(() => void refresh(), ms);
+      } else {
+        notify("Facts are up to date. AI is paused, so the summaries stay as they are.");
+      }
     } catch (err) {
       setError(message(err));
     }
@@ -125,6 +134,11 @@ export function ProfilePage() {
       </div>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {data?.aiStatus === "FALLBACK" ? (
+        <Notice tone="neutral">
+          AI is paused. Your facts are up to date; the summaries update when it&apos;s back.
+        </Notice>
+      ) : null}
       {query.isError ? (
         <Notice tone="danger">Couldn&apos;t load your profile. Refresh to try again.</Notice>
       ) : null}
@@ -367,7 +381,11 @@ function SectionCard({
             </form>
           ) : section.summary ? (
             <>
-              <p className="whitespace-pre-line text-body">{section.summary}</p>
+              {section.summaryAuthor === "AI" ? (
+                <AiText text={section.summary} />
+              ) : (
+                <p className="whitespace-pre-line text-body">{section.summary}</p>
+              )}
               {author && section.summaryUpdatedAt ? (
                 <p className="text-small text-ink-muted">
                   {author} ·{" "}
@@ -378,8 +396,7 @@ function SectionCard({
             </>
           ) : (
             <p className="text-small text-ink-muted">
-              PLOS will write this from your data each night once the AI is switched on. You can
-              write your own now.
+              PLOS writes this from your data each night. You can write your own now.
             </p>
           )}
         </div>

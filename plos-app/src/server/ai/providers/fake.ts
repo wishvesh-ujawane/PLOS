@@ -120,7 +120,34 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
   // Nudge bodies stay as the rules wrote them (rewording is optional, 10.8).
   nudge_reword: () => '{"items":[]}',
   planning_replan: (req) => JSON.stringify({ changes: fakeReplan(lastUserText(req)) }),
+  profile_refresh: (req) => fakeProfile(lastUserText(req)),
 };
+
+/** About me: a summary per section given; after a life event, one follow-up task. */
+function fakeProfile(prompt: string): string {
+  const event = /<data name="life_event">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1];
+  if (event) {
+    const title = event.replace(/^\d{4}-\d{2}-\d{2}: /, "").slice(0, 80);
+    return JSON.stringify({
+      actions: [
+        {
+          type: "task.create",
+          payload: { title: `Plan around: ${title}` },
+          reason: "A change like this is easier with a little planning.",
+        },
+      ],
+    });
+  }
+  const json = /<data name="sections">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1];
+  const sections = json ? (JSON.parse(json) as Array<{ sectionId: string; title: string }>) : [];
+  return JSON.stringify({
+    sections: sections.map((s) => ({
+      sectionId: s.sectionId,
+      summary: `You keep ${s.title.toLowerCase()} in view, based on your recent data and notes.`,
+      reason: "Written from your latest facts and notes.",
+    })),
+  });
+}
 
 /** Places each of Today's tasks at the start of the first free time that fits, in order. */
 function fakeReplan(prompt: string): unknown[] {

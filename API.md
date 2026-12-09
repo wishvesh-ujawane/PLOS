@@ -194,10 +194,10 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/profile` | All sections with facts, plus life events | — | `{ sections: ProfileSection[], lifeEvents: LifeEvent[], aiStatus }` |
-| `PATCH /api/profile/sections/:id` | Edit the summary or "My notes" | `{ summary?, ownerNotes?, expectedVersion }` | `ProfileSection`; `409` if the version moved on |
+| `PATCH /api/profile/sections/:id` | Edit the summary or "My notes" | `{ summary?, ownerNotes?, expectedVersion }` | `ProfileSection`; `409` if the version moved on. A notes-only edit isn't stale when the only newer versions are AI summary rewrites. A summary the owner wrote or edited is never rewritten by the AI (FR-PRF-05) |
 | `GET /api/profile/sections/:id/revisions` | History | — | `ProfileRevision[]` (newest first, ≤50) |
 | `POST /api/profile/sections/:id/revisions/:revisionId/restore` | Undo to an earlier version (a new revision) | — | `ProfileSection` |
-| `POST /api/profile/refresh` | "Refresh profile" (FR-PRF-03) | — | `202 { aiStatus }`; until Phase 10 `aiStatus: "FALLBACK"` and only facts refresh |
+| `POST /api/profile/refresh` | "Refresh profile" (FR-PRF-03) | — | `202 { aiStatus }`. With the AI on (`OK`), the sections whose inputs changed are rewritten after the response; `FALLBACK`: only the facts refresh. Shares the AI rate limit (§11) |
 | `GET /api/life-events` · `POST` · `PATCH/DELETE /api/life-events/:id` | Life events (FR-PRF-06) | `{ date, title, kind, pillarId?, notes? }` | `LifeEvent` |
 
 - `ProfileSection` = `{ id, key, pillarKey, title, facts: [{ code, text, link? }], summary, summaryAuthor, summaryUpdatedAt, ownerNotes, version }`
@@ -566,7 +566,7 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 | Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
 | Per user | `POST /api/me/password` | 5 / hour |
 | Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
-| Per user | Other AI-triggering endpoints: `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile` | 20 / hour (combined) |
+| Per user | Other AI-triggering endpoints: `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh` | 20 / hour (combined) |
 | Per user | `POST /api/imports/*` (uploads) | 30 / hour |
 | Per token | `POST /api/ext/v1/ingest/planner` | 30 / hour |
 | Per user | `POST /api/uploads/sign` | 60 / hour |

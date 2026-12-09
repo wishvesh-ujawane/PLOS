@@ -1,8 +1,10 @@
 import "server-only";
 import { z } from "zod";
+import { isAiConfigured } from "@/server/ai/gateway";
 import { runNudgeDetectors } from "@/server/nudges/service";
+import { refreshProfileAi } from "@/server/profile/ai";
 import { runMorning } from "./morning";
-import { morningKey, nudgesKey, upkeepKey, type JobContext } from "./schedule";
+import { morningKey, nudgesKey, profileKey, upkeepKey, type JobContext } from "./schedule";
 import { runUpkeep } from "./upkeep";
 
 /**
@@ -55,5 +57,15 @@ export const JOBS: readonly JobDefinition[] = [
     scope: "user",
     key: morningKey,
     run: runMorning,
+  },
+  {
+    name: "profile",
+    scope: "user",
+    // Only when the AI is on: nothing to do otherwise.
+    key: (ctx, userId) => (isAiConfigured("large") ? profileKey(ctx, userId) : null),
+    async run(ctx, userId) {
+      const r = await refreshProfileAi(userId, {}, ctx.now);
+      return { rewritten: r.rewritten, fallback: r.aiStatus === "FALLBACK" ? 1 : 0 };
+    },
   },
 ];

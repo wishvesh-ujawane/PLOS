@@ -46,6 +46,13 @@ export function morningKey(ctx: JobContext, userId: string): string | null {
   return ctx.minutesIst >= MORNING_FROM_MINUTES ? `morning:${userId}:${ctx.today}` : null;
 }
 
+/** The AI profile rewrite runs nightly from 2:00 AM IST (PRD §8.5, FR-PRF-03). */
+export const PROFILE_FROM_MINUTES = 2 * 60;
+
+export function profileKey(ctx: JobContext, userId: string): string | null {
+  return ctx.minutesIst >= PROFILE_FROM_MINUTES ? `profile:${userId}:${ctx.today}` : null;
+}
+
 export interface RunState {
   status: "RUNNING" | "SUCCEEDED" | "FAILED";
   attempts: number;

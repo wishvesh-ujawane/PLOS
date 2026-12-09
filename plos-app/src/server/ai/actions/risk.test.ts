@@ -53,6 +53,7 @@ describe("AI risk tiers (PRD §8.4)", () => {
     expect(tier("memory.update")).toBe(2);
     expect(tier("business.step", { title: "Rebuild the app", effortMin: 600 })).toBe(2);
     expect(tier("task.create", { title: "Tidy the desk" }, "REVIEW")).toBe(2);
+    expect(tier("task.create", { title: "Plan the nursery" }, "LIFE_EVENT")).toBe(2);
   });
 
   it("tier 3: deleting, contacting, finance transactions, settings and unknown types", () => {

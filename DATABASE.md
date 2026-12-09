@@ -82,7 +82,7 @@
 | `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
 | `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
 | `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
-| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL` |
+| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9) |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
 | `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
 | `ProfileAuthor` | `RULES`, `AI`, `OWNER` |
@@ -810,6 +810,7 @@ The About me profile (PRD §7.21). One row per section; pillar sections carry `p
 | summary_updated_at | timestamptz | yes | | |
 | owner_notes | text | yes | | Only the owner writes these; the AI treats them as true (FR-PRF-05) |
 | version | integer | no | 1 | Bumped on every summary or notes change; edits send the version they started from (409 when stale) |
+| ai_inputs_hash | text | yes | | Hash of the facts, memories, life events and owner notes the last AI summary was written from; the AI rewrites a section only when they change (Phase 10.9) |
 
 Partial unique indexes: `(user_id, key) WHERE pillar_id IS NULL` and `(user_id, pillar_id) WHERE key = 'PILLAR'`. Facts (FR-PRF-02) are computed when read, not stored.
 

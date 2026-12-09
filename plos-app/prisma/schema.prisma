@@ -308,6 +308,7 @@ enum SourceType {
   IMPORT_BATCH
   JOB
   MANUAL
+  LIFE_EVENT
 }
 
 enum ThemePref {
@@ -1515,6 +1516,8 @@ model ProfileSection {
   summaryUpdatedAt DateTime?         @map("summary_updated_at") @db.Timestamptz(3)
   ownerNotes       String?           @map("owner_notes")
   version          Int               @default(1)
+  /// Hash of the inputs the last AI summary was written from; unchanged inputs aren't rewritten (10.9).
+  aiInputsHash     String?           @map("ai_inputs_hash")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
