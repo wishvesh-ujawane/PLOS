@@ -117,14 +117,25 @@ async function fillTasks(
   scheduled: Set<string>,
   input: FillInput,
 ): Promise<FillTask[]> {
+  const pillars = await prisma.pillar.findMany({
+    where: { userId },
+    select: { id: true, key: true },
+  });
+  const keyOf = (pillarId: string | null) =>
+    (pillarId && pillars.find((p) => p.id === pillarId)?.key) || null;
   if (!input.tasks) {
     const tasks = await todayTasks(userId, date, { excludeIds: [...scheduled] });
-    return tasks.map((t) => ({ id: t.id, title: t.title, minutes: t.estimateMin }));
+    return tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      minutes: t.estimateMin,
+      pillarKey: keyOf(t.pillarId),
+    }));
   }
   const ids = [...new Set(input.tasks.map((t) => t.taskId))];
   const rows = await prisma.task.findMany({
     where: { userId, id: { in: ids } },
-    select: { id: true, title: true, estimateMin: true, completedAt: true },
+    select: { id: true, title: true, estimateMin: true, completedAt: true, pillarId: true },
   });
   if (rows.length !== ids.length)
     throw new AppError("NOT_FOUND", "Some of these tasks don't exist.");
@@ -134,7 +145,14 @@ async function fillTasks(
     const row = byId.get(t.taskId);
     if (!row || seen.has(row.id) || row.completedAt || scheduled.has(row.id)) return [];
     seen.add(row.id);
-    return [{ id: row.id, title: row.title, minutes: t.minutes ?? row.estimateMin }];
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        minutes: t.minutes ?? row.estimateMin,
+        pillarKey: keyOf(row.pillarId),
+      },
+    ];
   });
 }
 

@@ -9,7 +9,8 @@ import type { RoutineInput, RoutineSlot } from "@/lib/validations/onboarding";
  * side-project slot and an evening ritual before quiet hours. The template's
  * routine blocks (rituals, work, meetings, commutes, admin) are replaced;
  * its other blocks (meals, workouts, breaks, personal time…) stay unless they
- * overlap the new skeleton. Weekend templates change only when a weekend
+ * overlap the new skeleton or fall outside the waking day (before wake-up or
+ * into quiet hours). Weekend templates change only when a weekend
  * side-project slot is given.
  */
 export interface RoutineBlock {
@@ -117,15 +118,26 @@ export function routineProblem(r: RoutineInput): Record<string, string> | null {
     : null;
 }
 
+/**
+ * Waking hours: wake-up to the start of quiet hours. Quiet hours that start
+ * after midnight (or at wake-up) leave the evening open until midnight.
+ */
+function wakingDay(r: RoutineInput) {
+  return { startMin: r.wakeMin, endMin: r.quietStartMin > r.wakeMin ? r.quietStartMin : 1440 };
+}
+
 function merge(
   workMode: WorkMode,
   skeleton: RoutineBlock[],
   existing: ExistingBlock[],
   replaceKinds: boolean,
+  awake: { startMin: number; endMin: number },
 ): ModeChange {
   const keepIds = existing
     .filter((b) => !(replaceKinds && REPLACED.has(b.kind)))
     .filter((b) => !skeleton.some((s) => overlaps(s, b)))
+    // A starter workout at 6:45 AM makes no sense for someone who wakes at 8.
+    .filter((b) => b.startMin >= awake.startMin && b.endMin <= awake.endMin)
     .map((b) => b.id);
   return { workMode, keepIds, create: skeleton };
 }
@@ -134,12 +146,13 @@ export function routineChanges(
   r: RoutineInput,
   existing: Record<WorkMode, ExistingBlock[]>,
 ): ModeChange[] {
+  const awake = wakingDay(r);
   const changes: ModeChange[] = (["WFH", "WFO"] as const).map((mode) =>
-    merge(mode, weekdaySkeleton(r, mode), existing[mode], true),
+    merge(mode, weekdaySkeleton(r, mode), existing[mode], true, awake),
   );
   if (r.sideProjectWeekend) {
     for (const mode of ["SATURDAY", "SUNDAY"] as const) {
-      changes.push(merge(mode, [sideProject(r.sideProjectWeekend)], existing[mode], false));
+      changes.push(merge(mode, [sideProject(r.sideProjectWeekend)], existing[mode], false, awake));
     }
   }
   return changes;

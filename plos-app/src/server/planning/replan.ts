@@ -4,6 +4,7 @@ import {
   findOverlaps,
   SLOT_STEP,
   canMove,
+  taskHints,
   taskMinutes,
   validRange,
   type BlockKind,
@@ -114,11 +115,13 @@ export function validateReplan(
     if (!task || placed.has(task.id)) continue;
     // The task keeps its own length; the model only chooses where it starts.
     const end = startMin + taskMinutes(task.minutes);
+    // A workout may sit in the Exercise block (same kind); otherwise it's a free-time block.
+    const ownKind = taskHints(task.title, task.pillarKey ?? null).kind ?? "FLEX";
     const probe: PlanBlock = {
       id: `__task_${task.id}`,
       startMin,
       endMin: end,
-      kind: "FLEX",
+      kind: ownKind,
       movable: true,
       locked: false,
       done: false,
@@ -126,7 +129,7 @@ export function validateReplan(
     };
     if (!validRange(startMin, end) || findOverlaps([...plan, probe]).has(probe.id)) continue;
     const containerId = containerOf(probe, plan);
-    const kind = containerId ? (byId.get(containerId)?.kind ?? "FLEX") : "FLEX";
+    const kind = containerId ? (byId.get(containerId)?.kind ?? ownKind) : ownKind;
     plan.push({ ...probe, kind });
     placed.add(task.id);
     out.push({

@@ -1,7 +1,9 @@
 import {
   findOverlaps,
-  freeSegments,
+  pickSlot,
+  taskHints,
   taskMinutes,
+  taskSlots,
   validRange,
   type BlockKind,
   type PlanBlock,
@@ -119,6 +121,8 @@ export interface FillTask {
   title: string;
   /** Estimate in minutes; null uses the default. */
   minutes: number | null;
+  /** The task's pillar key ("HEALTH"…), used to keep personal tasks out of work time. */
+  pillarKey?: string | null;
 }
 
 export interface PlacementChange {
@@ -139,37 +143,44 @@ export interface FillResult {
 }
 
 /**
- * Rule-based fill (FR-PLN-06, FR-PLN-10): tasks in the given order, each at the
- * earliest free time that fits, inside focus blocks or empty gaps. The caller
- * leaves out tasks that already have a block that day.
+ * Rule-based fill (FR-PLN-06, FR-PLN-10): tasks in the given order, each where
+ * it belongs (`pickSlot`: its own kind of block, the part of the day its title
+ * names, personal tasks outside work time), else at the earliest free time
+ * that fits. The caller leaves out tasks that already have a block that day.
  */
 export function fillDay(
   blocks: readonly PlanBlock[],
   tasks: readonly FillTask[],
   options: { fromMin?: number } = {},
 ): FillResult {
-  const segments = freeSegments(blocks, options.fromMin ?? 0);
-  const kindOf = new Map(blocks.map((x) => [x.id, x.kind]));
+  const slots = taskSlots(blocks, options.fromMin ?? 0);
   const changes: PlacementChange[] = [];
   const unplaced: string[] = [];
   for (const task of tasks) {
     const minutes = taskMinutes(task.minutes);
-    const seg = segments.find((s) => s.endMin - s.startMin >= minutes);
-    if (!seg) {
+    const hints = taskHints(task.title, task.pillarKey ?? null);
+    const choice = pickSlot(slots, minutes, hints);
+    if (!choice) {
       unplaced.push(task.id);
       continue;
     }
+    const { slot, startMin, reason } = choice;
     changes.push({
       changeId: `c${changes.length + 1}`,
       taskId: task.id,
       title: task.title,
-      startMin: seg.startMin,
-      endMin: seg.startMin + minutes,
-      kind: seg.containerId ? (kindOf.get(seg.containerId) ?? "FLEX") : "FLEX",
-      containerId: seg.containerId,
-      reason: seg.containerId ? "Fits in your focus time" : "Fits in a free gap",
+      startMin,
+      endMin: startMin + minutes,
+      kind: slot.containerId ? (slot.kind ?? "FLEX") : (hints.kind ?? "FLEX"),
+      containerId: slot.containerId,
+      reason,
     });
-    seg.startMin += minutes;
+    // What's left of the slot on either side of the task.
+    const rest = [
+      { ...slot, endMin: startMin },
+      { ...slot, startMin: startMin + minutes },
+    ].filter((s) => s.startMin < s.endMin);
+    slots.splice(slots.indexOf(slot), 1, ...rest);
   }
   return { changes, unplaced };
 }
