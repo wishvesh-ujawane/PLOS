@@ -20,7 +20,7 @@ import { useMe } from "@/features/onboarding/use-onboarding";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
 import { addDays, formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
 import { isPillarKey } from "@/lib/pillars";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { DayRail, type RailBlock } from "./DayRail";
 import { OneThingHero } from "./OneThingHero";
@@ -99,7 +99,7 @@ export function BoardPage() {
   const client = useQueryClient();
   const today = todayIst();
   const board = useQuery({
-    queryKey: [...BOARD_KEY, today],
+    queryKey: queryKeys.board(today),
     queryFn: () => apiFetch<Board>(`/api/board?date=${today}`),
   });
   const me = useMe();
@@ -181,14 +181,25 @@ export function BoardPage() {
     </ul>
   );
 
-  if (board.isError) {
+  const retry = (
+    <Button
+      size="sm"
+      variant="secondary"
+      loading={board.isFetching}
+      onClick={() => void board.refetch()}
+    >
+      Try again
+    </Button>
+  );
+  const b = board.data;
+  // PRD §14.2: a failed refresh keeps the last good Board on screen with a Retry.
+  if (!b && board.isError) {
     return (
-      <Notice tone="danger">
-        Couldn&apos;t load your Board. Nothing was changed. Refresh the page to try again.
+      <Notice tone="danger" action={retry}>
+        Couldn&apos;t load your Board. Nothing was changed. Check your connection and try again.
       </Notice>
     );
   }
-  const b = board.data;
   if (!b) {
     return <SkeletonRegion label="Loading your Board" lines={3} />;
   }
@@ -227,6 +238,11 @@ export function BoardPage() {
         }
       />
 
+      {board.isError ? (
+        <Notice tone="danger" action={retry}>
+          Couldn&apos;t refresh your Board. Nothing was changed; this is what it showed last.
+        </Notice>
+      ) : null}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {me.data && !me.data.user.onboardedAt ? (
         <Notice
@@ -270,16 +286,22 @@ export function BoardPage() {
           />
           <CaptureBox onSaved={() => void refresh()} />
 
-          {b.doNow.length > 0 ? (
-            <Card as="section" aria-labelledby="do-now">
-              <CardHeader>
-                <CardTitle as="h2" id="do-now">
-                  Do now
-                </CardTitle>
-              </CardHeader>
-              <CardContent>{list(b.doNow, "Do now")}</CardContent>
-            </Card>
-          ) : null}
+          <Card as="section" aria-labelledby="do-now">
+            <CardHeader>
+              <CardTitle as="h2" id="do-now">
+                Do now
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {b.doNow.length > 0 ? (
+                list(b.doNow, "Do now")
+              ) : (
+                <p className="text-small text-ink-muted">
+                  Nothing urgent. Pick from Today or capture an idea.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
           {b.today.length > 0 || current || upcoming ? (
             <Card as="section" aria-labelledby="today-list">

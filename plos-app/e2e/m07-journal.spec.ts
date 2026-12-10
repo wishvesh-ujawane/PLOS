@@ -4,6 +4,7 @@
  * journal, kept after a reload; the recent-days list.
  */
 import AxeBuilder from "@axe-core/playwright";
+import { todayIst } from "@/lib/dates";
 import { expect, test } from "./fixtures";
 import { settle } from "./support/settle";
 
@@ -21,9 +22,18 @@ test.describe("Journal", () => {
 
     const editor = page.getByRole("textbox", { name: "Journal" });
     await editor.click();
-    await page.keyboard.type("Calm day. ");
+    await page.keyboard.type("Calm day. Good focus");
+    for (let i = 0; i < "Good focus".length; i++) await page.keyboard.press("Shift+ArrowLeft");
     await page.getByRole("button", { name: "Bold" }).click();
-    await page.keyboard.type("Good focus");
+    await expect(editor.locator("strong")).toHaveText("Good focus");
+    // "Saved" may still show from the earlier save, so wait until the bold text is stored.
+    await expect
+      .poll(async () =>
+        JSON.stringify(
+          (await page.request.get(`/api/journal/${todayIst()}`).then((r) => r.json())) ?? null,
+        ),
+      )
+      .toMatch(/"bold".*Good focus|Good focus.*"bold"/);
     const journal = page.getByRole("region", { name: "Journal" });
     await expect(journal.getByRole("status")).toHaveText("Saved");
 
