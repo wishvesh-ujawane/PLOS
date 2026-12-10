@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  poweredByHeader: false,
+  experimental: {
+    // Reuse a visited page's server payload for 30 s on back-and-forth navigation,
+    // the same freshness window as TanStack Query (src/lib/query.ts). Without it the
+    // Board (prefilled on the server) would show its skeleton again on every return.
+    staleTimes: { dynamic: 30 },
+  },
   async headers() {
     return [
       {
@@ -10,8 +17,7 @@ const nextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           // Block framing entirely (no embedding in iframes)
           { key: "X-Frame-Options", value: "DENY" },
-          // Modern framing protection
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          // The full Content-Security-Policy (with a script nonce) is set per request in src/proxy.ts.
           // Minimal referrer info sent cross-origin
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           // Disable unnecessary browser features
@@ -26,6 +32,16 @@ const nextConfig = {
           },
           // Stop IE/Chrome from guessing content types
           { key: "X-DNS-Prefetch-Control", value: "on" },
+        ],
+      },
+      {
+        // Icons, manifest and robots rarely change: one day fresh, then refreshed in the
+        // background. `/_next/static` is already immutable; `sw.js` stays uncached so
+        // service-worker updates apply at once.
+        source:
+          "/:file(icon.svg|icon-192.svg|icon-512.svg|icon-maskable.svg|apple-icon.svg|manifest.json|robots.txt|favicon.ico)",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
         ],
       },
     ];

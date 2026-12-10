@@ -1,5 +1,7 @@
-import { LearningView } from "@/components/learning/LearningView";
+import { LearningPage } from "@/features/learning/LearningPage";
 
-export default function LearningPage() {
-  return <LearningView />;
+export const metadata = { title: "Learning · PLOS" };
+
+export default function Learning() {
+  return <LearningPage />;
 }

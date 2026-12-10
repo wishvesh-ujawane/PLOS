@@ -4,14 +4,20 @@
 // Later phases extend with: Persona/ChatSession/ChatMessage, AiUsage, AiCache,
 // Health, Finance, Goals, Ideas, Relations, Learning, Reviews.
 
+// Prisma 7: Rust-free client generated into src/ (not committed). Connection
+// URLs live in prisma.config.ts; the app connects through src/lib/prisma-client.ts.
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  // CommonJS output: package.json has no "type": "module", and Playwright and
+  // tsx load TypeScript as CommonJS (no import.meta).
+  moduleFormat    = "cjs"
+  // Partial indexes declared in the schema (Prisma 7.4+), so the CI drift check sees them.
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
-  provider  = "postgresql"
-  url       = env("DATABASE_URL")
-  directUrl = env("DIRECT_URL")
+  provider = "postgresql"
 }
 
 // ─── Enums ────────────────────────────────────────────────────────────────────
@@ -23,16 +29,50 @@ enum WorkMode {
   SUNDAY
 }
 
+enum RitualType {
+  MORNING
+  EVENING
+}
+
+enum GoalMeasure {
+  MANUAL
+  PLANNER_GOAL
+  BUSINESS_KPI
+  HABIT_STREAK
+  HEALTH_METRIC
+}
+
+enum HealthMetric {
+  SLEEP_HOURS
+  STEPS
+  WORKOUT_MIN
+  WEIGHT_KG
+  WATER_L
+}
+
+enum FocusStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum InboxState {
+  NEW
+  PARKED
+  CONVERTED
+}
+
 enum ProjectType {
   OFFICIAL
   PERSONAL
 }
 
-enum ProjectStatus {
-  ACTIVE
-  PAUSED
+enum ProjectStage {
+  IDEA
+  FOCUS
+  LIVE
+  PARKED
   ARCHIVED
-  ABANDONED
 }
 
 enum Priority {
@@ -46,24 +86,6 @@ enum GoalHorizon {
   SHORT
   MEDIUM
   LONG
-}
-
-enum GoalCategory {
-  CAREER
-  HEALTH
-  LEARNING
-  FINANCE
-  RELATIONS
-  PERSONAL
-}
-
-enum HealthType {
-  STEPS
-  SLEEP
-  WATER
-  WORKOUT
-  WEIGHT
-  MOOD
 }
 
 enum LearningType {
@@ -99,7 +121,6 @@ enum BlockSource {
   TEMPLATE
   MANUAL
   AI
-  CALENDAR
 }
 
 enum BacklogStatus {
@@ -118,31 +139,29 @@ enum BacklogSource {
 enum ChatRole {
   USER
   ASSISTANT
-  SYSTEM
 }
 
-enum AiMemoryKind {
-  FACT // "user's name is X"
-  PREFERENCE // "prefers terse responses, no emojis"
-  CONTEXT // "currently launching the PLOS app"
-  GOAL // "wants to learn Rust by Q4"
+enum MemoryKind {
+  FACT
+  PREFERENCE
+  CONTEXT
+  GOAL
 }
 
-enum AiMemorySource {
-  CHAT // extracted by AI via a `remember` action
-  SYSTEM // injected by the app (profile, settings, etc.)
-  MANUAL // user added it from /settings
+enum Sensitivity {
+  NORMAL
+  PERSONAL
+  SENSITIVE
 }
 
-enum NudgeKind {
-  STALE_GOAL
-  BROKEN_STREAK
-  OVERDUE_TASKS
-  EMPTY_PLAN
-  MORNING_BRIEF
+/// REJECTED is also the "never remember this" list (FR-MEM-02).
+enum MemoryStatus {
+  ACTIVE
+  PENDING
+  REJECTED
 }
 
-enum NudgeSeverity {
+enum Severity {
   INFO
   WARN
   ALERT
@@ -153,393 +172,738 @@ enum NudgeSource {
   AI // AI-rephrased SYSTEM body
 }
 
-// ADL #38 (2026-06-22): Finance Tracker module (Phase 3 slice 1).
+// Finance (DATABASE §3, §7). Import-only (PRD D4).
 
-enum FinanceAccountKind {
-  CHECKING
-  SAVINGS
-  CREDIT_CARD
+enum Direction {
+  INCOME
+  EXPENSE
+}
+
+enum FinanceClass {
+  SPEND
+  INCOME
+  SAVING_TRANSFER
+  DEBT_PAYMENT
+  RECONCILIATION
+}
+
+enum ClassSource {
+  PAYMENT_METHOD
+  SAVINGS_CORRECTION
+  NOTE_RULE
+  CATEGORY
+}
+
+enum PaymentMethod {
   CASH
-  INVESTMENT
-  LOAN
+  BANK
+  CREDIT_CARD
+  CREDIT_CARD_PAYMENT
 }
 
-enum FinanceCategoryKind {
-  INCOME
-  EXPENSE
-}
-
-enum FinanceTransactionKind {
-  INCOME
-  EXPENSE
+enum SavingsCorrection {
+  INCREASE
+  SPENT
   TRANSFER
 }
 
-// ─── NextAuth tables ──────────────────────────────────────────────────────────
+enum ImportSource {
+  FINANCE_CLARITY_CSV
+  PLANNER_JSON
+  PLANNER_SYNC
+  LIFEBOARD_JSON
+  PROFILE_MD
+  PLOS_EXPORT
+}
 
-model Account {
-  id                String  @id @default(cuid())
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String? @db.Text
-  access_token      String? @db.Text
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String? @db.Text
-  session_state     String?
+enum ImportStatus {
+  PREVIEW
+  APPLIED
+  FAILED
+  EXPIRED
+}
+
+enum PlannerSection {
+  ASSET
+  LIABILITY
+  INFLOW
+  OUTFLOW
+}
+
+enum PillarKey {
+  HEALTH
+  FINANCE
+  CAREER
+  BUSINESS
+  RELATIONSHIPS
+  LEARNING
+  MIND
+  HOME
+}
+
+/// Personal access token scopes (DATABASE §3). Only IMPORT_PLANNER is used in the MVP.
+enum TokenScope {
+  IMPORT_PLANNER
+  IMPORT_FINANCE
+  READ_ALL
+}
+
+enum AiActionStatus {
+  APPLIED
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  UNDONE
+  FAILED
+}
+
+enum DecidedBy {
+  AUTO
+  OWNER
+  SYSTEM
+}
+
+enum JobStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum TaskSource {
+  MANUAL
+  AI
+  IMPORT
+  REVIEW
+}
+
+enum RepeatRule {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum FeedbackKind {
+  SNOOZE
+  NOT_RELEVANT
+}
+
+enum SourceType {
+  CHAT_MESSAGE
+  JOURNAL
+  DAILY_ENTRY
+  REVIEW
+  PROFILE_IMPORT
+  IMPORT_BATCH
+  JOB
+  MANUAL
+  LIFE_EVENT
+  /// Next steps from a domain coach (business 11.3, health 11.5); always tier 2.
+  COACH
+}
+
+enum ThemePref {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+// ─── Identity and access (DATABASE §5.1–5.3) ──────────────────────────────────
+
+/// The owner. CHECKs (raw SQL): email is lower-case; quiet hours 0–1440; target ≥ 0.
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String    @map("password_hash")
+  firstName          String?   @map("first_name")
+  lastName           String?   @map("last_name")
+  timeZone           String    @default("Asia/Kolkata") @map("time_zone")
+  theme              ThemePref @default(SYSTEM)
+  quietStartMin      Int       @default(1350) @map("quiet_start_min") @db.SmallInt
+  quietEndMin        Int       @default(390) @map("quiet_end_min") @db.SmallInt
+  aiLearnFromJournal Boolean   @default(false) @map("ai_learn_from_journal")
+  secondIncomeTarget Decimal?  @map("second_income_target") @db.Decimal(12, 2)
+  /// Zod `WeekdayWorkModes`: ISO weekday (1 = Monday) to work mode.
+  workModeByWeekday  Json      @default("{\"1\":\"WFO\",\"2\":\"WFO\",\"3\":\"WFO\",\"4\":\"WFO\",\"5\":\"WFO\",\"6\":\"SATURDAY\",\"7\":\"SUNDAY\"}") @map("work_mode_by_weekday")
+  /// Kept but ignored (PRD D5); the v1 provider selector reads it until Phase 10.
+  aiProvider         String?   @map("ai_provider")
+  onboardedAt        DateTime? @map("onboarded_at") @db.Timestamptz(3)
+  /// F1: Portkey model slug chosen in Settings; overrides `AI_MODEL` when set.
+  aiModel            String?   @map("ai_model")
+  /// v1 single work mode; replaced by `workModeByWeekday` in the Planning rebuild (Phase 7).
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+
+  projects        Project[]
+  tasks           Task[]
+  habits          Habit[]
+  habitLogs       HabitLog[]
+  journals        Journal[]
+  dailyEntries    DailyEntry[]
+  focuses         Focus[]
+  visions         Vision[]
+  goals           Goal[]
+  goalCriteria    GoalCriterion[]
+  inboxItems      InboxItem[]
+  healthLogs      HealthLog[]
+  medications     Medication[]
+  medicationDoses MedicationDose[]
+  checkups        Checkup[]
+  learningItems   LearningItem[]
+  timeBlocks      TimeBlock[]
+  templateBlocks  TemplateBlock[]
+  backlogItems    BacklogItem[]
+  chatSessions    ChatSession[]
+  chatMessages    ChatMessage[]
+  aiMemories      AiMemory[]
+  nudges          Nudge[]
+
+  financeCategories   FinanceCategory[]
+  financeAliases      FinanceCategoryAlias[]
+  financeNoteRules    FinanceNoteRule[]
+  importBatches       ImportBatch[]
+  plannerSnapshots    PlannerSnapshot[]
+  plannerHoldings     PlannerHolding[]
+  plannerLineItems    PlannerLineItem[]
+  plannerGoals        PlannerGoal[]
+  liabilityTerms      LiabilityTerm[]
+  financeTransactions FinanceTransaction[]
+
+  idempotencyKeys  IdempotencyKey[]
+  pillars          Pillar[]
+  apiTokens        ApiToken[]
+  aiActions        AiAction[]
+  aiUsage          AiUsage[]
+  jobRuns          JobRun[]
+  people           Person[]
+  contactLogs      ContactLog[]
+  keyDates         KeyDate[]
+  subtasks         Subtask[]
+  rankingFeedback  RankingFeedback[]
+  dailyRankings    DailyRanking[]
+  profileSections  ProfileSection[]
+  profileRevisions ProfileRevision[]
+  lifeEvents       LifeEvent[]
+  reviews          Review[]
+  reviewPillars    ReviewPillar[]
+  businesses       Business[]
+  checklistItems   BusinessChecklistItem[]
+  businessKpis     BusinessKpi[]
+  kpiEntries       KpiEntry[]
+
+  notificationPrefs NotificationPref[]
+  pushSubscriptions PushSubscription[]
+  notificationLogs  NotificationLog[]
+
+  @@map("users")
+}
+
+/// Only the SHA-256 of the 256-bit cookie token is stored (ARCHITECTURE §7.1).
+model Session {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  tokenHash  String   @unique @map("token_hash")
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([provider, providerAccountId])
   @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
-model Session {
-  id           String   @id @default(cuid())
-  sessionToken String   @unique
-  userId       String
-  expires      DateTime
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+/// Single-use, 30-minute reset tokens; only the SHA-256 is stored.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
 }
 
-model VerificationToken {
-  identifier String
-  token      String   @unique
-  expires    DateTime
+// ─────────────────────────────────────────────────────────────────────────────
+// Platform (DATABASE §5.5–5.6). v2 naming: snake_case tables and columns.
+// ─────────────────────────────────────────────────────────────────────────────
 
-  @@unique([identifier, token])
+/// Fixed-window counters. Keys hold hashes, never raw emails or IPs (DATABASE §15.2).
+model RateLimit {
+  key         String   @id
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@map("rate_limits")
 }
 
-// ─── Core: User ───────────────────────────────────────────────────────────────
+/// Stored responses for `Idempotency-Key` replays (API §3.6). Purged after 24 h.
+model IdempotencyKey {
+  userId         String   @map("user_id")
+  key            String
+  requestHash    String   @map("request_hash")
+  responseStatus Int      @map("response_status") @db.SmallInt
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  firstName     String?
-  lastName      String?
-  passwordHash  String?
-  image         String?
-  emailVerified DateTime?
-  workMode      WorkMode  @default(WFH)
-  // ADL #34 (2026-06-19): per-user AI provider override. NULL = use the
-  // server-default chain (DEFAULT_AI_PROVIDER + AI_FALLBACK_CHAIN). Set
-  // to one of: "ollama" | "gemini" | "openai" | "anthropic" | "groq".
-  // Validated in src/lib/validations/user.ts; written from Settings UI.
-  aiProvider    String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  accounts Account[]
-  sessions Session[]
-
-  projects           Project[]
-  tasks              Task[]
-  habits             Habit[]
-  habitLogs          HabitLog[]
-  journals           Journal[]
-  dailyPlans         DailyPlan[]
-  goals              Goal[]
-  ideas              Idea[]
-  healthLogs         HealthLog[]
-  learningItems      LearningItem[]
-  timeBlocks         TimeBlock[]
-  timeBlockTemplates TimeBlockTemplate[]
-  backlogItems       BacklogItem[]
-  chatSessions       ChatSession[]
-  chatMessages       ChatMessage[]
-  aiMemories         AiMemory[]
-  nudges             Nudge[]
-
-  // ADL #38 (2026-06-22): Finance Tracker back-relations.
-  financeAccounts     FinanceAccount[]
-  financeCategories   FinanceCategory[]
-  financeTransactions FinanceTransaction[]
-  budgets             Budget[]
+  @@id([userId, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
 }
 
 // ─── Projects ─────────────────────────────────────────────────────────────────
 
+/// Projects (DATABASE §6.7). "Exactly one FOCUS" is a nudge, not a constraint
+/// (PRD FR-PRJ-02). business_id arrives with Businesses (Phase 9).
 model Project {
-  id          String        @id @default(cuid())
-  userId      String
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  pillarId    String?      @map("pillar_id")
+  businessId  String?      @map("business_id")
   title       String
   description String?
-  type        ProjectType
-  status      ProjectStatus @default(ACTIVE)
-  milestones  String[]      @default([])
   notes       String?
-  color       String?
+  type        ProjectType  @default(PERSONAL)
+  stage       ProjectStage @default(IDEA)
+  milestones  String[]     @default([])
   emoji       String?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  tasks      Task[]
-  subtasks   SubTask[]
-  timeBlocks TimeBlock[]
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar   Pillar?   @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
 
-  @@index([userId, status])
-  @@index([userId, updatedAt])
+  tasks          Task[]
+  timeBlocks     TimeBlock[]
+  templateBlocks TemplateBlock[]
+
+  @@index([userId, stage])
+  @@index([pillarId])
+  @@index([businessId])
+  @@map("projects")
 }
 
-// ─── Tasks ────────────────────────────────────────────────────────────────────
+// ─── Tasks (DATABASE §6.8–6.9, §9.7) ──────────────────────────────────────────
 
+/// Done = completed_at IS NOT NULL. `planned_for` is "Add to Today" for a date.
+/// Tier-2 AI tasks don't exist here until approved (they wait in ai_actions).
+/// CHECKs (raw SQL): estimate_min 1–1440; undo_until needs ai_action_id.
+/// business_id arrives with Businesses (Phase 9).
 model Task {
-  id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId   String?
-  project     Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  pillarId    String?    @map("pillar_id")
+  projectId   String?    @map("project_id")
+  goalId      String?    @map("goal_id")
+  businessId  String?    @map("business_id")
+  personId    String?    @map("person_id")
   title       String
   notes       String?
-  priority    Priority  @default(P3)
-  dueDate     DateTime?
-  todayFlag   Boolean   @default(false)
-  completed   Boolean   @default(false)
-  completedAt DateTime?
-  order       Int       @default(0)
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  priority    Priority   @default(P3)
+  dueDate     DateTime?  @map("due_date") @db.Date
+  plannedFor  DateTime?  @map("planned_for") @db.Date
+  estimateMin Int?       @map("estimate_min") @db.SmallInt
+  repeatRule  RepeatRule @default(NONE) @map("repeat_rule")
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int        @default(0) @map("sort_order")
+  source      TaskSource @default(MANUAL)
+  aiActionId  String?    @map("ai_action_id")
+  undoUntil   DateTime?  @map("undo_until") @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  subtasks   SubTask[]
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar   Pillar?   @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  project  Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  goal     Goal?     @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  business Business? @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  person   Person?   @relation(fields: [personId], references: [id], onDelete: SetNull)
+  aiAction AiAction? @relation(fields: [aiActionId], references: [id], onDelete: SetNull)
+
+  subtasks   Subtask[]
   timeBlocks TimeBlock[]
 
-  @@index([userId, completed, dueDate])
-  @@index([userId, todayFlag])
+  @@index([userId, dueDate], map: "tasks_open_due_idx", where: raw("completed_at IS NULL"))
+  @@index([userId, plannedFor], map: "tasks_open_planned_idx", where: raw("completed_at IS NULL"))
+  @@index([userId, completedAt(sort: Desc)], map: "tasks_done_idx", where: raw("completed_at IS NOT NULL"))
   @@index([projectId])
+  @@index([goalId])
+  @@index([businessId])
+  @@index([pillarId])
+  @@index([personId])
+  @@index([aiActionId])
+  @@map("tasks")
 }
 
-model SubTask {
-  id        String   @id @default(cuid())
-  taskId    String?
-  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
-  projectId String?
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title     String
-  completed Boolean  @default(false)
-  order     Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+model Subtask {
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  taskId      String    @map("task_id")
+  title       String
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([taskId])
-  @@index([projectId])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, sortOrder])
+  @@index([userId])
+  @@map("subtasks")
+}
+
+/// The day's ranked "Do now / Today" list (DATABASE §9.6): a derived cache,
+/// recomputed by the morning job and whenever module data changed since `computed_at`.
+model DailyRanking {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  date       DateTime @db.Date
+  /// Zod `RankedItems`, best first; the first 3 are "Do now".
+  items      Json
+  computedAt DateTime @map("computed_at") @db.Timestamptz(3)
+  /// AI-written morning brief (Phase 10.6); null when the AI hasn't written one.
+  brief      String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@map("daily_rankings")
+}
+
+/// Snooze / "not relevant" for ranked candidates (DATABASE §9.7), append-only.
+model RankingFeedback {
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  candidateKey String       @map("candidate_key")
+  kind         FeedbackKind
+  untilDate    DateTime     @map("until_date") @db.Date
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, untilDate])
+  @@map("ranking_feedback")
 }
 
 // ─── Habits & Rituals ─────────────────────────────────────────────────────────
 
+/// Habits and rituals (DATABASE §6.10). `work_modes` empty = every day;
+/// `ritual_type` NULL = a normal habit.
 model Habit {
-  id          String     @id @default(cuid())
-  userId      String
-  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String      @id @default(cuid())
+  userId      String      @map("user_id")
+  pillarId    String?     @map("pillar_id")
   title       String
   description String?
-  workModes   WorkMode[] @default([])
-  isRitual    Boolean    @default(false)
-  ritualType  String? // "morning" | "evening"
-  color       String?
-  order       Int        @default(0)
-  archivedAt  DateTime?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  workModes   WorkMode[]  @default([]) @map("work_modes")
+  ritualType  RitualType? @map("ritual_type")
+  sortOrder   Int         @default(0) @map("sort_order")
+  archivedAt  DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  logs       HabitLog[]
-  timeBlocks TimeBlock[]
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  logs           HabitLog[]
+  timeBlocks     TimeBlock[]
+  templateBlocks TemplateBlock[]
+  goals          Goal[]
 
   @@index([userId, archivedAt])
+  @@index([pillarId])
+  @@map("habits")
 }
 
+/// A row means the habit was done that IST day (DATABASE §6.11), append-only.
 model HabitLog {
   id        String   @id @default(cuid())
-  habitId   String
-  habit     Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  habitId   String   @map("habit_id")
   date      DateTime @db.Date
-  completed Boolean  @default(true)
   note      String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
 
   @@unique([habitId, date])
   @@index([userId, date])
+  @@map("habit_logs")
 }
 
 // ─── Journal ──────────────────────────────────────────────────────────────────
 
+/// Rich-text journal per IST day (DATABASE §6.14). `content_text` is derived on
+/// the server from the Tiptap document; HTML is never stored.
 model Journal {
   id          String   @id @default(cuid())
-  userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId      String   @map("user_id")
   date        DateTime @db.Date
-  mood        String? // emoji or 1-5
-  contentJson Json // Tiptap doc
-  contentText String   @default("") // plain-text projection for FTS
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  contentJson Json     @map("content_json")
+  contentText String   @default("") @map("content_text")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
-  @@index([userId, date(sort: Desc)])
+  @@map("journals")
 }
 
-// ─── Daily Plan ───────────────────────────────────────────────────────────────
+/// One row per IST day (DATABASE §6.13): One Thing, what I did, off track,
+/// mood and energy, the day's work mode and planning state (FR-PLN-03, FR-PLN-10).
+/// CHECKs (raw SQL): mood and energy 1–5.
+model DailyEntry {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  date            DateTime  @db.Date
+  oneThing        String?   @map("one_thing")
+  oneThingDoneAt  DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
+  did             String?
+  offTrack        String?   @map("off_track")
+  mood            Int?      @db.SmallInt
+  energy          Int?      @db.SmallInt
+  workMode        WorkMode? @map("work_mode")
+  planCreatedAt   DateTime? @map("plan_created_at") @db.Timestamptz(3)
+  planEditedAt    DateTime? @map("plan_edited_at") @db.Timestamptz(3)
+  dayStartedAt    DateTime? @map("day_started_at") @db.Timestamptz(3)
+  dayStartSkipped Boolean   @default(false) @map("day_start_skipped")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-model DailyPlan {
-  id            String   @id @default(cuid())
-  userId        String
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date          DateTime @db.Date
-  workMode      WorkMode
-  topPriorities Json     @default("[]") // string[] of task ids or freeform strings
-  morningNote   String?
-  eveningNote   Json? // { wentWell, blockers, tomorrow }
-  aiNudge       String? // PLOS daily greeting, cached once per day
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, date])
-  @@index([userId, date(sort: Desc)])
+  @@map("daily_entries")
 }
 
 // --- Goals --------------------------------------------------------------------
 
+/// Goals (DATABASE §6.15). `progress` is entered for MANUAL goals and
+/// calculated for linked measures. business_kpi_id arrives with Businesses (Phase 9).
+/// CHECKs (raw SQL): values ≥ 0; progress 0–100; the reference matching `measure` is set and the others are NULL.
 model Goal {
-  id           String       @id @default(cuid())
-  userId       String
-  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title        String
-  description  String?
-  category     GoalCategory @default(PERSONAL)
-  horizon      GoalHorizon  @default(MEDIUM)
-  targetDate   DateTime?
-  progress     Int          @default(0) // 0-100, manual or computed
-  unit         String? // "books", "km", "USD", etc.
-  targetValue  Float?
-  currentValue Float?
-  milestones   String[]     @default([])
-  completedAt  DateTime?
-  archivedAt   DateTime?
-  color        String?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id             String        @id @default(cuid())
+  userId         String        @map("user_id")
+  pillarId       String?       @map("pillar_id")
+  title          String
+  description    String?
+  horizon        GoalHorizon   @default(MEDIUM)
+  targetDate     DateTime?     @map("target_date") @db.Date
+  measure        GoalMeasure   @default(MANUAL)
+  unit           String?
+  targetValue    Decimal?      @map("target_value") @db.Decimal(14, 2)
+  currentValue   Decimal?      @map("current_value") @db.Decimal(14, 2)
+  progress       Int           @default(0) @db.SmallInt
+  plannerGoalKey String?       @map("planner_goal_key")
+  habitId        String?       @map("habit_id")
+  businessKpiId  String?       @map("business_kpi_id")
+  healthMetric   HealthMetric? @map("health_metric")
+  /// Deprecated (F7): copied to goal_criteria; no longer written. Dropped in the Phase 14 contract migration.
+  milestones     String[]      @default([])
+  completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
+  archivedAt     DateTime?     @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, archivedAt])
-  @@index([userId, category])
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar      Pillar?      @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  habit       Habit?       @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  businessKpi BusinessKpi? @relation(fields: [businessKpiId], references: [id], onDelete: SetNull)
+
+  tasks    Task[]
+  criteria GoalCriterion[]
+
+  @@index([userId, pillarId], map: "goals_active_idx", where: raw("archived_at IS NULL"))
+  @@index([habitId])
+  @@index([businessKpiId])
+  @@map("goals")
+}
+
+/// Checkable "done" criteria of a goal (DATABASE §6.15a, IMPLEMENTATION-PLAN F7).
+/// CHECK (raw SQL): text is 1–200 characters.
+model GoalCriterion {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  goalId    String    @map("goal_id")
+  text      String
+  metAt     DateTime? @map("met_at") @db.Timestamptz(3)
+  sortOrder Int       @default(0) @map("sort_order") @db.SmallInt
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId, sortOrder])
+  @@index([userId])
+  @@map("goal_criteria")
 }
 
 // --- Ideas --------------------------------------------------------------------
 
-model Idea {
-  id                  String    @id @default(cuid())
-  userId              String
-  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  content             String
-  tags                String[]  @default([])
-  promotedToProjectId String?
-  archivedAt          DateTime?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+/// Capture inbox (DATABASE §6.12); replaces v1 Ideas. Converted items keep
+/// `converted_type`/`converted_id` as provenance only.
+/// CHECKs (raw SQL): CONVERTED ⇔ converted_type set; converted_type is task or project.
+model InboxItem {
+  id            String     @id @default(cuid())
+  userId        String     @map("user_id")
+  content       String
+  state         InboxState @default(NEW)
+  convertedType String?    @map("converted_type")
+  convertedId   String?    @map("converted_id")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, archivedAt])
-  @@index([userId, createdAt(sort: Desc)])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, state, createdAt(sort: Desc)])
+  @@map("inbox_items")
 }
 
 // --- Health -------------------------------------------------------------------
 
+/// One value per metric, day and source; the check-in updates it in place (DATABASE §8.5).
 model HealthLog {
-  id        String     @id @default(cuid())
-  userId    String
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type      HealthType
-  date      DateTime   @db.Date
-  value     Float // steps count, hours of sleep, liters of water, kg of weight, etc.
-  unit      String? // "steps" | "hr" | "L" | "kg" | "min"
-  note      String?
-  createdAt DateTime   @default(now())
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  date        DateTime     @db.Date
+  metric      HealthMetric
+  value       Decimal      @db.Decimal(8, 2)
+  workoutType String?      @map("workout_type")
+  source      DataSource   @default(MANUAL)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, type, date])
-  @@index([userId, date(sort: Desc)])
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date, metric, source])
+  @@index([userId, metric, date])
+  @@map("health_logs")
 }
 
 // --- Learning -----------------------------------------------------------------
 
+/// Learning items (DATABASE §8.9, PRD FR-LRN-01..02). Pillar is Learning or Career.
+/// CHECKs (raw SQL): progress 0–100; done_units ≤ total_units; exam date only for
+/// certifications; voucher value ≥ 0 with a currency (INR or USD).
 model LearningItem {
-  id          String         @id @default(cuid())
-  userId      String
-  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title       String
-  type        LearningType   @default(COURSE)
-  status      LearningStatus @default(ACTIVE)
-  provider    String? // "Frontend Masters", "Duolingo"
-  url         String?
-  notes       String?
-  progress    Int            @default(0) // 0-100
-  totalUnits  Int? // total lessons/pages/etc.
-  doneUnits   Int?
-  level       String? // "Beginner" | "Intermediate" | "Advanced"
-  startedAt   DateTime?
-  completedAt DateTime?
-  archivedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id               String         @id @default(cuid())
+  userId           String         @map("user_id")
+  pillarId         String?        @map("pillar_id")
+  title            String
+  type             LearningType   @default(COURSE)
+  status           LearningStatus @default(ACTIVE)
+  provider         String?
+  url              String?
+  notes            String?
+  level            String?
+  progress         Int            @default(0) @db.SmallInt
+  totalUnits       Int?           @map("total_units")
+  doneUnits        Int?           @map("done_units")
+  startedOn        DateTime?      @map("started_on") @db.Date
+  completedOn      DateTime?      @map("completed_on") @db.Date
+  examDate         DateTime?      @map("exam_date") @db.Date
+  voucherValue     Decimal?       @map("voucher_value") @db.Decimal(10, 2)
+  voucherCurrency  String?        @map("voucher_currency") @db.Char(3)
+  voucherExpiresOn DateTime?      @map("voucher_expires_on") @db.Date
+  archivedAt       DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, archivedAt])
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
   @@index([userId, status])
+  @@index([pillarId])
+  @@map("learning_items")
 }
 
 // --- Time Blocks --------------------------------------------------------------
-// Daily plans materialise concrete TimeBlock rows for a date.
-// Templates store the per-WorkMode default day (one row per slot).
-// AI re-plan uses the lex + locked flags to decide what can move.
 
-model TimeBlock {
-  id             String      @id @default(cuid())
-  userId         String
-  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  date           DateTime    @db.Date
-  // Minutes from start of local day (0-1439). Avoids timezone math everywhere.
-  startMin       Int
-  endMin         Int
-  title          String
-  kind           BlockKind   @default(DEEP_WORK)
-  color          String? // hex override; otherwise derived from kind
-  notes          String?
-  flex           Boolean     @default(true) // movable by AI re-plan
-  locked         Boolean     @default(false) // never move (calendar meeting, etc.)
-  completed      Boolean     @default(false)
-  source         BlockSource @default(MANUAL)
-  // Optional links
-  projectId      String?
-  project        Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  taskId         String?
-  task           Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  habitId        String?
-  habit          Habit?      @relation(fields: [habitId], references: [id], onDelete: SetNull)
-  templateSlotId String? // origin slot id (if generated from a template)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+/// The routine (DATABASE §6.16, FR-PLN-02): one row per block in a work mode's default day.
+/// CHECKs (raw SQL): 0 ≤ start < end ≤ 1440; not locked and movable at once.
+model TemplateBlock {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  workMode  WorkMode  @map("work_mode")
+  startMin  Int       @map("start_min") @db.SmallInt
+  endMin    Int       @map("end_min") @db.SmallInt
+  title     String
+  kind      BlockKind
+  movable   Boolean   @default(true)
+  locked    Boolean   @default(false)
+  habitId   String?   @map("habit_id")
+  projectId String?   @map("project_id")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, date])
-  @@index([userId, date, startMin])
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habit   Habit?   @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  timeBlocks TimeBlock[]
+
+  @@index([userId, workMode, startMin])
+  @@index([habitId])
+  @@index([projectId])
+  @@map("template_blocks")
 }
 
-model TimeBlockTemplate {
-  id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  workMode  WorkMode
-  // Slots stored as JSON for compactness; each: {id,title,startMin,endMin,kind,flex,projectId?,habitId?,color?,notes?}
-  slots     Json     @default("[]")
-  isDefault Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+/// A day's blocks (DATABASE §6.17), copied from the template once (FR-PLN-03).
+/// Overlaps are allowed and flagged by the app. Finishing a block or its task completes both.
+/// CHECKs (raw SQL): 0 ≤ start < end ≤ 1440; not locked and movable at once.
+model TimeBlock {
+  id              String      @id @default(cuid())
+  userId          String      @map("user_id")
+  date            DateTime    @db.Date
+  startMin        Int         @map("start_min") @db.SmallInt
+  endMin          Int         @map("end_min") @db.SmallInt
+  title           String
+  kind            BlockKind
+  movable         Boolean     @default(true)
+  locked          Boolean     @default(false)
+  doneAt          DateTime?   @map("done_at") @db.Timestamptz(3)
+  source          BlockSource @default(MANUAL)
+  templateBlockId String?     @map("template_block_id")
+  taskId          String?     @map("task_id")
+  habitId         String?     @map("habit_id")
+  projectId       String?     @map("project_id")
+  notes           String?
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([userId, workMode])
-  @@index([userId])
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  templateBlock TemplateBlock? @relation(fields: [templateBlockId], references: [id], onDelete: SetNull)
+  task          Task?          @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  habit         Habit?         @relation(fields: [habitId], references: [id], onDelete: SetNull)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date, startMin])
+  @@index([taskId])
+  @@index([templateBlockId])
+  @@index([habitId])
+  @@index([projectId])
+  @@map("time_blocks")
 }
 
 // --- Backlog ------------------------------------------------------------------
@@ -570,190 +934,1013 @@ model BacklogItem {
   @@index([userId, createdAt(sort: Desc)])
 }
 
-// --- AI: ChatSession + ChatMessage --------------------------------------------
-// Persisted conversations with the PLOS AI. Each session keeps a full message
-// history; the chat route loads/saves history every turn. `actionsJson` on a
-// message stores the structured side-effects that were filed (backlog items,
-// tasks, memories created) so the UI can render "Saved X" chips on reload.
+// --- AI: chat -------------------------------------------------------------------
 
+/// Chat conversations (DATABASE §9.1). Persona ids live in code (src/server/chat/personas.ts).
 model ChatSession {
   id         String    @id @default(cuid())
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId     String    @map("user_id")
   title      String    @default("New chat")
-  persona    String    @default("builder")
+  persona    String    @default("coach")
   pinned     Boolean   @default(false)
-  archivedAt DateTime?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages ChatMessage[]
 
-  @@index([userId, updatedAt(sort: Desc)])
-  @@index([userId, archivedAt])
+  @@index([userId, updatedAt(sort: Desc)], map: "chat_sessions_open_idx", where: raw("archived_at IS NULL"))
+  @@map("chat_sessions")
 }
 
+/// Chat messages (DATABASE §9.2). Usage is in `ai_usage`; action chips are
+/// read from `ai_actions` (source CHAT_MESSAGE = the assistant message id).
 model ChatMessage {
-  id               String      @id @default(cuid())
-  sessionId        String
-  session          ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  userId           String
-  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  role             ChatRole
-  content          String
-  // Provider metadata (assistant rows only)
-  provider         String?
-  model            String?
-  promptTokens     Int?
-  completionTokens Int?
-  errorCode        String?
-  // Structured side-effects that were filed when this message was generated:
-  //   [{ type, title, savedAs: { module, id, title? }, ... }]
-  actionsJson      Json?
-  createdAt        DateTime    @default(now())
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  sessionId String   @map("session_id")
+  role      ChatRole
+  content   String
+  /// Assistant failures (AI error code); the reply can be retried.
+  errorCode String?  @map("error_code")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, createdAt])
   @@index([userId, createdAt(sort: Desc)])
+  @@map("chat_messages")
 }
 
 // --- AI: Memory ---------------------------------------------------------------
-// Cross-session memory that the AI uses to personalise replies. The context
-// engine pulls the top-N rows by (pinned desc, salience desc, updatedAt desc)
-// and injects them into the system prompt of every chat turn.
 
+/// What the AI remembers (DATABASE §9.3, PRD §8.2). Sensitivity is set by code
+/// rules (src/server/memory/rules.ts) and can only be raised.
 model AiMemory {
-  id              String         @id @default(cuid())
-  userId          String
-  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind            AiMemoryKind
-  content         String
-  salience        Int            @default(3) // 1 (low) – 5 (critical)
-  source          AiMemorySource @default(CHAT)
-  sourceSessionId String?
-  pinned          Boolean        @default(false)
-  expiresAt       DateTime?
-  lastUsedAt      DateTime?
-  useCount        Int            @default(0)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id          String       @id @default(cuid())
+  userId      String       @map("user_id")
+  kind        MemoryKind
+  pillarId    String?      @map("pillar_id")
+  content     String
+  salience    Int          @default(3) @db.SmallInt
+  sensitivity Sensitivity  @default(NORMAL)
+  status      MemoryStatus
+  sourceType  SourceType   @map("source_type")
+  sourceId    String?      @map("source_id")
+  pinned      Boolean      @default(false)
+  /// CONTEXT memories: +90 days unless pinned; PENDING ones: +7 days (FR-APR-02).
+  expiresAt   DateTime?    @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt  DateTime?    @map("last_used_at") @db.Timestamptz(3)
+  useCount    Int          @default(0) @map("use_count")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, pinned, salience(sort: Desc), updatedAt(sort: Desc)])
-  @@index([userId, kind])
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, pinned(sort: Desc), salience(sort: Desc), updatedAt(sort: Desc)])
+  @@index([userId, pillarId], map: "ai_memories_active_pillar_idx", where: raw("status = 'ACTIVE'"))
+  @@map("ai_memories")
 }
 
-// --- AI: Nudges ---------------------------------------------------------------
-// Proactive insights surfaced on the dashboard. Generated by deterministic
-// detectors in src/lib/ai/nudges.ts (optional AI rephrase). Lifecycle:
-//   created -> dismissedAt (user clicks ×) | actedAt (user clicks CTA) | expired.
-// Dedupe key on regeneration is (userId, kind, entityId).
-
+/// Rule-based nudges (DATABASE §9.5, PRD §8.6). `kind` is a detector name from
+/// src/server/nudges/detectors.ts. One open nudge per dedupe key; a dismissed
+/// or acted-on key isn't recreated. CHECK (raw SQL): link_url starts with "/".
 model Nudge {
-  id          String        @id @default(cuid())
-  userId      String
-  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  kind        NudgeKind
-  severity    NudgeSeverity @default(INFO)
-  source      NudgeSource   @default(SYSTEM)
+  id          String      @id @default(cuid())
+  userId      String      @map("user_id")
+  kind        String
+  pillarId    String?     @map("pillar_id")
+  severity    Severity    @default(INFO)
+  source      NudgeSource @default(SYSTEM)
+  /// Neutral text: no amounts, health values, names or note text.
   title       String
   body        String
-  // Deep link to the relevant module (e.g. /goals/abc123)
-  linkUrl     String?
-  // Optional reference back to the entity that triggered the nudge.
-  // entityType is freeform ("goal" | "habit" | "task" | "plan" | null for rollups).
-  entityType  String?
-  entityId    String?
-  dismissedAt DateTime?
-  actedAt     DateTime?
-  expiresAt   DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  linkUrl     String?     @map("link_url")
+  entityType  String?     @map("entity_type")
+  entityId    String?     @map("entity_id")
+  /// `kind:entityId[:period]`.
+  dedupeKey   String      @map("dedupe_key")
+  dismissedAt DateTime?   @map("dismissed_at") @db.Timestamptz(3)
+  actedAt     DateTime?   @map("acted_at") @db.Timestamptz(3)
+  expiresAt   DateTime?   @map("expires_at") @db.Timestamptz(3)
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@index([userId, dismissedAt, createdAt(sort: Desc)])
-  @@index([userId, kind, entityId])
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, dedupeKey], map: "nudges_open_dedupe_key", where: raw("dismissed_at IS NULL AND acted_at IS NULL"))
+  @@index([userId, createdAt(sort: Desc)], map: "nudges_open_idx", where: raw("dismissed_at IS NULL AND acted_at IS NULL"))
+  @@index([pillarId])
+  @@map("nudges")
 }
 
-// ─── Finance ──────────────────────────────────────────────────────────────────
-// ADL #38 (2026-06-22) — Phase 3 slice 1.
-// Models: FinanceAccount, FinanceCategory, FinanceTransaction, Budget.
-// All money is stored as Decimal(12, 2). API layer must serialise Decimals as
-// strings with .toFixed(2) — never as JSON numbers. Default currency "INR".
-// Transfers are a single FinanceTransaction row with kind=TRANSFER, categoryId
-// NULL, and transferToAccountId set; same-currency only (enforced at the API).
+// ─── Finance (DATABASE §7) ──────────────────────────────────────────────────
+// Import-only (PRD D4): every transaction comes from an import batch. Money is
+// Decimal end to end and crosses the API as strings.
 
-model FinanceAccount {
-  id             String             @id @default(cuid())
-  userId         String
-  user           User               @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name           String
-  kind           FinanceAccountKind
-  currency       String             @default("INR")
-  openingBalance Decimal            @default(0) @db.Decimal(12, 2)
-  archived       Boolean            @default(false)
-  createdAt      DateTime           @default(now())
-  updatedAt      DateTime           @updatedAt
-
-  transactions      FinanceTransaction[] @relation("AccountTransactions")
-  incomingTransfers FinanceTransaction[] @relation("AccountIncomingTransfers")
-
-  @@index([userId])
-  @@index([userId, archived])
-}
-
+/// PLOS's own categories (DATABASE §7.1). CHECK (raw SQL): a planner goal key
+/// only on SAVING_TRANSFER categories.
 model FinanceCategory {
-  id        String              @id @default(cuid())
-  userId    String
-  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name      String
-  kind      FinanceCategoryKind
-  color     String              @default("#64748b")
-  icon      String              @default("circle")
-  archived  Boolean             @default(false)
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
+  id             String       @id @default(cuid())
+  userId         String       @map("user_id")
+  name           String
+  class          FinanceClass
+  /// Planner OUTFLOW/INFLOW item id (budget vs actual, FR-FIN-08).
+  planLineKey    String?      @map("plan_line_key")
+  /// Planner goal id (goal funding, FR-FIN-09).
+  plannerGoalKey String?      @map("planner_goal_key")
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  aliases      FinanceCategoryAlias[]
+  noteRules    FinanceNoteRule[]
   transactions FinanceTransaction[]
-  budgets      Budget[]
 
-  @@unique([userId, name, kind])
-  @@index([userId])
+  @@unique([userId, name])
+  @@map("finance_categories")
 }
 
-model FinanceTransaction {
-  id                  String                 @id @default(cuid())
-  userId              String
-  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accountId           String
-  account             FinanceAccount         @relation("AccountTransactions", fields: [accountId], references: [id], onDelete: Restrict)
-  categoryId          String?
-  category            FinanceCategory?       @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  kind                FinanceTransactionKind
-  amount              Decimal                @db.Decimal(12, 2)
-  currency            String                 @default("INR")
-  occurredAt          DateTime
-  note                String?                @db.VarChar(500)
-  tags                String[]
-  transferToAccountId String?
-  transferToAccount   FinanceAccount?        @relation("AccountIncomingTransfers", fields: [transferToAccountId], references: [id], onDelete: Restrict)
-  createdAt           DateTime               @default(now())
-  updatedAt           DateTime               @updatedAt
+/// Source category name (as in Finance Clarity, incl. `Unknown`) → PLOS category (DATABASE §7.2).
+model FinanceCategoryAlias {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  sourceName String   @map("source_name")
+  categoryId String   @map("category_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  @@index([userId, occurredAt])
-  @@index([accountId])
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceName])
   @@index([categoryId])
-  @@index([userId, kind])
+  @@map("finance_category_aliases")
 }
 
-model Budget {
-  id         String          @id @default(cuid())
-  userId     String
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  categoryId String
-  category   FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  monthStart DateTime        @db.Date
-  amount     Decimal         @db.Decimal(12, 2)
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
+/// v1-format CSV note rules (DATABASE §7.3, FR-FIN-03).
+model FinanceNoteRule {
+  id         String       @id @default(cuid())
+  userId     String       @map("user_id")
+  /// Case-insensitive substring.
+  pattern    String
+  class      FinanceClass
+  categoryId String?      @map("category_id")
+  priority   Int          @default(0) @db.SmallInt
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  @@unique([userId, categoryId, monthStart])
-  @@index([userId, monthStart])
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category FinanceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, priority])
+  @@index([categoryId])
+  @@map("finance_note_rules")
+}
+
+/// One upload or sync (DATABASE §7.4). `preview` is cleared once APPLIED or EXPIRED.
+/// CHECKs (raw SQL): counts ≥ 0.
+model ImportBatch {
+  id             String       @id @default(cuid())
+  userId         String       @map("user_id")
+  source         ImportSource
+  formatVersion  String?      @map("format_version")
+  contentHash    String       @map("content_hash")
+  status         ImportStatus @default(PREVIEW)
+  preview        Json?
+  expiresAt      DateTime?    @map("expires_at") @db.Timestamptz(3)
+  rowCount       Int          @default(0) @map("row_count")
+  newCount       Int          @default(0) @map("new_count")
+  duplicateCount Int          @default(0) @map("duplicate_count")
+  invalidCount   Int          @default(0) @map("invalid_count")
+  totals         Json?
+  errorCode      String?      @map("error_code")
+  appliedAt      DateTime?    @map("applied_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions FinanceTransaction[]
+  snapshot     PlannerSnapshot?
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([expiresAt], map: "import_batches_preview_expiry_idx", where: raw("status = 'PREVIEW'"))
+  @@map("import_batches")
+}
+
+/// An immutable Master Planner snapshot (DATABASE §7.6). Totals are worked out
+/// once at import. CHECKs (raw SQL): totals ≥ 0.
+model PlannerSnapshot {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  importBatchId    String   @unique @map("import_batch_id")
+  contentHash      String   @map("content_hash")
+  takenAt          DateTime @map("taken_at") @db.Timestamptz(3)
+  totalAssets      Decimal  @map("total_assets") @db.Decimal(14, 2)
+  totalLiabilities Decimal  @map("total_liabilities") @db.Decimal(14, 2)
+  liquidAssets     Decimal  @map("liquid_assets") @db.Decimal(14, 2)
+  /// Zod `PlannerProfile`.
+  profile          Json
+  /// Zod `PlannerAssumptions`.
+  assumptions      Json
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  importBatch ImportBatch       @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  holdings    PlannerHolding[]
+  lineItems   PlannerLineItem[]
+  goals       PlannerGoal[]
+
+  @@index([userId, takenAt(sort: Desc)])
+  @@index([userId, contentHash])
+  @@map("planner_snapshots")
+}
+
+/// CHECKs (raw SQL): amounts ≥ 0.
+model PlannerHolding {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  snapshotId   String   @map("snapshot_id")
+  externalId   String   @map("external_id")
+  name         String
+  category     String
+  currentValue Decimal  @map("current_value") @db.Decimal(14, 2)
+  invested     Decimal  @db.Decimal(14, 2)
+  monthlySip   Decimal  @default(0) @map("monthly_sip") @db.Decimal(12, 2)
+  isLiquid     Boolean  @map("is_liquid")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshot PlannerSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@unique([snapshotId, externalId])
+  @@index([userId])
+  @@map("planner_holdings")
+}
+
+/// Assets, liabilities, inflows and outflows share one shape. CHECK (raw SQL): amount ≥ 0.
+model PlannerLineItem {
+  id         String         @id @default(cuid())
+  userId     String         @map("user_id")
+  snapshotId String         @map("snapshot_id")
+  section    PlannerSection
+  externalId String         @map("external_id")
+  name       String
+  groupName  String         @map("group_name")
+  amount     Decimal        @db.Decimal(14, 2)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshot PlannerSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@unique([snapshotId, section, externalId])
+  @@index([userId])
+  @@map("planner_line_items")
+}
+
+/// CHECKs (raw SQL): every number ≥ 0.
+model PlannerGoal {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  snapshotId    String   @map("snapshot_id")
+  externalId    String   @map("external_id")
+  name          String
+  priority      String
+  years         Decimal  @db.Decimal(5, 2)
+  currentAmount Decimal  @map("current_amount") @db.Decimal(14, 2)
+  targetAmount  Decimal  @map("target_amount") @db.Decimal(14, 2)
+  inflationPct  Decimal  @map("inflation_pct") @db.Decimal(5, 2)
+  stepUpPct     Decimal  @map("step_up_pct") @db.Decimal(5, 2)
+  monthlySip    Decimal  @map("monthly_sip") @db.Decimal(12, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snapshot PlannerSnapshot @relation(fields: [snapshotId], references: [id], onDelete: Cascade)
+
+  @@unique([snapshotId, externalId])
+  @@index([userId])
+  @@map("planner_goals")
+}
+
+/// EMI and rate per planner liability, entered once in PLOS (DATABASE §7.7).
+/// CHECKs (raw SQL): emi > 0; annual_rate_pct 0–60.
+model LiabilityTerm {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  liabilityKey  String   @map("liability_key")
+  emi           Decimal  @db.Decimal(12, 2)
+  annualRatePct Decimal? @map("annual_rate_pct") @db.Decimal(5, 2)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, liabilityKey])
+  @@map("liability_terms")
+}
+
+/// An imported Finance Clarity row (DATABASE §7.5); read-only in the UI.
+/// CHECKs (raw SQL): amount > 0; card methods only on expenses; savings
+/// corrections only on RECONCILIATION rows with the matching direction.
+model FinanceTransaction {
+  id                String             @id @default(cuid())
+  userId            String             @map("user_id")
+  importBatchId     String             @map("import_batch_id")
+  occurredOn        DateTime           @map("occurred_on") @db.Date
+  direction         Direction
+  amount            Decimal            @db.Decimal(12, 2)
+  sourceCategory    String             @map("source_category")
+  categoryId        String             @map("category_id")
+  class             FinanceClass
+  classSource       ClassSource        @map("class_source")
+  paymentMethod     PaymentMethod?     @map("payment_method")
+  savingsCorrection SavingsCorrection? @map("savings_correction")
+  note              String?            @db.VarChar(500)
+  /// From a `#biz-<slug>` tag in the note (FR-FIN-13).
+  businessId        String?            @map("business_id")
+  fingerprint       String
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  importBatch ImportBatch     @relation(fields: [importBatchId], references: [id], onDelete: Restrict)
+  category    FinanceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  business    Business?       @relation(fields: [businessId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, fingerprint])
+  @@index([userId, occurredOn])
+  @@index([userId, categoryId, occurredOn])
+  @@index([categoryId], map: "finance_transactions_reclassify_idx", where: raw("class_source = 'CATEGORY'"))
+  @@index([importBatchId])
+  @@index([userId, businessId, occurredOn], map: "finance_transactions_business_idx", where: raw("business_id IS NOT NULL"))
+  @@map("finance_transactions")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Core model (Phase 5). v2 naming: snake_case tables and columns.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// The 8 life pillars (DATABASE §6.1). CHECK (raw SQL): score 1–10.
+model Pillar {
+  id              String    @id @default(cuid())
+  userId          String    @map("user_id")
+  key             PillarKey
+  name            String
+  /// lucide icon name, e.g. "heart-pulse".
+  icon            String
+  sortOrder       Int       @map("sort_order") @db.SmallInt
+  score           Int?      @db.SmallInt
+  nowText         String?   @map("now_text")
+  targetText      String?   @map("target_text")
+  nextText        String?   @map("next_text")
+  statusUpdatedAt DateTime? @map("status_updated_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  nudges          Nudge[]
+  tasks           Task[]
+  projects        Project[]
+  habits          Habit[]
+  goals           Goal[]
+  learning        LearningItem[]
+  profileSections ProfileSection[]
+  lifeEvents      LifeEvent[]
+  memories        AiMemory[]
+  reviewPillars   ReviewPillar[]
+
+  @@unique([userId, key])
+  @@index([userId, sortOrder])
+  @@map("pillars")
+}
+
+/// Personal access tokens (DATABASE §5.4). Only an HMAC of the secret is stored.
+/// CHECKs (raw SQL): at least one scope; allowed_origin starts with https://.
+model ApiToken {
+  id            String       @id @default(cuid())
+  userId        String       @map("user_id")
+  name          String
+  secretHash    String       @map("secret_hash")
+  scopes        TokenScope[]
+  allowedOrigin String?      @map("allowed_origin")
+  lastUsedAt    DateTime?    @map("last_used_at") @db.Timestamptz(3)
+  revokedAt     DateTime?    @map("revoked_at") @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("api_tokens")
+}
+
+/// One row per scheduled job run (DATABASE §10.4). The unique `key` (e.g.
+/// `upkeep:{date}`, `nudges:{userId}:{date}T{hour}`) makes ticks repeat-safe.
+/// CHECK (raw SQL): attempts 1–3.
+model JobRun {
+  id         String    @id @default(cuid())
+  key        String    @unique
+  /// Registry name (src/server/jobs/registry.ts), including `tick` and `backup`.
+  job        String
+  userId     String?   @map("user_id")
+  status     JobStatus
+  attempts   Int       @default(1) @db.SmallInt
+  /// Zod `JobCounts`: numbers only, no personal data.
+  counts     Json?
+  errorCode  String?   @map("error_code")
+  startedAt  DateTime  @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([job, startedAt(sort: Desc)])
+  @@index([userId])
+  @@map("job_runs")
+}
+
+/// People who matter (DATABASE §6.4, S2 personal). The last contact date is
+/// max(contact_logs.contacted_on); it isn't stored here.
+/// CHECK (raw SQL): contact_every_days > 0.
+model Person {
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  name             String
+  /// e.g. "Wife", "Sister".
+  relationship     String?
+  city             String?
+  notes            String?
+  /// Target contact frequency in days.
+  contactEveryDays Int?      @map("contact_every_days") @db.SmallInt
+  archivedAt       DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contactLogs ContactLog[]
+  keyDates    KeyDate[]
+  tasks       Task[]
+
+  @@index([userId])
+  @@map("people")
+}
+
+/// "Was in touch" log (DATABASE §6.5), append-only.
+model ContactLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  personId    String   @map("person_id")
+  contactedOn DateTime @map("contacted_on") @db.Date
+  note        String?
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@index([userId, personId, contactedOn(sort: Desc)])
+  @@index([personId])
+  @@map("contact_logs")
+}
+
+/// Birthdays, anniversaries and other dates (DATABASE §6.6). For yearly dates
+/// the year is the first occurrence; 29 Feb falls on 28 Feb in other years.
+/// CHECK (raw SQL): lead_days not null, at most 5 values, each 0–60.
+model KeyDate {
+  id            String   @id @default(cuid())
+  userId        String   @map("user_id")
+  personId      String?  @map("person_id")
+  title         String
+  date          DateTime @db.Date
+  repeatsYearly Boolean  @default(true) @map("repeats_yearly")
+  leadDays      Int[]    @default(dbgenerated("ARRAY[(14)::smallint, (7)::smallint, (1)::smallint]")) @map("lead_days") @db.SmallInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  person Person? @relation(fields: [personId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([personId])
+  @@map("key_dates")
+}
+
+/// Every AI write and approval request (DATABASE §9.4, ARCHITECTURE §9.5). Tier 3 is never stored.
+/// CHECKs (raw SQL): tier 0–2; undo_until only for tier 1; PENDING needs expires_at.
+model AiAction {
+  id         String         @id @default(cuid())
+  userId     String         @map("user_id")
+  /// Action registry key, e.g. "task.create".
+  type       String
+  tier       Int            @db.SmallInt
+  status     AiActionStatus
+  /// Zod schema per action type (src/server/ai/actions/registry.ts).
+  payload    Json
+  reason     String?
+  sourceType SourceType     @map("source_type")
+  sourceId   String?        @map("source_id")
+  targetType String?        @map("target_type")
+  targetId   String?        @map("target_id")
+  undoData   Json?          @map("undo_data")
+  undoUntil  DateTime?      @map("undo_until") @db.Timestamptz(3)
+  expiresAt  DateTime?      @map("expires_at") @db.Timestamptz(3)
+  decidedBy  DecidedBy?     @map("decided_by")
+  decidedAt  DateTime?      @map("decided_at") @db.Timestamptz(3)
+  errorCode  String?        @map("error_code")
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  tasks Task[]
+
+  @@index([userId, expiresAt], map: "ai_actions_pending_idx", where: raw("status = 'PENDING'"))
+  @@index([userId, sourceType, sourceId])
+  @@map("ai_actions")
+}
+
+/// One row per AI call, for visibility only (D10). No prompts or outputs (DATABASE §9.8).
+model AiUsage {
+  id           String   @id @default(cuid())
+  userId       String?  @map("user_id")
+  /// Feature registry (src/server/ai/types.ts).
+  feature      String
+  model        String
+  tokensIn     Int      @map("tokens_in")
+  tokensOut    Int      @map("tokens_out")
+  /// USD, as reported or estimated.
+  costEstimate Decimal? @map("cost_estimate") @db.Decimal(10, 4)
+  latencyMs    Int      @map("latency_ms")
+  /// `OK` or an AI error code (ARCHITECTURE §12.2).
+  outcome      String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("ai_usage")
+}
+
+/// 90-day focus (DATABASE §6.2). At most one ACTIVE per user (partial unique index).
+/// CHECK (raw SQL): end_date = start_date + 89.
+model Focus {
+  id        String      @id @default(cuid())
+  userId    String      @map("user_id")
+  text      String
+  why       String?
+  startDate DateTime    @map("start_date") @db.Date
+  endDate   DateTime    @map("end_date") @db.Date
+  status    FocusStatus @default(ACTIVE)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId], map: "focuses_one_active", where: raw("status = 'ACTIVE'"))
+  @@index([userId, startDate(sort: Desc)])
+  @@map("focuses")
+}
+
+/// Vision board cards (DATABASE §6.3). `image_path` is a private Storage path
+/// `{userId}/vision/{id}`; images are shown through 1-hour signed URLs only.
+model Vision {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  title      String
+  icon       String?
+  imagePath  String?   @map("image_path")
+  targetDate DateTime? @map("target_date") @db.Date
+  sortOrder  Int       @map("sort_order") @db.SmallInt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, sortOrder])
+  @@map("visions")
+}
+
+// --- About me profile (DATABASE §9.9–9.11, PRD §7.21) --------------------------
+
+enum ProfileSectionKey {
+  BASICS
+  PILLAR
+  WORK_STYLE
+  GOALS
+  PEOPLE
+  PATTERNS
+}
+
+enum ProfileAuthor {
+  RULES
+  AI
+  OWNER
+}
+
+enum LifeEventKind {
+  FAMILY
+  HOME
+  WORK
+  HEALTH
+  MONEY
+  EDUCATION
+  MOVE
+  OTHER
+}
+
+/// One section of the About me profile. Facts are computed when read; the
+/// summary is written by the AI (Phase 10) or the owner; notes only by the owner.
+/// CHECK (raw SQL): pillar_id is set exactly when key = 'PILLAR'.
+model ProfileSection {
+  id               String            @id @default(cuid())
+  userId           String            @map("user_id")
+  key              ProfileSectionKey
+  pillarId         String?           @map("pillar_id")
+  summary          String?
+  summaryAuthor    ProfileAuthor?    @map("summary_author")
+  summaryUpdatedAt DateTime?         @map("summary_updated_at") @db.Timestamptz(3)
+  ownerNotes       String?           @map("owner_notes")
+  version          Int               @default(1)
+  /// Hash of the inputs the last AI summary was written from; unchanged inputs aren't rewritten (10.9).
+  aiInputsHash     String?           @map("ai_inputs_hash")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: Cascade)
+
+  revisions ProfileRevision[]
+
+  @@unique([userId, key], map: "profile_sections_general_key", where: raw("pillar_id IS NULL"))
+  @@unique([userId, pillarId], map: "profile_sections_pillar_key", where: raw("key = 'PILLAR'"))
+  @@index([pillarId])
+  @@map("profile_sections")
+}
+
+/// History and undo for a profile section (append-only).
+model ProfileRevision {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  sectionId  String        @map("section_id")
+  version    Int
+  summary    String?
+  ownerNotes String?       @map("owner_notes")
+  author     ProfileAuthor
+  reason     String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  section ProfileSection @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, version])
+  @@index([userId])
+  @@map("profile_revisions")
+}
+
+/// Dated life events the owner adds ("Our second child was born", "Bought a home").
+model LifeEvent {
+  id        String        @id @default(cuid())
+  userId    String        @map("user_id")
+  date      DateTime      @db.Date
+  title     String
+  kind      LifeEventKind
+  pillarId  String?       @map("pillar_id")
+  notes     String?
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([pillarId])
+  @@map("life_events")
+}
+
+// ── Weekly review (PRD §7.4, DATABASE §6.18–6.19, Phase 11.1) ──────────────
+
+enum ReviewStatus {
+  DRAFT
+  FINAL
+}
+
+model Review {
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  /// Monday of the reviewed week (IST).
+  weekStart    DateTime     @map("week_start") @db.Date
+  status       ReviewStatus @default(DRAFT)
+  focusPillars PillarKey[]  @default([]) @map("focus_pillars")
+  /// Zod `ReviewDraft` (src/server/reviews/draft.ts): status + per-pillar AI summary.
+  aiDraft      Json?        @map("ai_draft")
+  finalisedAt  DateTime?    @map("finalised_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillars ReviewPillar[]
+
+  @@unique([userId, weekStart])
+  @@map("reviews")
+}
+
+model ReviewPillar {
+  id         String   @id @default(cuid())
+  userId     String   @map("user_id")
+  reviewId   String   @map("review_id")
+  pillarId   String   @map("pillar_id")
+  score      Int?     @db.SmallInt
+  nowText    String?  @map("now_text")
+  targetText String?  @map("target_text")
+  nextText   String?  @map("next_text")
+  summary    String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  pillar Pillar @relation(fields: [pillarId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, pillarId])
+  @@index([userId, pillarId])
+  @@map("review_pillars")
+}
+
+// ── Businesses (PRD §7.10, DATABASE §8.1–8.4, Phase 11.2) ───────────────────
+
+enum BusinessType {
+  SAAS
+  EDUCATION
+  CONTENT
+  SERVICES
+  WEBSITE
+}
+
+enum BusinessStage {
+  IDEA
+  VALIDATE
+  BUILD
+  LAUNCH
+  FIRST_REVENUE
+  GROW
+  SCALE
+}
+
+enum BusinessStatus {
+  ACTIVE
+  PAUSED
+  STOPPED
+}
+
+model Business {
+  id             String         @id @default(cuid())
+  userId         String         @map("user_id")
+  name           String
+  /// Matches `#biz-<slug>` tags in finance notes (FR-FIN-13).
+  slug           String
+  url            String?
+  type           BusinessType
+  stage          BusinessStage  @default(IDEA)
+  pitch          String?
+  /// Must belong to this business (service rule).
+  northStarKpiId String?        @map("north_star_kpi_id")
+  revenueTarget  Decimal?       @map("revenue_target") @db.Decimal(12, 2)
+  status         BusinessStatus @default(ACTIVE)
+  archivedAt     DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  northStarKpi BusinessKpi?            @relation("NorthStarKpi", fields: [northStarKpiId], references: [id], onDelete: SetNull)
+  checklist    BusinessChecklistItem[]
+  kpis         BusinessKpi[]           @relation("BusinessKpis")
+  tasks        Task[]
+  projects     Project[]
+  transactions FinanceTransaction[]
+
+  @@unique([userId, slug])
+  @@index([northStarKpiId])
+  @@map("businesses")
+}
+
+model BusinessChecklistItem {
+  id         String        @id @default(cuid())
+  userId     String        @map("user_id")
+  businessId String        @map("business_id")
+  stage      BusinessStage
+  text       String
+  doneAt     DateTime?     @map("done_at") @db.Timestamptz(3)
+  sortOrder  Int           @default(0) @map("sort_order") @db.SmallInt
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, stage, sortOrder])
+  @@index([userId])
+  @@map("business_checklist_items")
+}
+
+model BusinessKpi {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  businessId String    @map("business_id")
+  name       String
+  unit       String
+  target     Decimal?  @db.Decimal(14, 2)
+  sortOrder  Int       @default(0) @map("sort_order") @db.SmallInt
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business    Business   @relation("BusinessKpis", fields: [businessId], references: [id], onDelete: Cascade)
+  entries     KpiEntry[]
+  goals       Goal[]
+  northStarOf Business[] @relation("NorthStarKpi")
+
+  @@unique([businessId, name])
+  @@index([userId])
+  @@map("business_kpis")
+}
+
+model KpiEntry {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  kpiId     String   @map("kpi_id")
+  /// Monday of the week (IST).
+  weekStart DateTime @map("week_start") @db.Date
+  value     Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kpi  BusinessKpi @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+
+  @@unique([kpiId, weekStart])
+  @@index([userId])
+  @@map("kpi_entries")
+}
+
+// ── Health (PRD §7.11, DATABASE §8.5–8.8, Phase 11.4) ───────────────────────
+
+enum DataSource {
+  MANUAL
+  /// Reserved for future wearable sync (FR-HLT-08).
+  DEVICE
+}
+
+enum DoseStatus {
+  TAKEN
+  SKIPPED
+  MISSED
+}
+
+model Medication {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  name       String
+  /// Free text as prescribed; PLOS never calculates or suggests doses.
+  dose       String
+  /// Times of day, minutes from midnight (IST).
+  timesMin   Int[]     @map("times_min") @db.SmallInt
+  /// ISO weekdays 1–7; empty = daily.
+  daysOfWeek Int[]     @default([]) @map("days_of_week") @db.SmallInt
+  startDate  DateTime  @map("start_date") @db.Date
+  endDate    DateTime? @map("end_date") @db.Date
+  active     Boolean   @default(true)
+  notes      String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doses MedicationDose[]
+
+  @@index([userId], map: "medications_active_idx", where: raw("active"))
+  @@map("medications")
+}
+
+model MedicationDose {
+  id           String     @id @default(cuid())
+  userId       String     @map("user_id")
+  medicationId String     @map("medication_id")
+  scheduledFor DateTime   @map("scheduled_for") @db.Timestamptz(3)
+  /// TAKEN/SKIPPED by the owner; MISSED written by the tick 2 h after the time.
+  status       DoseStatus
+  recordedAt   DateTime   @default(now()) @map("recorded_at") @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@unique([medicationId, scheduledFor])
+  @@index([userId, scheduledFor])
+  @@map("medication_doses")
+}
+
+model Checkup {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  /// e.g. "Blood work".
+  type           String
+  intervalMonths Int?      @map("interval_months") @db.SmallInt
+  lastDoneOn     DateTime? @map("last_done_on") @db.Date
+  /// From last done + interval when both are set; can be edited.
+  nextDueOn      DateTime? @map("next_due_on") @db.Date
+  notes          String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, nextDueOn])
+  @@map("checkups")
+}
+
+// ─── Phase 12: notifications (DATABASE §10.1–10.3) ─────────────────────────
+
+enum NotificationType {
+  MORNING_BRIEF
+  EVENING_CHECKIN
+  WEEKLY_REVIEW
+  MEDICATION
+  CHECKUP
+  KEY_DATE
+  APPROVALS_WAITING
+  TEST
+}
+
+enum Channel {
+  PUSH
+  EMAIL
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// One row per notification type and channel; defaults are created at sign-up.
+model NotificationPref {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  type      NotificationType
+  channel   Channel
+  enabled   Boolean
+  /// Minutes after IST midnight for scheduled types (morning brief 390 = 6:30 AM).
+  timeMin   Int?             @map("time_min") @db.SmallInt
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, channel])
+  @@map("notification_prefs")
+}
+
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String    @map("user_id")
+  endpoint      String    @unique
+  /// Secret (DATABASE §15.1): with `auth`, lets anyone push to the device.
+  p256dh        String
+  auth          String
+  deviceLabel   String    @map("device_label")
+  active        Boolean   @default(true)
+  failureCount  Int       @default(0) @map("failure_count") @db.SmallInt
+  lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId], map: "push_subscriptions_active_idx", where: raw("active"))
+  @@map("push_subscriptions")
+}
+
+/// Append-only delivery log; the unique `key` (`type:refId:slot:channel`) stops duplicate sends.
+model NotificationLog {
+  id        String           @id @default(cuid())
+  userId    String           @map("user_id")
+  key       String           @unique
+  type      NotificationType
+  channel   Channel
+  refType   String?          @map("ref_type")
+  refId     String?          @map("ref_id")
+  status    DeliveryStatus
+  attempts  Int              @default(1) @db.SmallInt
+  errorCode String?          @map("error_code")
+  sentAt    DateTime?        @map("sent_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notification_logs")
 }

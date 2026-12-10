@@ -1,47 +1,437 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  :root {
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 6%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 6%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 4% 14%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 4% 12%;
-    --muted-foreground: 240 5% 65%;
-    --accent: 240 4% 16%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 240 4% 16%;
-    --input: 240 4% 14%;
-    --ring: 217 91% 60%;
-    --radius: 0.6rem;
+/*
+ * PLOS design tokens (DESIGN.md §3–§6, §11.2). Colours, radii and motion come
+ * only from these tokens. Theme follows the system; `<html data-theme="light|dark">`
+ * overrides it (DESIGN DD1).
+ *
+ * Compatibility: v1 shadcn names stay usable until each module is rebuilt, and
+ * resolve to DESIGN values (`primary` = `accent`, `destructive` = `danger`,
+ * `plos-*` = pillar colours). New code uses only the DESIGN names.
+ *
+ * Layers (DESIGN §6.4), lowest to highest: page; z-10 sticky bars and tab bar;
+ * z-20 capture button; z-30 popovers, menus and tooltips; z-40 sheets and
+ * dialogs (+ overlay); z-50 toasts; z-60 command palette.
+ */
+
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
   }
-
-  html {
-    color-scheme: dark;
-  }
-
-  body {
-    @apply bg-background text-foreground antialiased;
-    font-feature-settings: "rlig" 1, "calt" 1;
-  }
-
-  * {
-    @apply border-border;
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
   }
 }
 
-@layer utilities {
-  .text-balance {
-    text-wrap: balance;
+:root {
+  color-scheme: light;
+  --bg: #f2f6f4;
+  --surface: #ffffff;
+  --surface-sunken: #e9efec;
+  --surface-nav: #f8fbfa;
+  --ink: #10201d;
+  --ink-muted: #4f625d;
+  --line: #d7e2de;
+  --line-strong: #7a8c87;
+  --accent: #1b7a5a;
+  --accent-soft: #dcf3e8;
+  --accent-line: #a9d9c4;
+  --on-accent: #ffffff;
+  --attention: #a34a20;
+  --attention-soft: #fbeee6;
+  --danger: #b3261e;
+  --danger-soft: #fceae8;
+  --on-danger: #ffffff;
+  --overlay: rgb(16 32 29 / 0.45);
+  --shadow-color: rgb(16 32 29 / 0.12);
+
+  --pillar-health: #3f7d4e;
+  --pillar-finance: #8c6d1f;
+  --pillar-career: #33608f;
+  --pillar-business: #6a4fa0;
+  --pillar-relationships: #a1405e;
+  --pillar-learning: #1d6e8a;
+  --pillar-mind: #55636e;
+  --pillar-home: #7a5534;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101718;
+  --surface: #182223;
+  --surface-sunken: #131c1d;
+  --surface-nav: #121a1b;
+  --ink: #eff6f2;
+  --ink-muted: #9aaea9;
+  --line: #2b3939;
+  --line-strong: #6a7d79;
+  --accent: #9ef1cb;
+  --accent-soft: #173830;
+  --accent-line: #366052;
+  --on-accent: #0f2a21;
+  --attention: #f0a77a;
+  --attention-soft: #3a2a20;
+  --danger: #f28b82;
+  --danger-soft: #3b1f1d;
+  --on-danger: #2a0f0d;
+  --overlay: rgb(0 0 0 / 0.6);
+  --shadow-color: rgb(0 0 0 / 0.45);
+
+  --pillar-health: #7cc48f;
+  --pillar-finance: #d6b35a;
+  --pillar-career: #8fb3e0;
+  --pillar-business: #b7a1e6;
+  --pillar-relationships: #e38da6;
+  --pillar-learning: #79c3dc;
+  --pillar-mind: #a7b4be;
+  --pillar-home: #d1a47c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #101718;
+    --surface: #182223;
+    --surface-sunken: #131c1d;
+    --surface-nav: #121a1b;
+    --ink: #eff6f2;
+    --ink-muted: #9aaea9;
+    --line: #2b3939;
+    --line-strong: #6a7d79;
+    --accent: #9ef1cb;
+    --accent-soft: #173830;
+    --accent-line: #366052;
+    --on-accent: #0f2a21;
+    --attention: #f0a77a;
+    --attention-soft: #3a2a20;
+    --danger: #f28b82;
+    --danger-soft: #3b1f1d;
+    --on-danger: #2a0f0d;
+    --overlay: rgb(0 0 0 / 0.6);
+    --shadow-color: rgb(0 0 0 / 0.45);
+
+    --pillar-health: #7cc48f;
+    --pillar-finance: #d6b35a;
+    --pillar-career: #8fb3e0;
+    --pillar-business: #b7a1e6;
+    --pillar-relationships: #e38da6;
+    --pillar-learning: #79c3dc;
+    --pillar-mind: #a7b4be;
+    --pillar-home: #d1a47c;
+  }
+}
+
+@theme inline {
+  /* DESIGN token names */
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-surface-nav: var(--surface-nav);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-line: var(--accent-line);
+  --color-on-accent: var(--on-accent);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-on-danger: var(--on-danger);
+  --color-overlay: var(--overlay);
+  --color-pillar-health: var(--pillar-health);
+  --color-pillar-finance: var(--pillar-finance);
+  --color-pillar-career: var(--pillar-career);
+  --color-pillar-business: var(--pillar-business);
+  --color-pillar-relationships: var(--pillar-relationships);
+  --color-pillar-learning: var(--pillar-learning);
+  --color-pillar-mind: var(--pillar-mind);
+  --color-pillar-home: var(--pillar-home);
+
+  /* v1 compatibility names (see header) */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--surface-sunken);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-sunken);
+  --color-muted-foreground: var(--ink-muted);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--on-danger);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--accent);
+  --color-plos-work: var(--pillar-career);
+  --color-plos-career: var(--pillar-career);
+  --color-plos-personal: var(--pillar-mind);
+  --color-plos-health: var(--pillar-health);
+  --color-plos-finance: var(--pillar-finance);
+  --color-plos-learning: var(--pillar-learning);
+  --color-plos-relations: var(--pillar-relationships);
+  --color-plos-ideas: var(--pillar-business);
+
+  /* Typography (DESIGN §4.1): system UI stack, no web fonts */
+  --font-sans: "Segoe UI", Roboto, system-ui, -apple-system, "SF Pro Text", sans-serif;
+
+  /* Radius (DESIGN §6.2) */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  /* Elevation (DESIGN §6.2): floating layers only */
+  --shadow-float: 0 4px 16px var(--shadow-color);
+  /* Hover lift on interactive cards (DESIGN §11.2). */
+  --shadow-lift: 0 10px 28px -12px var(--shadow-color);
+
+  /* Breakpoints (DESIGN §6.3): mobile < 700 ≤ tablet < 1024 ≤ desktop < 1280 ≤ wide */
+  --breakpoint-tablet: 700px;
+  --breakpoint-desktop: 1024px;
+  --breakpoint-wide: 1280px;
+
+  /* Type scale (DESIGN §4.2); only weights 400 and 600 */
+  --text-hero: 44px;
+  --text-hero--line-height: 48px;
+  --text-hero--letter-spacing: -0.025em;
+  --text-page: 34px;
+  --text-page--line-height: 40px;
+  --text-page--letter-spacing: -0.02em;
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+  --text-title: 22px;
+  --text-title--line-height: 28px;
+  --text-heading: 18px;
+  --text-heading--line-height: 24px;
+  --text-subheading: 16px;
+  --text-subheading--line-height: 22px;
+  --text-body: 15px;
+  --text-body--line-height: 22px;
+  --text-small: 13px;
+  --text-small--line-height: 18px;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 16px;
+  --text-eyebrow--letter-spacing: 0.04em;
+
+  /* Motion (DESIGN §11.2) */
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/*
+ * Motion keyframes (DESIGN §11.2). Owner decision 9 Dec 2026 (ADL #51): PLOS
+ * always animates, whatever the system's reduced-motion setting.
+ */
+@keyframes plos-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes plos-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@keyframes plos-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes plos-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes plos-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+/* Page and card entrance. */
+@keyframes plos-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* Skeleton sheen. */
+@keyframes plos-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+/* Top loader: a bar that sweeps the whole width, again and again. */
+@keyframes plos-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+/* A tick lands with a small bounce. */
+@keyframes plos-check-pop {
+  0% {
+    transform: scale(0.5);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* Progress fills grow from the start. */
+@keyframes plos-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* Live dot and radar rings. */
+@keyframes plos-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+@keyframes plos-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes plos-breathe {
+  50% {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+}
+@keyframes plos-float {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@utility animate-rise {
+  animation: plos-rise 420ms var(--ease-enter) both;
+}
+
+/* Children enter one after another (cards, rows). */
+@utility stagger {
+  & > * {
+    animation: plos-rise 420ms var(--ease-enter) both;
+  }
+  & > *:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  & > *:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  & > *:nth-child(4) {
+    animation-delay: 150ms;
+  }
+  & > *:nth-child(5) {
+    animation-delay: 200ms;
+  }
+  & > *:nth-child(6) {
+    animation-delay: 250ms;
+  }
+  & > *:nth-child(7) {
+    animation-delay: 300ms;
+  }
+  & > *:nth-child(n + 8) {
+    animation-delay: 350ms;
+  }
+}
+
+/* Interactive cards lift on hover and press in on click. */
+@utility lift {
+  transition:
+    transform 200ms var(--ease-standard),
+    box-shadow 200ms var(--ease-standard),
+    border-color 200ms var(--ease-standard);
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lift);
+    border-color: var(--accent-line);
+  }
+  &:active {
+    transform: translateY(0) scale(0.99);
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility container {
+  margin-inline: auto;
+  padding-inline: 1rem;
+  @media (width >= 1400px) {
+    max-width: 1400px;
+  }
+}
+
+@utility text-balance {
+  text-wrap: balance;
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--line);
+  }
+
+  html {
+    background-color: var(--bg);
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 22px;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Headings focused after navigation (DESIGN §11.3) aren't controls, so no ring. */
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+
+  @media (max-width: 699px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 }

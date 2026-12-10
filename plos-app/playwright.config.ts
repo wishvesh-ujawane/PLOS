@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { BASE_URL, STATE_FILE } from "./e2e/helpers/paths";
 
 /**
  * PLOS E2E configuration — owned by AGENT-TEST-E2E.
@@ -9,8 +10,6 @@ import { defineConfig, devices } from "@playwright/test";
  * So inside the test process, DATABASE_URL points at `plos_test`
  * (localhost:5432) and the seed user is plos-e2e@test.local.
  */
-const PORT = Number(process.env.PORT ?? 3000);
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -27,6 +26,10 @@ export default defineConfig({
 
   use: {
     baseURL: BASE_URL,
+    // API requests from `request` fixtures must look same-origin to pass the CSRF guard.
+    extraHTTPHeaders: { Origin: new URL(BASE_URL).origin },
+    // Signed in as the E2E user; auth specs opt out with an empty state.
+    storageState: STATE_FILE,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -38,20 +41,27 @@ export default defineConfig({
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },
+    {
+      // DESIGN.md §12: every journey also works on a phone. v1 specs are
+      // desktop-only, so this project runs only specs tagged `@mobile`
+      // (v2 specs add the tag as each module is rebuilt).
+      name: "pixel-7",
+      use: { ...devices["Pixel 7"] },
+      grep: /@mobile/,
+    },
   ],
 
   webServer: {
-    // Use the already-built dev server. Tests assume the app is reachable.
-    // Reuse a running server when available to avoid restart noise.
-    command: "npm run dev",
+    // CI runs the production build (`next build` first); locally the dev server.
+    command: process.env.CI ? "npm run start" : "npm run dev",
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
     stdout: "ignore",
     stderr: "pipe",
     env: {
-      // Force the dev server into the test DB even if started by Playwright.
-      NODE_ENV: "test",
+      // Force the server into the test DB even if started by Playwright.
+      NODE_ENV: process.env.CI ? "production" : "test",
     },
   },
 });

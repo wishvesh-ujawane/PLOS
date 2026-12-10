@@ -1,0 +1,144 @@
+import { QueryClient } from "@tanstack/react-query";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  ApiError,
+  apiFetch,
+  createQueryClient,
+  instantUpdate,
+  parseSse,
+  isRetryable,
+  retryDelay,
+  shouldRetryQuery,
+} from "./query";
+
+afterEach(() => vi.unstubAllGlobals());
+
+function stubFetch(status: number, body: unknown, headers: Record<string, string> = {}) {
+  const fetchMock = vi.fn(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- typed for mock.calls
+    async (_url: string, _init?: RequestInit) =>
+      new Response(body === null ? null : JSON.stringify(body), { status, headers }),
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+describe("retry policy (API §13.3)", () => {
+  it("retries network errors and 5xx twice, never 4xx", () => {
+    expect(isRetryable(ApiError.network())).toBe(true);
+    expect(isRetryable(new ApiError(503, "AI_UNAVAILABLE", "x"))).toBe(true);
+    expect(isRetryable(new ApiError(404, "NOT_FOUND", "x"))).toBe(false);
+    expect(isRetryable(new Error("boom"))).toBe(false);
+    expect(shouldRetryQuery(1, ApiError.network())).toBe(true);
+    expect(shouldRetryQuery(2, ApiError.network())).toBe(false);
+    expect([retryDelay(0), retryDelay(1)]).toEqual([500, 2000]);
+  });
+
+  it("never retries mutations", () => {
+    expect(createQueryClient().getDefaultOptions().mutations?.retry).toBe(false);
+  });
+});
+
+describe("apiFetch", () => {
+  it("unwraps the v2 envelope and sends the idempotency key", async () => {
+    const fetchMock = stubFetch(201, { ok: true, data: { id: "t1" } });
+    await expect(
+      apiFetch("/api/tasks", { method: "POST", body: { title: "x" }, idempotencyKey: "key-1" }),
+    ).resolves.toEqual({ id: "t1" });
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect((init.headers as Record<string, string>)["Idempotency-Key"]).toBe("key-1");
+    expect(init.body).toBe('{"title":"x"}');
+  });
+
+  it("passes v1 bare JSON through", async () => {
+    stubFetch(200, [{ id: 1 }]);
+    await expect(apiFetch("/api/tasks")).resolves.toEqual([{ id: 1 }]);
+  });
+
+  it("throws ApiError with code, fields and request id", async () => {
+    stubFetch(
+      422,
+      {
+        ok: false,
+        error: {
+          code: "VALIDATION_FAILED",
+          message: "Check the fields.",
+          fields: { title: "Required" },
+        },
+      },
+      { "x-request-id": "req-9" },
+    );
+    const error = await apiFetch("/api/tasks").catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      status: 422,
+      code: "VALIDATION_FAILED",
+      requestId: "req-9",
+      fields: { title: "Required" },
+    });
+  });
+
+  it("hides v1 server error text behind a safe message", async () => {
+    stubFetch(500, { error: "PrismaClientKnownRequestError: amount 1250.50" });
+    const error = (await apiFetch("/api/x").catch((e: unknown) => e)) as ApiError;
+    expect(error.code).toBe("INTERNAL");
+    expect(error.message).not.toContain("1250.50");
+  });
+
+  it("maps fetch failures to a network error", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+    await expect(apiFetch("/api/x")).rejects.toMatchObject({ code: "NETWORK", status: 0 });
+  });
+});
+
+describe("createQueryClient", () => {
+  it("reports an ended session once a request returns 401", async () => {
+    const onUnauthenticated = vi.fn();
+    const client = createQueryClient(onUnauthenticated);
+    await client
+      .fetchQuery({
+        queryKey: ["me"],
+        queryFn: () => Promise.reject(new ApiError(401, "UNAUTHENTICATED", "x")),
+        retry: false,
+      })
+      .catch(() => {});
+    expect(onUnauthenticated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("instantUpdate", () => {
+  it("applies the change at once and rolls back on failure", async () => {
+    const client = new QueryClient();
+    const key = ["tasks", "list"];
+    client.setQueryData(key, [{ id: "a", done: false }]);
+    const rolledBack = vi.fn();
+    const handlers = instantUpdate<Array<{ id: string; done: boolean }>, string>(
+      client,
+      key,
+      (current, id) => current?.map((t) => (t.id === id ? { ...t, done: true } : t)),
+      rolledBack,
+    );
+
+    const context = await handlers.onMutate("a");
+    expect(client.getQueryData(key)).toEqual([{ id: "a", done: true }]);
+
+    handlers.onError(new Error("500"), "a", context);
+    expect(client.getQueryData(key)).toEqual([{ id: "a", done: false }]);
+    expect(rolledBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("parseSse", () => {
+  it("returns complete events and keeps the unfinished rest", () => {
+    const { events, rest } = parseSse(
+      'event: token\ndata: {"text":"Hi"}\n\nevent: done\ndata: {"finishReason":"stop"}\n\nevent: tok',
+    );
+    expect(events).toEqual([
+      { event: "token", data: { text: "Hi" } },
+      { event: "done", data: { finishReason: "stop" } },
+    ]);
+    expect(rest).toBe("event: tok");
+  });
+});

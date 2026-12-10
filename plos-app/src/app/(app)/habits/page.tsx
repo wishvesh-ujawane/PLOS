@@ -1,5 +1,7 @@
-import { HabitList } from "@/components/habits/HabitList";
+import { HabitsPage } from "@/features/habits/HabitsPage";
 
-export default function HabitsPage() {
-  return <HabitList />;
+export const metadata = { title: "Habits · PLOS" };
+
+export default function Habits() {
+  return <HabitsPage />;
 }

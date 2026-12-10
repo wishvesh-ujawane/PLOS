@@ -1,6 +1,8 @@
-import { ProjectDetail } from "./ProjectDetail";
+import { ProjectDetail } from "@/features/projects/ProjectDetail";
 
-export default async function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
+export const metadata = { title: "Project · PLOS" };
+
+export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return <ProjectDetail id={id} />;
 }

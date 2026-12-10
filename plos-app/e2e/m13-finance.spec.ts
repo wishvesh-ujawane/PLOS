@@ -1,296 +1,252 @@
 /**
- * M13 — Finance Tracker (Phase 3 slice 1, ADL #38).
- *
- * Covers the four-corner contract:
- *   - account CRUD + computed balance
- *   - category CRUD with @@unique([userId, name, kind])
- *   - transaction CRUD incl. transfer + cross-currency rejection
- *   - budget upsert + spend rollup via summary
- *   - UI smoke (page renders the tabbed shell with empty state)
- *   - tenant isolation (a transaction created for our user is invisible to a
- *     hypothetical other userId scope — exercised via the `userId` field on
- *     the DB row).
- *
- * Decimal values arrive on the wire as strings — every assertion below
- * treats `amount` / `balance` as strings.
+ * 9.12 Finance (replaces the v1 m13 spec). PRD J5 "Finance sync": import a
+ * Finance Clarity CSV through the wizard (invalid file, Unknown category,
+ * mapping, confirm, re-import), sync the Master Planner, link a category to a
+ * plan line, enter a loan's EMI and try a prepayment, and measure a goal by
+ * its planner goal. Made-up data only.
  */
-import { test, expect } from "../e2e/fixtures";
-import { prismaTest } from "../e2e/helpers/db";
+import type { APIRequestContext } from "@playwright/test";
+import { todayIst } from "@/lib/dates";
+import { expect, test } from "./fixtures";
+import { expectNoA11yViolations } from "./support/a11y";
 
-test.describe("M13 — Finance Tracker", () => {
-  test("finance page renders the tabbed shell", async ({ authedPage }) => {
-    // /finance is a brand-new route; first compile + Prisma client cold
-    // start on the home PC can blow past 30s under load. Match the other
-    // module specs' generous budget.
-    test.setTimeout(60_000);
-    await authedPage.goto("/finance");
-    await expect(authedPage.getByRole("heading", { name: /finance/i })).toBeVisible();
-    // The default tab on a brand-new account is Summary — confirm the
-    // tab strip is there even when the user has zero accounts.
-    await expect(authedPage.getByRole("tab", { name: /summary/i })).toBeVisible();
-    await expect(authedPage.getByRole("tab", { name: /accounts/i })).toBeVisible();
+const PLANNER = "https://finance.wishveshujawane.in";
+const HEADER = "Date,Category,Amount,Note,Type,Savings correction,Payment method";
+
+/** Rows dated this month (the first days are always in the current month). */
+function csvFile(rows: string[]) {
+  return {
+    name: "financial-clarity-all.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from([HEADER, ...rows].join("\n") + "\n"),
+  };
+}
+const month = todayIst().slice(0, 7);
+const day = (n: number) => `${month}-0${n}`;
+const ROWS = [
+  `"${day(2)}","Groceries","1250.5","Weekly shopping","expense","","credit-card"`,
+  `"${day(1)}","Salary","85000","","income","",""`,
+  `"${day(3)}","Credit card bill","12000","","expense","","credit-card-payment"`,
+  `"${day(4)}","Emergency fund","5000","","expense","",""`,
+  `"${day(5)}","Savings correction","2000","Interest not logged","income","increase",""`,
+  `"${day(6)}","Unknown","99","","expense","","cash"`,
+];
+
+const plan = {
+  sampleData: false,
+  profile: { age: 30, monthlyIncome: 90000, monthlyExpenses: 40000 },
+  holdings: [
+    {
+      id: "h1",
+      name: "Savings",
+      category: "Cash & deposits · Savings account",
+      value: 150000,
+      invested: 150000,
+      sip: 0,
+    },
+    {
+      id: "h2",
+      name: "Index fund",
+      category: "Mutual funds · Index",
+      value: 300000,
+      invested: 250000,
+      sip: 10000,
+    },
+  ],
+  assets: [],
+  liabilities: [{ id: "l1", name: "Car loan", amount: 100000, group: "Loan" }],
+  inflows: [{ id: "i1", name: "Salary", amount: 90000, group: "Salary" }],
+  outflows: [{ id: "o1", name: "Food", amount: 10000, group: "Essential" }],
+  goals: [
+    {
+      id: "g1",
+      name: "Home",
+      priority: "High",
+      years: 5,
+      current: 50000,
+      target: 1000000,
+      inflation: 6,
+      stepUp: 5,
+      sip: 8000,
+    },
+  ],
+  assumptions: [],
+};
+
+async function syncPlanner(request: APIRequestContext) {
+  const created = await request.post("/api/tokens", {
+    data: { name: "Planner", scopes: ["IMPORT_PLANNER"], allowedOrigin: PLANNER },
+  });
+  expect(created.ok()).toBe(true);
+  const { secret } = ((await created.json()) as { data: { secret: string } }).data;
+  const res = await request.post("/api/ext/v1/ingest/planner", {
+    headers: { authorization: `Bearer ${secret}`, origin: PLANNER },
+    data: plan,
+  });
+  expect(res.status()).toBe(200);
+  expect(((await res.json()) as { data: { status: string } }).data.status).toBe("CREATED");
+}
+
+/** Imports one Groceries row through the API, mapped to a new SPEND category. */
+async function importGroceries(request: APIRequestContext) {
+  const up = await request.post("/api/imports/finance-clarity", {
+    multipart: { file: csvFile([ROWS[0]!]) },
+  });
+  expect(up.status()).toBe(201);
+  const { id } = ((await up.json()) as { data: { id: string } }).data;
+  await request.patch(`/api/imports/${id}/mappings`, {
+    data: {
+      mappings: [{ sourceName: "Groceries", newCategory: { name: "Groceries", class: "SPEND" } }],
+    },
+  });
+  expect((await request.post(`/api/imports/${id}/confirm`)).ok()).toBe(true);
+}
+
+test.describe("Finance", () => {
+  test.skip(({ isMobile }) => isMobile, "desktop layout");
+
+  test("J5: import a CSV through the wizard, then re-import it", async ({ authedPage: page }) => {
+    await page.goto("/finance");
+    await expect(page.getByText("No finance data yet")).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("link", { name: "Import a file" }).click();
+    await expect(page).toHaveURL(/\/finance\/import$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Import" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // An invalid file blocks the import and lists each problem.
+    const file = page.locator('input[type="file"]');
+    await file.setInputFiles(csvFile([`"${day(2)}","Refund","10","","income","","credit-card"`]));
+    await expect(page.getByText("1 invalid row", { exact: false })).toBeVisible();
+    await expect(
+      page.getByText("Row 2, Payment method: A card payment method can't be on an income row."),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Choose another file" }).click();
+
+    await file.setInputFiles(csvFile(ROWS));
+    await expect(page.getByText("Finance Clarity CSV · v2")).toBeVisible();
+    await expect(page.getByText("Card bill payments → Debt payment: 1")).toBeVisible();
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    // Mapping: unmapped first; Unknown is flagged and needs a name.
+    const item = (name: string) =>
+      page.getByRole("listitem").filter({ has: page.getByText(name, { exact: true }) });
+    await expect(item("Unknown").getByText("Deleted in Finance Clarity")).toBeVisible();
+    await item("Salary").getByLabel("Class").selectOption("INCOME");
+    await item("Emergency fund").getByLabel("Class").selectOption("SAVING_TRANSFER");
+    await item("Unknown").getByLabel("New category name").fill("Misc");
+    await expectNoA11yViolations(page);
+    await page.getByRole("button", { name: "Save 6 mappings" }).click();
+    await expect(page.getByRole("button", { name: "All categories mapped" })).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByRole("button", { name: "Import 6 new rows" }).click();
+    await expect(page.getByText("Imported 6 new transactions.")).toBeVisible();
+
+    await page.getByRole("link", { name: "Open Finance" }).click();
+    await expect(page.getByText(/^CSV imported today/)).toBeVisible();
+    // Card purchase counts as spending; the card bill and the correction don't.
+    await expect(page.getByText("₹1,350", { exact: true })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("link", { name: "Transactions" }).click();
+    const table = page.getByRole("table", { name: "Imported transactions, newest first" });
+    await expect(table.getByRole("row")).toHaveCount(7);
+    await expect(table.getByText("Card bill")).toBeVisible();
+    await page.getByLabel("Payment method").selectOption("CREDIT_CARD");
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expectNoA11yViolations(page);
+
+    // Re-import: everything is already in PLOS.
+    await page.goto("/finance/import");
+    await page.locator('input[type="file"]').setInputFiles(csvFile(ROWS));
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Import 0 new rows" }).click();
+    await expect(
+      page.getByText("Imported 0 new transactions; 6 were already in PLOS."),
+    ).toBeVisible();
   });
 
-  test("create account via API, verify balance + DB row + tenant scoping", async ({
-    authedRequest,
-    e2eUserId,
+  test("J5: planner sync, budgets, loans and a planner-measured goal", async ({
+    authedPage: page,
+    authedRequest: request,
   }) => {
-    const res = await authedRequest.post("/api/finance/accounts", {
-      data: {
-        name: "HDFC Savings (E2E)",
-        kind: "SAVINGS",
-        currency: "INR",
-        openingBalance: "10000.00",
-      },
-    });
-    expect(res.ok()).toBe(true);
-    const acc = await res.json();
-    expect(acc.id).toBeTruthy();
-    expect(acc.currency).toBe("INR");
-    expect(acc.openingBalance).toBe("10000.00");
-    // balance == openingBalance until a transaction lands.
-    expect(acc.balance).toBe("10000.00");
+    await syncPlanner(request);
+    await importGroceries(request);
 
-    const row = await prismaTest().financeAccount.findUnique({
-      where: { id: acc.id },
-    });
-    expect(row).not.toBeNull();
-    expect(row?.userId).toBe(e2eUserId);
-    expect(row?.archived).toBe(false);
-  });
+    await page.goto("/finance");
+    await expect(page.getByText("₹3,50,000", { exact: true })).toBeVisible();
+    await expect(page.getByText("Target ₹2,40,000 (6 months of expenses)")).toBeVisible();
 
-  test("category create rejects duplicate (userId, name, kind)", async ({
-    authedRequest,
-  }) => {
-    const first = await authedRequest.post("/api/finance/categories", {
-      data: { name: "Food", kind: "EXPENSE" },
-    });
-    expect(first.ok()).toBe(true);
-
-    const dup = await authedRequest.post("/api/finance/categories", {
-      data: { name: "Food", kind: "EXPENSE" },
-    });
-    expect(dup.status()).toBe(409);
-
-    // A category with the same name but a different kind is allowed.
-    const incomeFood = await authedRequest.post("/api/finance/categories", {
-      data: { name: "Food", kind: "INCOME" },
-    });
-    expect(incomeFood.ok()).toBe(true);
-  });
-
-  test("log an expense — balance shifts, summary reflects spend", async ({
-    authedRequest,
-    e2eUserId,
-  }) => {
-    const accRes = await authedRequest.post("/api/finance/accounts", {
-      data: { name: "Cash Wallet (E2E)", kind: "CASH", openingBalance: "5000.00" },
-    });
-    const account = await accRes.json();
-
-    const catRes = await authedRequest.post("/api/finance/categories", {
-      data: { name: "Transport", kind: "EXPENSE" },
-    });
-    const category = await catRes.json();
-
-    const txRes = await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: account.id,
-        categoryId: category.id,
-        kind: "EXPENSE",
-        amount: "250.00",
-        occurredAt: new Date().toISOString(),
-        note: "Auto for E2E",
-        tags: ["e2e"],
-      },
-    });
-    expect(txRes.ok()).toBe(true);
-    const tx = await txRes.json();
-    expect(tx.amount).toBe("250.00");
-    expect(tx.currency).toBe("INR");
-
-    // DB row carries our userId.
-    const txRow = await prismaTest().financeTransaction.findUnique({
-      where: { id: tx.id },
-    });
-    expect(txRow?.userId).toBe(e2eUserId);
-
-    // Account balance re-computed: 5000 − 250 = 4750.00.
-    const accAfter = await authedRequest.get(`/api/finance/accounts/${account.id}`);
-    const accBody = await accAfter.json();
-    expect(accBody.balance).toBe("4750.00");
-
-    // Summary surfaces the spend under INR/EXPENSE.
-    const month = new Date().toISOString().slice(0, 7); // YYYY-MM
-    const sumRes = await authedRequest.get(`/api/finance/summary?month=${month}`);
-    expect(sumRes.ok()).toBe(true);
-    const summary = await sumRes.json();
-    const inr = summary.currencies.find((c: { currency: string }) => c.currency === "INR");
-    expect(inr).toBeTruthy();
-    expect(Number(inr.totalExpense)).toBeGreaterThanOrEqual(250);
-    expect(Number(inr.totalIncome)).toBe(0);
-  });
-
-  test("transfer between accounts — same-currency OK, cross-currency rejected", async ({
-    authedRequest,
-  }) => {
-    const fromRes = await authedRequest.post("/api/finance/accounts", {
-      data: { name: "From (E2E)", kind: "CHECKING", currency: "INR", openingBalance: "1000.00" },
-    });
-    const from = await fromRes.json();
-    const toInrRes = await authedRequest.post("/api/finance/accounts", {
-      data: { name: "To INR (E2E)", kind: "SAVINGS", currency: "INR" },
-    });
-    const toInr = await toInrRes.json();
-    const toUsdRes = await authedRequest.post("/api/finance/accounts", {
-      data: { name: "To USD (E2E)", kind: "SAVINGS", currency: "USD" },
-    });
-    const toUsd = await toUsdRes.json();
-
-    // Same-currency transfer — OK.
-    const ok = await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: from.id,
-        kind: "TRANSFER",
-        amount: "300.00",
-        occurredAt: new Date().toISOString(),
-        transferToAccountId: toInr.id,
-      },
-    });
-    expect(ok.ok()).toBe(true);
-
-    // Cross-currency transfer — 400.
-    const fail = await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: from.id,
-        kind: "TRANSFER",
-        amount: "300.00",
-        occurredAt: new Date().toISOString(),
-        transferToAccountId: toUsd.id,
-      },
-    });
-    expect(fail.status()).toBe(400);
-    const failBody = await fail.json();
-    expect(failBody.error).toMatch(/cross-currency/i);
-
-    // After the OK transfer: from = 1000 − 300 = 700, toInr = 0 + 300 = 300.
-    const fromAfter = await (await authedRequest.get(`/api/finance/accounts/${from.id}`)).json();
-    const toInrAfter = await (await authedRequest.get(`/api/finance/accounts/${toInr.id}`)).json();
-    expect(fromAfter.balance).toBe("700.00");
-    expect(toInrAfter.balance).toBe("300.00");
-  });
-
-  test("budget upsert + spent rollup", async ({ authedRequest, e2eUserId }) => {
-    const acc = await (
-      await authedRequest.post("/api/finance/accounts", {
-        data: { name: "Budget Test (E2E)", kind: "CHECKING", openingBalance: "0" },
-      })
-    ).json();
-    const cat = await (
-      await authedRequest.post("/api/finance/categories", {
-        data: { name: "Groceries", kind: "EXPENSE" },
-      })
-    ).json();
-
-    const month = new Date().toISOString().slice(0, 7);
-
-    // First write — create.
-    const first = await authedRequest.post("/api/finance/budgets", {
-      data: { categoryId: cat.id, monthStart: month, amount: "8000.00" },
-    });
-    expect(first.ok()).toBe(true);
-    const firstBody = await first.json();
-    expect(firstBody.amount).toBe("8000.00");
-
-    // Second write with same key — upsert (replace).
-    const second = await authedRequest.post("/api/finance/budgets", {
-      data: { categoryId: cat.id, monthStart: month, amount: "10000.00" },
-    });
-    expect(second.ok()).toBe(true);
-    expect((await second.json()).amount).toBe("10000.00");
-
-    // Confirm one row, not two.
-    const rows = await prismaTest().budget.findMany({
-      where: { userId: e2eUserId, categoryId: cat.id },
-    });
-    expect(rows).toHaveLength(1);
-
-    // Spend a bit and verify the budgets endpoint reports `spent`.
-    await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: acc.id,
-        categoryId: cat.id,
-        kind: "EXPENSE",
-        amount: "1200.00",
-        occurredAt: new Date().toISOString(),
-      },
-    });
-
-    const budgets = await (
-      await authedRequest.get(`/api/finance/budgets?month=${month}`)
-    ).json();
-    const budgetForCat = budgets.items.find(
-      (b: { categoryId: string }) => b.categoryId === cat.id,
+    await page.getByRole("link", { name: "Budgets" }).click();
+    const groceries = page
+      .getByRole("listitem")
+      .filter({ has: page.getByText("Groceries", { exact: true }) });
+    await groceries.getByLabel("Plan line").selectOption({ label: "Food (Essential)" });
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "Food" })).toHaveAttribute(
+      "aria-valuenow",
+      "125050",
     );
-    expect(budgetForCat).toBeTruthy();
-    expect(Number(budgetForCat.spent)).toBeGreaterThanOrEqual(1200);
+    await expectNoA11yViolations(page);
+
+    await page.getByRole("link", { name: "Investments & loans" }).click();
+    await expect(
+      page.getByRole("table", { name: "Holdings from the latest planner data" }),
+    ).toContainText("Index fund");
+    const trend = page.getByRole("img", { name: /The trend line starts after your next/ });
+    await expect(trend.locator("circle")).toHaveCount(2);
+    await page.getByRole("button", { name: "Add EMI" }).click();
+    const dialog = page.getByRole("dialog", { name: "Car loan" });
+    await dialog.getByLabel("EMI").fill("10000");
+    await dialog.getByLabel("Interest rate (% a year)").fill("10");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("EMI saved")).toBeVisible();
+    await dialog.getByLabel("Prepay once").fill("30000");
+    await dialog.getByRole("button", { name: "See the effect" }).click();
+    await expect(dialog.getByRole("status")).toContainText("months sooner");
+    await expectNoA11yViolations(page);
+    await page.keyboard.press("Escape");
+
+    await page.goto("/goals");
+    await page.getByRole("button", { name: "New goal" }).first().click();
+    const goal = page.getByRole("dialog", { name: "New goal" });
+    await goal.getByLabel("Title").fill("Own a home");
+    await goal.getByLabel("Measured by").selectOption("PLANNER_GOAL");
+    await goal.getByLabel("Planner goal").selectOption({ label: "Home" });
+    await goal.getByRole("button", { name: "Add goal" }).click();
+    await expect(page.getByText("Planner: ₹50,000 of ₹10,00,000")).toBeVisible();
   });
 
-  test("delete account with transactions soft-archives + returns 409", async ({
-    authedRequest,
+  test("a planner backup file that matches the latest sync is already up to date", async ({
+    authedPage: page,
+    authedRequest: request,
   }) => {
-    const acc = await (
-      await authedRequest.post("/api/finance/accounts", {
-        data: { name: "Soft-archive (E2E)", kind: "CHECKING" },
-      })
-    ).json();
-    const cat = await (
-      await authedRequest.post("/api/finance/categories", {
-        data: { name: "Misc (E2E)", kind: "EXPENSE" },
-      })
-    ).json();
-    await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: acc.id,
-        categoryId: cat.id,
-        kind: "EXPENSE",
-        amount: "1.00",
-        occurredAt: new Date().toISOString(),
-      },
+    await syncPlanner(request);
+    await page.goto("/finance/import");
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "goodmeasure-backup.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(plan)),
     });
-
-    const del = await authedRequest.delete(`/api/finance/accounts/${acc.id}`);
-    expect(del.status()).toBe(409);
-    const body = await del.json();
-    expect(body.archived).toBe(true);
-
-    const row = await prismaTest().financeAccount.findUnique({ where: { id: acc.id } });
-    expect(row?.archived).toBe(true);
+    await expect(page.getByText("Already up to date.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choose another file" })).toBeVisible();
   });
+});
 
-  test("transaction zod rules — EXPENSE cannot carry transferToAccountId", async ({
-    authedRequest,
-  }) => {
-    const acc = await (
-      await authedRequest.post("/api/finance/accounts", {
-        data: { name: "Zod Test (E2E)", kind: "CASH" },
-      })
-    ).json();
-    const other = await (
-      await authedRequest.post("/api/finance/accounts", {
-        data: { name: "Other (E2E)", kind: "CASH" },
-      })
-    ).json();
-
-    const res = await authedRequest.post("/api/finance/transactions", {
-      data: {
-        accountId: acc.id,
-        kind: "EXPENSE",
-        amount: "50.00",
-        occurredAt: new Date().toISOString(),
-        transferToAccountId: other.id, // illegal for EXPENSE
-      },
-    });
-    expect(res.status()).toBe(422);
-  });
+test("finance overview and import on a phone @mobile", async ({
+  authedPage: page,
+  authedRequest: request,
+}) => {
+  await syncPlanner(request);
+  await page.goto("/finance");
+  await expect(page.getByRole("heading", { level: 1, name: "Finance" })).toBeVisible();
+  await expect(page.getByText("Net worth", { exact: true })).toBeVisible();
+  await expectNoA11yViolations(page);
+  await page.goto("/finance/import");
+  await expect(page.getByRole("button", { name: "Choose file" })).toBeVisible();
+  await expectNoA11yViolations(page);
 });

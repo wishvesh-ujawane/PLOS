@@ -1,5 +1,7 @@
 # Module M12 — Chat Agent
 
+> **PLOS v2 override (6 Dec 2026, ADL #40–#43).** This file is subordinate to `AGENTS.md` and the root documents (`PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`); where it conflicts with them, they win. Ignore any instruction below to: use or install Docker; run a local or "prod-mirror" Postgres; use NextAuth/`@auth/*`; use Server Actions; run `prisma db push` or migration commands against shared databases; use the multi-provider AI chain; commit or push to `main`/`production-main`. All git work goes to `stage` (AGENTS.md §3). The Dual-PC / home-PC runtime sections are obsolete: database-backed checks run in CI (AGENTS.md §2, §14.3).
+
 > Owns the **end-to-end user experience** of the PLOS Chat surface: chat sessions, messages, persona switcher, intent-to-action (claim a chat suggestion → real Task / Idea / DailyPlan patch), proactive nudges, and the AI memory surface that chat reads from. Coordinates closely with the [AI Agent](AI%20Agent.agent.md), which owns the **provider plumbing** behind the chat.
 
 ---

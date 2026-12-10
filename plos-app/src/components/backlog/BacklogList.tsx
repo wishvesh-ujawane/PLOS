@@ -35,12 +35,33 @@ import { toast } from "sonner";
 
 const STATUSES: BacklogStatus[] = ["NEW", "PICKED", "IN_PROGRESS", "SHIPPED", "REJECTED"];
 const AREAS = [
-  "dashboard", "tasks", "projects", "habits", "goals", "planning",
-  "journal", "ideas", "health", "learning", "finance", "relations",
-  "chat", "backlog", "settings", "ai", "other",
+  "dashboard",
+  "tasks",
+  "projects",
+  "habits",
+  "goals",
+  "planning",
+  "journal",
+  "ideas",
+  "health",
+  "learning",
+  "finance",
+  "relations",
+  "chat",
+  "backlog",
+  "settings",
+  "ai",
+  "other",
 ];
 
-const STATUS_META: Record<BacklogStatus, { label: string; icon: React.ComponentType<{ className?: string }>; badge: "default" | "secondary" | "outline" | "success" | "warning" | "muted" }> = {
+const STATUS_META: Record<
+  BacklogStatus,
+  {
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge: "default" | "secondary" | "outline" | "success" | "warning" | "muted";
+  }
+> = {
   NEW: { label: "New", icon: CircleDot, badge: "default" },
   PICKED: { label: "Picked", icon: Bookmark, badge: "warning" },
   IN_PROGRESS: { label: "In progress", icon: PlayCircle, badge: "warning" },
@@ -58,11 +79,19 @@ export function BacklogList() {
     q: q.trim() || undefined,
   });
 
-  const all = items ?? [];
+  const all = React.useMemo(() => items ?? [], [items]);
   const counts = React.useMemo(() => {
-    const c: Record<BacklogStatus, number> = { NEW: 0, PICKED: 0, IN_PROGRESS: 0, SHIPPED: 0, REJECTED: 0 };
+    const c: Record<BacklogStatus, number> = {
+      NEW: 0,
+      PICKED: 0,
+      IN_PROGRESS: 0,
+      SHIPPED: 0,
+      REJECTED: 0,
+    };
     // Counts reflect the unfiltered query — re-fetch separately not worth it for v1
-    all.forEach((it) => { c[it.status] += 1; });
+    all.forEach((it) => {
+      c[it.status] += 1;
+    });
     return c;
   }, [all]);
 
@@ -70,7 +99,11 @@ export function BacklogList() {
     <div className="space-y-5">
       <PageHeader
         title="Backlog"
-        subtitle={items ? `${all.length} item${all.length === 1 ? "" : "s"}` : "Captured feature ideas and requests"}
+        subtitle={
+          items
+            ? `${all.length} item${all.length === 1 ? "" : "s"}`
+            : "Captured feature ideas and requests"
+        }
         action={
           <Button onClick={() => setShowCreate((v) => !v)}>
             <Plus className="mr-1 h-4 w-4" />
@@ -79,13 +112,15 @@ export function BacklogList() {
         }
       />
 
-      {showCreate ? (
-        <CreateForm onDone={() => setShowCreate(false)} />
-      ) : null}
+      {showCreate ? <CreateForm onDone={() => setShowCreate(false)} /> : null}
 
       <Card className="p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <FilterChip active={statusFilter === "ALL"} onClick={() => setStatusFilter("ALL")} label={`All (${all.length})`} />
+          <FilterChip
+            active={statusFilter === "ALL"}
+            onClick={() => setStatusFilter("ALL")}
+            label={`All (${all.length})`}
+          />
           {STATUSES.map((s) => (
             <FilterChip
               key={s}
@@ -125,7 +160,15 @@ export function BacklogList() {
   );
 }
 
-function FilterChip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
+function FilterChip({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -134,7 +177,7 @@ function FilterChip({ label, active, onClick }: { label: string; active: boolean
         "rounded-full border px-3 py-1 text-xs transition-colors",
         active
           ? "bg-foreground text-background border-foreground"
-          : "bg-card text-muted-foreground hover:bg-accent hover:text-foreground",
+          : "bg-card text-muted-foreground hover:bg-surface-sunken hover:text-foreground",
       )}
     >
       {label}
@@ -148,7 +191,11 @@ function EmptyState() {
       <Bookmark className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
       <p className="text-sm font-medium">Nothing in the backlog yet</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Open <a href="/chat" className="underline">PLOS Chat</a> and describe what you want — Builder will file it here automatically.
+        Open{" "}
+        <a href="/chat" className="underline">
+          PLOS Chat
+        </a>{" "}
+        and describe what you want — Builder will file it here automatically.
       </p>
     </Card>
   );
@@ -195,13 +242,11 @@ function CreateForm({ onDone }: { onDone: () => void }) {
           className="min-h-[72px]"
         />
         <div className="flex flex-wrap gap-2">
-          <Select
-            value={area}
-            onChange={(e) => setArea(e.target.value)}
-            className="h-9 w-40"
-          >
+          <Select value={area} onChange={(e) => setArea(e.target.value)} className="h-9 w-40">
             {AREAS.map((a) => (
-              <option key={a} value={a}>{a}</option>
+              <option key={a} value={a}>
+                {a}
+              </option>
             ))}
           </Select>
           <Select
@@ -215,9 +260,11 @@ function CreateForm({ onDone }: { onDone: () => void }) {
             <option value="P4">P4</option>
           </Select>
           <div className="ml-auto flex gap-2">
-            <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
-            <Button type="submit" disabled={!title.trim() || create.isPending}>
-              {create.isPending ? "Adding…" : "Add"}
+            <Button type="button" variant="ghost" onClick={onDone}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={!title.trim()} loading={create.isPending}>
+              Add
             </Button>
           </div>
         </div>
@@ -237,8 +284,12 @@ function BacklogRow({ item }: { item: BacklogItem }) {
       item.description ? `\n${item.description}\n` : "",
       `Area: ${item.area ?? "other"}`,
       `Priority: ${item.priority}`,
-      item.sourceText ? `\nOriginal user message:\n> ${item.sourceText.replace(/\n/g, "\n> ")}` : "",
-    ].filter(Boolean).join("\n");
+      item.sourceText
+        ? `\nOriginal user message:\n> ${item.sourceText.replace(/\n/g, "\n> ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
     navigator.clipboard?.writeText(lines).then(
       () => toast.success("Copied — paste to the engineering agent"),
       () => toast.error("Copy failed"),
@@ -270,7 +321,11 @@ function BacklogRow({ item }: { item: BacklogItem }) {
       <Card className="p-3.5">
         <div className="flex items-start gap-3">
           <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-muted">
-            {item.source === "CHAT" ? <Bot className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+            {item.source === "CHAT" ? (
+              <Bot className="h-3.5 w-3.5" />
+            ) : (
+              <Bookmark className="h-3.5 w-3.5" />
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -279,18 +334,30 @@ function BacklogRow({ item }: { item: BacklogItem }) {
                 <StatusIcon className="mr-1 h-3 w-3" />
                 {meta.label}
               </Badge>
-              <Badge variant="outline" className="text-[10px]">{item.priority}</Badge>
-              {item.area ? <Badge variant="outline" className="text-[10px]">{item.area}</Badge> : null}
+              <Badge variant="outline" className="text-[10px]">
+                {item.priority}
+              </Badge>
+              {item.area ? (
+                <Badge variant="outline" className="text-[10px]">
+                  {item.area}
+                </Badge>
+              ) : null}
               {item.source === "CHAT" ? (
-                <Badge variant="muted" className="text-[10px]">from chat</Badge>
+                <Badge variant="muted" className="text-[10px]">
+                  from chat
+                </Badge>
               ) : null}
             </div>
             {item.description ? (
-              <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap break-words">{item.description}</p>
+              <p className="mt-1 text-sm text-muted-foreground whitespace-pre-wrap wrap-break-word">
+                {item.description}
+              </p>
             ) : null}
             {item.sourceText && item.sourceText !== item.description ? (
               <p className="mt-2 text-xs text-muted-foreground/80 italic border-l-2 border-muted pl-2">
-                {item.sourceText.length > 200 ? item.sourceText.slice(0, 200) + "…" : item.sourceText}
+                {item.sourceText.length > 200
+                  ? item.sourceText.slice(0, 200) + "…"
+                  : item.sourceText}
               </p>
             ) : null}
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -303,14 +370,17 @@ function BacklogRow({ item }: { item: BacklogItem }) {
                 className="h-7 w-36 text-xs"
               >
                 {STATUSES.map((s) => (
-                  <option key={s} value={s}>{STATUS_META[s].label}</option>
+                  <option key={s} value={s}>
+                    {STATUS_META[s].label}
+                  </option>
                 ))}
               </Select>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={remove}
-                disabled={del.isPending}
+                loading={del.isPending}
+                aria-label="Delete"
                 className="ml-auto text-muted-foreground hover:text-destructive"
               >
                 <Trash2 className="h-3.5 w-3.5" />

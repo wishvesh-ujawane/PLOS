@@ -1,0 +1,149 @@
+import { NextRequest } from "next/server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { POST as projectsPost } from "@/app/api/projects/route";
+import { POST as tasksPost } from "@/app/api/tasks/route";
+import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { consumeRateLimit, rateLimitKey, releaseRateLimit } from "@/server/auth/rate-limit";
+import { createSession } from "@/server/auth/session";
+
+/** IMPLEMENTATION-PLAN 2.6: fixed-window limits and repeat-safe creates. */
+const USER_ID = "it-platform-user";
+
+beforeAll(async () => {
+  await prisma.user.upsert({
+    where: { id: USER_ID },
+    update: {},
+    create: { id: USER_ID, email: "platform@example.test", passwordHash: "not-a-real-hash" },
+  });
+});
+
+beforeEach(async () => {
+  await prisma.rateLimit.deleteMany();
+  await prisma.idempotencyKey.deleteMany({ where: { userId: USER_ID } });
+});
+
+afterAll(async () => {
+  await prisma.user.delete({ where: { id: USER_ID } });
+  await prisma.$disconnect();
+});
+
+async function rejection(promise: Promise<unknown>): Promise<AppError> {
+  const error = await promise.then(
+    () => null,
+    (err: unknown) => err,
+  );
+  expect(error).toBeInstanceOf(AppError);
+  return error as AppError;
+}
+
+describe("rate limits", () => {
+  const rule = { key: "it:limit", limit: 3, windowSeconds: 60 };
+
+  it("allows the limit, then returns RATE_LIMITED with Retry-After", async () => {
+    const start = new Date("2026-12-06T10:00:00Z");
+    for (let i = 0; i < 3; i++) await consumeRateLimit(rule, start);
+    const error = await rejection(consumeRateLimit(rule, new Date("2026-12-06T10:00:20Z")));
+    expect(error.code).toBe("RATE_LIMITED");
+    expect(error.status).toBe(429);
+    expect(error.retryAfterSeconds).toBe(40);
+  });
+
+  it("starts a new window once the old one has passed", async () => {
+    const start = new Date("2026-12-06T10:00:00Z");
+    for (let i = 0; i < 3; i++) await consumeRateLimit(rule, start);
+    await expect(consumeRateLimit(rule, new Date("2026-12-06T10:01:00Z"))).resolves.toBeUndefined();
+    const row = await prisma.rateLimit.findUniqueOrThrow({ where: { key: rule.key } });
+    expect(row.count).toBe(1);
+  });
+
+  it("counts concurrent hits atomically", async () => {
+    const now = new Date();
+    const results = await Promise.allSettled(
+      Array.from({ length: 10 }, () => consumeRateLimit({ ...rule, limit: 5 }, now)),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(5);
+  });
+
+  it("releases a counted hit without going below zero", async () => {
+    const now = new Date();
+    await consumeRateLimit(rule, now);
+    await releaseRateLimit(rule);
+    await releaseRateLimit(rule);
+    const row = await prisma.rateLimit.findUniqueOrThrow({ where: { key: rule.key } });
+    expect(row.count).toBe(0);
+  });
+
+  it("never stores raw emails in keys", () => {
+    const key = rateLimitKey("signin:email", { hash: " Owner@Example.test " }, "1.2.3.4");
+    expect(key).not.toContain("example");
+    expect(key).toBe(rateLimitKey("signin:email", { hash: "owner@example.test" }, "1.2.3.4"));
+  });
+});
+
+describe("idempotency keys", () => {
+  const body = { title: "Plan week" };
+  const response = { ok: true, data: { id: "t1" } };
+
+  it("replays the stored response for the same key and body", async () => {
+    expect(await replayIdempotent(USER_ID, "k1", body)).toBeNull();
+    await storeIdempotent(USER_ID, "k1", body, 201, response);
+    expect(await replayIdempotent(USER_ID, "k1", body)).toEqual({ status: 201, body: response });
+  });
+
+  it("returns CONFLICT for the same key with a different body", async () => {
+    await storeIdempotent(USER_ID, "k2", body, 201, response);
+    const error = await rejection(replayIdempotent(USER_ID, "k2", { title: "Other" }));
+    expect(error.code).toBe("CONFLICT");
+    expect(error.status).toBe(409);
+  });
+
+  it("ignores and replaces keys older than 24 hours", async () => {
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
+    await storeIdempotent(USER_ID, "k3", body, 201, response, old);
+    expect(await replayIdempotent(USER_ID, "k3", { title: "New" })).toBeNull();
+    await storeIdempotent(USER_ID, "k3", { title: "New" }, 201, response);
+    expect(await replayIdempotent(USER_ID, "k3", { title: "New" })).not.toBeNull();
+  });
+
+  it("rejects keys longer than 100 characters", async () => {
+    const error = await rejection(replayIdempotent(USER_ID, "x".repeat(101), body));
+    expect(error.code).toBe("VALIDATION_FAILED");
+  });
+
+  it("is deleted with the user", async () => {
+    await storeIdempotent(USER_ID, "k4", body, 201, response);
+    const fk = await prisma.$queryRaw<{ n: bigint }[]>`
+      SELECT count(*) AS n FROM pg_constraint WHERE conname = 'idempotency_keys_user_id_fkey' AND confdeltype = 'c'`;
+    expect(Number(fk[0]?.n)).toBe(1);
+  });
+
+  it("scopes a key to its route: a retry replays, another endpoint gets CONFLICT", async () => {
+    const token = (await createSession(USER_ID, "vitest")).token;
+    const post = (handler: typeof tasksPost, path: string) =>
+      handler(
+        new NextRequest(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3000",
+            cookie: `plos_session=${token}`,
+            "content-type": "application/json",
+            "idempotency-key": "same-key",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const first = await post(tasksPost, "/api/tasks");
+    const retry = await post(tasksPost, "/api/tasks");
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual(await first.json());
+    expect(await prisma.task.count({ where: { userId: USER_ID } })).toBe(1);
+
+    const elsewhere = await post(projectsPost, "/api/projects");
+    expect(elsewhere.status).toBe(409);
+    expect(await prisma.project.count({ where: { userId: USER_ID } })).toBe(0);
+  });
+});

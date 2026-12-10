@@ -1,0 +1,181 @@
+import { NextRequest, type NextResponse } from "next/server";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { POST as convertRoute } from "@/app/api/inbox/[id]/convert/route";
+import { DELETE as itemDelete, PATCH as itemPatch } from "@/app/api/inbox/[id]/route";
+import { GET as inboxGet, POST as inboxPost } from "@/app/api/inbox/route";
+import { prisma } from "@/lib/db";
+import { createSession } from "@/server/auth/session";
+
+/** IMPLEMENTATION-PLAN 6.4: inbox (API §7.6, PRD FR-INB-01..02). */
+const ORIGIN = "http://localhost:3000";
+type Handler = (
+  req: NextRequest,
+  ctx?: { params: Promise<Record<string, string>> },
+) => Promise<NextResponse>;
+
+let userId = "";
+let token = "";
+let otherToken = "";
+
+async function call<T = unknown>(
+  handler: Handler,
+  path: string,
+  opts: { method?: string; body?: unknown; params?: Record<string, string>; as?: "other" } = {},
+) {
+  const res = await handler(
+    new NextRequest(`${ORIGIN}${path}`, {
+      method: opts.method ?? "GET",
+      headers: {
+        origin: ORIGIN,
+        cookie: `plos_session=${opts.as === "other" ? otherToken : token}`,
+        ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
+      },
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    }),
+    opts.params ? { params: Promise.resolve(opts.params) } : undefined,
+  );
+  return {
+    status: res.status,
+    json: (await res.json()) as {
+      data: T;
+      meta?: { nextCursor: string | null; total: number };
+      error?: { code: string; fields?: Record<string, string> };
+    },
+  };
+}
+
+interface Item {
+  id: string;
+  content: string;
+  state: string;
+  convertedType: string | null;
+  convertedId: string | null;
+}
+
+const capture = async (content: string) =>
+  (await call<Item>(inboxPost, "/api/inbox", { method: "POST", body: { content } })).json.data;
+
+beforeEach(async () => {
+  await prisma.user.deleteMany();
+  userId = (await prisma.user.create({ data: { email: "inbox@example.test", passwordHash: "x" } }))
+    .id;
+  token = (await createSession(userId, "vitest")).token;
+  const other = await prisma.user.create({
+    data: { email: "inbox2@example.test", passwordHash: "x" },
+  });
+  otherToken = (await createSession(other.id, "vitest")).token;
+});
+
+afterAll(async () => {
+  await prisma.user.deleteMany();
+  await prisma.$disconnect();
+});
+
+describe("inbox", () => {
+  it("captures, lists newest first, parks and paginates", async () => {
+    const a = await capture("  first  ");
+    await capture("second");
+    await capture("third");
+    expect(a.content).toBe("first");
+    await call(itemPatch, "/x", {
+      method: "PATCH",
+      body: { state: "PARKED" },
+      params: { id: a.id },
+    });
+
+    const fresh = await call<Item[]>(inboxGet, "/api/inbox?limit=1");
+    expect(fresh.json.data.map((i) => i.content)).toEqual(["third"]);
+    expect(fresh.json.meta).toMatchObject({ total: 2, nextCursor: "1" });
+    const parked = await call<Item[]>(inboxGet, "/api/inbox?state=PARKED");
+    expect(parked.json.data.map((i) => i.content)).toEqual(["first"]);
+  });
+
+  it("converts to a task or a project once, keeping provenance", async () => {
+    const a = await capture("Call the plumber");
+    const res = await call<{ inboxItem: Item; created: { id: string; title: string } }>(
+      convertRoute,
+      "/x",
+      {
+        method: "POST",
+        body: { to: "TASK", fields: { title: "Call the plumber", priority: "P2" } },
+        params: { id: a.id },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json.data.inboxItem).toMatchObject({ state: "CONVERTED", convertedType: "task" });
+    expect(res.json.data.inboxItem.convertedId).toBe(res.json.data.created.id);
+    const again = await call(convertRoute, "/x", {
+      method: "POST",
+      body: { to: "TASK", fields: { title: "x" } },
+      params: { id: a.id },
+    });
+    expect(again.status).toBe(409);
+    expect(await prisma.task.count({ where: { userId } })).toBe(1);
+
+    const b = await capture("A podcast about habits");
+    await call(convertRoute, "/x", {
+      method: "POST",
+      body: { to: "PROJECT", fields: { title: "Habits podcast" } },
+      params: { id: b.id },
+    });
+    expect(await prisma.project.findFirst({ where: { userId } })).toMatchObject({ stage: "IDEA" });
+    expect((await call<Item[]>(inboxGet, "/api/inbox")).json.data).toEqual([]);
+  });
+
+  it("a failed convert leaves the item where it was", async () => {
+    const a = await capture("Bad link");
+    const res = await call(convertRoute, "/x", {
+      method: "POST",
+      body: { to: "TASK", fields: { title: "x", projectId: "missing" } },
+      params: { id: a.id },
+    });
+    expect(res.status).toBe(404);
+    expect(await prisma.inboxItem.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      state: "NEW",
+      convertedType: null,
+    });
+  });
+
+  it("validates, and another user's item is 404", async () => {
+    expect(
+      (await call(inboxPost, "/api/inbox", { method: "POST", body: { content: " " } })).status,
+    ).toBe(422);
+    const a = await capture("mine");
+    const params = { id: a.id };
+    expect(
+      (
+        await call(itemPatch, "/x", {
+          method: "PATCH",
+          body: { state: "PARKED" },
+          params,
+          as: "other",
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await call(convertRoute, "/x", {
+          method: "POST",
+          body: { to: "TASK", fields: { title: "x" } },
+          params,
+          as: "other",
+        })
+      ).status,
+    ).toBe(404);
+    expect((await call(itemDelete, "/x", { method: "DELETE", params, as: "other" })).status).toBe(
+      404,
+    );
+    expect((await call(itemDelete, "/x", { method: "DELETE", params })).status).toBe(200);
+  });
+
+  it("the database keeps conversion state and type consistent", async () => {
+    await expect(
+      prisma.inboxItem.create({ data: { userId, content: "x", state: "CONVERTED" } }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.inboxItem.create({
+        data: { userId, content: "x", convertedType: "goal", state: "CONVERTED" },
+      }),
+    ).rejects.toThrow();
+  });
+});

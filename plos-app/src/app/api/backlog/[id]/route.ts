@@ -2,17 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { HttpError, requireUserId, toErrorResponse } from "@/lib/api";
 import { backlogUpdateSchema } from "@/lib/validations/backlog";
-import type { BacklogStatus, Priority } from "@prisma/client";
+import type { BacklogStatus, Priority } from "@/generated/prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
 
+/** Another user's item is reported as missing, so its existence isn't revealed (API §2.2). */
 async function ensureOwned(userId: string, id: string) {
-  const it = await prisma.backlogItem.findUnique({
-    where: { id },
-    select: { userId: true, status: true },
+  const it = await prisma.backlogItem.findFirst({
+    where: { id, userId },
+    select: { status: true },
   });
   if (!it) throw new HttpError(404, "Backlog item not found");
-  if (it.userId !== userId) throw new HttpError(403, "Forbidden");
   return it;
 }
 

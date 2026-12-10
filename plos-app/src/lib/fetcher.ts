@@ -15,8 +15,10 @@ export async function api<T = unknown>(
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
     try {
-      const data = (await res.json()) as { error?: string };
-      if (data?.error) msg = data.error;
+      // v1 routes answer `{ error: string }`; v2 routes use the envelope `{ error: { message } }`.
+      const data = (await res.json()) as { error?: string | { message?: string } };
+      if (typeof data?.error === "string") msg = data.error;
+      else if (data?.error?.message) msg = data.error.message;
     } catch {}
     throw new Error(msg);
   }

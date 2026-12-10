@@ -1,53 +1,251 @@
 name: CI
 
+# ARCHITECTURE.md §16.1. Runs on every push to `stage` and `main` and on pull
+# requests into `main`. Database-backed tests run only here (PD3, ADL #43).
+
 on:
   push:
-    branches: [main]
+    branches: [stage, main]
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: plos-app
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
   check:
-    name: Lint · Type-check · Build
+    name: Lint · Type check · Format · Unit tests · Build
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: plos-app
-
+    env:
+      # Placeholders: the build never connects to a database.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version-file: plos-app/.nvmrc
           cache: npm
           cache-dependency-path: plos-app/package-lock.json
 
-      - name: Install dependencies
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run build
+
+  integration:
+    name: Integration tests (Postgres)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      EXPECT_SUPABASE_ROLES: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - run: npm ci
+      - run: npx prisma generate
+      # Supabase grants its API roles everything by default; recreate that here so
+      # the schema guards prove the migrations revoke it (DATABASE §14).
+      - name: Emulate Supabase API roles and default grants
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d plos_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE anon NOLOGIN;
+          CREATE ROLE authenticated NOLOGIN;
+          GRANT USAGE ON SCHEMA public TO anon, authenticated;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated;
+          ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated;
+          SQL
+      # DATABASE §17.1: apply the real migrations, then the post-migrate checks.
+      - run: npx prisma migrate deploy
+      - name: Migration status is clean
+        run: npx prisma migrate status
+      - name: No drift between the schema and the database
+        run: npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      # Includes the schema guards (RLS, grants, user_id ownership).
+      - run: npm run test:integration
+
+  migrate-stage:
+    name: Migrate stage database
+    runs-on: ubuntu-latest
+    needs: [check, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage'
+    # Production is migrated only after go-live (PD4, RUNBOOK §2). Skipped until
+    # the owner adds the DIRECT_URL_STAGING secret (Supabase Session pooler URL).
+    env:
+      DIRECT_URL_STAGING: ${{ secrets.DIRECT_URL_STAGING }}
+    steps:
+      - name: Stage secret not set, skipping
+        if: env.DIRECT_URL_STAGING == ''
+        run: echo "DIRECT_URL_STAGING is not configured; see docs/RUNBOOK.md §2.3."
+
+      - uses: actions/checkout@v4
+        if: env.DIRECT_URL_STAGING != ''
+
+      - uses: actions/setup-node@v4
+        if: env.DIRECT_URL_STAGING != ''
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - if: env.DIRECT_URL_STAGING != ''
         run: npm ci
 
-      # Prisma generate needs placeholder DB URLs; the real DB is not
-      # needed for type-check / lint / build (Next.js does not hit the
-      # DB at build time).
-      - name: Generate Prisma client
+      - name: prisma migrate deploy (stage)
+        if: env.DIRECT_URL_STAGING != ''
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL_STAGING }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_STAGING }}
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    needs: check
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: plos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      CI: "true"
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/plos_test
+      APP_URL: http://localhost:3000
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      CRON_SECRET: ci-placeholder-cron-secret
+      APP_SECRET: ci-placeholder-app-secret-0123456789abcdef
+      ENABLE_DESIGN_PAGE: "1"
+      AI_PROVIDER: fake
+      # Placeholder public key (not a secret); the notifications spec mocks the push service.
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # The web server must answer before Playwright's global setup runs, and
+      # /login reads the users table, so the empty test database is migrated first.
+      - run: npx prisma migrate deploy
+      - run: npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: plos-app/playwright-report
+          retention-days: 7
+
+  migrate-production:
+    name: Migrate production database
+    runs-on: ubuntu-latest
+    needs: [check, integration, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # ARCHITECTURE §16.2. Runs only after every check passes, and only after the owner
+    # approves the `production` environment (GitHub → Settings → Environments →
+    # production → Required reviewers). Skipped until the DIRECT_URL_PROD secret exists
+    # (Phase 14 go-live, RUNBOOK §5). Migrations are backward-compatible (ARCHITECTURE §6.2).
+    environment: production
+    env:
+      DIRECT_URL_PROD: ${{ secrets.DIRECT_URL_PROD }}
+    steps:
+      - name: Production secret not set, skipping
+        if: env.DIRECT_URL_PROD == ''
+        run: echo "DIRECT_URL_PROD is not configured; see docs/RUNBOOK.md §5."
+
+      - uses: actions/checkout@v4
+        if: env.DIRECT_URL_PROD != ''
+
+      - uses: actions/setup-node@v4
+        if: env.DIRECT_URL_PROD != ''
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - if: env.DIRECT_URL_PROD != ''
+        run: npm ci
+
+      - if: env.DIRECT_URL_PROD != ''
         run: npx prisma generate
+
+      # Never touch a database this repo didn't create: the old v1 production database
+      # carries migrations that aren't in prisma/migrations, so stop before any change.
+      # (Prisma 7's `migrate status` no longer reports unknown migrations, hence the script.)
+      - name: Refuse a database with unknown migration history
+        if: env.DIRECT_URL_PROD != ''
+        run: npx tsx scripts/db/check-migration-history.ts
         env:
-          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
-          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
 
-      - name: Lint
-        run: npm run lint
-
-      - name: Type check
-        run: npx tsc --noEmit
-
-      - name: Build
-        run: npm run build
+      - name: prisma migrate deploy (production)
+        if: env.DIRECT_URL_PROD != ''
+        run: npx prisma migrate deploy
         env:
-          # Provide the minimum set of env vars Next needs to complete a build.
-          DATABASE_URL: postgresql://user:pass@localhost:5432/ci
-          DIRECT_URL: postgresql://user:pass@localhost:5432/ci
-          NEXTAUTH_SECRET: ci-secret-placeholder-min-16-chars
-          NEXTAUTH_URL: http://localhost:3000
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
+
+      - name: Migration status is clean (production)
+        if: env.DIRECT_URL_PROD != ''
+        run: npx prisma migrate status
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}

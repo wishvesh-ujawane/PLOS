@@ -1,9 +1,27 @@
-/**
- * /reset is no longer used. The password-reset flow is now inline on /forgot.
- * This redirect ensures any old bookmarked /reset links degrade gracefully.
- */
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { AuthCard, AuthNotice } from "@/features/auth/AuthCard";
+import { ResetForm } from "@/features/auth/ResetForm";
 
-export default function ResetPasswordPage() {
-  redirect("/forgot");
+export const metadata = { title: "Set a new password · PLOS" };
+
+export default async function ResetPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { token } = await searchParams;
+  return (
+    <AuthCard title="Set a new password">
+      {typeof token === "string" && token ? (
+        <ResetForm token={token} />
+      ) : (
+        <AuthNotice tone="error">
+          This link is incomplete.{" "}
+          <Link href="/forgot" className="font-medium underline underline-offset-4">
+            Request a new link
+          </Link>
+        </AuthNotice>
+      )}
+    </AuthCard>
+  );
 }

@@ -22,8 +22,8 @@ Architecture, agents, and decisions live under `docs/` and `.github/agents/`:
 # 1. install deps
 npm install
 
-# 2. provision local Postgres (dev + prod-mirror) and Ollama once
-#    — see AGENT-LOCALDB.md for the full bootstrap
+# 2. no Ollama needed: AI uses the scripted "fake" provider locally
+#    (AI_PROVIDER, see .env.example); hosted environments use Portkey
 
 # 3. run migrations + seed
 npm run db:dev:migrate
@@ -89,9 +89,8 @@ a proper app (ADL #27 — PWA shell).
 1. Home PC: `npm run dev:lan` (or `npm run start` for the production build).
 2. Phone (same WiFi): open `http://YOUR_LAN_IP:3000` (e.g.
    `http://192.168.1.42:3000`).
-3. Sign in with your usual PLOS credentials. NextAuth accepts the LAN host
-   because `AUTH_TRUST_HOST=true` is set in `.env.local` (and
-   `trustHost: true` is hard-coded in `src/lib/auth.config.ts`).
+3. Sign in with your usual PLOS credentials. The LAN address works because the
+   CSRF check compares `Origin` with the request's own host (`src/lib/origin.ts`).
 4. **Install to home screen** (one-time per device):
    - **iOS Safari** → Share → "Add to Home Screen".
    - **Android Chrome** → ⋮ → "Install app" (or "Add to Home Screen").
@@ -129,3 +128,10 @@ See `package.json` for the full list. The common ones:
 | `npm run db:dev:studio` | Prisma Studio against `plos_dev` |
 | `npm run db:prod:migrate:deploy` | Apply migrations to `plos_prod` (Docker, :5433) |
 | `npm run test:e2e` | Playwright suite against `plos_test` |
+
+**E2E notes.** On an empty `plos_test`, run `npx dotenv -e .env.test -- prisma migrate deploy`
+first: Playwright waits for the web server before its global setup, and `/login` reads the
+`users` table. `.env.test` forces the fake AI provider and blanks every real-service key, so no
+test sends email or calls a model. For results that match CI, run against a production build
+(`CI=true`, after `npm run build` with `ENABLE_DESIGN_PAGE=1`); the dev server's overlay and
+on-demand compiling cause false focus and navigation failures.

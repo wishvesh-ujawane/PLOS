@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
-import { Analytics } from "@vercel/analytics/next";
+import { headers } from "next/headers";
+import { getPageSession } from "@/server/auth/require";
 import "./globals.css";
 import { Providers } from "./providers";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
   title: "PLOS — Personal Life OS",
@@ -36,15 +34,24 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0a0a0a",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#101718" },
+    { media: "(prefers-color-scheme: dark)", color: "#101718" },
+  ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Reading the request headers renders every page per request, which the CSP
+  // nonce set in proxy.ts needs (Next.js adds it to its own scripts).
+  await headers();
+  // The owner's theme (DESIGN DD1) is applied on the server, so there's no flash.
+  // Dark is the default (owner decision 9 Dec 2026, ADL #51); only LIGHT opts out.
+  const theme = (await getPageSession())?.user.theme;
+  const dataTheme = theme === "LIGHT" ? "light" : "dark";
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.variable} font-sans`}>
+    <html lang="en-IN" data-theme={dataTheme}>
+      <body>
         <Providers>{children}</Providers>
-        <Analytics />
       </body>
     </html>
   );

@@ -1,49 +1,139 @@
 "use client";
 
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
-import type { WorkMode } from "@prisma/client";
+import { useSyncExternalStore } from "react";
 
+/**
+ * Small UI store (no library). Device preferences persist in localStorage:
+ * the active chat persona, the collapsed sidebar and keyboard shortcuts
+ * (DESIGN §7.2, §7.5: single-letter shortcuts can be switched off).
+ */
 interface AppState {
-  // UI
   paletteOpen: boolean;
   setPaletteOpen: (v: boolean) => void;
 
-  // Mobile nav drawer (open/closed). Desktop sidebar is always visible at md+.
-  mobileNavOpen: boolean;
-  setMobileNavOpen: (v: boolean) => void;
+  captureOpen: boolean;
+  setCaptureOpen: (v: boolean) => void;
 
-  // AI
+  moreOpen: boolean;
+  setMoreOpen: (v: boolean) => void;
+
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (v: boolean) => void;
+
+  shortcutsEnabled: boolean;
+  setShortcutsEnabled: (v: boolean) => void;
+
   activePersonaId: string | null;
   setActivePersonaId: (id: string | null) => void;
-
-  // Local mirror of user.workMode (server is source of truth on load).
-  workMode: WorkMode;
-  setWorkMode: (m: WorkMode) => void;
 }
 
-export const useAppStore = create<AppState>()(
-  persist(
-    (set) => ({
-      paletteOpen: false,
-      setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+type PersistedState = Pick<AppState, "activePersonaId" | "sidebarCollapsed" | "shortcutsEnabled">;
+const PERSISTED_KEYS: Array<keyof PersistedState> = [
+  "activePersonaId",
+  "sidebarCollapsed",
+  "shortcutsEnabled",
+];
 
-      mobileNavOpen: false,
-      setMobileNavOpen: (mobileNavOpen) => set({ mobileNavOpen }),
+const STORAGE_KEY = "plos-ui";
 
-      activePersonaId: null,
-      setActivePersonaId: (activePersonaId) => set({ activePersonaId }),
+const listeners = new Set<() => void>();
+let hydrated = false;
 
-      workMode: "WFH",
-      setWorkMode: (workMode) => set({ workMode }),
-    }),
-    {
-      name: "plos-ui",
-      // Don't persist transient UI flags across reloads.
-      partialize: (s) => ({
-        activePersonaId: s.activePersonaId,
-        workMode: s.workMode,
-      }),
-    },
-  ),
-);
+let state: AppState = {
+  paletteOpen: false,
+  setPaletteOpen: (paletteOpen) => setState({ paletteOpen }),
+
+  captureOpen: false,
+  setCaptureOpen: (captureOpen) => setState({ captureOpen }),
+
+  moreOpen: false,
+  setMoreOpen: (moreOpen) => setState({ moreOpen }),
+
+  sidebarCollapsed: false,
+  setSidebarCollapsed: (sidebarCollapsed) => setState({ sidebarCollapsed }),
+
+  shortcutsEnabled: true,
+  setShortcutsEnabled: (shortcutsEnabled) => setState({ shortcutsEnabled }),
+
+  activePersonaId: null,
+  setActivePersonaId: (activePersonaId) => setState({ activePersonaId }),
+};
+
+const serverState = state;
+
+function readPersisted(): Partial<PersistedState> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    // Older builds (zustand `persist`) wrapped the values in `{ state: … }`.
+    const source =
+      parsed && typeof parsed === "object" && "state" in parsed
+        ? (parsed as { state: unknown }).state
+        : parsed;
+    if (!source || typeof source !== "object") return {};
+    const value = source as Record<string, unknown>;
+    const result: Partial<PersistedState> = {};
+    if (typeof value.activePersonaId === "string" || value.activePersonaId === null) {
+      result.activePersonaId = value.activePersonaId;
+    }
+    if (typeof value.sidebarCollapsed === "boolean")
+      result.sidebarCollapsed = value.sidebarCollapsed;
+    if (typeof value.shortcutsEnabled === "boolean")
+      result.shortcutsEnabled = value.shortcutsEnabled;
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writePersisted() {
+  try {
+    const persisted: PersistedState = {
+      activePersonaId: state.activePersonaId,
+      sidebarCollapsed: state.sidebarCollapsed,
+      shortcutsEnabled: state.shortcutsEnabled,
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
+  } catch {
+    // Storage can be unavailable (private mode, quota); UI state still works in memory.
+  }
+}
+
+function hydrate() {
+  if (hydrated || typeof window === "undefined") return;
+  hydrated = true;
+  state = { ...state, ...readPersisted() };
+}
+
+function setState(patch: Partial<AppState>) {
+  hydrate();
+  state = { ...state, ...patch };
+  if (PERSISTED_KEYS.some((key) => key in patch)) writePersisted();
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot() {
+  hydrate();
+  return state;
+}
+
+function getServerSnapshot() {
+  return serverState;
+}
+
+/** Selector hook with the same call shape as the previous zustand store. */
+export function useAppStore<T>(selector: (s: AppState) => T): T {
+  return useSyncExternalStore(
+    subscribe,
+    () => selector(getSnapshot()),
+    () => selector(getServerSnapshot()),
+  );
+}

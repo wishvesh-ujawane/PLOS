@@ -1,32 +1,48 @@
 import { z } from "zod";
+import { PROJECT_STAGES, PROJECT_TYPES } from "@/lib/projects";
 
-export const ProjectTypeEnum = z.enum(["OFFICIAL", "PERSONAL"]);
-export const ProjectStatusEnum = z.enum(["ACTIVE", "PAUSED", "ARCHIVED", "ABANDONED"]);
+/** Projects (API §7.6, §4). Unknown fields are rejected. */
+const id = z.string().min(1);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Keep it under ${max.toLocaleString("en-IN")} characters.`)
+    .transform((v) => v || null)
+    .nullable()
+    .optional();
 
-export const projectCreateSchema = z.object({
-  title: z.string().trim().min(1, "Title is required").max(120),
-  description: z.string().trim().max(2000).optional().or(z.literal("")),
-  type: ProjectTypeEnum,
-  status: ProjectStatusEnum.optional().default("ACTIVE"),
-  milestones: z.array(z.string().trim().min(1)).max(20).optional().default([]),
-  notes: z.string().max(10_000).optional().or(z.literal("")),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().or(z.literal("")),
-  emoji: z.string().max(8).optional().or(z.literal("")),
-});
+const projectFields = {
+  title: z.string().trim().min(1, "Enter a title.").max(200, "Keep it under 200 characters."),
+  description: optionalText(500),
+  notes: optionalText(10_000),
+  type: z.enum(PROJECT_TYPES).optional(),
+  stage: z.enum(PROJECT_STAGES).optional(),
+  pillarId: id.nullable().optional(),
+  businessId: id.nullable().optional(),
+  milestones: z
+    .array(z.string().trim().min(1).max(200, "Keep each milestone under 200 characters."))
+    .max(50, "Use at most 50 milestones.")
+    .optional(),
+  emoji: optionalText(16),
+};
 
-export const projectUpdateSchema = projectCreateSchema.partial();
+export const projectCreateSchema = z.object(projectFields).strict();
 
-export const subtaskCreateSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-});
+export const projectUpdateSchema = z
+  .object({ ...projectFields, title: projectFields.title.optional() })
+  .strict();
 
-export const subtaskUpdateSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  completed: z.boolean().optional(),
-  order: z.number().int().optional(),
-});
+export const projectsQuerySchema = z
+  .object({
+    stage: z.enum(PROJECT_STAGES).optional(),
+    pillarId: id.optional(),
+    businessId: id.optional(),
+  })
+  .strict();
+
+export const projectParamsSchema = z.object({ id });
 
 export type ProjectCreateInput = z.infer<typeof projectCreateSchema>;
 export type ProjectUpdateInput = z.infer<typeof projectUpdateSchema>;
-export type SubtaskCreateInput = z.infer<typeof subtaskCreateSchema>;
-export type SubtaskUpdateInput = z.infer<typeof subtaskUpdateSchema>;
+export type ProjectsQuery = z.infer<typeof projectsQuerySchema>;

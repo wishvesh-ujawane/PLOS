@@ -701,6 +701,204 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 **Status.** Deferred. Phase 3 slice 2. Specification frozen. Implementation not started; no agent file created. See [docs/MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md) for the full plan that Agent Builder will use to scaffold `Agent Mobile RN.agent.md` when Phase 3 slice 2 opens.
 
+### ADL #40 — PLOS v2 rebuild: project source-of-truth documents (2026-12-06)
+
+**Context.** The owner approved a rebuild of PLOS into a single AI-powered life system ("one board, one brain") that absorbs the Life-Board PWA and integrates Finance Clarity and the Master Financial Planner. Six documents were written and approved: `PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, plus `docs/IMPLEMENTATION-PLAN.md`.
+
+**Decision.** These root documents are the source of truth. Precedence for rules: PRD → DESIGN → ARCHITECTURE → DATABASE → API → AGENTS. `API.md` is authoritative for endpoint details; `DATABASE.md` for schema details. `.github/agents/*.agent.md` are subordinate. Existing code is not precedent.
+
+**Superseded earlier decisions** (where they conflict with the documents):
+- ADL #21, #28, #32, #34 (AI provider chain and per-user selection) → Portkey only, other adapters kept but off (D5).
+- ADL #27 (PWA shell without service worker) → minimal service worker for Web Push (D8).
+- ADL #33 (planner) → Planning is refactored, tested and rebuilt (D6).
+- ADL #36 (`RESET_SECRET` gate, direct reset) → emailed single-use reset tokens (ARCHITECTURE §7.1).
+- ADL #38 (Finance Tracker with manual entry, accounts, budgets) → import-first finance (D4; DATABASE §7).
+- ADL #39 (Expo mobile app) is kept, as release R3.
+
+**Consequences.** Every architectural change from now on updates the relevant document and gets an ADL entry in the same change.
+
+**Status.** Accepted.
+
+### ADL #41 — Product decisions D1–D14 (2026-12-06)
+
+| ID | Decision |
+|---|---|
+| D1 | Refactor `C:\PLOS` in place, module by module, with a bug-fix pass and tests for every module |
+| D2 | Upgrade the stack first (Node 24, Next.js 16, React 19, Tailwind 4, Prisma 7 stable) |
+| D3 | Sign-up closed once the owner account exists |
+| D4 | No manual transactions in PLOS; Finance Clarity sync is later work |
+| D5 | Portkey is the only active AI provider; other adapters stay in code, switched off |
+| D6 | Planning refactored, tested thoroughly and rebuilt in the MVP |
+| D7 | Backlog + Builder persona: developer only |
+| D8 | Notifications: in-app + email + Web Push |
+| D9 | Production domain `life.wishveshujawane.in` |
+| D10 | No AI budget cap; usage tracked |
+| D11 | Start fresh; no v1 data migrated |
+| D12 | AI risk tiers as written in PRD §8.4 |
+| D13 | Lab report extraction in R2 |
+| D14 | Old Life-Board retired after feature match and verified import |
+
+**Status.** Accepted. Details: `PRD.md` §17–§18.
+
+### ADL #42 — Architecture decisions AD1–AD4 (2026-12-06)
+
+| ID | Decision |
+|---|---|
+| AD1 | 5-minute scheduler = Supabase `pg_cron` + `pg_net` calling `/api/cron/tick` (secret in Supabase Vault) |
+| AD2 | Backups = manual, owner-triggered, age-encrypted `pg_dump` + Storage export through a GitHub Actions workflow |
+| AD3 | In-house session authentication replaces NextAuth (hashed opaque tokens, database sessions); must pass ARCHITECTURE §7.5 |
+| AD4 | Upload limits: CSV ≤ 4 MB, JSON ≤ 1 MB through the API; images straight to Storage via signed URLs |
+
+**Status.** Accepted. Details: `ARCHITECTURE.md` §18.
+
+### ADL #43 — Working agreements for the rebuild (2026-12-06)
+
+**Decision.**
+- **Branching:** all agent work is committed and pushed to `stage`, which was branched from `production-main` (it already held `main` + the module agents + the Finance module). The owner opens pull requests from `stage` into `main` by hand. Agents never push to `main` or `production-main`.
+- **Git identity:** only the personal account `wishvesh-ujawane` / `wishvesh.ujawane@gmail.com`, set at repo level. The remote URL names the account. The machine's global (corporate) git config is never used or changed.
+- **No Docker:** Docker must not be installed or required. Docker-based scripts and compose files are removed. GitHub Actions service containers are allowed in CI only.
+- **Test database (PD3):** no database on the development PC. Database-backed tests run only in CI (GitHub Actions Postgres service).
+- **Secrets:** the workspace MCP configuration takes tokens through VS Code password prompts, never stored in files.
+
+**Status.** Accepted. Details: `AGENTS.md` §2–§3.
+
+### ADL #44 — Proposed planning decisions PD1, PD2, PD4 (2026-12-06)
+
+| ID | Proposal | Status |
+|---|---|---|
+| PD1 | Migrations: `0001_baseline` = current v1 schema squashed + RLS/REVOKE on a fresh database; each module task reshapes its own tables to the v2 design; a final contract migration removes leftover v1 tables | **Proposed: awaiting owner approval** (would update DATABASE §17.1) |
+| PD2 | Build order: Do modules + Planning before the Board (the Board reads their data) | **Proposed: awaiting owner approval** (would update PRD §15.1) |
+| PD4 | Production during the rebuild | **Resolved by ADL #45:** production unchanged until go-live; `stage` = testing environment with its own database |
+
+**Status.** Proposed. See `docs/IMPLEMENTATION-PLAN.md`.
+
+---
+
+### ADL #45 — Supabase, `main` as production branch, stage environment (2026-12-06)
+
+**Context.** Phase 0 found that the hosted v1 database is Neon (ADL #35) while ARCHITECTURE assumes Supabase, and that Vercel's production branch is `production-main` (ADL #37) while the owner's new flow is `stage` → `main`.
+
+**Decision (owner).**
+- **Database provider: Supabase** for v2 (database, Storage, `pg_cron`, Vault), as in ARCHITECTURE.md. ADL #35 (Neon for hosted) is superseded for v2.
+- **Production branch: `main`.** The owner switches Vercel's production branch from `production-main` to `main` after fast-forwarding `main` to `production-main`, so production redeploys the same commit (RUNBOOK §2.1). `production-main` is then frozen. ADL #37 is superseded.
+- **Production stays as it is during the rebuild:** `plos.cloud101.in` and its current database are not touched until go-live (Phase 14), when v2 moves to a new Supabase production project.
+- **Stage is the testing environment:** a stable stage website (Vercel Preview scoped to branch `stage`, optional custom domain) on its own Supabase project `plos-stage` (RUNBOOK §2). Other branch previews get no database variables.
+
+**Consequences.** Resolves PD4. ARCHITECTURE §11.1/§16.2, AGENTS.md §3.2 and IMPLEMENTATION-PLAN (tasks 0.7, 2.4, 14.5, 14.6) updated. "Staging" in the documents means the `stage` environment.
+
+**Status.** Accepted.
+
+---
+
+### ADL #46 — AI brain on Portkey (Phase 10) (2026-12-10)
+
+**Context.** Phase 10 adds AI wording, memory, chat and proposals on top of the rule-based system (PRD §8, D5, ARCHITECTURE §9). Several details weren't fixed by the documents and were decided during the build.
+
+**Decision.**
+- **One gateway, fail-closed:** every AI call goes through `server/ai/gateway`. When `AI_PROVIDER` is unset, local runs use the fake provider and hosted runs return `AI_UNAVAILABLE`, so a missing key never reaches a real model by accident. Portkey runs with do-not-track on; the metadata carries only the feature name.
+- **One model (owner decision, 9 Dec 2026):** every feature uses `AI_MODEL`; the small/large size sets only time limits and output caps. `AI_MODEL_SMALL`/`AI_MODEL_LARGE` were removed.
+- **`aiStatus` from `ai_usage`:** each feature's status is its latest outcome within 24 hours, so the Board and pages need no extra state table.
+- **Memory proposals live in `ai_memories`** (status PENDING, 7-day expiry), not `ai_actions`. REJECTED rows are the blocked list. Sensitivity is set by code rules; the model can only raise it.
+- **Journal learning is throttled:** the setting must be on, the entry 200+ characters, and each entry is learnt from at most once every 30 minutes.
+- **Morning brief stored in `daily_rankings.brief`** (owner decision). The `ranking` job was renamed `morning`.
+- **Profile:** a summary the owner wrote is never rewritten by the AI. A rewrite runs only when the section's inputs change (`profile_sections.ai_inputs_hash`). Life events use a new `LIFE_EVENT` action source (Tier 2).
+- **Nudge AI bodies contain no numbers:** no digits, money or health values; otherwise the rule-based body stays.
+- **Chat streams (SSE) take no Idempotency-Key**; retry replaces the failed reply instead.
+- **Deferred (owner decision):** the business and health chat tools move to Phase 11 (11.3, 11.5).
+
+**Consequences.** New `ai_usage` table; `ai_memories` reshaped; `chat_*` slimmed; `daily_rankings.brief` and `profile_sections.ai_inputs_hash` columns added (DATABASE §9). API §7.3, §7.8, §7.15, §7.16, §10.1 and §11, ARCHITECTURE §5.5–§5.6 and §9, DESIGN §14, and IMPLEMENTATION-PLAN were updated. `openai` was added as the OpenAI-compatible client for Portkey.
+
+**Status.** Accepted.
+
+---
+
+### ADL #47 — Reflect, life modules and onboarding (Phase 11) (2026-12-10)
+
+**Context.** Phase 11 adds the weekly review, businesses, health, the domain coaches and the first-run wizard (PRD §7.4, §7.10, §7.11, §7.19). Some details weren't fixed by the documents or conflicted with each other, and were decided by the owner or during the build.
+
+**Decision.**
+- **Coach steps are proposals the owner accepts (owner decision, 9 Dec 2026):** `business.step` and `habit.step` are always tier 2, source `COACH` (PRD §8.4 updated). Without the AI, rules on the same data suggest steps (`aiStatus: FALLBACK`).
+- **Domain-expert chat personas (owner decision, 9 Dec 2026):** PLOS manager, Business coach, Fitness coach and Finance coach join coach, mentor and tactician (PRD FR-CHT-01). A domain coach always loads its pillar into the chat context, so the Fitness coach always has `get_health_summary`. The same guardrails apply to every persona; persona ids stay plain text (no migration).
+- **Weekly review draft in `reviews.ai_draft`** (status, per-pillar summaries); finalising copies scores and status to the pillars, runs the detectors and extracts memories.
+- **Health is wellness only:** the coach drops any step about medicines, doses or diagnoses; nudges carry no health values. `HEALTH_METRIC` goals keep their starting value in `current_value`.
+- **Onboarding routine (owner decision, 10 Dec 2026):** the profile import never proposes settings (tier 3). Routine times it finds only pre-fill the wizard's Routine step, which the owner saves through `POST /api/onboarding/routine` (new in API §7.19: the step was required but had no endpoint). Saving rebuilds the weekday templates from wake, work and side-project hours and keeps other blocks that don't overlap.
+- **Profile import:** every proposal waits in Approvals, memories included (`proposeMemories(..., { allPending })`); new registry actions `person.create` and `key_date.create`. A new import closes the earlier import's undecided proposals.
+- **Life-Board import (owner decision, 10 Dec 2026):** vision photos aren't imported; the wizard removes them before upload and a notice says how many to add again. Items already in PLOS are skipped, so the same backup can be imported twice safely. Past weekly checks become finalised reviews (latest per week).
+
+**Consequences.** New tables `reviews`, `review_pillars`, `businesses`, checklist, KPIs and KPI entries, `medications`, `medication_doses`, `checkups`; `health_logs` reshaped; `business_id` on projects, tasks and finance transactions (DATABASE). New jobs `doses` and `review_draft`. API §7.3, §7.5, §7.6, §7.9–§7.13, §7.15 and §7.19, ARCHITECTURE §5.6 and §9.9, and PRD §8.4, FR-CHT-01 and FR-ONB-02/03 were updated. Sign-up now lands on `/onboarding`.
+
+**Status.** Accepted.
+
+---
+
+### ADL #48 — Notifications, data rights and operations (Phases 12–13) (2026-12-10)
+
+**Context.** Phases 12–13 add reminders by push and email, the scheduler, export/restore/delete, diagnostics, backups and retention (PRD §7.18, FR-NOT, FR-DAT; ARCHITECTURE §5.6–5.7, §14, §16). A few details weren't fixed by the documents and were decided during the build.
+
+**Decision.**
+- **Default preferences:** push on and email off for every type, at the PRD times. Email is the fallback whenever push is on but reaches no device (none set up, 404/410, other failure), so reminders arrive before any device is set up.
+- **Delivery:** one `notification_logs` row per type, ref, slot and channel, claimed before sending. Email failures that may pass later are retried by later ticks (3 attempts in all) with the log key as Resend's Idempotency-Key; push isn't retried (email covers it). Scheduled types are due for 3 hours from their time and wait for quiet hours to end; medicine reminders ignore quiet hours.
+- **Dispatch as a job:** `notify` runs on every tick with a key per 5-minute slot, after the other jobs.
+- **Health alerts only once there's a baseline:** "Scheduled jobs aren't running" shows only after ticks that had been running stop for 30 minutes; the backup reminder only while the scheduler runs. Local, test and stage setups without a scheduler show neither.
+- **Export scope:** every user table except sign-in secrets and devices (`sessions`, `password_reset_tokens`, `api_tokens`, `push_subscriptions`) and short-lived operational rows (`idempotency_keys`, `job_runs`). A test compares the list with the database. Restore accepts only the same schema version and refuses references to rows outside the file.
+- **Backups:** one manual workflow for stage or production; the database dump and the bucket's files go into one age-encrypted tar (`plos-backup-<target>-<date>.tar.gz.age`).
+- **Dependency:** `web-push` (already on the ARCHITECTURE §2.4 add list).
+
+**Consequences.** New tables `notification_prefs`, `push_subscriptions`, `notification_logs` (DATABASE §10). New endpoints and fields: API §7.3 (`jobsStopped`, `backupOverdue`), §7.17, §7.18, §7.2, §9. RUNBOOK §2.9, §3 and §4 written. Owner steps before go-live: Resend and VAPID keys on stage, the age key and GitHub secrets, a stage backup and the restore drill.
+
+**Status.** Accepted.
+
+---
+
+### ADL #49 — Future items F1–F6 (2026-12-10)
+
+**Context.** The owner asked to build the IMPLEMENTATION-PLAN future items F1–F6.
+
+**Decision.**
+- **F1 AI model from the app:** `users.ai_model` (Portkey slug) overrides `AI_MODEL` for that owner's calls; the gateway reads it per call (one small query). A new slug is saved only after a `model_check` call answers. `AI_MODEL` stays required as the default (owner decision 10 Dec 2026: typed slug, checked by a test call).
+- **F2 idle chats:** a daily `chat_archive` job archives unpinned chats unused for 120 days (owner decision); archived chats are listed and restorable in Chat. Nothing is deleted, so PRD §12 is unchanged.
+- **F3–F5 Plan your day:** new tasks start unticked; an optional minutes field on add (duration only, owner decision); skeletons while the day loads and tasks are placed.
+- **F6 loading states:** every server-waiting action shows a button loading state or a skeleton (audit across pages).
+
+**Consequences.** Migration `202612101500_user_ai_model`; export schema version follows it. API §7.2 (`/api/ai/model`), §7.15 (`?archived=true`), §11; ARCHITECTURE §5.6, §9; DATABASE `users`; DESIGN §14.4b, §14.13; RUNBOOK §7.
+
+**Status.** Accepted.
+
+---
+
+### ADL #50 — Ideas F7–F10: criteria, evidence, lessons, System health (2026-12-09)
+
+**Context.** The owner scheduled the four `Ideas.md` items (from comparing PLOS with LifeOS) as F7–F10 and chose the build order F10, F8, F7, F9.
+
+**Decision.**
+- **F10 System health:** Settings → Diagnostics becomes System health. A pure function (`server/jobs/health.ts`) marks each check OK, WARN or OFF from facts the diagnostics service gathers through each owning module's service (imports, AI usage, email, approvals, memory). OFF means "not set up", never a failure. Thresholds reuse the nudge constants (7-day import, 30-day planner snapshot, 30-minute tick, 35-day backup).
+- **F8 Why am I seeing this?:** each ranked item stores `why`, plain-words lines built from the same factor values as the score (`server/ranking/why.ts`), never from the AI. Rankings stored earlier read with an empty list until recomputed.
+- **F7 Goal criteria:** new table `goal_criteria` replaces `goals.milestones` (owner decision: milestones migrate as open criteria). Expand → contract: the column stays, unwritten, until the Phase 14 contract migration. A `goal_criteria_met` nudge suggests marking the goal done. Business stages already had checklists, so they're unchanged.
+- **F9 Lessons from reviews:** a separate `review_lessons` call after finalising proposes up to 3 lessons as REVIEW-sourced memories that always wait in Approvals (owner decision), reusing the memory pipeline (`proposeMemories` with `allPending`). Approved lessons are an explicit context section for `review_draft` and `ranking_wording`; chat gets them through normal retrieval. No new memory kind or source type.
+
+**Consequences.** Migration `202612101600_goal_criteria`; export schema version follows it. PRD FR-OPS-01, FR-GOL-03, FR-AIM-06, §8.3, §8.6; API §7.2 (`checks`), §7.6 (criteria endpoints), `RankedItem.why`; DATABASE §6.15, §6.15a, §12; DESIGN §8.6, §8.24, §14.3, §14.13; ARCHITECTURE §9.2, §9.6, §14; RUNBOOK §4.
+
+**Status.** Accepted.
+
+---
+
+### ADL #51 — Mockup redesign, dark by default, always-on motion (2026-12-09)
+
+**Context.** The owner shared mockups (Board, Planning, Settings, Notifications template, Memory, Chat, About me) and asked for a more attractive, animated app without changing what it does. Two bugs prompted it: the top loader stopped half-way and button spinners froze mid-turn. Both came from honouring the system's reduced-motion setting (the owner's Windows has animations off), which cut every animation to a single 0.01 ms frame.
+
+**Decision.**
+- **Motion is always on** (owner decision): the reduced-motion override and the `motion-safe:` gates are removed. The top loader is rebuilt as a bar that sweeps the full width and fades out. New motion: page, card and row entrances; count-ups; growing progress fills; a ticking pop with a small confetti burst; a full burst when the One Thing or a goal is done; live dots and the radar on hero cards. Confetti and count-ups are small local helpers (`components/ui/confetti.ts`, `lib/use-count-up.ts`), not packages.
+- **Look:** the mockups' green-black palette becomes the dark theme, with a matching light theme. **Dark is the default**: SYSTEM and DARK show dark; only LIGHT opts out. Radii grow (8/10/16 px), and page titles use the new `page`/`hero` sizes.
+- **Shared pieces:** `PageHeader`, `SettingsGroup`/`SettingsRow`, `Card variant="hero"`, `Radar`, `BrandMark`. Every page takes the header style; Board, Planning, Settings, Memory and Chat follow their mockups.
+- **Function kept:** every control, label and region name stays. Where the mockup would remove a feature (Planning's proportional, draggable timeline) or add one (chat search, "pick up where you left off", clickable prompt cards, About me "On this page"), the current behaviour stays.
+- **Tests:** axe checks wait for entrance animations to finish (`e2e/support/settle.ts`). Settings links are now named by their titles, so three specs use the new names.
+
+**Consequences.** DESIGN §1, §2, §3.1, §4.2, §6.2, §7.4a, §8.17, §8.28, §8.29, §11.2, §13, §14.1, §14.4a, §14.12, §14.13 and DD1 are updated. No API, schema or behaviour change.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

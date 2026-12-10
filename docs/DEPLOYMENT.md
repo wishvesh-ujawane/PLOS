@@ -1,3 +1,5 @@
+> **Partly superseded (6 Dec 2026, ADL #40/#43/#45).** Agents now commit and push only to `stage` (the testing environment with its own Supabase database); the owner opens pull requests from `stage` into `main`. **`main` replaces `production-main` as Vercel's production branch** (switch steps: `docs/RUNBOOK.md` §2.1); after the switch `production-main` is frozen and the branch contract below no longer applies. Docker, NextAuth and `db push` instructions here are obsolete; follow the root documents (`ARCHITECTURE.md`, `AGENTS.md`). **v2 production go-live and every production deploy: `docs/RUNBOOK.md` §5–§6** (10 Dec 2026).
+
 # PLOS — Deployment & Commit Playbook
 
 > **Authoritative source of truth** for how code moves from your laptop → GitHub → Vercel → `plos.cloud101.in`.

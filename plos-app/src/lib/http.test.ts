@@ -1,0 +1,235 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { HttpError } from "@/lib/api";
+import { AppError } from "@/lib/errors";
+import { defineRoute, isAuthorizedCron, toErrorEnvelope, withMeta } from "@/lib/http";
+import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { consumeRateLimit } from "@/server/auth/rate-limit";
+import { resolveSession } from "@/server/auth/session";
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  resolveSession: vi.fn(),
+}));
+vi.mock("@/server/auth/rate-limit", () => ({ consumeRateLimit: vi.fn() }));
+vi.mock("@/server/auth/idempotency", () => ({
+  replayIdempotent: vi.fn(async () => null),
+  storeIdempotent: vi.fn(),
+}));
+
+const ORIGIN = "http://localhost:3000";
+const session = (renewed = false) => ({
+  sessionId: "session-1",
+  user: {
+    id: "user-1",
+    email: "owner@example.test",
+    firstName: null,
+    lastName: null,
+    theme: "SYSTEM" as const,
+  },
+  expiresAt: new Date("2027-01-05T00:00:00Z"),
+  renewed,
+});
+const signedIn = (renewed = false) => vi.mocked(resolveSession).mockResolvedValue(session(renewed));
+
+function request(method: string, init: { body?: unknown; headers?: Record<string, string> } = {}) {
+  return new NextRequest(`${ORIGIN}/api/things?limit=5`, {
+    method,
+    headers: { origin: ORIGIN, "content-type": "application/json", ...init.headers },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+describe("defineRoute", () => {
+  const create = defineRoute(
+    {
+      auth: "session",
+      body: z.object({ title: z.string().min(1) }),
+      status: 201,
+      idempotent: true,
+    },
+    async ({ body, userId }) => ({ title: body.title, userId }),
+  );
+
+  it("returns the success envelope with request id and no-store", async () => {
+    signedIn();
+    const res = await create(request("POST", { body: { title: "Plan week" } }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ ok: true, data: { title: "Plan week", userId: "user-1" } });
+    expect(res.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("rejects missing sessions with 401 before reading the body", async () => {
+    vi.mocked(resolveSession).mockResolvedValue(null);
+    const res = await create(request("POST", { body: { title: "x" } }));
+    expect(res.status).toBe(401);
+    const json = await res.json();
+    expect(json.ok).toBe(false);
+    expect(json.error.code).toBe("UNAUTHENTICATED");
+  });
+
+  it("clears an invalid session cookie on 401", async () => {
+    vi.mocked(resolveSession).mockResolvedValue(null);
+    const res = await create(
+      request("POST", { body: { title: "x" }, headers: { cookie: "plos_session=stale" } }),
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("set-cookie")).toMatch(/plos_session=;.*Max-Age=0/i);
+  });
+
+  it("re-issues the cookie when the session was renewed", async () => {
+    signedIn(true);
+    const res = await create(
+      request("POST", { body: { title: "x" }, headers: { cookie: "plos_session=tok" } }),
+    );
+    expect(res.status).toBe(201);
+    const cookie = res.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/plos_session=tok/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    expect(cookie).toMatch(/Path=\//);
+    expect(cookie).not.toMatch(/Secure/i);
+  });
+
+  it("rejects cross-origin and origin-less state changes with 403", async () => {
+    signedIn();
+    const foreign = await create(
+      request("POST", { body: { title: "x" }, headers: { origin: "https://evil.example" } }),
+    );
+    expect(foreign.status).toBe(403);
+    const noOrigin = new NextRequest(`${ORIGIN}/api/things`, { method: "POST", body: "{}" });
+    expect((await create(noOrigin)).status).toBe(403);
+  });
+
+  it("maps validation failures to 422 with field messages", async () => {
+    signedIn();
+    const res = await create(request("POST", { body: { title: "" } }));
+    expect(res.status).toBe(422);
+    const json = await res.json();
+    expect(json.error.code).toBe("VALIDATION_FAILED");
+    expect(Object.keys(json.error.fields)).toEqual(["title"]);
+  });
+
+  it("rejects malformed JSON", async () => {
+    signedIn();
+    const req = new NextRequest(`${ORIGIN}/api/things`, {
+      method: "POST",
+      headers: { origin: ORIGIN },
+      body: "{not json",
+    });
+    expect((await create(req)).status).toBe(422);
+  });
+
+  it("parses params and query, and wraps meta", async () => {
+    signedIn();
+    const list = defineRoute(
+      {
+        auth: "session",
+        params: z.object({ id: z.string() }),
+        query: z.object({ limit: z.coerce.number().int().max(100) }),
+      },
+      async ({ params, query }) => withMeta([params.id], { limit: query.limit }),
+    );
+    const res = await list(request("GET"), { params: Promise.resolve({ id: "abc" }) });
+    expect(await res.json()).toEqual({ ok: true, data: ["abc"], meta: { limit: 5 } });
+  });
+
+  it("returns 429 with Retry-After when a limit is hit", async () => {
+    signedIn();
+    vi.mocked(consumeRateLimit).mockRejectedValueOnce(
+      new AppError("RATE_LIMITED", undefined, { retryAfterSeconds: 90 }),
+    );
+    const limited = defineRoute(
+      {
+        auth: "session",
+        rateLimit: ({ userId }) => [{ key: `t:${userId}`, limit: 1, windowSeconds: 60 }],
+      },
+      async () => "ok",
+    );
+    const res = await limited(request("GET"));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBe("90");
+    expect(consumeRateLimit).toHaveBeenCalledWith({ key: "t:user-1", limit: 1, windowSeconds: 60 });
+  });
+
+  it("replays and stores idempotent creates", async () => {
+    signedIn();
+    vi.mocked(replayIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
+    const headers = { "idempotency-key": "key-1" };
+    const replayed = await create(request("POST", { body: { title: "x" }, headers }));
+    expect(replayed.status).toBe(201);
+    expect(await replayed.json()).toEqual({ ok: true, data: 1 });
+    expect(storeIdempotent).not.toHaveBeenCalled();
+
+    await create(request("POST", { body: { title: "y" }, headers }));
+    // The key is fingerprinted with its route, so it can't replay another endpoint's response.
+    const fingerprint = { route: "POST /api/things", body: { title: "y" } };
+    expect(replayIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
+    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", fingerprint, 201, {
+      ok: true,
+      data: { title: "y", userId: "user-1" },
+    });
+  });
+
+  it("hides unexpected errors behind INTERNAL and logs only the error name", async () => {
+    signedIn();
+    const boom = defineRoute({ auth: "session" }, async () => {
+      throw new Error("amount 1250.50 for Groceries");
+    });
+    const res = await boom(request("GET"));
+    expect(res.status).toBe(500);
+    const text = await res.text();
+    expect(text).not.toContain("1250.50");
+    const logged = vi.mocked(console.error).mock.calls.flat().join(" ");
+    expect(logged).not.toContain("1250.50");
+    expect(logged).toContain("unhandled_error");
+  });
+
+  it("authenticates cron routes with the bearer secret only", async () => {
+    const job = defineRoute({ auth: "cron" }, async () => "ran");
+    const denied = new NextRequest(`${ORIGIN}/api/cron/x`, { method: "POST" });
+    expect((await job(denied)).status).toBe(401);
+    const allowed = new NextRequest(`${ORIGIN}/api/cron/x`, {
+      method: "POST",
+      headers: { authorization: "Bearer unit-test-cron-secret" },
+    });
+    expect((await job(allowed)).status).toBe(200);
+  });
+});
+
+describe("isAuthorizedCron", () => {
+  const req = (authorization?: string) =>
+    new Request(`${ORIGIN}/api/cron/x`, { headers: authorization ? { authorization } : {} });
+
+  it("accepts only the exact bearer secret", () => {
+    expect(isAuthorizedCron(req("Bearer s3cret"), "s3cret")).toBe(true);
+    expect(isAuthorizedCron(req("Bearer s3cre"), "s3cret")).toBe(false);
+    expect(isAuthorizedCron(req("s3cret"), "s3cret")).toBe(false);
+    expect(isAuthorizedCron(req(), "s3cret")).toBe(false);
+  });
+
+  it("fails closed when no secret is configured", () => {
+    expect(() => isAuthorizedCron(req("Bearer x"), undefined)).toThrow(AppError);
+  });
+});
+
+describe("toErrorEnvelope", () => {
+  it("maps v1 HttpError statuses and hides unknown ones", () => {
+    expect(toErrorEnvelope(new HttpError(404, "Task not found"), "r").body.error).toEqual({
+      code: "NOT_FOUND",
+      message: "Task not found",
+      requestId: "r",
+    });
+    const hidden = toErrorEnvelope(new HttpError(418, "secret detail"), "r");
+    expect(hidden.status).toBe(500);
+    expect(hidden.body.error.message).not.toContain("secret");
+  });
+});

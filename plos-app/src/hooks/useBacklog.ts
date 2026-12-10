@@ -2,10 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/fetcher";
-import type {
-  BacklogCreateInput,
-  BacklogUpdateInput,
-} from "@/lib/validations/backlog";
+import type { BacklogCreateInput, BacklogUpdateInput } from "@/lib/validations/backlog";
 
 export type BacklogStatus = "NEW" | "PICKED" | "IN_PROGRESS" | "SHIPPED" | "REJECTED";
 export type BacklogSource = "CHAT" | "MANUAL";
@@ -67,8 +64,7 @@ export function useUpdateBacklogItem(id: string) {
 export function useDeleteBacklogItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) =>
-      api<{ ok: true }>(`/api/backlog/${id}`, { method: "DELETE" }),
+    mutationFn: (id: string) => api<{ ok: true }>(`/api/backlog/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["backlog"] }),
   });
 }

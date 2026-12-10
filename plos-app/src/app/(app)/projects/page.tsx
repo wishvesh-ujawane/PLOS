@@ -1,5 +1,7 @@
-import { ProjectList } from "@/components/projects/ProjectList";
+import { ProjectsPage } from "@/features/projects/ProjectsPage";
 
-export default function ProjectsPage() {
-  return <ProjectList />;
+export const metadata = { title: "Projects · PLOS" };
+
+export default function Projects() {
+  return <ProjectsPage />;
 }

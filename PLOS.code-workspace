@@ -3,5 +3,30 @@
 		{
 			"path": "."
 		}
-	]
+	],
+	"settings": {
+		"mcp": {
+			"servers": {
+				"notionApi": {
+					"command": "npx",
+					"args": [
+						"-y",
+						"@notionhq/notion-mcp-server"
+					],
+					"env": {
+						"NOTION_TOKEN": "${input:notionToken}"
+					},
+					"type": "stdio"
+				}
+			},
+			"inputs": [
+				{
+					"type": "promptString",
+					"id": "notionToken",
+					"description": "Notion integration token (never commit it)",
+					"password": true
+				}
+			]
+		}
+	}
 }

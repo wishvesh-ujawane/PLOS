@@ -1,64 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/db";
-import { requireUserId, toErrorResponse } from "@/lib/api";
-import {
-  FinanceCategoryKindEnum,
-  financeCategoryCreateSchema,
-} from "@/lib/validations/finance";
+import { defineRoute } from "@/lib/http";
+import { categoryCreateSchema } from "@/lib/validations/finance";
+import { createCategory, listCategories } from "@/server/finance/categories";
 
-export async function GET(req: NextRequest) {
-  try {
-    const userId = await requireUserId();
-    const { searchParams } = new URL(req.url);
-    const includeArchived = searchParams.get("includeArchived") === "1";
-    const kindParam = searchParams.get("kind");
+/** GET /api/finance/categories (API §7.10) */
+export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listCategories(userId!));
 
-    const where: Prisma.FinanceCategoryWhereInput = { userId };
-    if (!includeArchived) where.archived = false;
-    if (kindParam) {
-      const parsed = FinanceCategoryKindEnum.safeParse(kindParam);
-      if (parsed.success) where.kind = parsed.data;
-    }
-
-    const categories = await prisma.financeCategory.findMany({
-      where,
-      orderBy: [{ archived: "asc" }, { kind: "asc" }, { name: "asc" }],
-    });
-    return NextResponse.json(categories);
-  } catch (err) {
-    return toErrorResponse(err);
-  }
-}
-
-export async function POST(req: NextRequest) {
-  try {
-    const userId = await requireUserId();
-    const body = await req.json();
-    const data = financeCategoryCreateSchema.parse(body);
-
-    try {
-      const created = await prisma.financeCategory.create({
-        data: {
-          userId,
-          name: data.name,
-          kind: data.kind,
-          color: data.color,
-          icon: data.icon,
-          archived: data.archived,
-        },
-      });
-      return NextResponse.json(created, { status: 201 });
-    } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-        return NextResponse.json(
-          { error: "A category with this name and kind already exists" },
-          { status: 409 },
-        );
-      }
-      throw e;
-    }
-  } catch (err) {
-    return toErrorResponse(err);
-  }
-}
+/** POST /api/finance/categories */
+export const POST = defineRoute(
+  { auth: "session", body: categoryCreateSchema, status: 201, idempotent: true },
+  async ({ userId, body }) => createCategory(userId!, body),
+);

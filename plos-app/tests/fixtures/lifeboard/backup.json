@@ -1,0 +1,147 @@
+{
+  "focus": "Ship the test app to ten users",
+  "why": "Prove the idea before building more",
+  "startDate": "2026-11-01",
+  "lastReview": "2026-11-29",
+  "areas": [
+    {
+      "id": "a1",
+      "name": "Health",
+      "score": 6,
+      "now": "Walking twice a week",
+      "target": "Walk daily",
+      "next": "Walk after dinner",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a2",
+      "name": "Job",
+      "score": 7,
+      "now": "Busy quarter",
+      "target": "Lead one project",
+      "next": "Ask for the project",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a3",
+      "name": "Side income",
+      "score": 4,
+      "now": "Prototype built",
+      "target": "Ten paying users",
+      "next": "Write the landing page",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a4",
+      "name": "Finances",
+      "score": 5.6,
+      "now": "",
+      "target": "Emergency fund",
+      "next": "List monthly costs",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a5",
+      "name": "Family",
+      "score": 8,
+      "now": "Sunday calls",
+      "target": "",
+      "next": "",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a6",
+      "name": "Learning",
+      "score": 3,
+      "now": "",
+      "target": "",
+      "next": "",
+      "hints": ["", "", ""]
+    },
+    {
+      "id": "a7",
+      "name": "Gardening",
+      "score": 5,
+      "now": "",
+      "target": "",
+      "next": "",
+      "hints": ["", "", ""]
+    }
+  ],
+  "inbox": [
+    { "id": "i1", "text": "Try the new test café", "date": "2026-11-20" },
+    { "id": "i2", "text": "   " },
+    "not an item"
+  ],
+  "parked": [{ "id": "p1", "text": "Learn the example language" }],
+  "journal": {
+    "2026-11-27": {
+      "must": "Write the landing page",
+      "done": true,
+      "did": "Wrote half",
+      "off": ""
+    },
+    "2026-11-28": { "must": "", "done": false, "did": "", "off": "" },
+    "2026-11-29": { "must": "Plan the week", "done": false, "did": "", "off": "Too many meetings" },
+    "not-a-date": { "must": "x" }
+  },
+  "visions": [
+    {
+      "id": "v1",
+      "icon": "🏠",
+      "title": "A test house by the lake",
+      "date": "2030-06-01",
+      "img": "data:image/jpeg;base64,AAAA"
+    },
+    { "id": "v2", "icon": "✨", "title": "", "date": "", "img": "" }
+  ],
+  "projects": [
+    { "id": "pr1", "name": "Test app", "note": "The focus project", "stage": "focus" },
+    { "id": "pr2", "name": "Example blog", "note": "", "stage": "parked" },
+    { "id": "pr3", "name": "Odd stage", "stage": "unknown" }
+  ],
+  "scoreLog": { "2026-11-29": { "a1": 6 } },
+  "reviews": [
+    {
+      "date": "2026-11-17",
+      "areas": [
+        {
+          "id": "a1",
+          "name": "Health",
+          "score": 4,
+          "now": "No walks",
+          "target": "Walk daily",
+          "next": "Walk once"
+        }
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "areas": [
+        {
+          "id": "a1",
+          "name": "Health",
+          "score": 5,
+          "now": "Two walks",
+          "target": "Walk daily",
+          "next": "Walk three times"
+        },
+        { "id": "a2", "name": "Work", "score": 6 }
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "areas": [
+        {
+          "id": "a1",
+          "name": "Health",
+          "score": 6,
+          "now": "Walking twice a week",
+          "target": "Walk daily",
+          "next": "Walk after dinner"
+        }
+      ]
+    }
+  ],
+  "lastBackup": "2026-11-30"
+}

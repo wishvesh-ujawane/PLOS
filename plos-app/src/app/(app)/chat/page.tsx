@@ -1,5 +1,12 @@
-import { ChatPanel } from "@/components/chat/ChatPanel";
+import { Suspense } from "react";
+import { ChatPage } from "@/features/chat/ChatPage";
 
-export default function ChatPage() {
-  return <ChatPanel />;
+export const metadata = { title: "Chat · PLOS" };
+
+export default function Page() {
+  return (
+    <Suspense>
+      <ChatPage />
+    </Suspense>
+  );
 }

@@ -1,35 +1,48 @@
 import { z } from "zod";
+import { PERSONA_IDS } from "@/lib/chat";
 
-export const chatMessageSchema = z.object({
-  role: z.enum(["user", "assistant"]),
-  content: z.string().min(1).max(8000),
-});
+/** Chat (API §7.15). Unknown fields are rejected. */
+const title = z.string().trim().min(1, "Enter a title.").max(80, "Keep it under 80 characters.");
+const persona = z.enum(PERSONA_IDS);
 
-// Keep this enum in sync with PersonaId in src/lib/ai/personas.ts (ADL #23).
-export const personaIdEnum = z.enum(["builder", "coach", "mentor", "tactician"]);
-export type PersonaIdInput = z.infer<typeof personaIdEnum>;
+export const sessionCreateSchema = z
+  .object({ title: title.optional(), persona: persona.optional() })
+  .strict();
 
-// POST /api/ai/chat — streaming send
-//   - sessionId optional: if omitted, a new session is created automatically
-//   - content is the new user message; server appends to persisted history
-export const chatSendSchema = z.object({
-  sessionId: z.string().min(1).optional(),
-  content: z.string().min(1).max(8000),
-  persona: personaIdEnum.optional().default("builder"),
-});
+export const sessionUpdateSchema = z
+  .object({
+    title: title.optional(),
+    persona: persona.optional(),
+    pinned: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  })
+  .strict();
 
-export const sessionCreateSchema = z.object({
-  title: z.string().min(1).max(200).optional(),
-  persona: personaIdEnum.optional().default("builder"),
-});
+export const sessionParamsSchema = z.object({ id: z.string().min(1) });
 
-export const sessionUpdateSchema = z.object({
-  title: z.string().min(1).max(200).optional(),
-  pinned: z.boolean().optional(),
-  archived: z.boolean().optional(),
-});
+export const messagesQuerySchema = z
+  .object({
+    cursor: z.string().min(1).optional(),
+    limit: z.coerce.number().int().min(1).max(100).optional(),
+  })
+  .strict();
 
-export type ChatSendRequest = z.infer<typeof chatSendSchema>;
-export type ChatMessage = z.infer<typeof chatMessageSchema>;
-export type SessionCreateRequest = z.infer<typeof sessionCreateSchema>;
-export type SessionUpdateRequest = z.infer<typeof sessionUpdateSchema>;
+export const MESSAGE_MAX = 4_000;
+
+/** `GET /api/chat/sessions?archived=true` lists archived chats (F2). */
+export const sessionsQuerySchema = z
+  .object({ archived: z.enum(["true", "false"]).optional() })
+  .strict();
+
+export const sendMessageSchema = z
+  .object({
+    content: z
+      .string()
+      .trim()
+      .min(1, "Write a message.")
+      .max(MESSAGE_MAX, "Keep it under 4,000 characters."),
+  })
+  .strict();
+
+export type SessionCreateInput = z.infer<typeof sessionCreateSchema>;
+export type SessionUpdateInput = z.infer<typeof sessionUpdateSchema>;
