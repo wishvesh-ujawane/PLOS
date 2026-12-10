@@ -317,6 +317,26 @@ describe("password reset and change (#11–#14)", () => {
     expect(again.status).toBe(422);
   });
 
+  it("a reset or a password change voids every other reset link already emailed", async () => {
+    await forgot(OWNER.email);
+    const first = tokenFromEmail();
+    await forgot(OWNER.email);
+    const second = tokenFromEmail();
+    expect((await reset(second, "a-brand-new-passphrase")).status).toBe(200);
+    expect((await reset(first, "attacker-passphrase-1")).status).toBe(422);
+
+    await forgot(OWNER.email);
+    const pending = tokenFromEmail();
+    const session = await signIn({ ...OWNER, password: "a-brand-new-passphrase" });
+    const change = await call(passwordRoute as Handler, "/api/me/password", {
+      body: { currentPassword: "a-brand-new-passphrase", newPassword: "yet-another-passphrase" },
+      token: session.token,
+    });
+    expect(change.status).toBe(200);
+    expect((await reset(pending, "attacker-passphrase-2")).status).toBe(422);
+    expect((await signIn({ ...OWNER, password: "yet-another-passphrase" })).status).toBe(200);
+  });
+
   it("#13 rejects expired, used and made-up tokens without changing anything", async () => {
     await forgot(OWNER.email);
     const token = tokenFromEmail();

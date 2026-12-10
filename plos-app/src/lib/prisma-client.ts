@@ -23,18 +23,25 @@ const PRISMA_ONLY_PARAMS = [
  * - `sslmode=require` keeps Prisma 6's meaning: encrypted, certificate not
  *   verified (Supabase's CA isn't in Node's trust store). Use
  *   `sslmode=verify-full` with `NODE_EXTRA_CA_CERTS` for full verification.
+ * - `channel_binding=require|prefer` turns on SCRAM-SHA-256-PLUS, which ties the
+ *   login to this TLS connection, so a man in the middle can't relay it.
+ *   `pg` ignores the URL parameter on its own (Neon URLs carry it).
  */
 export function poolConfig(connectionString: string): PoolConfig {
   const url = new URL(connectionString);
   const limit = Number(url.searchParams.get("connection_limit"));
   const sslmode = url.searchParams.get("sslmode");
-  for (const name of [...PRISMA_ONLY_PARAMS, "sslmode"]) url.searchParams.delete(name);
+  const channelBinding = url.searchParams.get("channel_binding");
+  for (const name of [...PRISMA_ONLY_PARAMS, "sslmode", "channel_binding"]) {
+    url.searchParams.delete(name);
+  }
 
   let ssl: PoolConfig["ssl"];
   if (sslmode === "verify-full" || sslmode === "verify-ca") ssl = { rejectUnauthorized: true };
   else if (sslmode === "require" || sslmode === "prefer" || sslmode === "no-verify") {
     ssl = { rejectUnauthorized: false };
   } else if (sslmode === "disable") ssl = false;
+  const bind = Boolean(ssl) && (channelBinding === "require" || channelBinding === "prefer");
 
   return {
     connectionString: url.toString(),
@@ -43,6 +50,7 @@ export function poolConfig(connectionString: string): PoolConfig {
     connectionTimeoutMillis: 5_000,
     idleTimeoutMillis: 10_000,
     ...(ssl === undefined ? {} : { ssl }),
+    ...(bind ? { enableChannelBinding: true } : {}),
   };
 }
 

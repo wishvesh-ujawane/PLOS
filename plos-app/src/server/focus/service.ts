@@ -151,6 +151,10 @@ async function checkImage(userId: string, path: string): Promise<void> {
     await removeObjects([path]);
     throw new AppError("UNSUPPORTED_MEDIA_TYPE", "Use a JPEG, PNG or WebP image.");
   }
+  if (type === "too_large") {
+    await removeObjects([path]);
+    throw new AppError("PAYLOAD_TOO_LARGE", "Use an image of 5 MB or less.");
+  }
 }
 
 export async function createVision(userId: string, input: VisionCreateInput): Promise<VisionDto> {

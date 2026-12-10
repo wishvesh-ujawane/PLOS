@@ -35,7 +35,8 @@ export function contentSecurityPolicy(nonce: string, https: boolean): string {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob:${storageHost ? ` ${storageHost}` : ""}`,
     "font-src 'self' data:",
-    "connect-src 'self'",
+    // The browser PUTs vision images straight to a 60 s signed Storage URL (API §10.4).
+    `connect-src 'self'${storageHost ? ` ${storageHost}` : ""}`,
     "manifest-src 'self'",
     "worker-src 'self'",
     "object-src 'none'",

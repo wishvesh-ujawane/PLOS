@@ -28,4 +28,14 @@ describe("poolConfig", () => {
     });
     expect(poolConfig("postgresql://h/db?sslmode=disable").ssl).toBe(false);
   });
+
+  it("honours channel_binding (pg ignores it in the URL), only over TLS", () => {
+    const neon = poolConfig("postgresql://h/db?sslmode=require&channel_binding=require");
+    expect(neon.enableChannelBinding).toBe(true);
+    expect(neon.connectionString).toBe("postgresql://h/db");
+    expect(poolConfig("postgresql://h/db?sslmode=require").enableChannelBinding).toBeUndefined();
+    expect(
+      poolConfig("postgresql://h/db?sslmode=disable&channel_binding=require").enableChannelBinding,
+    ).toBeUndefined();
+  });
 });

@@ -1,5 +1,6 @@
 import { getRouteSession } from "@/server/auth/require";
 import { NextResponse } from "next/server";
+import { logger } from "@/lib/logger";
 
 export class HttpError extends Error {
   constructor(
@@ -20,19 +21,6 @@ export async function requireUserId(): Promise<string> {
   return session.user.id;
 }
 
-/** Wraps an async route handler with auth + error → JSON conversion. */
-export function withApi<T>(handler: (userId: string) => Promise<T>) {
-  return async () => {
-    try {
-      const userId = await requireUserId();
-      const data = await handler(userId);
-      return NextResponse.json(data);
-    } catch (err) {
-      return toErrorResponse(err);
-    }
-  };
-}
-
 export function toErrorResponse(err: unknown) {
   if (err instanceof HttpError) {
     return NextResponse.json({ error: err.message }, { status: err.status });
@@ -49,6 +37,11 @@ export function toErrorResponse(err: unknown) {
       .join("; ");
     return NextResponse.json({ error: `Validation failed — ${summary}`, issues }, { status: 422 });
   }
-  console.error("[api]", err);
+  // Name and Prisma code only: driver messages can echo the user's input (ARCHITECTURE §13).
+  const code = err && typeof err === "object" && "code" in err ? String(err.code) : undefined;
+  logger.error("api_v1_failed", {
+    outcome: err instanceof Error ? err.name : typeof err,
+    ...(code ? { errorCode: code } : {}),
+  });
   return NextResponse.json({ error: "Internal error" }, { status: 500 });
 }

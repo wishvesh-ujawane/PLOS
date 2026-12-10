@@ -232,6 +232,10 @@ export async function resetPassword(
       data: { usedAt: now },
     });
     if (claimed.count !== 1) throw expired();
+    // Any other link already emailed stops working too.
+    await tx.passwordResetToken.deleteMany({
+      where: { userId: tokenRow.userId, id: { not: tokenRow.id } },
+    });
     await tx.session.deleteMany({ where: { userId: tokenRow.userId } });
     return tx.user.update({
       where: { id: tokenRow.userId },
@@ -261,9 +265,13 @@ export async function changePassword(
     });
   }
   assertPassword(input.newPassword, user.email, "newPassword");
-  await prisma.user.update({
-    where: { id: userId },
-    data: { passwordHash: await hashPassword(input.newPassword) },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await hashPassword(input.newPassword) },
+    }),
+    // A reset link emailed before the change must not undo it.
+    prisma.passwordResetToken.deleteMany({ where: { userId } }),
+  ]);
   await deleteUserSessions(userId, currentSessionId);
 }

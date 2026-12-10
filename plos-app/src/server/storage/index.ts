@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { SNIFF_BYTES, sniffImageType, type ImageType } from "./sniff";
+import { MAX_IMAGE_BYTES, SNIFF_BYTES, sniffImageType, type ImageType } from "./sniff";
 
 /**
  * Supabase Storage over its REST API (API §10.4, ARCHITECTURE §6.4), with
@@ -92,9 +92,12 @@ export async function signRead(path: string): Promise<string | null> {
 
 /**
  * The stored object's real type from its first bytes; null if it doesn't
- * exist. Used before a path is saved on a record.
+ * exist. Used before a path is saved on a record. The signed upload URL can't
+ * cap the size, so the stored size is checked here too (API §4: images ≤ 5 MB).
  */
-export async function inspectImage(path: string): Promise<ImageType | "other" | null> {
+export async function inspectImage(
+  path: string,
+): Promise<ImageType | "other" | "too_large" | null> {
   const c = config();
   const res = await call(
     `/object/authenticated/${c.bucket}/${encodePath(path)}`,
@@ -103,6 +106,11 @@ export async function inspectImage(path: string): Promise<ImageType | "other" | 
   );
   if (res.status === 400 || res.status === 404) return null;
   if (!res.ok) failed(res, "inspect");
+  // "bytes 0-15/123456" for a ranged reply; the whole body's length otherwise.
+  const total = Number(
+    res.headers.get("content-range")?.split("/")[1] ?? res.headers.get("content-length"),
+  );
+  if (Number.isFinite(total) && total > MAX_IMAGE_BYTES) return "too_large";
   const bytes = new Uint8Array(await res.arrayBuffer()).slice(0, SNIFF_BYTES);
   return sniffImageType(bytes) ?? "other";
 }

@@ -13,7 +13,7 @@ import { runNudgeDetectors } from "@/server/nudges/service";
 
 /** IMPLEMENTATION-PLAN 6.7: 90-day focus, vision board and signed uploads (API §7.4). */
 const storage = vi.hoisted(() => ({
-  objects: new Map<string, "image/png" | "other">(),
+  objects: new Map<string, "image/png" | "other" | "too_large">(),
   removed: [] as string[],
 }));
 
@@ -340,6 +340,19 @@ describe("vision images", () => {
       ).status,
     ).toBe(415);
     expect(storage.removed).toEqual([path]);
+
+    // Bigger than declared when signing (the signed URL can't cap it): rejected and removed.
+    const { path: big } = (await sign({ contentType: "image/png", sizeBytes: 1000 })).json.data;
+    storage.objects.set(big, "too_large");
+    expect(
+      (
+        await call(visionsPost, "/api/visions", {
+          method: "POST",
+          body: { title: "x", imagePath: big },
+        })
+      ).status,
+    ).toBe(413);
+    expect(storage.removed).toContain(big);
 
     storage.objects.set(path, "image/png");
     const v = await addVision({ title: "Car", imagePath: path });
