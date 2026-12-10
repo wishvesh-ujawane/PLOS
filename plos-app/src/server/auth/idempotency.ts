@@ -28,8 +28,9 @@ function hashBody(body: unknown): string {
 }
 
 /**
- * Returns the stored response for a repeated key with the same body, `null` for a
- * new (or expired) key, and throws `CONFLICT` when the key was used with another body.
+ * Returns the stored response for a repeated key with the same request, `null` for a
+ * new (or expired) key, and throws `CONFLICT` when the key was used with another
+ * request. `defineRoute` passes the method, path and body, so keys are route-scoped.
  */
 export async function replayIdempotent(
   userId: string,

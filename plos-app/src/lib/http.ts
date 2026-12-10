@@ -339,12 +339,14 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         await consumeRateLimit(rule);
       }
 
-      // 4. Repeat-safe creates
+      // 4. Repeat-safe creates. The key is fingerprinted with the route, so reusing
+      // it on another endpoint is a CONFLICT rather than a replay of that response.
       const idempotencyKey =
         options.idempotent && userId ? req.headers.get("idempotency-key") : null;
       const rawBody = options.body ? await readJson(req) : undefined;
+      const fingerprint = { route: `${req.method} ${req.nextUrl.pathname}`, body: rawBody };
       if (idempotencyKey && userId) {
-        const replay = await replayIdempotent(userId, idempotencyKey, rawBody);
+        const replay = await replayIdempotent(userId, idempotencyKey, fingerprint);
         if (replay) {
           status = replay.status;
           return finalize(
@@ -390,7 +392,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
           : { ok: true as const, data: result ?? null };
 
       if (idempotencyKey && userId) {
-        await storeIdempotent(userId, idempotencyKey, rawBody, status, envelope);
+        await storeIdempotent(userId, idempotencyKey, fingerprint, status, envelope);
       }
       return finalize(NextResponse.json(envelope, { status }), requestId, cookies);
     } catch (err) {

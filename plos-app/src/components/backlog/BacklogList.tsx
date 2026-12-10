@@ -79,7 +79,7 @@ export function BacklogList() {
     q: q.trim() || undefined,
   });
 
-  const all = items ?? [];
+  const all = React.useMemo(() => items ?? [], [items]);
   const counts = React.useMemo(() => {
     const c: Record<BacklogStatus, number> = {
       NEW: 0,

@@ -170,7 +170,10 @@ describe("defineRoute", () => {
     expect(storeIdempotent).not.toHaveBeenCalled();
 
     await create(request("POST", { body: { title: "y" }, headers }));
-    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", { title: "y" }, 201, {
+    // The key is fingerprinted with its route, so it can't replay another endpoint's response.
+    const fingerprint = { route: "POST /api/things", body: { title: "y" } };
+    expect(replayIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
+    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", fingerprint, 201, {
       ok: true,
       data: { title: "y", userId: "user-1" },
     });

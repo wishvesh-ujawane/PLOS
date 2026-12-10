@@ -1,8 +1,12 @@
+import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { POST as projectsPost } from "@/app/api/projects/route";
+import { POST as tasksPost } from "@/app/api/tasks/route";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit, rateLimitKey, releaseRateLimit } from "@/server/auth/rate-limit";
+import { createSession } from "@/server/auth/session";
 
 /** IMPLEMENTATION-PLAN 2.6: fixed-window limits and repeat-safe creates. */
 const USER_ID = "it-platform-user";
@@ -113,5 +117,33 @@ describe("idempotency keys", () => {
     const fk = await prisma.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM pg_constraint WHERE conname = 'idempotency_keys_user_id_fkey' AND confdeltype = 'c'`;
     expect(Number(fk[0]?.n)).toBe(1);
+  });
+
+  it("scopes a key to its route: a retry replays, another endpoint gets CONFLICT", async () => {
+    const token = (await createSession(USER_ID, "vitest")).token;
+    const post = (handler: typeof tasksPost, path: string) =>
+      handler(
+        new NextRequest(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:3000",
+            cookie: `plos_session=${token}`,
+            "content-type": "application/json",
+            "idempotency-key": "same-key",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+
+    const first = await post(tasksPost, "/api/tasks");
+    const retry = await post(tasksPost, "/api/tasks");
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(201);
+    expect(await retry.json()).toEqual(await first.json());
+    expect(await prisma.task.count({ where: { userId: USER_ID } })).toBe(1);
+
+    const elsewhere = await post(projectsPost, "/api/projects");
+    expect(elsewhere.status).toBe(409);
+    expect(await prisma.project.count({ where: { userId: USER_ID } })).toBe(0);
   });
 });
