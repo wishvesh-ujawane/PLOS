@@ -138,12 +138,9 @@ jobs:
           DIRECT_URL: ${{ secrets.DIRECT_URL_STAGING }}
 
   e2e:
-    name: E2E (v1 baseline, informational)
+    name: E2E
     runs-on: ubuntu-latest
     needs: check
-    # v1 specs record the defect baseline (IMPLEMENTATION-PLAN 0.6). Each module's
-    # v2 spec becomes blocking when it replaces the v1 spec.
-    continue-on-error: true
     services:
       postgres:
         image: postgres:17
@@ -167,6 +164,9 @@ jobs:
       CRON_SECRET: ci-placeholder-cron-secret
       APP_SECRET: ci-placeholder-app-secret-0123456789abcdef
       ENABLE_DESIGN_PAGE: "1"
+      AI_PROVIDER: fake
+      # Placeholder public key (not a secret); the notifications spec mocks the push service.
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
     steps:
       - uses: actions/checkout@v4
 
@@ -192,3 +192,60 @@ jobs:
           name: playwright-report
           path: plos-app/playwright-report
           retention-days: 7
+
+  migrate-production:
+    name: Migrate production database
+    runs-on: ubuntu-latest
+    needs: [check, integration, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # ARCHITECTURE §16.2. Runs only after every check passes, and only after the owner
+    # approves the `production` environment (GitHub → Settings → Environments →
+    # production → Required reviewers). Skipped until the DIRECT_URL_PROD secret exists
+    # (Phase 14 go-live, RUNBOOK §5). Migrations are backward-compatible (ARCHITECTURE §6.2).
+    environment: production
+    env:
+      DIRECT_URL_PROD: ${{ secrets.DIRECT_URL_PROD }}
+    steps:
+      - name: Production secret not set, skipping
+        if: env.DIRECT_URL_PROD == ''
+        run: echo "DIRECT_URL_PROD is not configured; see docs/RUNBOOK.md §5."
+
+      - uses: actions/checkout@v4
+        if: env.DIRECT_URL_PROD != ''
+
+      - uses: actions/setup-node@v4
+        if: env.DIRECT_URL_PROD != ''
+        with:
+          node-version-file: plos-app/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-app/package-lock.json
+
+      - if: env.DIRECT_URL_PROD != ''
+        run: npm ci
+
+      - if: env.DIRECT_URL_PROD != ''
+        run: npx prisma generate
+
+      # Never touch a database this repo didn't create: the old v1 production database
+      # carries migrations that aren't in prisma/migrations, so stop before any change.
+      # (Prisma 7's `migrate status` no longer reports unknown migrations, hence the script.)
+      - name: Refuse a database with unknown migration history
+        if: env.DIRECT_URL_PROD != ''
+        run: npx tsx scripts/db/check-migration-history.ts
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
+
+      - name: prisma migrate deploy (production)
+        if: env.DIRECT_URL_PROD != ''
+        run: npx prisma migrate deploy
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
+
+      - name: Migration status is clean (production)
+        if: env.DIRECT_URL_PROD != ''
+        run: npx prisma migrate status
+        env:
+          DATABASE_URL: ${{ secrets.DIRECT_URL_PROD }}
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
