@@ -177,6 +177,21 @@ describe("fill: where a task belongs", () => {
     expect(out.unplaced).toEqual(["w"]);
   });
 
+  it("stays inside waking hours", () => {
+    const out = fillDay(routine, [{ id: "late", title: "Read notes", minutes: 60 }], {
+      fromMin: 1200,
+      awake: { startMin: 480, endMin: 1290 },
+    });
+    // 8–9:30 PM is free, but quiet hours start at 9:30 PM, so the hour won't fit after 8:30 PM.
+    expect(placedAt(out)).toEqual([["late", 1200, null, "FLEX", "Fits in a free gap"]]);
+    expect(
+      fillDay(routine, [{ id: "late", title: "Read notes", minutes: 60 }], {
+        fromMin: 1240,
+        awake: { startMin: 480, endMin: 1290 },
+      }).unplaced,
+    ).toEqual(["late"]);
+  });
+
   it("keeps personal tasks out of work time; others may still use it", () => {
     const day = [routine[0]!, block("work", 720, 1200, { kind: "DEEP_WORK" }), routine[4]!];
     const out = fillDay(

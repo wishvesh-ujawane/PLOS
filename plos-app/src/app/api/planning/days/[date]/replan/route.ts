@@ -3,8 +3,8 @@ import { defineRoute } from "@/lib/http";
 import { dateParamsSchema } from "@/lib/validations/planning";
 import { replanProposal } from "@/server/planning/ai";
 
-/** AI calls can take up to a minute (ARCHITECTURE §9.2, large model). */
-export const maxDuration = 90;
+/** AI calls can take up to a minute each, with one retry for invalid output (ARCHITECTURE §9.2). */
+export const maxDuration = 150;
 
 /** POST /api/planning/days/:date/replan: AI proposal; 409 with overlaps; rule fill if the AI is down. */
 export const POST = defineRoute(

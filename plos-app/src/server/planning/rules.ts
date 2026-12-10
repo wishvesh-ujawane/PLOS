@@ -1,4 +1,5 @@
 import {
+  DAY_MINUTES,
   findOverlaps,
   pickSlot,
   taskHints,
@@ -123,6 +124,9 @@ export interface FillTask {
   minutes: number | null;
   /** The task's pillar key ("HEALTH"…), used to keep personal tasks out of work time. */
   pillarKey?: string | null;
+  /** For the AI re-plan, so it can weigh what matters most. */
+  priority?: string;
+  dueDate?: string | null;
 }
 
 export interface PlacementChange {
@@ -151,9 +155,16 @@ export interface FillResult {
 export function fillDay(
   blocks: readonly PlanBlock[],
   tasks: readonly FillTask[],
-  options: { fromMin?: number } = {},
+  options: { fromMin?: number; awake?: { startMin: number; endMin: number } } = {},
 ): FillResult {
-  const slots = taskSlots(blocks, options.fromMin ?? 0);
+  const awake = options.awake ?? { startMin: 0, endMin: DAY_MINUTES };
+  const slots = taskSlots(blocks, options.fromMin ?? 0)
+    .map((s) => ({
+      ...s,
+      startMin: Math.max(s.startMin, awake.startMin),
+      endMin: Math.min(s.endMin, awake.endMin),
+    }))
+    .filter((s) => s.startMin < s.endMin);
   const changes: PlacementChange[] = [];
   const unplaced: string[] = [];
   for (const task of tasks) {

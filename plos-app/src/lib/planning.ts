@@ -278,6 +278,41 @@ const KIND_TIME: Partial<Record<BlockKind, string>> = {
 };
 
 /**
+ * Whether a task may sit at this time in this kind of block (null: a free gap):
+ * inside the part of the day its title names; a block of its own kind always;
+ * otherwise only focus blocks, and for personal tasks only flex time.
+ */
+export function placementAllowed(
+  hints: TaskHints,
+  containerKind: BlockKind | null,
+  startMin: number,
+  endMin: number,
+): boolean {
+  if (hints.dayPart) {
+    const part = DAY_PARTS[hints.dayPart];
+    if (startMin < part.startMin || endMin > part.endMin) return false;
+  }
+  if (containerKind === null || containerKind === hints.kind) return true;
+  if (!CONTAINER_KINDS.includes(containerKind)) return false;
+  return !hints.personal || containerKind === "FLEX";
+}
+
+/**
+ * The owner's waking hours for a day: from the day's first block (the morning
+ * ritual starts at wake-up) or the end of quiet hours, whichever is later,
+ * to the start of quiet hours (midnight when quiet hours start after it).
+ */
+export function awakeWindow(
+  blocks: ReadonlyArray<{ startMin: number }>,
+  quiet: { startMin: number; endMin: number },
+): { startMin: number; endMin: number } {
+  const wraps = quiet.startMin > quiet.endMin; // e.g. 11:30 PM–7:00 AM
+  const quietEnd = quiet.startMin !== quiet.endMin ? quiet.endMin : 0;
+  const first = blocks.length > 0 ? Math.min(...blocks.map((b) => b.startMin)) : quietEnd;
+  return { startMin: Math.max(first, quietEnd), endMin: wraps ? quiet.startMin : DAY_MINUTES };
+}
+
+/**
  * The best slot for one task: the earliest block of its own kind (the time
  * you set for exercise), else the earliest free time it may use. A part of
  * the day in the title limits the search to it; personal tasks stay in free
@@ -290,12 +325,9 @@ export function pickSlot(
 ): { startMin: number; slot: Slot; reason: string } | null {
   const part = hints.dayPart ? DAY_PARTS[hints.dayPart] : null;
   const sameKind = (s: Slot) => hints.kind !== null && s.kind === hints.kind;
-  const allowed = (s: Slot) => {
-    if (sameKind(s)) return true;
-    if (s.kind && !CONTAINER_KINDS.includes(s.kind)) return false;
-    if (hints.personal) return s.kind === null || s.kind === "FLEX";
-    return true;
-  };
+  // The part of the day is handled by `startIn`, which clips the slot to it.
+  const anyTime = { ...hints, dayPart: null };
+  const allowed = (s: Slot) => placementAllowed(anyTime, s.kind, s.startMin, s.endMin);
   const startIn = (s: Slot) => {
     const startMin = roundUp(Math.max(s.startMin, part?.startMin ?? 0));
     const endMin = Math.min(s.endMin, part?.endMin ?? DAY_MINUTES);
