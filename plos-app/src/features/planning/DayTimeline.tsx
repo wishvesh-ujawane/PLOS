@@ -71,11 +71,9 @@ export function DayTimeline({
   const inside = (id: string) =>
     blocks.filter((b) => b.containerId === id).sort((a, b) => a.startMin - b.startMin);
   const loose = proposals.filter((p) => !p.containerId);
-  const start = Math.min(
-    TIMELINE_START,
-    ...top.map((b) => b.startMin),
-    ...loose.map((p) => p.startMin),
-  );
+  // The day starts at its first block; 6:00 AM only for an empty day.
+  const starts = [...top.map((b) => b.startMin), ...loose.map((p) => p.startMin)];
+  const start = starts.length > 0 ? Math.min(...starts) : TIMELINE_START;
   const startHour = Math.floor(start / 60) * 60;
   const span = TIMELINE_END - startHour;
   const lanes = assignLanes(top);

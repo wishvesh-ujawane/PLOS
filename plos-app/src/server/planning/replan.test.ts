@@ -136,4 +136,37 @@ describe("validateReplan", () => {
       ),
     ).toHaveLength(1);
   });
+
+  it("keeps everything inside waking hours", () => {
+    const awake = { startMin: 8 * 60, endMin: 23 * 60 + 30 };
+    expect(
+      validateReplan(
+        day,
+        tasks,
+        [
+          move("walk", "06:30", "07:30"),
+          place("t1", "23:15"),
+          place("t2", "07:30"),
+          place("t2", "16:00"),
+        ],
+        { fromMin: 0, awake },
+      ),
+    ).toEqual([expect.objectContaining({ type: "place", taskId: "t2", startMin: 960 })]);
+  });
+
+  it("applies the placement rules to the AI's choices", () => {
+    const workout = { id: "w", title: "Morning workout", minutes: 30 };
+    const call = { id: "c", title: "Call parents", minutes: 15, pillarKey: "RELATIONSHIPS" };
+    expect(
+      validateReplan(
+        day,
+        [workout, call],
+        [place("w", "16:00"), place("c", "09:00"), place("w", "08:00"), place("c", "16:00")],
+        { fromMin: 0 },
+      ),
+    ).toEqual([
+      expect.objectContaining({ taskId: "w", startMin: 480, kind: "EXERCISE" }),
+      expect.objectContaining({ taskId: "c", startMin: 960, containerId: null }),
+    ]);
+  });
 });

@@ -4,6 +4,8 @@ import {
   findOverlaps,
   SLOT_STEP,
   canMove,
+  placementAllowed,
+  taskHints,
   taskMinutes,
   validRange,
   type BlockKind,
@@ -15,7 +17,8 @@ import type { FillTask, PlacementChange } from "./rules";
  * AI re-plan validation (FR-PLN-04, FR-PLN-06; IMPLEMENTATION-PLAN 10.7). Pure:
  * the model proposes moves and placements; only the ones that keep the day
  * valid survive. Locked, fixed and finished blocks never move; nothing is put
- * before `fromMin`; nothing may overlap (a task inside a focus block is fine).
+ * before `fromMin` or outside the owner's waking hours; nothing may overlap (a
+ * task inside a focus block is fine); placements follow `placementAllowed`.
  */
 export const MAX_REPLAN_CHANGES = 12;
 
@@ -61,7 +64,7 @@ export function validateReplan(
   blocks: readonly ReplanBlock[],
   tasks: readonly FillTask[],
   proposed: readonly AiReplanChange[],
-  options: { fromMin: number },
+  options: { fromMin: number; awake?: { startMin: number; endMin: number } },
 ): ReplanChange[] {
   const plan: PlanBlock[] = blocks.map((b) => ({ ...b }));
   const byId = new Map(blocks.map((b) => [b.id, b]));
@@ -69,6 +72,8 @@ export function validateReplan(
   const moved = new Set<string>();
   const placed = new Set<string>();
   const out: ReplanChange[] = [];
+  const awake = options.awake ?? { startMin: 0, endMin: DAY_MINUTES };
+  const whileAwake = (start: number, end: number) => start >= awake.startMin && end <= awake.endMin;
 
   // Moves first, so placements see the day as it will be.
   const ordered = [...proposed].sort(
@@ -81,7 +86,8 @@ export function validateReplan(
     if (startMin === null || startMin < options.fromMin) continue;
 
     if (change.type === "move") {
-      if (endMin === null || !validRange(startMin, endMin)) continue;
+      if (endMin === null || !validRange(startMin, endMin) || !whileAwake(startMin, endMin))
+        continue;
       const block = change.blockId ? byId.get(change.blockId) : undefined;
       if (!block || moved.has(block.id) || block.done || !canMove(block, "ai")) continue;
       if (block.startMin < options.fromMin) continue; // Already started: leave it.
@@ -114,19 +120,26 @@ export function validateReplan(
     if (!task || placed.has(task.id)) continue;
     // The task keeps its own length; the model only chooses where it starts.
     const end = startMin + taskMinutes(task.minutes);
+    // A workout may sit in the Exercise block (same kind); otherwise it's a free-time block.
+    const hints = taskHints(task.title, task.pillarKey ?? null);
+    const ownKind = hints.kind ?? "FLEX";
     const probe: PlanBlock = {
       id: `__task_${task.id}`,
       startMin,
       endMin: end,
-      kind: "FLEX",
+      kind: ownKind,
       movable: true,
       locked: false,
       done: false,
       taskId: task.id,
     };
-    if (!validRange(startMin, end) || findOverlaps([...plan, probe]).has(probe.id)) continue;
+    if (!validRange(startMin, end) || !whileAwake(startMin, end)) continue;
+    if (findOverlaps([...plan, probe]).has(probe.id)) continue;
     const containerId = containerOf(probe, plan);
-    const kind = containerId ? (byId.get(containerId)?.kind ?? "FLEX") : "FLEX";
+    const containerKind = containerId ? (byId.get(containerId)?.kind ?? null) : null;
+    // The same rules as the rule-based fill: part of the day, personal tasks out of work time.
+    if (!placementAllowed(hints, containerKind, startMin, end)) continue;
+    const kind = containerKind ?? ownKind;
     plan.push({ ...probe, kind });
     placed.add(task.id);
     out.push({

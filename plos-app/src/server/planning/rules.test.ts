@@ -147,6 +147,68 @@ describe("fill (FR-PLN-06, FR-PLN-10)", () => {
   });
 });
 
+describe("fill: where a task belongs", () => {
+  // Wake at 8, work 12–8 PM, exercise 5–6 PM inside it, side project 10–11:30 PM.
+  const routine = [
+    block("ritual", 480, 525, { kind: "RITUAL", movable: false }),
+    block("work", 720, 1020, { kind: "DEEP_WORK" }),
+    block("gym", 1020, 1080, { kind: "EXERCISE" }),
+    block("work2", 1080, 1200, { kind: "DEEP_WORK" }),
+    block("side", 1320, 1410, { kind: "DEEP_WORK" }),
+  ];
+  const placedAt = (out: ReturnType<typeof fillDay>) =>
+    out.changes.map((c) => [c.taskId, c.startMin, c.containerId, c.kind, c.reason]);
+
+  it("puts a workout in the exercise block, where it doesn't count as an overlap", () => {
+    const out = fillDay(routine, [{ id: "w", title: "Workout", minutes: 45 }]);
+    expect(placedAt(out)).toEqual([["w", 1020, "gym", "EXERCISE", "In your exercise time"]]);
+    expect(placementFits(out.changes[0]!, routine)).toBe(true);
+  });
+
+  it("keeps a morning task in the morning, outside focus blocks", () => {
+    const out = fillDay(routine, [{ id: "w", title: "Morning workout", minutes: 30 }]);
+    expect(placedAt(out)).toEqual([["w", 525, null, "EXERCISE", "Morning, as the task says"]]);
+  });
+
+  it("leaves a task unplaced when its part of the day has no room", () => {
+    const out = fillDay(routine, [{ id: "w", title: "Morning walk", minutes: 30 }], {
+      fromMin: 700,
+    });
+    expect(out.unplaced).toEqual(["w"]);
+  });
+
+  it("stays inside waking hours", () => {
+    const out = fillDay(routine, [{ id: "late", title: "Read notes", minutes: 60 }], {
+      fromMin: 1200,
+      awake: { startMin: 480, endMin: 1290 },
+    });
+    // 8–9:30 PM is free, but quiet hours start at 9:30 PM, so the hour won't fit after 8:30 PM.
+    expect(placedAt(out)).toEqual([["late", 1200, null, "FLEX", "Fits in a free gap"]]);
+    expect(
+      fillDay(routine, [{ id: "late", title: "Read notes", minutes: 60 }], {
+        fromMin: 1240,
+        awake: { startMin: 480, endMin: 1290 },
+      }).unplaced,
+    ).toEqual(["late"]);
+  });
+
+  it("keeps personal tasks out of work time; others may still use it", () => {
+    const day = [routine[0]!, block("work", 720, 1200, { kind: "DEEP_WORK" }), routine[4]!];
+    const out = fillDay(
+      day,
+      [
+        { id: "call", title: "Call parents", minutes: 20, pillarKey: "RELATIONSHIPS" },
+        { id: "deck", title: "Client deck", minutes: 30, pillarKey: "CAREER" },
+      ],
+      { fromMin: 720 },
+    );
+    expect(placedAt(out)).toEqual([
+      ["call", 1200, null, "FLEX", "Free time outside work hours"],
+      ["deck", 720, "work", "DEEP_WORK", "Fits in your focus time"],
+    ]);
+  });
+});
+
 describe("applying a placement later", () => {
   const change: PlacementChange = {
     changeId: "c1",

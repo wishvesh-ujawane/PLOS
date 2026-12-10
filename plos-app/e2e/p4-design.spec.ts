@@ -84,6 +84,8 @@ test.describe("Design system page @mobile", () => {
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
+    // Opening with Enter focuses the first item; ArrowDown pressed before that is swallowed by the trigger.
+    await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeFocused();
     await page.keyboard.press("Escape");

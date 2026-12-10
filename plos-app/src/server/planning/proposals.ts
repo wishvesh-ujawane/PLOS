@@ -1,12 +1,13 @@
 import "server-only";
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { istDayRange, istMinutes, toDbDate, todayIst } from "@/lib/dates";
+import { fromDbDate, istDayRange, istMinutes, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import {
   BLOCK_KINDS,
   DAY_MINUTES,
+  awakeWindow,
   findOverlaps,
   validRange,
   type BlockKind,
@@ -94,7 +95,7 @@ export function fromMinute(date: string, now: Date): number {
   return date === today ? istMinutes(now) : 0;
 }
 
-/** The day's blocks and the tasks a proposal may place (overlaps → 409 for a re-plan). */
+/** The day's blocks, the owner's waking hours and the tasks a proposal may place (overlaps → 409 for a re-plan). */
 export async function proposalInputs(
   userId: string,
   date: string,
@@ -106,9 +107,14 @@ export async function proposalInputs(
   if (options.rejectOverlaps && findOverlaps(plan).size > 0) {
     throw new AppError("CONFLICT", "Some blocks overlap. Sort them out before re-planning.");
   }
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { quietStartMin: true, quietEndMin: true },
+  });
+  const awake = awakeWindow(plan, { startMin: user.quietStartMin, endMin: user.quietEndMin });
   const scheduled = new Set(blocks.map((b) => b.taskId).filter((t): t is string => !!t));
   const tasks = await fillTasks(userId, date, scheduled, input);
-  return { blocks, plan, tasks };
+  return { blocks, plan, tasks, awake };
 }
 
 async function fillTasks(
@@ -117,14 +123,35 @@ async function fillTasks(
   scheduled: Set<string>,
   input: FillInput,
 ): Promise<FillTask[]> {
+  const pillars = await prisma.pillar.findMany({
+    where: { userId },
+    select: { id: true, key: true },
+  });
+  const keyOf = (pillarId: string | null) =>
+    (pillarId && pillars.find((p) => p.id === pillarId)?.key) || null;
   if (!input.tasks) {
     const tasks = await todayTasks(userId, date, { excludeIds: [...scheduled] });
-    return tasks.map((t) => ({ id: t.id, title: t.title, minutes: t.estimateMin }));
+    return tasks.map((t) => ({
+      id: t.id,
+      title: t.title,
+      minutes: t.estimateMin,
+      pillarKey: keyOf(t.pillarId),
+      priority: t.priority,
+      dueDate: t.dueDate,
+    }));
   }
   const ids = [...new Set(input.tasks.map((t) => t.taskId))];
   const rows = await prisma.task.findMany({
     where: { userId, id: { in: ids } },
-    select: { id: true, title: true, estimateMin: true, completedAt: true },
+    select: {
+      id: true,
+      title: true,
+      estimateMin: true,
+      completedAt: true,
+      pillarId: true,
+      priority: true,
+      dueDate: true,
+    },
   });
   if (rows.length !== ids.length)
     throw new AppError("NOT_FOUND", "Some of these tasks don't exist.");
@@ -134,7 +161,16 @@ async function fillTasks(
     const row = byId.get(t.taskId);
     if (!row || seen.has(row.id) || row.completedAt || scheduled.has(row.id)) return [];
     seen.add(row.id);
-    return [{ id: row.id, title: row.title, minutes: t.minutes ?? row.estimateMin }];
+    return [
+      {
+        id: row.id,
+        title: row.title,
+        minutes: t.minutes ?? row.estimateMin,
+        pillarKey: keyOf(row.pillarId),
+        priority: row.priority,
+        dueDate: row.dueDate ? fromDbDate(row.dueDate) : null,
+      },
+    ];
   });
 }
 
@@ -196,8 +232,13 @@ export async function storeProposal(
 }
 
 /** Pure wrapper: the rule-based fill as re-plan changes. */
-export function ruleFill(plan: PlanBlock[], tasks: FillTask[], fromMin: number) {
-  const result = fillDay(plan, tasks, { fromMin });
+export function ruleFill(
+  plan: PlanBlock[],
+  tasks: FillTask[],
+  fromMin: number,
+  awake?: { startMin: number; endMin: number },
+) {
+  const result = fillDay(plan, tasks, { fromMin, ...(awake ? { awake } : {}) });
   return {
     changes: result.changes.map((c): ReplanChange => ({ ...c, type: "place" })),
     unplaced: result.unplaced,
@@ -211,13 +252,15 @@ export async function fillProposal(
   input: FillInput,
   now = new Date(),
 ): Promise<ProposalDto> {
-  const { plan, tasks } = await proposalInputs(userId, date, input, { rejectOverlaps: false });
+  const { plan, tasks, awake } = await proposalInputs(userId, date, input, {
+    rejectOverlaps: false,
+  });
   return storeProposal(
     userId,
     date,
     "planning.fill",
     {
-      ...ruleFill(plan, tasks, fromMinute(date, now)),
+      ...ruleFill(plan, tasks, fromMinute(date, now), awake),
       aiStatus: "RULES",
       reason: "Rule-based fill",
     },

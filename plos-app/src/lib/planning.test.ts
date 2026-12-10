@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  awakeWindow,
   canMove,
   containerOf,
   findOverlaps,
@@ -120,6 +121,27 @@ describe("free time (FR-PLN-06)", () => {
 
   it("uses 6 AM to 10 PM on an empty day", () => {
     expect(freeSegments([])).toEqual([{ startMin: 360, endMin: 1320, containerId: null }]);
+  });
+});
+
+describe("waking hours", () => {
+  const quiet = { startMin: 23 * 60 + 30, endMin: 7 * 60 };
+
+  it("run from the first block (or the end of quiet hours) to the start of quiet hours", () => {
+    expect(awakeWindow([{ startMin: 480 }, { startMin: 720 }], quiet)).toEqual({
+      startMin: 480,
+      endMin: 1410,
+    });
+    // A day left over from an old 6 AM template still can't start before quiet hours end.
+    expect(awakeWindow([{ startMin: 360 }], quiet)).toEqual({ startMin: 420, endMin: 1410 });
+    expect(awakeWindow([], quiet)).toEqual({ startMin: 420, endMin: 1410 });
+  });
+
+  it("run to midnight when quiet hours start after it", () => {
+    expect(awakeWindow([{ startMin: 480 }], { startMin: 30, endMin: 420 })).toEqual({
+      startMin: 480,
+      endMin: 1440,
+    });
   });
 });
 

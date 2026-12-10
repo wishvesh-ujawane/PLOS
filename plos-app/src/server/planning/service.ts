@@ -6,7 +6,7 @@ import { AppError } from "@/lib/errors";
 import {
   containerOf,
   findOverlaps,
-  isContainer,
+  taskHints,
   validRange,
   workModeForDate,
   type BlockKind,
@@ -525,25 +525,26 @@ export async function scheduleTask(
   checkTimes(input.startMin, input.endMin);
   const task = await prisma.task.findFirst({
     where: { id: input.taskId, userId },
-    select: { id: true, title: true, completedAt: true },
+    select: { id: true, title: true, completedAt: true, pillar: { select: { key: true } } },
   });
   if (!task) throw new AppError("NOT_FOUND", "This task doesn't exist.");
   if (task.completedAt) invalid("taskId", "This task is already done.");
   await ensureDayCreated(userId, date);
   const rows = await dayBlocks(userId, date);
   const plan = rows.map(toPlanBlock);
+  const ownKind = taskHints(task.title, task.pillar?.key ?? null).kind ?? "FLEX";
   const probe: PlanBlock = {
     id: "__new__",
     startMin: input.startMin,
     endMin: input.endMin,
-    kind: "FLEX",
+    kind: ownKind,
     movable: true,
     locked: false,
     done: false,
     taskId: task.id,
   };
   const container = containerOf(probe, plan);
-  const kind = container ? plan.find((b) => b.id === container && isContainer(b))!.kind : "FLEX";
+  const kind = container ? (plan.find((b) => b.id === container)?.kind ?? ownKind) : ownKind;
   const block = await prisma.$transaction(async (tx) => {
     const created = await tx.timeBlock.create({
       data: {

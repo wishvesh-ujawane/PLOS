@@ -82,6 +82,20 @@ describe("routineChanges", () => {
     expect(routineChanges(ROUTINE, existing).map((c) => c.workMode)).toEqual(["WFH", "WFO"]);
   });
 
+  it("drops kept blocks that fall before wake-up or into quiet hours", () => {
+    const late = { ...ROUTINE, wakeMin: h(8, 45), workStartMin: h(12), workEndMin: h(18, 30) };
+    const [wfh] = routineChanges(late, {
+      ...existing,
+      WFH: [
+        block("workout", h(7), h(7, 45), "EXERCISE"),
+        block("breakfast", h(10), h(10, 30), "MEAL"),
+        block("dinner", h(19), h(20), "MEAL"),
+        block("tv", h(22, 30), h(23), "PERSONAL"),
+      ],
+    });
+    expect(wfh!.keepIds).toEqual(["breakfast", "dinner"]);
+  });
+
   it("adds a weekend side-project slot only when given", () => {
     const changes = routineChanges(
       { ...ROUTINE, sideProjectWeekend: { startMin: h(9), endMin: h(10) } },

@@ -20,7 +20,10 @@ import {
   DEFAULT_WINDOW,
   WORK_MODES,
   freeSegments,
+  pickSlot,
+  taskHints,
   taskMinutes,
+  taskSlots,
   type PlanBlock,
   type WorkMode,
 } from "@/lib/planning";
@@ -180,8 +183,8 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
   function suggestion(task: Task) {
     const minutes = taskMinutes(task.estimateMin);
     const from = date === today ? istMinutes() : 0;
-    const seg = freeSegments(plan, from).find((s) => s.endMin - s.startMin >= minutes);
-    return { startMin: seg?.startMin ?? DEFAULT_WINDOW.startMin, minutes };
+    const choice = pickSlot(taskSlots(plan, from), minutes, taskHints(task.title));
+    return { startMin: choice?.startMin ?? DEFAULT_WINDOW.startMin, minutes };
   }
 
   function renderMenu(b: TimelineBlock) {
