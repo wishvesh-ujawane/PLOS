@@ -29,6 +29,17 @@ test.describe("Settings: data, diagnostics, pillars", () => {
       await expect(page.getByRole("link", { name: link, exact: true })).toBeVisible();
     }
 
+    // Opening a sub-page in-app reuses the overview's cached /api/me; it must not crash.
+    await expect(page.getByRole("region", { name: "Account" }).getByText(/@/)).toBeVisible();
+    await page.getByRole("link", { name: "Profile & routine", exact: true }).click();
+    await expect(page.getByRole("region", { name: "Work week" }).getByRole("combobox")).toHaveCount(
+      7,
+    );
+    await page.getByRole("link", { name: "All settings" }).click();
+    await page.getByRole("link", { name: "Memory", exact: true }).click();
+    await expect(page.getByRole("switch", { name: "Let AI learn from journal" })).toBeVisible();
+    await page.goto("/settings");
+
     await page.getByRole("link", { name: "System health", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "System health" })).toBeVisible();
     const checks = page.getByRole("list", { name: "Health checks" });

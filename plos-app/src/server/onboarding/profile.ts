@@ -30,55 +30,68 @@ const MAX = { memories: 20, people: 20, keyDates: 20, goals: 10 } as const;
 const AI_PAUSED =
   "AI is paused, so the profile can't be read now. Try again later or skip this step.";
 
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const optional = <T extends z.ZodType>(schema: T) => schema.nullable().optional();
+// A long profile is the normal case: room for up to the MAX lists, as JSON.
+const MAX_OUTPUT_TOKENS = 6_000;
+
+const hhmm = z.preprocess(
+  (v) => (typeof v === "string" ? v.trim().replace(/^(\d):/, "0$1:") : v),
+  z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+);
+/** An optional field the model got wrong becomes null instead of failing the whole reply. */
+const optional = <T extends z.ZodType>(schema: T) => schema.nullable().optional().catch(null);
+/** Keeps the valid items, up to `max`: one bad or extra item doesn't fail the import. */
+const listOf = <T extends z.ZodType>(item: T, max: number) =>
+  z
+    .array(z.unknown())
+    .default([])
+    .catch([])
+    .transform((rows) =>
+      rows
+        .flatMap((row) => {
+          const parsed = item.safeParse(row);
+          return parsed.success ? [parsed.data as z.output<T>] : [];
+        })
+        .slice(0, max),
+    );
 const slot = z.object({ start: hhmm, end: hhmm });
 
-const outputSchema = z.object({
-  memories: z
-    .array(
-      z.object({
-        kind: z.enum(["FACT", "PREFERENCE", "CONTEXT", "GOAL"]),
-        pillar: optional(z.string()),
-        content: z.string().trim().min(3).max(300),
-        salience: optional(z.number().int().min(1).max(5)),
-      }),
-    )
-    .max(MAX.memories)
-    .default([]),
-  people: z
-    .array(
-      z.object({
-        name: z.string().trim().min(1).max(100),
-        relationship: optional(z.string().trim().max(60)),
-        city: optional(z.string().trim().max(60)),
-        notes: optional(z.string().trim().max(1000)),
-      }),
-    )
-    .max(MAX.people)
-    .default([]),
-  keyDates: z
-    .array(
-      z.object({
-        title: z.string().trim().min(1).max(120),
-        date: z.string().refine(isIsoDate),
-        repeatsYearly: optional(z.boolean()),
-        personName: optional(z.string().trim().min(1).max(100)),
-      }),
-    )
-    .max(MAX.keyDates)
-    .default([]),
-  goals: z
-    .array(
-      z.object({
-        title: z.string().trim().min(1).max(200),
-        description: optional(z.string().trim().max(2000)),
-        pillar: optional(z.string()),
-        targetDate: optional(z.string().refine(isIsoDate)),
-      }),
-    )
-    .max(MAX.goals)
-    .default([]),
+export const profileOutputSchema = z.object({
+  memories: listOf(
+    z.object({
+      kind: z.enum(["FACT", "PREFERENCE", "CONTEXT", "GOAL"]),
+      pillar: optional(z.string()),
+      content: z.string().trim().min(3).max(300),
+      salience: optional(z.number().int().min(1).max(5)),
+    }),
+    MAX.memories,
+  ),
+  people: listOf(
+    z.object({
+      name: z.string().trim().min(1).max(100),
+      relationship: optional(z.string().trim().max(60)),
+      city: optional(z.string().trim().max(60)),
+      notes: optional(z.string().trim().max(1000)),
+    }),
+    MAX.people,
+  ),
+  keyDates: listOf(
+    z.object({
+      title: z.string().trim().min(1).max(120),
+      date: z.string().refine(isIsoDate),
+      repeatsYearly: optional(z.boolean()),
+      personName: optional(z.string().trim().min(1).max(100)),
+    }),
+    MAX.keyDates,
+  ),
+  goals: listOf(
+    z.object({
+      title: z.string().trim().min(1).max(200),
+      description: optional(z.string().trim().max(2000)),
+      pillar: optional(z.string()),
+      targetDate: optional(z.string().refine(isIsoDate)),
+    }),
+    MAX.goals,
+  ),
   routine: optional(
     z.object({
       wake: optional(hhmm),
@@ -91,7 +104,7 @@ const outputSchema = z.object({
     }),
   ),
 });
-type Output = z.infer<typeof outputSchema>;
+type Output = z.infer<typeof profileOutputSchema>;
 
 const system = (
   today: string,
@@ -102,6 +115,7 @@ Extract only what the text states:
 - keyDates: birthdays, anniversaries and other yearly dates (title, date YYYY-MM-DD; use year 2000 when the year isn't given; personName when it belongs to someone in people).
 - goals: goals they want to reach (title, pillar, targetDate YYYY-MM-DD or null).
 - routine: wake time, work start/end, side-project slots (weekday, weekend) and quiet hours, as HH:MM in 24 hours; null when not stated.
+List at most ${MAX.memories} memories, ${MAX.people} people, ${MAX.keyDates} key dates and ${MAX.goals} goals, most important first. Keep notes and descriptions to one short sentence.
 Never invent anything. Leave out passwords, account numbers and ID numbers.
 Reply with JSON only: {"memories": [], "people": [], "keyDates": [], "goals": [], "routine": {}}.
 ${DATA_RULES}`;
@@ -144,7 +158,8 @@ async function readProfile(userId: string, markdown: string, now: Date): Promise
       feature: "profile_import",
       size: "large",
       userId,
-      schema: outputSchema,
+      schema: profileOutputSchema,
+      maxOutputTokens: MAX_OUTPUT_TOKENS,
       messages: [
         { role: "system", content: system(todayIst(now)) },
         { role: "user", content: dataSection("profile", markdown) },

@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/fetcher";
 import {
   Activity,
   BarChart3,
@@ -20,12 +19,14 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/field";
 import { SettingsGroup, SettingsRow } from "@/components/ui/settings-row";
+import { apiFetch, queryKeys } from "@/lib/query";
 import { useAppStore } from "@/store/useAppStore";
 
 export default function SettingsPage() {
+  // Same key and unwrapped shape as every other `/api/me` reader, so the shared cache entry stays consistent.
   const { data } = useQuery({
-    queryKey: ["me"],
-    queryFn: () => api<{ data: { user: { email: string } } }>("/api/me"),
+    queryKey: queryKeys.me(),
+    queryFn: () => apiFetch<{ user: { email: string } }>("/api/me"),
   });
   const shortcutsEnabled = useAppStore((s) => s.shortcutsEnabled);
   const setShortcutsEnabled = useAppStore((s) => s.setShortcutsEnabled);
@@ -132,7 +133,7 @@ export default function SettingsPage() {
                 <div className="min-w-0">
                   <p className="text-small text-ink-muted">Signed in as</p>
                   <p className="truncate text-body font-semibold">
-                    {data?.data.user.email ?? "Loading…"}
+                    {data?.user.email ?? "Loading…"}
                   </p>
                 </div>
               </div>
