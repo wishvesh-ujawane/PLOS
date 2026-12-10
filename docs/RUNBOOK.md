@@ -369,6 +369,77 @@ Practise this once before go-live, and again after big schema changes. Use a **n
 
 ---
 
+## 5. Production go-live (Phase 14)
+You do these steps in the Supabase, Vercel, GitHub and DNS websites. The agent prepares the code; it never touches production. **Do 14.5 (the stage rehearsal) first**, and keep the old v1 database read-only until you retire it.
+
+**What the code already does for production:**
+- Functions run in Mumbai (`bom1`, `plos-app/vercel.json`), next to the database. Stage got this too: before, every query crossed from the US to Mumbai.
+- The app refuses to start in production without `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, or with `AI_PROVIDER=fake` (`src/lib/env.ts`). Missing optional services (email, push, AI, storage) only turn their feature off; **Settings → System health** shows which.
+- CI job **Migrate production database** runs on every push to `main`, after all checks pass and after **you approve it**. It first refuses any database whose migration history isn't this repo's (such as the v1 database), then runs `prisma migrate deploy`.
+- `npm run smoke -- <address>` checks a deployment without signing in (§6).
+
+### 5.1 Production database (Supabase)
+Same as stage (2.2), with these differences:
+1. **Name** `plos-production`, **Region** Mumbai (`ap-south-1`). On the free plan you can have only 2 active projects; pause or delete one first if needed (never the v1 database before you retire it).
+2. Turn off the Data API (2.2 step 2).
+3. Save the **Transaction pooler** address with `?pgbouncer=true&connection_limit=1` (`DATABASE_URL`) and the **Session pooler** address (`DIRECT_URL`) in your password manager. Keep `sslmode=require` on both.
+
+### 5.2 Let GitHub create the tables (with your approval)
+1. GitHub → **Settings → Environments → New environment** → name `production`. Under **Deployment protection rules**, tick **Required reviewers** and add yourself. Optionally limit **Deployment branches** to `main`.
+2. In that environment (or as a repository secret), add `DIRECT_URL_PROD` = the **Session pooler** address.
+3. The next push to `main` (5.4) runs **Migrate production database**. It waits for you: open the run, click **Review deployments → Approve**.
+
+**Check:** the job shows "Empty database: every migration will be applied", then `prisma migrate deploy` lists every migration, and in Supabase **Table Editor** no table shows "RLS disabled".
+
+If the job says **"Refusing to migrate"**, `DIRECT_URL_PROD` points at the wrong database. Nothing was changed; fix the secret and re-run.
+
+### 5.3 Production settings (Vercel)
+1. **Settings → Environment Variables → Production only.** Add every variable in `plos-app/.env.production.hosted.example` with real values. Generate **new** `APP_SECRET` and `CRON_SECRET` (never stage's) and new VAPID keys if you want separate push keys.
+2. Delete leftover v1 variables from Production: `NEXTAUTH_*`, `AUTH_TRUST_HOST`, `RESET_SECRET`, `DEFAULT_AI_PROVIDER`, `AI_FALLBACK_CHAIN`, `GEMINI_*`, `OPENAI_*`, `ANTHROPIC_*`.
+3. Storage: create the private bucket `plos-private` in the production project (2.7 steps 1–3).
+4. **Settings → Functions:** if a Function Region is set there, make it **Mumbai (bom1)** to match `vercel.json`.
+5. **Settings → Git → Ignored Build Step:** remove the rule that skips production builds (B2). Do this only now, at go-live.
+
+### 5.4 Release
+1. Open a pull request from `stage` into `main`. Wait for every CI check to pass (lint, types, unit, integration, build, E2E).
+2. Merge it. CI runs again on `main` and waits for your approval of **Migrate production database** (5.2). Approve it.
+3. Vercel builds `main` and deploys it to production. If Vercel finishes before the migration, the site may show errors for a minute; approve the migration promptly.
+
+### 5.5 First checks and the rest of go-live
+1. Smoke check (§6). All checks must pass.
+2. Open the site: you see **Create account** (empty database). Create your account, then do the real onboarding (Life-Board backup, profile, Finance Clarity CSV, planner sync with a **new** production token, 2.8).
+3. Scheduler: section 3 in the production project, with the production address and `CRON_SECRET`.
+4. Reminders: 2.9 with the production values; set up your devices again.
+5. Backups: 4.1 production secrets and the `PROD_APP_URL` variable, then take the first backup (4.2).
+6. **Settings → System health:** every line is OK or explained.
+
+### 5.6 Domain cutover (`life.wishveshujawane.in`)
+1. Vercel → **Settings → Domains → Add** `life.wishveshujawane.in`; add the DNS record Vercel shows. Wait for the certificate (HTTPS) to be issued.
+2. Change `APP_URL` and `NEXT_PUBLIC_APP_URL` (Production) to `https://life.wishveshujawane.in` and redeploy (the public one is read at build time).
+3. Make `plos.cloud101.in` redirect permanently (Vercel domain setting **Redirect to** `life.wishveshujawane.in`, 308).
+4. Update the scheduler's `plos_tick_url` in the Supabase Vault, `PROD_APP_URL` in GitHub, and the PLOS address in the planner (its token keeps working).
+5. On each device, open **Settings → Notifications** and set it up again (push is tied to the site address).
+
+**Check:** `npm run smoke -- https://life.wishveshujawane.in` passes, the old address redirects, planner sync and a test push work.
+
+### 5.7 Roll back
+- **Code:** Vercel → **Deployments** → the previous production deployment → **Promote to Production**. Migrations are backward-compatible, so the previous build works with the newer database.
+- **Data:** restore a backup into a new project (4.3) and point the production variables at it.
+
+---
+
+## 6. Every production deploy
+1. Merge into `main` only through a pull request from `stage`, with all checks green.
+2. Approve **Migrate production database** when the run asks (only if the pull request has a migration it does work; otherwise it reports that everything is up to date).
+3. After Vercel says **Ready**, run from `C:\PLOS\plos-app` (on the office PC, prefix with `$env:NODE_USE_ENV_PROXY="1";`):
+   `npm run smoke -- https://<production address>`
+   Every line must say PASS. It doesn't sign in or change anything.
+4. Open the Board once and check that it loads with your data.
+
+If something fails: roll back (5.7) and tell the agent which check failed. Never paste secrets into the chat.
+
+---
+
 ## 7. Routine behaviour you might notice
 
 ### 7.1 Old chats are archived

@@ -54,13 +54,13 @@
 | Styling | **Tailwind CSS 4**, configured in CSS through the DESIGN.md design tokens | Tokens become CSS variables; dark by default, light when the owner picks it (`data-theme` set on the server, ADL #51) |
 | Accessible primitives | **Radix UI** (only: Dialog, Popover, DropdownMenu, Tabs, Tooltip) | Focus trapping, keyboard support and ARIA done correctly; unstyled, so DESIGN.md controls the look |
 | Server state (client) | **TanStack Query 5** | Already used; caching, instant updates with rollback, retries |
-| Forms | **React Hook Form + Zod 4** | Already used; the same Zod schemas validate on client and server |
+| Forms | **Controlled React state + Zod 4** | The same Zod schemas validate on client and server; field errors come back in the API envelope (`fields`). React Hook Form was dropped as unused (10 Dec 2026) |
 | Rich text | **Tiptap 3** (StarterKit) | Already used for the journal; stores JSON, never raw HTML |
-| Drag and drop | **dnd-kit** | Already used; needed for Planning and reordering (with keyboard alternatives, DESIGN §11.1) |
+| Reordering | **Move up / Move down buttons** | Keyboard-first (DESIGN §11.1); no drag-and-drop library (dnd-kit was dropped as unused, 10 Dec 2026) |
 | Command palette | **cmdk** | Already used |
 | Toasts | **sonner** | Already used; configured to DESIGN §8.14 |
 | Icons | **lucide-react** | DESIGN §5 |
-| Dates | **date-fns 4 + @date-fns/tz** | All business dates are calculated in Asia/Kolkata (PRD §9) |
+| Dates | **In-house helpers in `src/lib/dates.ts`** | All business dates are calculated in Asia/Kolkata (PRD §9). IST has a fixed +05:30 offset and no DST, so no time-zone library is needed (date-fns was dropped as unused, 10 Dec 2026) |
 | Charts | **Small in-house SVG components** (line, bar, stacked bar, sparkline) | DESIGN allows only 4 simple chart types; a chart library adds weight and styling we would fight |
 
 ### 2.2 Server and data
@@ -73,7 +73,7 @@
 | AI client | **openai** SDK pointed at the Portkey base URL | Same proven pattern as `InterviewPrep/src/server/ai/portkey.ts` |
 | Email | **resend** SDK | Already used |
 | Push | **web-push** (VAPID) | The standard, minimal Web Push library |
-| Storage | **@supabase/supabase-js** (server-side only, Storage API only) | Signed upload/download URLs; never shipped to the browser |
+| Storage | **Supabase Storage REST API via `fetch`** (server-side only, `src/server/storage`) | Signed upload/download URLs; the service-role key never reaches the browser |
 | CSV | **In-house strict parser** for the Finance Clarity contract (PRD §7.9.1) | The format is narrow and fully specified; the parser must report exact row/column errors; covered by exhaustive tests |
 | `server-only` | Marker package | Build fails if server code is imported into the browser bundle |
 
@@ -90,8 +90,8 @@
 ### 2.4 Dependency changes from v1
 | Action | Packages |
 |---|---|
-| **Remove** | `next-auth`, `@auth/prisma-adapter` (replaced by the session module) · `nodemailer` (Resend only) · `canvas-confetti` (DESIGN forbids celebration animations) · `@vercel/analytics` (PRD: no third-party analytics) · `zustand` (React state/context is enough for the UI state left) · `lru-cache` (in-memory state doesn't survive serverless; rate limits move to the database) · `gray-matter` (personas become TypeScript constants) · `slugify` (small helper) |
-| **Add** | `openai`, `web-push`, `@supabase/supabase-js`, the 5 Radix packages above, `@date-fns/tz`, `@prisma/adapter-pg`, `pg`, `server-only`, `vitest`, `@axe-core/playwright`, `prettier` |
+| **Remove** | `next-auth`, `@auth/prisma-adapter` (replaced by the session module) · `nodemailer` (Resend only) · `canvas-confetti` (DESIGN forbids celebration animations) · `@vercel/analytics` (PRD: no third-party analytics) · `zustand` (React state/context is enough for the UI state left) · `lru-cache` (in-memory state doesn't survive serverless; rate limits move to the database) · `gray-matter` (personas become TypeScript constants) · `slugify` (small helper) · *10 Dec 2026, unused:* `@dnd-kit/*`, `react-hook-form`, `@hookform/resolvers`, `date-fns`, `@date-fns/tz`, `@types/bcryptjs` (bcryptjs 3 ships its own types) |
+| **Add** | `openai`, `web-push`, the 5 Radix packages above, `@prisma/adapter-pg`, `pg`, `server-only`, `vitest`, `@axe-core/playwright`, `prettier` (Supabase Storage is called over its REST API with `fetch`, so `@supabase/supabase-js` isn't needed) |
 | **Upgrade** | `next` 16, `react`/`react-dom` 19, `tailwindcss` 4, `prisma`/`@prisma/client` 7, `eslint` 9, `@types/*` |
 | **Rule** | Any new dependency needs a reason in its pull request and must not duplicate something already in this list |
 
@@ -122,10 +122,10 @@ Every file under `server/` starts with the `server-only` marker. ESLint import-b
 
 ### 3.2 Frontend architecture
 - **Reading data:** Server Components load a page's first data by calling services directly (no HTTP hop). The Board uses one aggregated `getBoard(userId, date)` call (PRD NFR: one request).
-- **Interactive regions** are client components that receive that data as `initialData` for a TanStack Query hook. The hook's query function calls the matching `GET /api/<module>/…` endpoint for refreshes.
+- **Interactive regions** are client components with TanStack Query hooks. A page's server component fills their cache through `<Prefetched>` (`src/server/prefetch.tsx`: TanStack `HydrationBoundary`, values passed through JSON so they match the API's wire format, keys from `queryKeys` in `lib/query.ts`). A `loading.tsx` streams the shell and skeleton first, and the filled-in page follows in the same response. The hook's query function calls the matching `GET /api/<module>/…` endpoint for refreshes, and if a prefetch fails the client simply fetches. *Done for the Board (10 Dec 2026: ready in ~1.2 s instead of ~3.1 s on emulated 4G with a 4× slower CPU); other pages still fetch after hydration.*
 - **Changing data:** client components call `POST/PATCH/DELETE /api/<module>/…` through TanStack Query mutations, with instant updates and rollback (DESIGN §11.1), then invalidate the affected query keys. Server Actions are **not** used, so there's one way to change data that the web app and the future mobile app can share.
 - **UI-only state** (sheet open, command palette, capture draft): React state/context only.
-- **Rendering mode:** every page under `(app)` is rendered per request (it's personal data); nothing personal is statically cached.
+- **Rendering mode:** every page under `(app)` is rendered per request (it's personal data); nothing personal is statically cached. On back-and-forth navigation the browser reuses a visited page's server payload for 30 s (`experimental.staleTimes.dynamic`, matching TanStack Query's 30 s freshness); it lives only in that tab's memory. Icons, manifest and robots are cached for a day; `/_next/static` is immutable; `sw.js` is never cached.
 - **PWA:** web app manifest (`app/manifest.ts`) + a minimal service worker (`public/sw.js`) that handles **only** `push` and `notificationclick` in MVP. Offline Board caching is Future (R2).
 - **Time zone:** all date logic goes through `lib/dates` (IST). Client and server render dates with the same IST formatter to avoid hydration mismatch.
 
@@ -209,7 +209,7 @@ Unit tests sit next to the code they test (`*.test.ts`). Fixtures contain made-u
 1. `proxy.ts`: no session cookie → redirect to `/login?callbackUrl=…`.
 2. `(app)/layout.tsx` → `requireUser()` checks the session against the database (the authoritative check) → otherwise redirect to `/login?reason=expired`.
 3. `board/page.tsx` (Server Component) → `board.service.getBoard(userId, todayIST)`. This reads, in parallel: alerts (stored nudges), daily entry, ranked items (stored ranking + rule-based fallback), approvals count, pillar statuses, focus, visions, key dates and the current time block.
-4. HTML is streamed. Client islands (One Thing, action items, capture) take over with `initialData`.
+4. HTML is streamed: `board/loading.tsx` shows the shell and skeleton at once, then the Board arrives in the same response with its data already in the TanStack Query cache (`<Prefetched>`, §3.2). Focus, visions and the approvals panel come from the same aggregate, so the browser doesn't ask for them again.
 5. **AI never blocks this path.** AI-written reasons come from the stored ranking; if they're missing, a rule-based reason is shown.
 
 ### 5.2 Changing data (example: complete a task)
@@ -282,7 +282,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 ### 6.1 Connection
 | Purpose | URL | Notes |
 |---|---|---|
-| App runtime (Vercel functions) | `DATABASE_URL` → Supabase pooler, **transaction mode** (port 6543), `sslmode=require` | One Prisma client per function instance (stored on a global so dev reloads don't create new ones); small pool (`connection_limit` 1–3 per instance) |
+| App runtime (Vercel functions) | `DATABASE_URL` → Supabase pooler, **transaction mode** (port 6543), `sslmode=require` (encrypted; the certificate is checked only with `sslmode=verify-full`). `channel_binding=require` (Neon) turns on SCRAM-SHA-256-PLUS in the `pg` pool, so a man in the middle can't relay the login | One Prisma client per function instance (stored on a global so dev reloads don't create new ones); small pool (`connection_limit` 1–3 per instance) |
 | Migrations, seeds, Prisma Studio | `DIRECT_URL` → direct connection (port 5432) | Used only by the Prisma CLI in CI or by the owner locally |
 
 ### 6.2 Schema and migrations
@@ -365,7 +365,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 
 | Header | Value |
 |---|---|
-| `Content-Security-Policy` | `default-src 'self'`; images from self, `data:`, `blob:` and the Supabase Storage host; `connect-src 'self'`; `frame-ancestors 'none'`; nonces for scripts |
+| `Content-Security-Policy` | `default-src 'self'`; images from self, `data:`, `blob:` and the Supabase Storage host; `connect-src 'self'` plus the Storage host (signed image uploads go straight from the browser); `frame-ancestors 'none'`; nonces for scripts |
 | `Strict-Transport-Security` | Long `max-age`, `includeSubDomains` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
@@ -597,7 +597,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 | **Production** | Until go-live: unchanged (current hosted database, `plos.cloud101.in`). From go-live (Phase 14): new Supabase **production** project | `portkey` | Live | `plos.cloud101.in` → `life.wishveshujawane.in` after cutover (PRD §13.1) |
 
 ### 11.2 Variables
-All variables are validated at startup by a Zod schema in `lib/env.ts`, which is server-only. A missing or invalid required variable stops the app from starting. Only variables prefixed `NEXT_PUBLIC_` reach the browser.
+All variables are validated at startup by a Zod schema in `lib/env.ts`, which is server-only. A missing or invalid required variable stops the app from starting; on the production deployment (`VERCEL_ENV=production`) that includes `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, and `AI_PROVIDER=fake` or `ENABLE_DESIGN_PAGE=1` are refused. Only variables prefixed `NEXT_PUBLIC_` reach the browser. The production template is `plos-app/.env.production.hosted.example` (names and placeholders only).
 
 | Variable | Scope | Required in | Purpose |
 |---|---|---|---|
@@ -740,9 +740,9 @@ Merging requires every step to pass.
 | Step | Mechanism |
 |---|---|
 | Stage | Every push to `stage` deploys the stable stage website (Vercel Preview scoped to the `stage` branch) on the Supabase **stage** database (RUNBOOK §2). Stage migrations run from CI (`DIRECT_URL_STAGING`) before the E2E smoke test. Other branches get ordinary preview URLs without database access |
-| Production migration | When the production branch is updated, a CI job runs `prisma migrate deploy` with `DIRECT_URL_PROD` (backward-compatible migrations only, §6.2) |
-| Production deploy | Vercel builds the production branch **`main`** (ADL #45; the owner switches it from `production-main` in Vercel settings) and promotes it once CI passes. Until go-live, production keeps running v1 unchanged; v2 reaches production only in Phase 14 |
-| Smoke check | After deploy: `GET /api/status` (database reachable, env valid, no personal data) + a manual Board check |
+| Production migration | When the production branch is updated, CI job **Migrate production database** runs `prisma migrate deploy` with `DIRECT_URL_PROD` (backward-compatible migrations only, §6.2). It waits for the owner's approval (GitHub environment `production`, required reviewer) and first runs `scripts/db/check-migration-history.ts`, which refuses a database whose migration history isn't this repo's (e.g. the v1 database) |
+| Production deploy | Vercel builds the production branch **`main`** (ADL #45; the owner switches it from `production-main` in Vercel settings) and promotes it once CI passes. Functions run in `bom1` (Mumbai, `vercel.json`), next to the database. Until go-live, production keeps running v1 unchanged; v2 reaches production only in Phase 14 |
+| Smoke check | After deploy: `npm run smoke -- <address>` (`scripts/smoke.mjs`: `GET /api/status`, security headers, 401/403 guards, CORS, redirect, region; no sign-in, no writes) + a manual Board check |
 | Rollback | Vercel instant rollback. Database changes are backward-compatible, so the previous build still works; contract migrations ship only after the expand step has been stable for one release |
 | Scheduler | Supabase `pg_cron` + `pg_net` (AD1), configured once for production (§16.4); verified by `JobRun` entries in System health |
 | Domain cutover | Per PRD §13.1. Update `APP_URL`/`NEXT_PUBLIC_APP_URL` and the push origin; change the planner's "PLOS URL" setting at `finance.wishveshujawane.in` to the new domain (its token keeps the same allowed origin); `plos.cloud101.in` redirects permanently |
@@ -796,7 +796,7 @@ After that, one module per pull request.
 | Mobile | Installed PWA | Expo app using `/api/ext/v1` + bearer sessions (R3) | R3 |
 | Integrations | Planner sync (token) | Finance Clarity sync (`import:finance`), MCP (`read:*`), GitHub/YouTube | Per PRD release plan |
 | Observability | Vercel logs + audit tables | Error tracker with redaction | Repeated undiagnosed failures |
-| Caching | None beyond TanStack Query | Per-user server caching of the Board aggregate | Board p95 > 2 s |
+| Caching | TanStack Query (30 s), server-prefilled Board, 30 s client router cache; API responses `no-store` | Per-user server caching of the Board aggregate | Board p95 > 2 s |
 | Search | Postgres `ILIKE` / full-text on journal and memories | Postgres full-text indexes | Slow searches |
 
 ---

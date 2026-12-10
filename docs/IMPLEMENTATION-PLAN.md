@@ -90,7 +90,7 @@ These need the owner's accounts or dashboards. Agents continue with the phases m
 - **Tokens:** DESIGN §3 tokens live in `globals.css`. v1 shadcn class names resolve to DESIGN values until Phase 4 (`primary` = DESIGN accent; v1 `accent` = hover surface). The theme follows the system; `data-theme` overrides it. The Inter web font was dropped for the system font stack (DD2).
 - **Strict TypeScript:** `noImplicitOverride` is on. `noUncheckedIndexedAccess` (63 errors) and `exactOptionalPropertyTypes` (54 errors) are **listed, not yet on**: each module's bug-fix pass fixes its share, and the flags are turned on once the count reaches zero (by Phase 14).
 - **React Compiler lint rules** (`set-state-in-effect`, `purity`, `static-components`) are **warnings** for v1 components (31 findings). Each module's rebuild must leave zero warnings; they return to errors by Phase 14.
-- **E2E in CI** is informational (v1 defect baseline) until each module's v2 spec replaces its v1 spec.
+- **E2E in CI** is informational (v1 defect baseline) until each module's v2 spec replaces its v1 spec. *(10 Dec 2026: every spec is v2, so the E2E job is now blocking.)*
 - **Prisma 7** moved to task 3.7.
 
 ---

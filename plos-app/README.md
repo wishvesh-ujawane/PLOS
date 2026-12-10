@@ -128,3 +128,10 @@ See `package.json` for the full list. The common ones:
 | `npm run db:dev:studio` | Prisma Studio against `plos_dev` |
 | `npm run db:prod:migrate:deploy` | Apply migrations to `plos_prod` (Docker, :5433) |
 | `npm run test:e2e` | Playwright suite against `plos_test` |
+
+**E2E notes.** On an empty `plos_test`, run `npx dotenv -e .env.test -- prisma migrate deploy`
+first: Playwright waits for the web server before its global setup, and `/login` reads the
+`users` table. `.env.test` forces the fake AI provider and blanks every real-service key, so no
+test sends email or calls a model. For results that match CI, run against a production build
+(`CI=true`, after `npm run build` with `ENABLE_DESIGN_PAGE=1`); the dev server's overlay and
+on-demand compiling cause false focus and navigation failures.
