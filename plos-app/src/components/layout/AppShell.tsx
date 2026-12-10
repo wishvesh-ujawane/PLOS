@@ -1,16 +1,21 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { useAppStore } from "@/store/useAppStore";
 import { DESKTOP_UP, TABLET_UP, useMediaQuery } from "@/lib/use-media-query";
 import { PageBanners } from "./banners";
-import { CommandPalette } from "./CommandPalette";
 import { MobileTabBar } from "./MobileNav";
 import { Sidebar } from "./Sidebar";
 import { createShortcutHandler } from "./shortcuts";
 import { MobileAppBar, TopBar } from "./TopBar";
 import { TopLoader } from "./TopLoader";
+
+// The palette (and cmdk) loads on first open, not with every page.
+const CommandPalette = dynamic(() => import("./CommandPalette").then((m) => m.CommandPalette), {
+  ssr: false,
+});
 
 /**
  * App shell (DESIGN §7, §12, §13): skip link, sidebar or tab bar, top bar,
@@ -30,6 +35,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
   const shortcutsEnabled = useAppStore((s) => s.shortcutsEnabled);
+  const [paletteUsed, setPaletteUsed] = React.useState(false);
+  if (paletteOpen && !paletteUsed) setPaletteUsed(true);
   const live = React.useRef({ paletteOpen, shortcutsEnabled });
   React.useEffect(() => {
     live.current = { paletteOpen, shortcutsEnabled };
@@ -49,19 +56,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", handler);
   }, [router, setPaletteOpen, setCaptureOpen]);
 
-  // DESIGN §11.3: after a route change, focus moves to the page's h1.
+  // DESIGN §11.3: after a route change, focus moves to the page's h1. Streamed pages
+  // (loading.tsx) show their heading a moment later, so wait for it, unless the
+  // person has already moved focus elsewhere.
   React.useEffect(() => {
     if (firstRender.current) {
       firstRender.current = false;
       return;
     }
-    const heading = mainRef.current?.querySelector<HTMLElement>("h1");
-    if (heading) {
+    const main = mainRef.current;
+    if (!main) return;
+    const focusHeading = () => {
+      const heading = main.querySelector<HTMLElement>("h1");
+      if (!heading) return false;
       heading.tabIndex = -1;
       heading.focus({ preventScroll: false });
-    } else {
-      mainRef.current?.focus();
-    }
+      return true;
+    };
+    if (focusHeading()) return;
+    main.focus();
+    const observer = new MutationObserver(() => {
+      if (document.activeElement !== main || focusHeading()) observer.disconnect();
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    const stop = window.setTimeout(() => observer.disconnect(), 10_000);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(stop);
+    };
   }, [pathname]);
 
   return (
@@ -90,7 +112,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {tabletUp ? null : <MobileTabBar />}
-      <CommandPalette />
+      {paletteUsed ? <CommandPalette /> : null}
     </div>
   );
 }

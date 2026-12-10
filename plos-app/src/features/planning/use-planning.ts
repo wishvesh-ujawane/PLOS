@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Task } from "@/features/tasks/use-tasks";
 import type { BlockKind, WorkMode } from "@/lib/planning";
 import { istMinutes } from "@/lib/dates";
-import { apiFetch } from "@/lib/query";
+import { apiFetch, queryKeys } from "@/lib/query";
 
 /** Mirrors `BlockDto` (src/server/planning/service.ts, API §7.8). */
 export interface Block {
@@ -74,7 +74,7 @@ export interface TemplateBlock {
 }
 
 export const PLANNING_KEY = ["planning"] as const;
-export const dayKey = (date: string) => [...PLANNING_KEY, "day", date] as const;
+export const dayKey = (date: string) => queryKeys.planningDay(date);
 
 export function useDay(date: string) {
   return useQuery({

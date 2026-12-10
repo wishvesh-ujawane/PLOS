@@ -12,6 +12,15 @@ export const queryKeys = {
   list: (resource: string, params?: Record<string, unknown>) =>
     (params ? [resource, "list", params] : [resource, "list"]) as QueryKey,
   detail: (resource: string, id: string) => [resource, "detail", id] as QueryKey,
+  // Keys a server page also prefetches (src/server/prefetch.tsx), so both sides must agree.
+  board: (date: string) => ["board", date] as const,
+  approvals: (limit: number) => ["approvals", "list", limit] as const,
+  focus: () => ["focus"] as const,
+  visions: () => ["visions"] as const,
+  pillars: () => ["pillars", "list"] as const,
+  taskList: (view: string, filters: object = {}) => ["tasks", "list", view, filters] as const,
+  planningDay: (date: string) => ["planning", "day", date] as const,
+  planningStart: (date: string) => ["planning", "start", date] as const,
 };
 
 /** An API failure with the server's error code (API §5). Never raw server text. */

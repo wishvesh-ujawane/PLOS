@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { apiFetchList } from "@/lib/query";
+import { apiFetchList, queryKeys } from "@/lib/query";
 
 export interface Approval {
   id: string;
@@ -21,7 +21,7 @@ export const APPROVALS_KEY = ["approvals"] as const;
 /** Pending approvals; `total` feeds the navigation count badge and the Board panel. */
 export function useApprovals(limit = 50) {
   return useQuery({
-    queryKey: [...APPROVALS_KEY, "list", limit],
+    queryKey: queryKeys.approvals(limit),
     queryFn: async () => {
       const { data, meta } = await apiFetchList<Approval[]>(`/api/approvals?limit=${limit}`);
       return { items: data, total: typeof meta.total === "number" ? meta.total : data.length };

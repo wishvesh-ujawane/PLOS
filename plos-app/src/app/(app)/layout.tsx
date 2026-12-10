@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
+import { queryKeys } from "@/lib/query";
+import { listApprovals } from "@/server/approvals/service";
 import { getPageSession } from "@/server/auth/require";
+import { Prefetched } from "@/server/prefetch";
 
 // Every page in (app) reads the session cookie, so nothing here is prerendered.
 export const dynamic = "force-dynamic";
@@ -9,5 +12,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   // The proxy only checks that a cookie exists; this is the real check (ARCHITECTURE §7.2).
   const session = await getPageSession();
   if (!session) redirect("/login?reason=expired");
-  return <AppShell>{children}</AppShell>;
+  const userId = session.user.id;
+  // The navigation's approvals badge, as `GET /api/approvals?limit=3` returns it.
+  return (
+    <Prefetched
+      queries={[
+        {
+          key: queryKeys.approvals(3),
+          load: async () => {
+            const { items, total } = await listApprovals(userId, { limit: 3 });
+            return { items, total };
+          },
+        },
+      ]}
+    >
+      <AppShell>{children}</AppShell>
+    </Prefetched>
+  );
 }

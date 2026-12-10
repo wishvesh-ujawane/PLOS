@@ -24,7 +24,7 @@ import {
 import type { Task } from "@/features/tasks/use-tasks";
 import { formatDay, formatMinutes, todayIst } from "@/lib/dates";
 import { DEFAULT_TASK_MINUTES, WORK_MODES, type WorkMode } from "@/lib/planning";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
 import { AiText } from "@/components/ui/AiText";
 
 /** Mirrors `StartDto` (src/server/planning/start.ts, API §7.8). */
@@ -69,7 +69,7 @@ export function PlanYourDay({ date }: { date: string }) {
   const router = useRouter();
   const client = useQueryClient();
   const start = useQuery({
-    queryKey: [...PLANNING_KEY, "start", date],
+    queryKey: queryKeys.planningStart(date),
     queryFn: () => apiFetch<StartData>(`/api/planning/days/${date}/start`),
   });
   const day = useDay(date);

@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PillarKey } from "@/lib/pillars";
-import { apiFetch, apiFetchList } from "@/lib/query";
+import { apiFetch, apiFetchList, queryKeys } from "@/lib/query";
 import type { Priority, RepeatRule, TaskSource, TaskView } from "@/lib/tasks";
 
 /** Mirrors `TaskDto` / `SubtaskDto` (src/server/tasks/service.ts, API §7.5). */
@@ -71,7 +71,7 @@ function listUrl(view: TaskView, filters: TaskFilters, cursor: string | null): s
 /** One task view, paginated with "Load more" (API §6). */
 export function useTaskList(view: TaskView, filters: TaskFilters = {}) {
   return useInfiniteQuery({
-    queryKey: [...TASKS_KEY, "list", view, filters],
+    queryKey: queryKeys.taskList(view, filters),
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam }) => {
       const { data, meta } = await apiFetchList<Task[]>(listUrl(view, filters, pageParam));
@@ -94,7 +94,7 @@ export function useTask(id: string | null) {
 
 export function usePillarOptions() {
   return useQuery({
-    queryKey: ["pillars", "list"],
+    queryKey: queryKeys.pillars(),
     queryFn: () => apiFetch<PillarOption[]>("/api/pillars"),
     staleTime: 5 * 60 * 1000,
   });

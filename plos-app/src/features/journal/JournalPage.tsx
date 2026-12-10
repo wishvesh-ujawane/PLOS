@@ -1,10 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
-import { Bold, Italic, List } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import dynamic from "next/dynamic";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, MoodControl } from "@/components/ui/field";
 import { DayNavigator } from "@/components/ui/flow";
@@ -13,43 +10,17 @@ import { RoundCheck } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonText } from "@/components/ui/skeleton";
 import { addDays, formatDay, todayIst } from "@/lib/dates";
-import { cn } from "@/lib/utils";
-import {
-  SAVE_LABELS,
-  useAutosave,
-  useEntries,
-  useEntry,
-  useJournalDoc,
-  type DailyEntry,
-  type JournalEntry,
-  type SaveState,
-} from "./use-journal";
+import { SaveStatus } from "./SaveStatus";
+import { useAutosave, useEntries, useEntry, useJournalDoc, type DailyEntry } from "./use-journal";
+
+// The rich-text editor is the largest library in the app; it loads after the daily entry.
+const JournalCard = dynamic(() => import("./JournalEditor").then((m) => m.JournalCard), {
+  ssr: false,
+  loading: () => <SkeletonText lines={4} />,
+});
 
 const STRIP_DAYS = 7;
 const RECENT_DAYS = 14;
-
-function SaveStatus({ state }: { state: SaveState }) {
-  if (state === "idle") return null;
-  return (
-    <p
-      role="status"
-      className={cn(
-        "text-small",
-        state === "conflict" || state === "error" ? "text-danger" : "text-ink-muted",
-      )}
-    >
-      {SAVE_LABELS[state]}
-      {state === "conflict" ? (
-        <>
-          {" "}
-          <button type="button" className="underline" onClick={() => window.location.reload()}>
-            Reload
-          </button>
-        </>
-      ) : null}
-    </p>
-  );
-}
 
 /** Journal (PRD FR-JRN-01..03, DESIGN §14.4). */
 export function JournalPage() {
@@ -216,70 +187,6 @@ function DailyEntryCard({ date, entry }: { date: string; entry: DailyEntry | nul
             onChange={(energy) => change({ energy })}
           />
         </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function JournalCard({ date, journal }: { date: string; journal: JournalEntry | null }) {
-  const save = useAutosave<{ contentJson: unknown }>(
-    `/api/journal/${date}`,
-    journal?.updatedAt ?? null,
-  );
-  const editor = useEditor({
-    extensions: [StarterKit.configure({ heading: { levels: [2, 3] } })],
-    content: (journal?.contentJson as JSONContent | undefined) ?? "",
-    immediatelyRender: false,
-    editorProps: {
-      attributes: {
-        "aria-label": "Journal",
-        "aria-multiline": "true",
-        role: "textbox",
-        class:
-          "min-h-40 rounded-md border border-line-strong bg-surface p-3 text-body focus:outline-2 focus:outline-accent [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5",
-      },
-    },
-    onUpdate: ({ editor: e }) => save.schedule({ contentJson: e.getJSON() }),
-  });
-
-  const tool = (label: string, icon: React.ReactNode, active: boolean, run: () => void) => (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      aria-pressed={active}
-      onClick={run}
-      className={active ? "bg-surface-sunken" : undefined}
-    >
-      {icon}
-    </Button>
-  );
-
-  return (
-    <Card as="section" aria-labelledby="journal-card">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <CardTitle as="h2" id="journal-card">
-          Journal
-        </CardTitle>
-        <SaveStatus state={save.state} />
-      </CardHeader>
-      <CardContent className="space-y-2">
-        <div role="toolbar" aria-label="Formatting" className="flex gap-1">
-          {tool("Bold", <Bold aria-hidden="true" />, !!editor?.isActive("bold"), () =>
-            editor?.chain().focus().toggleBold().run(),
-          )}
-          {tool("Italic", <Italic aria-hidden="true" />, !!editor?.isActive("italic"), () =>
-            editor?.chain().focus().toggleItalic().run(),
-          )}
-          {tool(
-            "Bulleted list",
-            <List aria-hidden="true" />,
-            !!editor?.isActive("bulletList"),
-            () => editor?.chain().focus().toggleBulletList().run(),
-          )}
-        </div>
-        <EditorContent editor={editor} />
       </CardContent>
     </Card>
   );

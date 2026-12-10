@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/query";
+import { apiFetch, queryKeys } from "@/lib/query";
 import type { RoutineInput, RoutineSuggestion } from "@/lib/validations/onboarding";
 
 /** Onboarding wizard data (PRD FR-ONB-01..03; API §7.2, §7.11, §7.19). */
@@ -38,7 +38,7 @@ export interface Me {
   };
 }
 
-export const ME_KEY = ["me"] as const;
+export const ME_KEY = queryKeys.me();
 
 export function useMe() {
   return useQuery({ queryKey: ME_KEY, queryFn: () => apiFetch<Me>("/api/me") });

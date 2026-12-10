@@ -15,7 +15,7 @@ import { notify } from "@/components/ui/toast";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
 import { FOCUS_DAYS, visionDateStage } from "@/lib/focus";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 interface Focus {
@@ -37,8 +37,8 @@ interface Vision {
   targetDate: string | null;
 }
 
-const FOCUS_KEY = ["focus"] as const;
-const VISIONS_KEY = ["visions"] as const;
+const FOCUS_KEY = queryKeys.focus();
+const VISIONS_KEY = queryKeys.visions();
 
 /** One idempotency key per opening of a dialog, so a retried save is not applied twice. */
 function useKeyOnOpen(open: boolean): string {
