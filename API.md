@@ -519,7 +519,7 @@ PLOS receives **no third-party webhooks** in MVP: no Resend or push-service deli
 
 | Endpoint | Caller | Verification | Behaviour | Response |
 |---|---|---|---|---|
-| `POST /api/cron/tick` | Supabase `pg_cron` + `pg_net`, every 5 min (ARCHITECTURE §16.4) | `Authorization: Bearer <CRON_SECRET>`, constant-time comparison; body ignored | Replies immediately, then runs due jobs in `after()`: briefs, prompts, review drafts, notification dispatch, upkeep, retries. Every job claims a unique `job_runs.key`, so repeated or overlapping ticks are harmless. Records a `tick` job run | `202 { data: { accepted: true } }`; `401` on a bad secret |
+| `POST /api/cron/tick` | Supabase `pg_cron` + `pg_net`, every 15 min (ARCHITECTURE §16.4) | `Authorization: Bearer <CRON_SECRET>`, constant-time comparison; body ignored | Replies immediately, then runs due jobs in `after()`: briefs, prompts, review drafts, notification dispatch, upkeep, retries. Every job claims a unique `job_runs.key`, so repeated or overlapping ticks are harmless. Records a `tick` job run | `202 { data: { accepted: true } }`; `401` on a bad secret |
 | `POST /api/cron/backup-recorded` | GitHub Actions `backup.yml` after a successful encrypted backup (ARCHITECTURE §16.5) | `Authorization: Bearer <CRON_SECRET>` (stored as the GitHub secret `CRON_SECRET_PROD`) | Body `{ sizeBytes? }`. Upserts the `job_runs` row `backup:{IST date}` (repeat-safe) with `counts: { sizeBytes }` | `200 { data: { recorded: true } }` |
 
 **Rules for both:**

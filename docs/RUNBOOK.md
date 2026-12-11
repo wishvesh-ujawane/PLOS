@@ -6,7 +6,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 |---|---|---|
 | 1. Your PC and testing | What you can run on the office PC | Ready |
 | 2. Stage website and production branch | One-time setup of the test website | Ready (do this now) |
-| 3. Scheduler | Running jobs every 5 minutes on production | Ready (production at go-live; stage optional) |
+| 3. Scheduler | Running jobs every 15 minutes on production | Ready (production at go-live; stage optional) |
 | 4. Backups | Taking and restoring backups | Ready (stage now; production at go-live) |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
@@ -284,8 +284,10 @@ Reminders (morning brief, medicines, key dates…) go by push to your phone or b
 
 ---
 
-## 3. Scheduler (every 5 minutes)
-The scheduler calls PLOS's tick address every 5 minutes. Each call runs whatever is due (morning brief, reminders, clean-up). A missed call is caught up by the next one, and a job never runs twice for the same period.
+## 3. Scheduler (every 15 minutes)
+The scheduler calls PLOS's tick address every 15 minutes. Each call runs whatever is due (morning brief, reminders, clean-up). A missed call is caught up by the next one, and a job never runs twice for the same period. It isn't more often because every call is a Vercel function run, and the Hobby plan's monthly CPU allowance is small (ARCHITECTURE §16.4).
+
+**Already set up with the old 5-minute schedule?** In **SQL Editor** run `select cron.alter_job((select jobid from cron.job where jobname = 'plos-tick'), schedule := '*/15 * * * *');` and check with `select jobname, schedule from cron.job;`.
 
 Do this for **production at go-live** (Phase 14). For stage it's optional: running the tick by hand (2.6) is enough for testing.
 
@@ -298,7 +300,7 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
    ```sql
    select cron.schedule(
      'plos-tick',
-     '*/5 * * * *',
+     '*/15 * * * *',
      $$
      select net.http_post(
        url := (select decrypted_secret from vault.decrypted_secrets where name = 'plos_tick_url'),
@@ -313,11 +315,11 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
      $$
    );
    ```
-4. Wait 10 minutes.
+4. Wait 30 minutes.
 
 **Check:**
-- `select status, start_time from cron.job_run_details order by start_time desc limit 5;` shows `succeeded` every 5 minutes.
-- The `job_runs` table has a new `tick:…` row every 5 minutes.
+- `select status, start_time from cron.job_run_details order by start_time desc limit 5;` shows `succeeded` every 15 minutes.
+- The `job_runs` table has a new `tick:…` row every 15 minutes.
 - Test the alarm once: run `select cron.unschedule('plos-tick');`, wait 35 minutes, and open the Board. It shows "Scheduled jobs aren't running". Then run step 3 again; the message goes away after the next tick.
 
 **Good to know:**
