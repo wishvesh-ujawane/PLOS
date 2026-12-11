@@ -58,6 +58,15 @@ describe("AI risk tiers (PRD §8.4)", () => {
     expect(tier("task.create", { title: "Plan the nursery" }, "LIFE_EVENT")).toBe(2);
   });
 
+  it("tier 2: goal plans, new habits and routine changes (R2a)", () => {
+    expect(tier("task.create", { title: "Practice session", goalId: "g1" }, "GOAL_PLAN")).toBe(2);
+    expect(tier("goal_criterion.create", { goalId: "g1", title: "Passed" }, "GOAL_PLAN")).toBe(2);
+    expect(tier("habit.create", { title: "Stretch" })).toBe(2);
+    expect(tier("routine.block", { title: "Call parents" }, "ROUTINE")).toBe(2);
+    // The routine is the only setting the AI may propose; other settings stay tier 3.
+    expect(tier("settings.update", { quietStartMin: 0 }, "ROUTINE")).toBe(3);
+  });
+
   it("tier 3: deleting, contacting, finance transactions, settings and unknown types", () => {
     for (const type of [
       "task.delete",

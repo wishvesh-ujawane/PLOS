@@ -20,6 +20,10 @@ export interface HabitDto {
   pillarId: string | null;
   workModes: Habit["workModes"];
   ritualType: Habit["ritualType"];
+  /** ISO weekdays (1 = Monday); empty = every day (FR-HAB-02). */
+  daysOfWeek: number[];
+  /** Minutes from IST midnight, or null. */
+  timeMin: number | null;
   sortOrder: number;
   archivedAt: string | null;
   createdAt: string;
@@ -79,7 +83,7 @@ function toStatuses(
   today: string,
 ): HabitStatus[] {
   return habits.map((habit) => {
-    const applies = (day: string) => appliesOn(habit.workModes, day, modes);
+    const applies = (day: string) => appliesOn(habit.workModes, day, modes, habit.daysOfWeek);
     const doneDays = done.get(habit.id) ?? [];
     return {
       habit,
@@ -139,7 +143,7 @@ export async function habitProgress(userId: string, date: string): Promise<Habit
   const week = Array.from({ length: WEEK_DAYS }, (_, i) => {
     const day = addDays(date, i - (WEEK_DAYS - 1));
     const due = habits.filter(
-      (h) => todayIst(h.createdAt) <= day && appliesOn(h.workModes, day, modes),
+      (h) => todayIst(h.createdAt) <= day && appliesOn(h.workModes, day, modes, h.daysOfWeek),
     );
     return {
       date: day,
@@ -187,7 +191,9 @@ export async function habitRangeStats(
   ]);
   const days = Array.from({ length: diffDays(from, to) + 1 }, (_, i) => addDays(from, i));
   return habits.map((h) => {
-    const due = days.filter((d) => todayIst(h.createdAt) <= d && appliesOn(h.workModes, d, modes));
+    const due = days.filter(
+      (d) => todayIst(h.createdAt) <= d && appliesOn(h.workModes, d, modes, h.daysOfWeek),
+    );
     const done = new Set(logs.filter((l) => l.habitId === h.id).map((l) => fromDbDate(l.date)));
     return {
       habitId: h.id,
@@ -208,6 +214,8 @@ function toHabitDto(s: HabitStatus): HabitDto {
     pillarId: h.pillarId,
     workModes: h.workModes,
     ritualType: h.ritualType,
+    daysOfWeek: [...h.daysOfWeek].sort((a, b) => a - b),
+    timeMin: h.timeMin,
     sortOrder: h.sortOrder,
     archivedAt: h.archivedAt?.toISOString() ?? null,
     createdAt: h.createdAt.toISOString(),
@@ -256,6 +264,8 @@ export async function createHabit(userId: string, input: HabitCreateInput): Prom
       pillarId: input.pillarId ?? null,
       workModes: input.workModes ?? [],
       ritualType: input.ritualType ?? null,
+      daysOfWeek: input.daysOfWeek ?? [],
+      timeMin: input.timeMin ?? null,
       sortOrder: input.sortOrder ?? (last._max.sortOrder ?? -1) + 1,
     },
   });

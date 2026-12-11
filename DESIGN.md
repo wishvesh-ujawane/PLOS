@@ -55,7 +55,7 @@ All colours are used **only through tokens**. Light and dark themes are both req
 | `ink-muted` | `#4F625D` | `#9AAEA9` | Secondary text, hints, metadata, placeholders |
 | `line` | `#D7E2DE` | `#2B3939` | Dividers, card borders (decorative) |
 | `line-strong` | `#7A8C87` | `#6A7D79` | Borders of interactive controls (inputs, checkboxes, outline buttons) |
-| `accent` | `#1B7A5A` | `#9EF1CB` | Primary buttons, links, focus ring, selected state, "on track", progress fills, eyebrows |
+| `accent` | `#166B4C` | `#9EF1CB` | Primary buttons, links, focus ring, selected state, "on track", progress fills, eyebrows. Light value darkened from `#1B7A5A` in the 14.2 accessibility pass: small accent text on `accent-soft` hero cards (with the decorative accent glow behind) fell to 4.0:1; now ≥ 4.9:1 |
 | `accent-soft` | `#DCF3E8` | `#173830` | Hero cards, selected backgrounds, success notices, active nav item |
 | `accent-line` | `#A9D9C4` | `#366052` | Borders of hero cards and focus blocks; hover border of interactive cards |
 | `on-accent` | `#FFFFFF` | `#0F2A21` | Text/icons on `accent` |
@@ -728,6 +728,10 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Details:** side panel (desktop) / sheet (mobile).
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 - **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).
+- **Goal planner** (R2a, FR-GOL-04): the row menu of an open goal has **Plan this goal**. While it runs, a neutral Notice with a spinner says "Planning '<goal>'…"; then a success Notice says how many suggestions are waiting, with a **Review in Approvals** link (or "Nothing new to suggest"). When the AI is paused it adds "AI is paused, so this is a simple starter plan."
+- **Approvals eyebrows** (R2a): items are labelled by what they create: "Goal: done when", "Goal task" (repeating), "Goal milestone", "New habit", "Routine change". The reason line carries the cadence or date ("Every Saturday, about 45 minutes. …", "By 20 Dec. …", "Mon, Wed, Fri at 7:30 AM. …").
+- **Habit form** (FR-HAB-02): after Pillar, a "Days of the week" group (Mon–Sun checkboxes; none = every day) and an optional "Time of day" time field, then the "Work modes" group. A habit row's second line shows "Mon, Wed, Fri · Office · 7:30 AM" (or "Weekdays", "Weekends", "Every day").
+- **Routine suggestions** (R2a, FR-PLN-11): Settings → Profile & routine has a **Suggestions** card between Work week and Routine: one line on what PLOS looks at and that nothing changes until each suggestion is approved, and a secondary **Suggest improvements** button (loading state while it runs). The result shows as a Notice with **Review in Approvals**.
 
 ### 14.2b About me (`/profile`)
 - **Reading width (720 px).** Opened from Settings → About me and from each pillar page ("What PLOS knows").

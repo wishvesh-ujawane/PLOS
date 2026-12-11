@@ -5,7 +5,7 @@ import { runTick } from "@/server/jobs/runner";
 export const maxDuration = 300;
 
 /**
- * POST /api/cron/tick (API §9). Called every 5 minutes by Supabase pg_cron with
+ * POST /api/cron/tick (API §9). Called every 15 minutes by Supabase pg_cron with
  * `Authorization: Bearer <CRON_SECRET>`. Replies at once; due jobs run in `after()`.
  */
 export const POST = defineRoute({ auth: "cron", status: 202 }, async () => {

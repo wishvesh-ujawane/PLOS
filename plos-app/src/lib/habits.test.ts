@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appliesOn, currentStreak, isoWeekday, streakBefore } from "./habits";
+import { appliesOn, currentStreak, isoWeekday, streakBefore, weekdaysLabel } from "./habits";
 
 // Tue 8 Dec 2026.
 const today = "2026-12-08";
@@ -25,6 +25,22 @@ describe("work modes", () => {
     expect(appliesOn(["WFO"], "2026-12-07", modes)).toBe(true);
     expect(appliesOn(["WFO"], "2026-12-09", modes)).toBe(false);
     expect(appliesOn(["SATURDAY", "SUNDAY"], "2026-12-12", modes)).toBe(true);
+  });
+
+  it("also keeps to the chosen weekdays (FR-HAB-02)", () => {
+    // Mon 7 Dec (WFO), Wed 9 Dec (WFH), Sat 12 Dec.
+    expect(appliesOn([], "2026-12-07", modes, [1, 3, 5])).toBe(true);
+    expect(appliesOn([], "2026-12-12", modes, [1, 3, 5])).toBe(false);
+    // Both rules hold: a Monday habit for office days skips a WFH Monday.
+    expect(appliesOn(["WFH"], "2026-12-07", modes, [1])).toBe(false);
+    expect(appliesOn(["WFH"], "2026-12-09", modes, [3])).toBe(true);
+  });
+
+  it("names the weekdays in plain words", () => {
+    expect(weekdaysLabel([])).toBe("");
+    expect(weekdaysLabel([1, 2, 3, 4, 5])).toBe("Weekdays");
+    expect(weekdaysLabel([7, 6])).toBe("Weekends");
+    expect(weekdaysLabel([5, 1, 3])).toBe("Mon, Wed, Fri");
   });
 });
 

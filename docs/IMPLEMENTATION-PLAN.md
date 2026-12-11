@@ -498,7 +498,7 @@ Each task follows the same steps:
 | 12.2 | **Email channel** (Resend with idempotency key; neutral templates; 3 attempts across ticks) | `src/server/notifications/email.ts`, `templates/*` | Unit tests: templates contain no amounts, health values or names (fixture check) |
 | 12.3 | **Web Push:** `public/sw.js` (push + notification click only); subscription endpoints; permission UX (DESIGN §8.27); VAPID; deactivate on 404/410; fall back to email | `public/sw.js`, `src/features/notifications/*`, `src/app/api/push/*` | E2E with mocked permission; integration: 410 → inactive; failure → email |
 | 12.4 | **Dispatcher + scheduled jobs:** morning brief, evening prompt, weekly review prompt, medicine, checkup, key-date, approvals-waiting; quiet hours (medicine exempt); `POST /api/notifications/test` | `src/server/notifications/dispatcher.ts`, `src/server/jobs/*` | Integration with a fixed clock: each type sent once per slot; quiet hours respected; repeated ticks → no duplicates |
-| 12.5 | **Scheduler on Supabase** (AD1; `pg_cron` + `pg_net` + Vault) per runbook; staging is triggered by hand | `docs/RUNBOOK.md` | Production `job_runs` shows ticks every ~5 min; the Board alert appears when ticks stop (tested on staging) |
+| 12.5 | **Scheduler on Supabase** (AD1; `pg_cron` + `pg_net` + Vault) per runbook; staging is triggered by hand | `docs/RUNBOOK.md` | Production `job_runs` shows ticks every ~15 min; the Board alert appears when ticks stop (tested on staging) |
 
 **Dependencies:** Phases 5, 10–11 (content to notify about). **Database changes:** `notification_prefs`, `push_subscriptions`, `notification_logs`. **API changes:** API §7.17 (notifications/push). **Tests:** dispatcher integration with a fixed clock; push mocked E2E.
 **Phase done when:** FR-NOT-01…05 pass, and push + email work on the owner's Android phone and desktop browser on staging.
@@ -554,11 +554,17 @@ Each task follows the same steps:
 **Phase done when:** every PRD §15.1 MVP item is delivered, PRD §16 measurement has started, and the Life-Board is retired.
 
 **Phase 14 outcome notes (11 Dec 2026):**
-- **Go-live (14.6–14.7, owner):** production runs on `life.wishveshujawane.in` from `main` (PR #5) and is in daily use. The smoke check passes 9 of 9 (database up, functions in Mumbai `bom1`). **Still open:** `plos.cloud101.in` serves the app itself instead of redirecting (RUNBOOK §5.6 step 3: Vercel → Domains → Redirect to `life.wishveshujawane.in`, 308).
+- **Go-live (14.6–14.7, owner):** production runs on `life.wishveshujawane.in` from `main` (PR #5) and is in daily use. The smoke check passes 9 of 9 (database up, functions in Mumbai `bom1`). `plos.cloud101.in` was later disconnected (see the wrap-up below).
 - **Portkey (Phase 10 owner check):** set up and in use in production (owner, 11 Dec 2026).
 - **Security review (14.3):** done by the owner.
 - **Success metrics (14.8):** Settings → **Success metrics** (`GET /api/metrics`) shows every PRD §16 metric with its target, the current figure, a week-by-week strip and On target / Below target / Not enough data / Outside the app. The 8 weeks run from the IST day the production account was created. Day counts use 7-day weeks from that day; reviews and business KPIs use the calendar weeks whose Sunday is in the window; only finished weeks are judged. Three facts the app didn't keep are now recorded (migration `202612111700_success_metrics`, export schema version follows it): the first home-page open per day (`daily_entries.board_opened_at`), the tasks shown in Do now / Today (`daily_entries.suggested_task_ids`, because rankings are overwritten and kept 30 days) and when a pending memory was decided (`ai_memories.decided_at`). These three count from this deploy on. Speed, privacy and regression metrics show as measured outside the app.
-- **Not recorded yet:** 14.1 (contract migration: `goals.milestones` is still in the schema), 14.2 (accessibility pass), 14.4 (performance measurement), 14.5 (stage rehearsal sign-off).
+- **Not recorded yet:** 14.5 (stage rehearsal sign-off).
+
+**Phase 14 wrap-up (11 Dec 2026, later the same day):**
+- **Domain (14.7):** the owner disconnected `plos.cloud101.in` rather than redirecting it; only `life.wishveshujawane.in` serves PLOS.
+- **Speed (14.4):** after the Mumbai region move the owner reports the app is significantly faster in daily use. No throttled-4G p95 number is recorded; Settings → Success metrics lists Board speed as measured outside the app.
+- **Contract migration (14.1):** `202612112000_contract` drops `goals.milestones` and `users.ai_provider` and renames the v1 `BacklogItem` table to `backlog_items` (snake_case, `timestamptz`, rows kept; now in the data export). The drift check passes, so the schema equals DATABASE.md. **Deploy order:** approve the migration only after Vercel shows the new build Ready (RUNBOOK §6), because the previous build still selects the dropped columns.
+- **Accessibility (14.2):** new E2E sweep `q2-a11y-sweep` opens every page (32 routes plus project, business and person details) in the light and the dark theme and fails on any serious or critical axe finding. It found two issues, both fixed: the Chat landing had no page heading (an `sr-only` "Chat" h1 now; an open conversation's title stays the h1), and the light theme's accent eyebrow on the Board's hero card fell to 4.0:1 over the decorative glow (light `--accent` darkened from `#1b7a5a` to `#166b4c`, ≥ 4.9:1). The manual keyboard, NVDA and TalkBack run for J1, J2, J4, J5 and J7 stays with the owner.
 
 ---
 
@@ -577,6 +583,19 @@ Out of scope until the owner schedules one. Each needs PRD/ARCHITECTURE/DATABASE
 | F8 | **Show the evidence behind every suggestion** (owner request from `Ideas.md` #2, 9 Dec 2026; build order 2) | PRD principle 4. Each ranked item stores its ranking factors (urgency, importance, pillar neglect, time fit, effort) and a link to its source. Do now and Today items get a "Why am I seeing this?" panel that explains each factor in plain words and links to the task, goal, key date or alert behind it. No new AI calls. **✅ Done 9 Dec 2026** (`cccd58f`, ADL #50): Board → info icon on Do now / Today items |
 | F9 | **Learn from every weekly review** (owner request from `Ideas.md` #3, 9 Dec 2026; build order 4) | When a review is finalised, the AI proposes 1–3 lessons (what worked, what pulled you off track, patterns across recent weeks). Lessons are saved as memories (PREFERENCE or CONTEXT, linked to a pillar, source REVIEW) that **wait in Memory review until approved**. Approved lessons are used in the next review draft, in the AI wording of Board reasons and in chat (through normal memory retrieval). Rule-based fallback: no lessons when AI is off. **✅ Done 9 Dec 2026** (`098a8f9`, ADL #50): lessons appear in Approvals after a review is finalised |
 | F10 | **System health ("Doctor") page** (owner request from `Ideas.md` #4, 9 Dec 2026; build order 1) | Settings → Diagnostics becomes **System health**: one row per check, marked OK, warning or off, each with a fix hint. Checks: Finance Clarity import age, Master Planner sync age, scheduled jobs (last tick, failures), AI gateway (configured, last call outcome), email (configured), database backup age, pending approvals and memories waiting for review. Features that are switched off show "Off", not an error. AI usage stays on its own page. **✅ Done 9 Dec 2026** (`f324485`, `766b909`, ADL #50): Settings → System health |
+
+---
+
+## Autopilot R2a (owner-scheduled 11 Dec 2026; from `Ideas.md` #5–#7)
+The owner chose all four recommended options: plan a goal on demand **and** automatically when an AI-proposed goal is approved; plans may contain criteria, repeating tasks, habits and dated milestones; habits get days of the week and a time; the AI may propose routine changes through Approvals (the one setting it may touch).
+
+| # | Item | Status |
+|---|---|---|
+| R2a.1 | **Habits for every pillar + schedule** (FR-HAB-02): `habits.days_of_week`, `habits.time_min`; `habit.create` action (tier 2); habit form and row; chat can propose habits | ✅ Done 11 Dec 2026 |
+| R2a.2 | **Goal planner** (FR-GOL-04): `POST /api/goals/:id/plan`, "Plan this goal", auto-plan after an approved `goal.create`; `goal_criterion.create`; `task.create` gains `goalId`, `repeatRule`, `estimateMin`; source `GOAL_PLAN` | ✅ Done 11 Dec 2026 |
+| R2a.3 | **Routine designer** (FR-PLN-11): `POST /api/planning/templates/suggest`, Settings → Profile & routine → Suggestions; `routine.block` (add or move, never delete; re-checked on approval); source `ROUTINE`; rule-based fallback for timed habits | ✅ Done 11 Dec 2026 |
+
+**Outcome notes (11 Dec 2026):** migration `202612112100_autopilot_r2a` (two `SourceType` values, two habit columns with CHECKs; additive, so approve it straight away). AI features `goal_plan` and `routine_suggest` (large model, 1,500-token context). Unit tests for the plan rules, routine rules, habit weekdays and tiers; integration `autopilot.test.ts` (plan → approve each item, re-plan expiry, auto-plan on approval, fallbacks, re-check on approval, habit schedule); E2E `r2a-autopilot` (plan a goal and approve a criterion, routine suggestion approved and shown on Saturday, habit days and time). The ownership sweep clears rate limits per route, because two more AI routes share the 20-an-hour limit.
 
 ---
 

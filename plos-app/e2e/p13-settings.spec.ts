@@ -24,6 +24,7 @@ test.describe("Settings: data, diagnostics, pillars", () => {
       "Imports & mappings",
       "AI usage",
       "System health",
+      "Success metrics",
       "Data & account",
     ]) {
       await expect(page.getByRole("link", { name: link, exact: true })).toBeVisible();

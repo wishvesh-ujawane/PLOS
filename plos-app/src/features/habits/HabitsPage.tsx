@@ -10,8 +10,8 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { addDays, formatDay, todayIst } from "@/lib/dates";
-import { WORK_MODE_LABELS } from "@/lib/habits";
+import { addDays, formatDay, formatMinutes, todayIst } from "@/lib/dates";
+import { WORK_MODE_LABELS, weekdaysLabel } from "@/lib/habits";
 import { ApiError, apiFetch } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { HabitFormDialog } from "./HabitFormDialog";
@@ -25,8 +25,12 @@ function streakText(h: Habit): string {
 }
 
 function daysText(h: Habit): string {
-  if (h.workModes.length === 0) return "Every day";
-  return h.workModes.map((m) => WORK_MODE_LABELS[m]).join(", ");
+  const parts = [
+    weekdaysLabel(h.daysOfWeek),
+    h.workModes.map((m) => WORK_MODE_LABELS[m]).join(", "),
+    h.timeMin !== null ? formatMinutes(h.timeMin) : "",
+  ].filter(Boolean);
+  return parts.length === 0 ? "Every day" : parts.join(" · ");
 }
 
 /** Habits and rituals (PRD FR-HAB-01, DESIGN §14.3). */

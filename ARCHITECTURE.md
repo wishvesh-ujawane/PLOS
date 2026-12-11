@@ -21,7 +21,7 @@
  Master Planner SPA      │  app/api/* (route handlers: JSON API)                    │
  (token) ───HTTPS──────▶│  app/api/ext/v1/* (external, token-auth, versioned)       │
                          │  app/api/cron/tick (secret-auth)                         │
- Scheduler (every 5 min) │                                                          │
+ Scheduler (every 15 min)│                                                          │
  ───HTTPS + secret──────▶│  server/  (services, repositories, AI, jobs, imports)    │
                          └───────┬───────────────┬──────────────┬──────────────┬────┘
                                  │ Prisma (TLS)  │ HTTPS        │ HTTPS        │ HTTPS
@@ -36,7 +36,7 @@
 |---|---|---|
 | App | Single Next.js monolith (refactored in place, D1) | One deployable, one language, server and UI share types and validation schemas |
 | Data | One Postgres database (Supabase), Prisma | Already in use; relational data with strong integrity needs |
-| Background work | One 5-minute "tick" endpoint + Next.js `after()` for post-response work | No queue infrastructure; every job is a "due check" that's safe to repeat |
+| Background work | One 15-minute "tick" endpoint + Next.js `after()` for post-response work | No queue infrastructure; every job is a "due check" that's safe to repeat |
 | AI | One gateway (Portkey) behind an internal interface | One integration point; other providers stay pluggable (D5) |
 | Files | Supabase Storage, private bucket | Same vendor as the database; signed URLs |
 | Notifications | Resend (email) + Web Push (VAPID) | No native app needed for MVP (D8) |
@@ -253,11 +253,11 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 2. `ai/context` builds the context: pinned + profile memories, memories most relevant to the detected pillar(s) (keyword detection; health memories only when the question is about health), routine, focus, pillar scores, the About me profile. Data minimisation rules apply (§9.4).
 3. `ai/gateway.stream({ feature: "chat", size: "large", tools: readOnlyTools })`. Text and tool calls both stream; after each round of tool calls the results are added and the model is called again. The loop is limited to **3 tool calls** per turn. Tools are read-only, scoped to the user, and run on the server.
 4. The reply streams to the client (server-sent events from the route handler). The closing ` ```actions ` block (§9.3) is held back and never shown.
-5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged. Chat actions in the registry: `task.create`, `idea.create` (tier 1 unless sensitive) and `goal.create` (tier 2).
+5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged. Chat actions in the registry: `task.create`, `idea.create` (tier 1 unless sensitive), `goal.create` and `habit.create` (tier 2).
 6. The reply passes the guardrails (§9.8) and the assistant message is saved (chips are read from `ai_actions`, usage is in `ai_usage`) → `after()`: memory extraction from the user's message (§9.6). A failed reply is saved with its error code and can be retried.
 
 ### 5.6 Scheduled work (tick)
-The scheduler calls `POST /api/cron/tick` every 5 minutes (AD1, Supabase `pg_cron`). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
+The scheduler calls `POST /api/cron/tick` every 15 minutes (AD1, Supabase `pg_cron`; 15 rather than 5 to stay within the Vercel Hobby CPU allowance, §16.4). `jobs/tick` checks the secret, then for each user runs every job that is *due* according to the user's IST settings:
 - morning brief (`morning`: detectors, ranking, AI wording, brief; from 6:00 AM);
 - nightly About me rewrite (`profile`, from 2:00 AM, only with the AI on);
 - idle chats (`chat_archive`, daily from 3:00 AM): unpinned chats unused for 120 days are archived, never deleted (F2);
@@ -532,6 +532,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Undo:** works within the window, only if the target hasn't been changed by the owner since.
 - **Approve:** re-validates the payload and re-checks ownership at approval time.
 - **Removed actions:** `log_expense` / `log_income` are removed from the registry (D4).
+- **R2a actions (11 Dec 2026):** `goal_criterion.create`, `habit.create` (any pillar, with days and time) and `routine.block` (add or move one template block; never delete) are always tier 2, as is every action from the `GOAL_PLAN` and `ROUTINE` sources. `routine.block` re-checks the routine inside the approval transaction (`server/planning/routine-rules.ts`), so a change that no longer fits fails with `CONFLICT` and stays pending. Approving a `goal.create` plans the new goal after the response (`server/goals/plan.ts`, loaded lazily to avoid an import cycle with the approvals service).
 
 ### 9.6 Memory
 - **Extraction** runs in `after()` following a chat turn, a review finalisation, a profile import, and journal saves (only when the "Let AI learn from journal" setting is on; at most once per entry every 30 minutes, and only for entries of 200+ characters, because the journal autosaves).
@@ -580,7 +581,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 | **Perficient Portkey** | AI gateway | Minimised context (§9.4); do-not-track | Rule-based fallbacks (PRD §14.1 "AI is paused") | ✔ |
 | **Resend** | Password reset, notification emails, push fallback | Owner email, neutral text, deep links | Logged in `NotificationLog`; retried on the next tick (max 3) | ✔ |
 | **Web Push services** (FCM / Mozilla / Apple) | Push delivery | Payload encrypted (VAPID), no sensitive values | Deactivate on 404/410; fall back to email | ✔ |
-| **Scheduler** (Supabase `pg_cron` + `pg_net`, AD1) | Calls `/api/cron/tick` every 5 min | Secret only (stored in Supabase Vault) | A missed tick is caught up by the next one (jobs are due checks, not exact-time triggers); an alert if there's been no tick for 30 min | ✔ |
+| **Scheduler** (Supabase `pg_cron` + `pg_net`, AD1) | Calls `/api/cron/tick` every 15 min | Secret only (stored in Supabase Vault) | A missed tick is caught up by the next one (jobs are due checks, not exact-time triggers); an alert if there's been no tick for 30 min | ✔ |
 | **GitHub Actions** | CI, production migrations, manual encrypted backups (§16.5) | Database dump encrypted on the runner (age) | Blocks merge or deploy; a failed backup is visible in the workflow run | ✔ |
 | GitHub REST / YouTube Data API | Business connectors | Read-only API keys | Connector marked "stale" | R2 |
 
@@ -765,7 +766,7 @@ After that, one module per pull request.
 ### 16.4 Scheduler setup (AD1)
 - **Production Supabase project:** enable the `pg_cron` and `pg_net` extensions.
 - **Secret storage:** store `CRON_SECRET` and the tick URL in **Supabase Vault**, never written directly into the cron command.
-- **One cron job**, every 5 minutes (`*/5 * * * *`): reads the URL and secret from Vault and runs `net.http_post` to `/api/cron/tick` with `Authorization: Bearer <secret>` and a 10 s timeout.
+- **One cron job**, every 15 minutes (`*/15 * * * *`): reads the URL and secret from Vault and runs `net.http_post` to `/api/cron/tick` with `Authorization: Bearer <secret>` and a 10 s timeout. Not every 5 minutes: each tick is a Vercel function run, and on the Hobby plan the 5-minute tick plus another project's 2-minute job used up the monthly Fluid Active CPU allowance (team paused 2026-12-11). Notification windows are 1–3 hours and the nudge and dose jobs are hourly, so 15 minutes only makes reminders up to 15 minutes later.
 - **The tick replies straight away** (`202`) and does its work in `after()` (function `maxDuration` 300 s). `pg_net` doesn't wait for the jobs to finish, and a slow tick never overlaps the next one: jobs claim their `JobRun` keys first.
 - **Side benefit:** the regular call also keeps a free-tier Supabase project from pausing after a week of inactivity.
 - **Stage:** no scheduler by default. Jobs are triggered by hand (`POST /api/cron/tick` with the stage secret) when testing; a stage `pg_cron` job may be added on the stage project if a test needs it.
@@ -805,7 +806,7 @@ After that, one module per pull request.
 
 | ID | Decision | Resolution |
 |---|---|---|
-| AD1 | Scheduler for the 5-minute tick | **Supabase `pg_cron` + `pg_net`** calls `/api/cron/tick` (setup in §16.4) |
+| AD1 | Scheduler for the 15-minute tick | **Supabase `pg_cron` + `pg_net`** calls `/api/cron/tick` (setup in §16.4) |
 | AD2 | Database backups | **Manual, owner-triggered encrypted backups through CI** (weekly or monthly, at the owner's convenience), plus the in-app JSON export (§16.5). No paid provider backups |
 | AD3 | Authentication | **In-house session module only** (§7.1). It must pass the authentication verification checklist (§7.5) before any other module is worked on |
 | AD4 | Upload size limits | **Approved:** CSV ≤4 MB, JSON ≤1 MB through the API; images straight to Storage via signed URLs (≤5 MB). PRD §9 updated |

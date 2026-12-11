@@ -36,6 +36,9 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   profile_import: 0,
   // F1: the Settings check sends one fixed line, no context.
   model_check: 0,
+  // R2a: the goal or the routine is the data; the profile says how the owner works.
+  goal_plan: 1_500,
+  routine_suggest: 1_500,
 };
 
 /** Section title for approved lessons from weekly reviews (F9). */

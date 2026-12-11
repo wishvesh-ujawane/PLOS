@@ -744,7 +744,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 | ID | Decision |
 |---|---|
-| AD1 | 5-minute scheduler = Supabase `pg_cron` + `pg_net` calling `/api/cron/tick` (secret in Supabase Vault) |
+| AD1 | 15-minute scheduler = Supabase `pg_cron` + `pg_net` calling `/api/cron/tick` (secret in Supabase Vault) |
 | AD2 | Backups = manual, owner-triggered, age-encrypted `pg_dump` + Storage export through a GitHub Actions workflow |
 | AD3 | In-house session authentication replaces NextAuth (hashed opaque tokens, database sessions); must pass ARCHITECTURE §7.5 |
 | AD4 | Upload limits: CSV ≤ 4 MB, JSON ≤ 1 MB through the API; images straight to Storage via signed URLs |
@@ -838,7 +838,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 **Decision.**
 - **Default preferences:** push on and email off for every type, at the PRD times. Email is the fallback whenever push is on but reaches no device (none set up, 404/410, other failure), so reminders arrive before any device is set up.
 - **Delivery:** one `notification_logs` row per type, ref, slot and channel, claimed before sending. Email failures that may pass later are retried by later ticks (3 attempts in all) with the log key as Resend's Idempotency-Key; push isn't retried (email covers it). Scheduled types are due for 3 hours from their time and wait for quiet hours to end; medicine reminders ignore quiet hours.
-- **Dispatch as a job:** `notify` runs on every tick with a key per 5-minute slot, after the other jobs.
+- **Dispatch as a job:** `notify` runs on every tick with a key per 5-minute slot (ticks come every 15 minutes), after the other jobs.
 - **Health alerts only once there's a baseline:** "Scheduled jobs aren't running" shows only after ticks that had been running stop for 30 minutes; the backup reminder only while the scheduler runs. Local, test and stage setups without a scheduler show neither.
 - **Export scope:** every user table except sign-in secrets and devices (`sessions`, `password_reset_tokens`, `api_tokens`, `push_subscriptions`) and short-lived operational rows (`idempotency_keys`, `job_runs`). A test compares the list with the database. Restore accepts only the same schema version and refuses references to rows outside the file.
 - **Backups:** one manual workflow for stage or production; the database dump and the bucket's files go into one age-encrypted tar (`plos-backup-<target>-<date>.tar.gz.age`).
@@ -911,6 +911,37 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Pure rules** (`server/metrics/rules.ts`) turn the facts into one row per metric, as with System health. Speed, privacy and regressions are listed as measured outside the app.
 
 **Consequences.** Migration `202612111700_success_metrics` (additive, nullable); export schema version follows it. The three new facts count from this deploy on. PRD §16; API §7.2; DATABASE §6.13, §9.3; DESIGN §14.13; IMPLEMENTATION-PLAN 14.8.
+
+**Status.** Accepted.
+
+---
+
+### ADL #53 — Phase 14 wrap-up: contract migration, accessibility sweep, light accent (2026-12-11)
+
+**Context.** After go-live, the owner asked to close the remaining Phase 14 items before starting the Autopilot ideas.
+
+**Decision.**
+- **Contract (14.1):** one migration, `202612112000_contract`, drops `goals.milestones` (F7) and `users.ai_provider` (D5), and reshapes the developer backlog (D7) from the v1 `BacklogItem` table to `backlog_items` by renaming, so its rows survive. The backlog joins the data export. Because the previous build's Prisma client still selects the dropped columns, contract migrations are approved only after the new build is live (RUNBOOK §6).
+- **Accessibility (14.2):** a permanent E2E sweep (`e2e/q2-a11y-sweep.spec.ts`) checks every page in both themes for serious or critical axe findings, on top of the per-journey checks. The light `--accent` moves from `#1B7A5A` to `#166B4C`: small accent text on `accent-soft` hero cards was 4.53:1 without the decorative glow and 4.0:1 with it. The Chat landing gets a screen-reader-only h1.
+- **Speed (14.4) and domain (14.7):** recorded from the owner (faster after the Mumbai move; old domain disconnected, not redirected).
+
+**Consequences.** DATABASE §5.1, §6.15, §10.5, §17.1; DESIGN §2 token table; RUNBOOK §5.6, §6; IMPLEMENTATION-PLAN Phase 14 notes. Export schema version follows the contract migration.
+
+**Status.** Accepted.
+
+---
+
+### ADL #54 — Autopilot R2a: goal planner, routine designer, habits for every pillar (2026-12-11)
+
+**Context.** The owner wants PLOS to create goals, routines and daily tasks and drive the day (`Ideas.md`, "PLOS Autopilot"). R2a builds the plan: ideas #5–#7.
+
+**Decision (owner, 11 Dec 2026).**
+- **Everything is proposed, nothing is imposed:** every plan item is its own tier-2 approval, so the owner can accept some and reject the rest with the existing Approvals select mode. New sources `GOAL_PLAN` (source id = the goal) and `ROUTINE`; any action from them is tier 2.
+- **Goal planner:** on demand ("Plan this goal") and automatically after an approved AI-proposed `goal.create`. Contents: criteria, repeating tasks (reuse `task.create` with `goalId`/`repeatRule`/`estimateMin` rather than a new weekly-target table), habits, dated milestones. Pure rules (`plan-rules.ts`) dedupe against what the goal has and keep dates sensible. Without AI: one weekly check-in task.
+- **Routine designer:** the routine becomes the one setting the AI may propose changes to (PRD §8.4 exception). Only add or move, never delete (deleting stays tier 3). Changes are checked against the routine and each other when proposed, and again inside the approval transaction. Without AI: timed habits without a block get one.
+- **Habits:** optional days of the week and time of day (both filters apply with work modes); `habit.create` for any pillar, also from chat.
+
+**Consequences.** Migration `202612112100_autopilot_r2a` (export schema version follows). PRD FR-GOL-04, FR-HAB-02, FR-PLN-11, §8.4; API §7.6, §7.8, §11; DATABASE §3, §6.10; DESIGN §14 (goals, approvals, habit form, routine); ARCHITECTURE §9.5. Later releases build on the habit time and goal plans: the morning plan (#8), live "Now" prompts (#9), auto re-plan (#10).
 
 **Status.** Accepted.
 

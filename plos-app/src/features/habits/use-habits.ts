@@ -12,6 +12,10 @@ export interface Habit {
   pillarId: string | null;
   workModes: WorkMode[];
   ritualType: RitualType | null;
+  /** ISO weekdays (1 = Monday); empty = every day. */
+  daysOfWeek: number[];
+  /** Minutes from IST midnight, or null. */
+  timeMin: number | null;
   sortOrder: number;
   archivedAt: string | null;
   createdAt: string;

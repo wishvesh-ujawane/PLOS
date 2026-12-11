@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { MoreHorizontal, Plus, Sparkles } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Select } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 import { BlockDialog, type BlockValues } from "@/features/planning/BlockDialog";
 import { DayTimeline, type TimelineBlock } from "@/features/planning/DayTimeline";
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
@@ -46,8 +48,81 @@ export function RoutineSettings() {
         description="Your work week and the default day for each type."
       />
       <WorkWeekCard />
+      <RoutineSuggestionsCard />
       <RoutineCard />
     </div>
+  );
+}
+
+/** R2a routine designer (FR-PLN-11): suggestions wait in Approvals, one change each. */
+function RoutineSuggestionsCard() {
+  const client = useQueryClient();
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [result, setResult] = React.useState<{ count: number; fallback: boolean } | null>(null);
+
+  async function suggest() {
+    setBusy(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await apiFetch<{ proposals: unknown[]; aiStatus: "OK" | "FALLBACK" }>(
+        "/api/planning/templates/suggest",
+        { method: "POST" },
+      );
+      setResult({ count: res.proposals.length, fallback: res.aiStatus === "FALLBACK" });
+      await client.invalidateQueries({ queryKey: APPROVALS_KEY });
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card as="section" aria-labelledby="routine-suggestions">
+      <CardHeader className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle as="h2" id="routine-suggestions">
+            Suggestions
+          </CardTitle>
+          <Button size="sm" variant="secondary" loading={busy} onClick={() => void suggest()}>
+            <Sparkles aria-hidden="true" />
+            Suggest improvements
+          </Button>
+        </div>
+        <p className="text-small text-ink-muted">
+          PLOS looks at your goals, habits and how you work best, and suggests blocks to add or
+          move. Nothing changes until you approve each one. It never deletes a block.
+        </p>
+      </CardHeader>
+      {error || result ? (
+        <CardContent>
+          {error ? (
+            <Notice tone="danger">{error}</Notice>
+          ) : result ? (
+            <Notice
+              tone={result.count > 0 ? "success" : "neutral"}
+              action={
+                result.count > 0 ? (
+                  <Link
+                    href="/approvals"
+                    className="font-semibold text-accent underline-offset-4 hover:underline"
+                  >
+                    Review in Approvals
+                  </Link>
+                ) : null
+              }
+            >
+              {result.count > 0
+                ? `${result.count} ${result.count === 1 ? "suggestion is" : "suggestions are"} waiting for you.`
+                : "Your routine already fits. Nothing to suggest right now."}
+              {result.fallback ? " AI is paused, so only habits with a time were placed." : ""}
+            </Notice>
+          ) : null}
+        </CardContent>
+      ) : null}
+    </Card>
   );
 }
 

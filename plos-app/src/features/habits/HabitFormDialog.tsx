@@ -9,7 +9,13 @@ import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
-import { WORK_MODES, WORK_MODE_LABELS, type RitualType, type WorkMode } from "@/lib/habits";
+import {
+  WEEKDAY_SHORT,
+  WORK_MODES,
+  WORK_MODE_LABELS,
+  type RitualType,
+  type WorkMode,
+} from "@/lib/habits";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { useRefreshHabits, type Habit } from "./use-habits";
 
@@ -19,7 +25,13 @@ interface HabitForm {
   pillarId: string;
   ritualType: RitualType | "";
   workModes: WorkMode[];
+  daysOfWeek: number[];
+  /** "HH:MM" or "" for no time. */
+  time: string;
 }
+
+const toClock = (min: number) =>
+  `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
 function formFrom(h?: Habit | null): HabitForm {
   return {
@@ -28,10 +40,12 @@ function formFrom(h?: Habit | null): HabitForm {
     pillarId: h?.pillarId ?? "",
     ritualType: h?.ritualType ?? "",
     workModes: h?.workModes ?? [],
+    daysOfWeek: h?.daysOfWeek ?? [],
+    time: h?.timeMin != null ? toClock(h.timeMin) : "",
   };
 }
 
-/** Create or edit a habit (API §7.6). No work modes = every day. */
+/** Create or edit a habit (API §7.6, FR-HAB-02). No days and no work modes = every day. */
 export function HabitFormDialog({
   open,
   onOpenChange,
@@ -65,6 +79,10 @@ export function HabitFormDialog({
       pillarId: form.pillarId || null,
       ritualType: form.ritualType || null,
       workModes: form.workModes,
+      daysOfWeek: form.daysOfWeek,
+      timeMin: form.time
+        ? Number(form.time.slice(0, 2)) * 60 + Number(form.time.slice(3, 5))
+        : null,
     };
     try {
       if (habit) await apiFetch(`/api/habits/${habit.id}`, { method: "PATCH", body });
@@ -161,7 +179,50 @@ export function HabitFormDialog({
           </Field>
         </div>
         <fieldset className="space-y-2">
-          <legend className="text-small font-semibold text-ink">Days</legend>
+          <legend className="text-small font-semibold text-ink">Days of the week</legend>
+          <p className="text-small text-ink-muted">Leave all unticked for every day.</p>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            {WEEKDAY_SHORT.map((label, i) => {
+              const day = i + 1;
+              return (
+                <label key={label} className="inline-flex min-h-11 items-center gap-2 text-body">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-accent"
+                    checked={form.daysOfWeek.includes(day)}
+                    onChange={(e) =>
+                      patch({
+                        daysOfWeek: e.target.checked
+                          ? [...form.daysOfWeek, day].sort((a, b) => a - b)
+                          : form.daysOfWeek.filter((d) => d !== day),
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              );
+            })}
+          </div>
+          {fields.daysOfWeek ? <p className="text-small text-danger">{fields.daysOfWeek}</p> : null}
+        </fieldset>
+        <Field
+          label="Time of day"
+          optional
+          hint="PLOS uses it to place the habit in your routine."
+          error={fields.timeMin}
+        >
+          {(p) => (
+            <Input
+              {...p}
+              type="time"
+              value={form.time}
+              onChange={(e) => patch({ time: e.target.value })}
+              className="max-w-40"
+            />
+          )}
+        </Field>
+        <fieldset className="space-y-2">
+          <legend className="text-small font-semibold text-ink">Work modes</legend>
           <p className="text-small text-ink-muted">
             Leave all unticked for every day. Ticked = only on days with that work mode.
           </p>

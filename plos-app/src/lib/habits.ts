@@ -28,11 +28,28 @@ export function isoWeekday(day: string): number {
   return d === 0 ? 7 : d;
 }
 
-/** Whether a habit applies on a day: no work modes means every day. */
-export function appliesOn(workModes: readonly string[], day: string, modes: WeekdayModes): boolean {
+/** Whether a habit applies on a day: no work modes and no weekdays means every day. */
+export function appliesOn(
+  workModes: readonly string[],
+  day: string,
+  modes: WeekdayModes,
+  daysOfWeek: readonly number[] = [],
+): boolean {
+  if (daysOfWeek.length > 0 && !daysOfWeek.includes(isoWeekday(day))) return false;
   if (workModes.length === 0) return true;
   const mode = modes[String(isoWeekday(day))];
   return mode !== undefined && workModes.includes(mode);
+}
+
+export const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+/** "Mon, Wed, Fri" or "Weekdays"; empty for every day (FR-HAB-02). */
+export function weekdaysLabel(daysOfWeek: readonly number[]): string {
+  const days = [...new Set(daysOfWeek)].sort((a, b) => a - b);
+  if (days.length === 0 || days.length === 7) return "";
+  if (days.join() === "1,2,3,4,5") return "Weekdays";
+  if (days.join() === "6,7") return "Weekends";
+  return days.map((d) => WEEKDAY_SHORT[d - 1]).join(", ");
 }
 
 /**

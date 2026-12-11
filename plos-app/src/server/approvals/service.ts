@@ -2,6 +2,7 @@ import "server-only";
 import type { AiAction, Prisma, SourceType } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { runAfterResponse } from "@/lib/http";
 import { logger } from "@/lib/logger";
 import { getAction, type ApprovalType } from "@/server/ai/actions/registry";
 import { assessTier } from "@/server/ai/actions/risk";
@@ -279,6 +280,15 @@ export async function approveAction(
       throw err;
     });
   const dto = toActionDto(row);
+  // A goal the owner accepts is planned straight away (R2a, FR-GOL-04). Loaded
+  // lazily: the planner proposes through this module.
+  if (action.type === "goal.create" && dto.target) {
+    const goalId = dto.target.id;
+    await runAfterResponse(async () => {
+      const { planApprovedGoal } = await import("@/server/goals/plan");
+      await planApprovedGoal(userId, goalId);
+    });
+  }
   return { action: dto, target: dto.target };
 }
 

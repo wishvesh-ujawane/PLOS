@@ -2,7 +2,7 @@ import { istMinutes, todayIst, weekStart } from "@/lib/dates";
 import { REVIEW_DRAFT_FROM_MINUTES, isSunday } from "@/lib/reviews";
 
 /**
- * Pure scheduling rules for the 5-minute tick (ARCHITECTURE §5.6, AD1). A job
+ * Pure scheduling rules for the scheduler tick (every 15 minutes; ARCHITECTURE §5.6, AD1). A job
  * is "due" when it has a run key for this moment; the key names the period, so
  * a job runs at most once per key however many ticks arrive.
  */

@@ -44,6 +44,8 @@ const SOURCE_LABELS: Record<string, string> = {
   MANUAL: "You",
   LIFE_EVENT: "Life event",
   COACH: "Coach",
+  GOAL_PLAN: "Goal plan",
+  ROUTINE: "Routine suggestions",
 };
 
 export function sourceLabel(type: string): string {
@@ -60,8 +62,21 @@ const EYEBROWS: Record<Approval["approvalType"], string> = {
   PLANNING: "Plan change",
 };
 
+/** Action types that read better with their own label than their approval group's (R2a). */
+const TYPE_EYEBROWS: Record<string, string> = {
+  "goal_criterion.create": "Goal: done when",
+  "habit.create": "New habit",
+  "habit.step": "New habit",
+  "routine.block": "Routine change",
+};
+
 export function eyebrowFor(a: Approval): string {
-  return EYEBROWS[a.approvalType];
+  if (a.type === "task.create" && typeof a.proposal.goalId === "string") {
+    return typeof a.proposal.dueDate === "string" && a.proposal.repeatRule === undefined
+      ? "Goal milestone"
+      : "Goal task";
+  }
+  return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
 }
 
 /** Endpoints for one approval: AI actions and pending memories are decided separately (API §7.16). */
