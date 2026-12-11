@@ -673,22 +673,26 @@ model Journal {
 /// mood and energy, the day's work mode and planning state (FR-PLN-03, FR-PLN-10).
 /// CHECKs (raw SQL): mood and energy 1–5.
 model DailyEntry {
-  id              String    @id @default(cuid())
-  userId          String    @map("user_id")
-  date            DateTime  @db.Date
-  oneThing        String?   @map("one_thing")
-  oneThingDoneAt  DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
-  did             String?
-  offTrack        String?   @map("off_track")
-  mood            Int?      @db.SmallInt
-  energy          Int?      @db.SmallInt
-  workMode        WorkMode? @map("work_mode")
-  planCreatedAt   DateTime? @map("plan_created_at") @db.Timestamptz(3)
-  planEditedAt    DateTime? @map("plan_edited_at") @db.Timestamptz(3)
-  dayStartedAt    DateTime? @map("day_started_at") @db.Timestamptz(3)
-  dayStartSkipped Boolean   @default(false) @map("day_start_skipped")
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String    @id @default(cuid())
+  userId           String    @map("user_id")
+  date             DateTime  @db.Date
+  oneThing         String?   @map("one_thing")
+  oneThingDoneAt   DateTime? @map("one_thing_done_at") @db.Timestamptz(3)
+  did              String?
+  offTrack         String?   @map("off_track")
+  mood             Int?      @db.SmallInt
+  energy           Int?      @db.SmallInt
+  workMode         WorkMode? @map("work_mode")
+  planCreatedAt    DateTime? @map("plan_created_at") @db.Timestamptz(3)
+  planEditedAt     DateTime? @map("plan_edited_at") @db.Timestamptz(3)
+  dayStartedAt     DateTime? @map("day_started_at") @db.Timestamptz(3)
+  dayStartSkipped  Boolean   @default(false) @map("day_start_skipped")
+  /// Success metrics (IMPLEMENTATION-PLAN 14.8): the first time the home page was opened that day.
+  boardOpenedAt    DateTime? @map("board_opened_at") @db.Timestamptz(3)
+  /// Success metrics (14.8): every task shown in Do now / Today that day (rankings are overwritten).
+  suggestedTaskIds String[]  @default([]) @map("suggested_task_ids")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -994,6 +998,8 @@ model AiMemory {
   expiresAt   DateTime?    @map("expires_at") @db.Timestamptz(3)
   lastUsedAt  DateTime?    @map("last_used_at") @db.Timestamptz(3)
   useCount    Int          @default(0) @map("use_count")
+  /// When the owner approved or rejected it as a PENDING proposal (success metrics, 14.8).
+  decidedAt   DateTime?    @map("decided_at") @db.Timestamptz(3)
   createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 

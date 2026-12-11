@@ -1,5 +1,6 @@
 import "server-only";
 import { todayIst } from "@/lib/dates";
+import { runAfterResponse } from "@/lib/http";
 import { aiStatusFor } from "@/server/ai/gateway";
 import { listApprovals, type ApprovalDto } from "@/server/approvals/service";
 import { backupOverdue, jobsStopped } from "@/server/jobs/status";
@@ -7,6 +8,7 @@ import { getActiveFocus, listVisions, type FocusDto, type VisionDto } from "@/se
 import { secondIncome, type SecondIncome } from "@/server/businesses/service";
 import { habitProgress, type HabitProgress } from "@/server/habits/service";
 import { getEntry, type DailyEntryDto } from "@/server/journal/service";
+import { recordBoardView } from "@/server/metrics/tracking";
 import { listOpenNudges, type NudgeDto } from "@/server/nudges/service";
 import { listPillars } from "@/server/pillars/service";
 import { getDay, type BlockDto } from "@/server/planning/service";
@@ -120,6 +122,17 @@ export async function getBoard(
   ]);
 
   const planned = day.blocks.filter((b) => b.kind !== "SLEEP");
+  if (isToday) {
+    const shown = [...ranking.doNow, ...ranking.today].filter((i) => i.kind === "TASK");
+    await runAfterResponse(() =>
+      recordBoardView(
+        userId,
+        date,
+        shown.map((i) => i.refId),
+        now,
+      ),
+    );
+  }
   const headline = new Map<string, string>();
   for (const n of nudges.items) {
     if (n.pillarId && !headline.has(n.pillarId)) headline.set(n.pillarId, n.title);

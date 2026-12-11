@@ -163,5 +163,5 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612101600_goal_criteria";
+export const EXPORT_SCHEMA_VERSION = "202612111700_success_metrics";
 export const EXPORT_FORMAT = "plos-export";

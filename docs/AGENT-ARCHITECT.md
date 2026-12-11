@@ -899,6 +899,23 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #52 — Success-criteria tracking (Phase 14.8) (2026-12-11)
+
+**Context.** Production is live on `life.wishveshujawane.in`, so the PRD §16 8-week evaluation has started. Most metrics can be read from existing tables, but three facts were never kept: whether the home page was opened on a day, which tasks the Board suggested (rankings are overwritten when tasks change and kept 30 days), and whether a memory was decided as a proposal.
+
+**Decision.**
+- **Where (owner):** a new page, Settings → Success metrics (`GET /api/metrics`), not a System health section.
+- **Window (owner):** the 8 weeks (56 days) from the IST day the production account was created. Day counts use 7-day weeks from that day; reviews and business KPIs use the calendar weeks whose Sunday is in the window. Only finished weeks are judged.
+- **Board opens (owner):** recorded on `daily_entries.board_opened_at` (accurate) rather than inferred from "Plan your day". The Board also adds the tasks it shows to `daily_entries.suggested_task_ids`. Both are written after the response, only when something is new, and without touching `updated_at`.
+- **Memory decisions:** `ai_memories.decided_at` is set when a PENDING proposal is approved or rejected; "Never remember this" on an ACTIVE memory isn't a decision.
+- **Pure rules** (`server/metrics/rules.ts`) turn the facts into one row per metric, as with System health. Speed, privacy and regressions are listed as measured outside the app.
+
+**Consequences.** Migration `202612111700_success_metrics` (additive, nullable); export schema version follows it. The three new facts count from this deploy on. PRD §16; API §7.2; DATABASE §6.13, §9.3; DESIGN §14.13; IMPLEMENTATION-PLAN 14.8.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |
