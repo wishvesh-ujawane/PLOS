@@ -37,6 +37,8 @@ test.describe("Chat", () => {
     await page.getByRole("button", { name: "Send" }).click();
     const pending = page.getByRole("link", { name: "Needs approval: Run a 10K" });
     await expect(pending).toBeVisible();
+    // The chip can show before the reply's stream ends, and a send while it streams is ignored.
+    await expect(page.getByRole("button", { name: "Stop" })).toHaveCount(0);
 
     await input.fill("How much did I spend on dining last month?");
     await input.press("Enter");

@@ -327,12 +327,9 @@ model User {
   secondIncomeTarget Decimal?  @map("second_income_target") @db.Decimal(12, 2)
   /// Zod `WeekdayWorkModes`: ISO weekday (1 = Monday) to work mode.
   workModeByWeekday  Json      @default("{\"1\":\"WFO\",\"2\":\"WFO\",\"3\":\"WFO\",\"4\":\"WFO\",\"5\":\"WFO\",\"6\":\"SATURDAY\",\"7\":\"SUNDAY\"}") @map("work_mode_by_weekday")
-  /// Kept but ignored (PRD D5); the v1 provider selector reads it until Phase 10.
-  aiProvider         String?   @map("ai_provider")
   onboardedAt        DateTime? @map("onboarded_at") @db.Timestamptz(3)
   /// F1: Portkey model slug chosen in Settings; overrides `AI_MODEL` when set.
   aiModel            String?   @map("ai_model")
-  /// v1 single work mode; replaced by `workModeByWeekday` in the Planning rebuild (Phase 7).
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -722,8 +719,6 @@ model Goal {
   habitId        String?       @map("habit_id")
   businessKpiId  String?       @map("business_kpi_id")
   healthMetric   HealthMetric? @map("health_metric")
-  /// Deprecated (F7): copied to goal_criteria; no longer written. Dropped in the Phase 14 contract migration.
-  milestones     String[]      @default([])
   completedAt    DateTime?     @map("completed_at") @db.Timestamptz(3)
   archivedAt     DateTime?     @map("archived_at") @db.Timestamptz(3)
   createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -910,32 +905,28 @@ model TimeBlock {
   @@map("time_blocks")
 }
 
-// --- Backlog ------------------------------------------------------------------
-// Feature requests captured by the user — typically auto-filed by the
-// PLOS Builder AI persona when the chat detects a "I want feature X" intent,
-// but can also be created manually from the /backlog page.
-
+/// Developer-only feature backlog (DATABASE §10.5, PRD D7), behind the hidden /backlog page.
 model BacklogItem {
   id          String        @id @default(cuid())
-  userId      String
+  userId      String        @map("user_id")
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   title       String
   description String?
-  area        String? // module name (dashboard, tasks, habits, ai, etc.) or freeform
+  /// Module name (dashboard, tasks, habits, ai…) or free text.
+  area        String?
   status      BacklogStatus @default(NEW)
   priority    Priority      @default(P3)
   source      BacklogSource @default(MANUAL)
-  // When source = CHAT, the original user message that produced this item
-  // (free-form text; useful for re-prompting the AI later if the title is
-  //  too terse).
-  sourceText  String?
-  pickedAt    DateTime?
-  shippedAt   DateTime?
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  /// The chat message that produced the item when `source` is CHAT.
+  sourceText  String?       @map("source_text")
+  pickedAt    DateTime?     @map("picked_at") @db.Timestamptz(3)
+  shippedAt   DateTime?     @map("shipped_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@index([userId, status])
   @@index([userId, createdAt(sort: Desc)])
+  @@map("backlog_items")
 }
 
 // --- AI: chat -------------------------------------------------------------------

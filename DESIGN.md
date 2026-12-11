@@ -55,7 +55,7 @@ All colours are used **only through tokens**. Light and dark themes are both req
 | `ink-muted` | `#4F625D` | `#9AAEA9` | Secondary text, hints, metadata, placeholders |
 | `line` | `#D7E2DE` | `#2B3939` | Dividers, card borders (decorative) |
 | `line-strong` | `#7A8C87` | `#6A7D79` | Borders of interactive controls (inputs, checkboxes, outline buttons) |
-| `accent` | `#1B7A5A` | `#9EF1CB` | Primary buttons, links, focus ring, selected state, "on track", progress fills, eyebrows |
+| `accent` | `#166B4C` | `#9EF1CB` | Primary buttons, links, focus ring, selected state, "on track", progress fills, eyebrows. Light value darkened from `#1B7A5A` in the 14.2 accessibility pass: small accent text on `accent-soft` hero cards (with the decorative accent glow behind) fell to 4.0:1; now ≥ 4.9:1 |
 | `accent-soft` | `#DCF3E8` | `#173830` | Hero cards, selected backgrounds, success notices, active nav item |
 | `accent-line` | `#A9D9C4` | `#366052` | Borders of hero cards and focus blocks; hover border of interactive cards |
 | `on-accent` | `#FFFFFF` | `#0F2A21` | Text/icons on `accent` |

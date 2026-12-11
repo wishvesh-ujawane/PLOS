@@ -916,6 +916,21 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #53 — Phase 14 wrap-up: contract migration, accessibility sweep, light accent (2026-12-11)
+
+**Context.** After go-live, the owner asked to close the remaining Phase 14 items before starting the Autopilot ideas.
+
+**Decision.**
+- **Contract (14.1):** one migration, `202612112000_contract`, drops `goals.milestones` (F7) and `users.ai_provider` (D5), and reshapes the developer backlog (D7) from the v1 `BacklogItem` table to `backlog_items` by renaming, so its rows survive. The backlog joins the data export. Because the previous build's Prisma client still selects the dropped columns, contract migrations are approved only after the new build is live (RUNBOOK §6).
+- **Accessibility (14.2):** a permanent E2E sweep (`e2e/q2-a11y-sweep.spec.ts`) checks every page in both themes for serious or critical axe findings, on top of the per-journey checks. The light `--accent` moves from `#1B7A5A` to `#166B4C`: small accent text on `accent-soft` hero cards was 4.53:1 without the decorative glow and 4.0:1 with it. The Chat landing gets a screen-reader-only h1.
+- **Speed (14.4) and domain (14.7):** recorded from the owner (faster after the Mumbai move; old domain disconnected, not redirected).
+
+**Consequences.** DATABASE §5.1, §6.15, §10.5, §17.1; DESIGN §2 token table; RUNBOOK §5.6, §6; IMPLEMENTATION-PLAN Phase 14 notes. Export schema version follows the contract migration.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

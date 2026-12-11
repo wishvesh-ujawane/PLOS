@@ -193,7 +193,6 @@ erDiagram
 | ai_learn_from_journal | boolean | no | false | PRD FR-JRN-04 |
 | second_income_target | numeric(12,2) | yes | CHECK ≥ 0 | Business tile (FR-BIZ-06) |
 | work_mode_by_weekday | jsonb | no | `{"1":"WFO",…,"6":"SATURDAY","7":"SUNDAY"}` | Zod `WeekdayWorkModes` (FR-PLN-01) |
-| ai_provider | text | yes | | **Kept but ignored** (PRD D5) |
 | onboarded_at | timestamptz | yes | | Set when the onboarding wizard finishes |
 | ai_model | text | yes | CHECK 3–120 chars | Portkey model slug chosen in Settings → AI model (F1); NULL = the server's `AI_MODEL` |
 | created_at, updated_at | timestamptz | no | | |
@@ -416,7 +415,6 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | business_kpi_id | text | yes | FK business_kpis SET NULL | |
 | habit_id | text | yes | FK habits SET NULL | |
 | health_metric | HealthMetric | yes | | |
-| milestones | text[] | no | `{}` | **Deprecated (F7):** copied to `goal_criteria` by `202612101600_goal_criteria` and no longer written; dropped in the Phase 14 contract migration |
 | completed_at, archived_at | timestamptz | yes | | |
 
 CHECK: the reference matching `measure` is present and the others are NULL. For example, `measure = 'BUSINESS_KPI'` requires `business_kpi_id IS NOT NULL AND planner_goal_key IS NULL AND habit_id IS NULL AND health_metric IS NULL`.
@@ -902,7 +900,7 @@ Created with defaults at sign-up (PRD FR-NOT-01): push on and email off for ever
 "Last tick" and "last backup" (the PRD §8.6 alerts) are read from the latest `job_runs` row for `tick` and `backup`. No separate table is needed.
 
 ### 10.5 `backlog_items` [std] (developer only, PRD D7)
-Same columns as v1: `title`, `description`, `area`, `status BacklogStatus`, `priority Priority`, `source BacklogSource`, `source_text`, `picked_at`, `shipped_at`.
+Same columns as v1, renamed to snake_case by the Phase 14 contract migration (rows kept): `title`, `description`, `area`, `status BacklogStatus`, `priority Priority`, `source BacklogSource`, `source_text`, `picked_at`, `shipped_at`. Included in the data export.
 
 ---
 
@@ -1060,7 +1058,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 
 ### 17.1 Migrations
 - **Fresh baseline (PRD D11, PD1):** v1 migrations are archived in `prisma/migrations-v1-archive` and replaced by `0001_baseline`: the v1 schema squashed into one migration, plus a hand-written SQL section that enables RLS on every table and applies the `REVOKE` / default privileges (§14). It runs on fresh databases only (CI, stage); no v1 data is migrated.
-- **Reshaping per module (PD1):** each module task adds a migration that reshapes that module's tables to the v2 design in this document, with its CHECKs and partial indexes (drop + create is allowed; there's no data). A final contract migration in Phase 14 removes leftover v1 tables, after which the schema equals this document exactly.
+- **Reshaping per module (PD1):** each module task adds a migration that reshapes that module's tables to the v2 design in this document, with its CHECKs and partial indexes (drop + create is allowed; there's no data). A final contract migration in Phase 14 removes leftover v1 tables, after which the schema equals this document exactly. **Done (`202612112000_contract`, 11 Dec 2026):** drops `goals.milestones` (moved to `goal_criteria` by F7) and `users.ai_provider` (D5), and renames the v1 `BacklogItem` table to `backlog_items` with snake_case `timestamptz` columns, keeping its rows. It runs only after the build that matches it is live, because the previous build's Prisma client still selects the dropped columns.
 - **One migration per change**, named `YYYYMMDDHHMM_<short_description>`, written in the same pull request as the code that needs it. `prisma db push` is never used against shared databases.
 - **Expand → contract** for every production change (ARCHITECTURE §6.2): add nullable/defaulted columns or new tables first; backfill in a separate step if needed; remove or tighten only in a later release.
 - **Order of application:** test database (CI) → staging (CI, before E2E smoke test) → production (CI job on merge to `main`).
@@ -1108,7 +1106,7 @@ The rebuild starts fresh (PRD D11), so this table is a guide for refactoring cod
 |---|---|---|
 | `Account`, `VerificationToken` (NextAuth) | Removed; `password_reset_tokens` added | In-house auth (AD3) |
 | `Session` (NextAuth shape) | `sessions` with `token_hash` | Raw tokens never stored |
-| `User.workMode`, `User.aiProvider` | `users.work_mode_by_weekday` + `daily_entries.work_mode`; `ai_provider` kept but ignored | Per-day work mode; D5 |
+| `User.workMode`, `User.aiProvider` | `users.work_mode_by_weekday` + `daily_entries.work_mode`; `ai_provider` dropped in the Phase 14 contract migration | Per-day work mode; D5 |
 | `Project.status` | `projects.stage` (IDEA/FOCUS/LIVE/PARKED/ARCHIVED) | One lifecycle field instead of two that overlapped. Mapping: ACTIVE → FOCUS/LIVE, PAUSED → PARKED, ARCHIVED/ABANDONED → ARCHIVED |
 | `Task.todayFlag`, `Task.completed` | `planned_for`, `completed_at` | No stale flags; one source for "done" |
 | `SubTask.projectId` | Removed (subtasks belong to tasks only) | Project milestones cover the need |

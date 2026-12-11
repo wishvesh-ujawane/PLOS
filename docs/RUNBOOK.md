@@ -414,6 +414,7 @@ If the job says **"Refusing to migrate"**, `DIRECT_URL_PROD` points at the wrong
 6. **Settings → System health:** every line is OK or explained.
 
 ### 5.6 Domain cutover (`life.wishveshujawane.in`)
+**11 Dec 2026:** done; the owner disconnected `plos.cloud101.in` instead of redirecting it (step 3), so the old address no longer answers.
 1. Vercel → **Settings → Domains → Add** `life.wishveshujawane.in`; add the DNS record Vercel shows. Wait for the certificate (HTTPS) to be issued.
 2. Change `APP_URL` and `NEXT_PUBLIC_APP_URL` (Production) to `https://life.wishveshujawane.in` and redeploy (the public one is read at build time).
 3. Make `plos.cloud101.in` redirect permanently (Vercel domain setting **Redirect to** `life.wishveshujawane.in`, 308).
@@ -431,6 +432,8 @@ If the job says **"Refusing to migrate"**, `DIRECT_URL_PROD` points at the wrong
 ## 6. Every production deploy
 1. Merge into `main` only through a pull request from `stage`, with all checks green.
 2. Approve **Migrate production database** when the run asks (only if the pull request has a migration it does work; otherwise it reports that everything is up to date).
+   - **Migrations that only add** (new tables or columns): approve straight away.
+   - **Migrations that remove or rename** (a "contract" step, such as `202612112000_contract`): wait until Vercel shows the new deployment **Ready**, then approve. Until then the previous build is still serving and still reads the old columns.
 3. After Vercel says **Ready**, run from `C:\PLOS\plos-app` (on the office PC, prefix with `$env:NODE_USE_ENV_PROXY="1";`):
    `npm run smoke -- https://<production address>`
    Every line must say PASS. It doesn't sign in or change anything.

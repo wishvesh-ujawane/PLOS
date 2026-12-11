@@ -131,6 +131,7 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
   { table: "ai_usage", model: "aiUsage" },
   { table: "notification_prefs", model: "notificationPref" },
   { table: "notification_logs", model: "notificationLog" },
+  { table: "backlog_items", model: "backlogItem" },
 ];
 
 /**
@@ -163,5 +164,5 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612111700_success_metrics";
+export const EXPORT_SCHEMA_VERSION = "202612112000_contract";
 export const EXPORT_FORMAT = "plos-export";

@@ -554,11 +554,17 @@ Each task follows the same steps:
 **Phase done when:** every PRD §15.1 MVP item is delivered, PRD §16 measurement has started, and the Life-Board is retired.
 
 **Phase 14 outcome notes (11 Dec 2026):**
-- **Go-live (14.6–14.7, owner):** production runs on `life.wishveshujawane.in` from `main` (PR #5) and is in daily use. The smoke check passes 9 of 9 (database up, functions in Mumbai `bom1`). **Still open:** `plos.cloud101.in` serves the app itself instead of redirecting (RUNBOOK §5.6 step 3: Vercel → Domains → Redirect to `life.wishveshujawane.in`, 308).
+- **Go-live (14.6–14.7, owner):** production runs on `life.wishveshujawane.in` from `main` (PR #5) and is in daily use. The smoke check passes 9 of 9 (database up, functions in Mumbai `bom1`). `plos.cloud101.in` was later disconnected (see the wrap-up below).
 - **Portkey (Phase 10 owner check):** set up and in use in production (owner, 11 Dec 2026).
 - **Security review (14.3):** done by the owner.
 - **Success metrics (14.8):** Settings → **Success metrics** (`GET /api/metrics`) shows every PRD §16 metric with its target, the current figure, a week-by-week strip and On target / Below target / Not enough data / Outside the app. The 8 weeks run from the IST day the production account was created. Day counts use 7-day weeks from that day; reviews and business KPIs use the calendar weeks whose Sunday is in the window; only finished weeks are judged. Three facts the app didn't keep are now recorded (migration `202612111700_success_metrics`, export schema version follows it): the first home-page open per day (`daily_entries.board_opened_at`), the tasks shown in Do now / Today (`daily_entries.suggested_task_ids`, because rankings are overwritten and kept 30 days) and when a pending memory was decided (`ai_memories.decided_at`). These three count from this deploy on. Speed, privacy and regression metrics show as measured outside the app.
-- **Not recorded yet:** 14.1 (contract migration: `goals.milestones` is still in the schema), 14.2 (accessibility pass), 14.4 (performance measurement), 14.5 (stage rehearsal sign-off).
+- **Not recorded yet:** 14.5 (stage rehearsal sign-off).
+
+**Phase 14 wrap-up (11 Dec 2026, later the same day):**
+- **Domain (14.7):** the owner disconnected `plos.cloud101.in` rather than redirecting it; only `life.wishveshujawane.in` serves PLOS.
+- **Speed (14.4):** after the Mumbai region move the owner reports the app is significantly faster in daily use. No throttled-4G p95 number is recorded; Settings → Success metrics lists Board speed as measured outside the app.
+- **Contract migration (14.1):** `202612112000_contract` drops `goals.milestones` and `users.ai_provider` and renames the v1 `BacklogItem` table to `backlog_items` (snake_case, `timestamptz`, rows kept; now in the data export). The drift check passes, so the schema equals DATABASE.md. **Deploy order:** approve the migration only after Vercel shows the new build Ready (RUNBOOK §6), because the previous build still selects the dropped columns.
+- **Accessibility (14.2):** new E2E sweep `q2-a11y-sweep` opens every page (32 routes plus project, business and person details) in the light and the dark theme and fails on any serious or critical axe finding. It found two issues, both fixed: the Chat landing had no page heading (an `sr-only` "Chat" h1 now; an open conversation's title stays the h1), and the light theme's accent eyebrow on the Board's hero card fell to 4.0:1 over the decorative glow (light `--accent` darkened from `#1b7a5a` to `#166b4c`, ≥ 4.9:1). The manual keyboard, NVDA and TalkBack run for J1, J2, J4, J5 and J7 stays with the owner.
 
 ---
 

@@ -71,6 +71,8 @@ export function ChatPage() {
       </aside>
 
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversation">
+        {/* An open conversation's title is the page heading; without one, the page still needs one. */}
+        {current ? null : <h1 className="sr-only">Chat</h1>}
         <div className="mb-3 flex items-center gap-2 desktop:hidden">
           <Button variant="secondary" onClick={() => setListOpen(true)}>
             <MessagesSquare aria-hidden="true" />
