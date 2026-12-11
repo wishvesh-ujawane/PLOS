@@ -2,8 +2,11 @@ import "server-only";
 import { z, type ZodType } from "zod";
 import type { PillarKey, Prisma, SourceType } from "@/generated/prisma/client";
 import { AppError } from "@/lib/errors";
-import { isIsoDate, toDbDate, todayIst } from "@/lib/dates";
+import { formatMinutes, isIsoDate, toDbDate, todayIst } from "@/lib/dates";
 import { GOAL_HORIZONS } from "@/lib/goals";
+import { BLOCK_KINDS, WORK_MODES, type WorkMode } from "@/lib/planning";
+import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
+import { routineChangeProblem } from "@/server/planning/routine-rules";
 
 /**
  * Action registry (ARCHITECTURE §9.5). Each type declares its payload schema,
@@ -57,6 +60,10 @@ const taskCreate = z
     priority: z.enum(["P1", "P2", "P3", "P4"]).optional(),
     pillarKey: z.string().optional(),
     personId: z.string().optional(),
+    /** A goal plan's task (FR-GOL-04): linked to the goal, which also gives its pillar. */
+    goalId: z.string().min(1).optional(),
+    repeatRule: z.enum(["NONE", "DAILY", "WEEKLY", "MONTHLY"]).optional(),
+    estimateMin: z.number().int().min(5).max(720).optional(),
   })
   .strict();
 type TaskCreate = z.infer<typeof taskCreate>;
@@ -90,6 +97,13 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
       });
       if (!person) throw new AppError("NOT_FOUND", "The person for this task doesn't exist.");
     }
+    const goal = p.goalId
+      ? await tx.goal.findFirst({
+          where: { id: p.goalId, userId },
+          select: { id: true, pillarId: true },
+        })
+      : null;
+    if (p.goalId && !goal) throw new AppError("NOT_FOUND", "The goal for this task doesn't exist.");
     const pillar = p.pillarKey
       ? await tx.pillar.findFirst({
           where: { userId, key: p.pillarKey as PillarKey },
@@ -103,10 +117,13 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
         notes: p.notes ?? null,
         projectId: p.projectId ?? null,
         personId: p.personId ?? null,
-        pillarId: pillar?.id ?? null,
+        goalId: goal?.id ?? null,
+        pillarId: pillar?.id ?? goal?.pillarId ?? null,
         dueDate: p.dueDate ? toDbDate(p.dueDate) : null,
         plannedFor: p.today ? toDbDate(todayIst()) : null,
         priority: p.priority ?? "P3",
+        repeatRule: p.repeatRule ?? "NONE",
+        estimateMin: p.estimateMin ?? null,
         source: sourceType === "REVIEW" ? "REVIEW" : "AI",
         aiActionId: actionId,
         undoUntil,
@@ -293,6 +310,189 @@ const HABIT_STEP: ActionDefinition<HabitStep> = {
   },
 };
 
+const goalCriterionCreate = z
+  .object({
+    goalId: z.string().min(1),
+    title: z.string().trim().min(1).max(200),
+  })
+  .strict();
+type GoalCriterionCreate = z.infer<typeof goalCriterionCreate>;
+
+/** A "done when" criterion from a goal plan (FR-GOL-04); the goal keeps at most 20. */
+const GOAL_CRITERION_CREATE: ActionDefinition<GoalCriterionCreate> = {
+  type: "goal_criterion.create",
+  schema: goalCriterionCreate,
+  title: (p) => p.title,
+  approvalType: () => "GOAL",
+  apply: async ({ userId, tx }, p) => {
+    const goal = await tx.goal.findFirst({
+      where: { id: p.goalId, userId },
+      select: { id: true, _count: { select: { criteria: true } } },
+    });
+    if (!goal) throw new AppError("NOT_FOUND", "The goal for this criterion doesn't exist.");
+    if (goal._count.criteria >= MAX_GOAL_CRITERIA) {
+      throw new AppError("CONFLICT", `A goal can have at most ${MAX_GOAL_CRITERIA} criteria.`);
+    }
+    const last = await tx.goalCriterion.aggregate({
+      where: { goalId: goal.id },
+      _max: { sortOrder: true },
+    });
+    const criterion = await tx.goalCriterion.create({
+      data: {
+        userId,
+        goalId: goal.id,
+        text: p.title,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+      select: { id: true },
+    });
+    return { targetType: "goal_criterion", targetId: criterion.id };
+  },
+};
+
+const habitCreate = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    details: z.string().trim().max(300).optional(),
+    pillarKey: z.string().optional(),
+    /** ISO weekdays (1 = Monday); none = every day (FR-HAB-02). */
+    daysOfWeek: z
+      .array(z.number().int().min(1).max(7))
+      .max(7)
+      .refine((v) => new Set(v).size === v.length, "Pick each day once.")
+      .optional(),
+    timeMin: z.number().int().min(0).max(1439).optional(),
+    minutes: z.number().int().min(5).max(180).optional(),
+  })
+  .strict();
+type HabitCreate = z.infer<typeof habitCreate>;
+
+/** A habit for any pillar, with its days and time (R2a, FR-HAB-02); always approved by the owner. */
+const HABIT_CREATE: ActionDefinition<HabitCreate> = {
+  type: "habit.create",
+  schema: habitCreate,
+  title: (p) => p.title,
+  approvalType: (p) =>
+    p.pillarKey === "HEALTH" || HEALTH_HINT.test(p.title)
+      ? "HEALTH"
+      : p.pillarKey === "RELATIONSHIPS"
+        ? "PEOPLE"
+        : p.pillarKey === "FINANCE" || MONEY_HINT.test(p.title)
+          ? "MONEY"
+          : "TASK",
+  apply: async ({ userId, tx }, p) => {
+    const pillar = p.pillarKey
+      ? await tx.pillar.findFirst({
+          where: { userId, key: p.pillarKey as PillarKey },
+          select: { id: true },
+        })
+      : null;
+    const last = await tx.habit.aggregate({ where: { userId }, _max: { sortOrder: true } });
+    const description = [p.details, p.minutes ? `${p.minutes} minutes` : null]
+      .filter(Boolean)
+      .join(" · ");
+    const habit = await tx.habit.create({
+      data: {
+        userId,
+        title: p.title,
+        description: description || null,
+        pillarId: pillar?.id ?? null,
+        daysOfWeek: [...new Set(p.daysOfWeek ?? [])].sort((a, b) => a - b),
+        timeMin: p.timeMin ?? null,
+        sortOrder: (last._max.sortOrder ?? -1) + 1,
+      },
+      select: { id: true },
+    });
+    return { targetType: "habit", targetId: habit.id };
+  },
+};
+
+const ROUTINE_DAYS: Record<WorkMode, string> = {
+  WFH: "work-from-home days",
+  WFO: "office days",
+  SATURDAY: "Saturdays",
+  SUNDAY: "Sundays",
+};
+
+const routineBlock = z
+  .object({
+    op: z.enum(["add", "move"]),
+    workMode: z.enum(WORK_MODES),
+    /** The template block to move (op "move"). */
+    blockId: z.string().min(1).optional(),
+    title: z.string().trim().min(1).max(120),
+    kind: z.enum(BLOCK_KINDS),
+    startMin: z.number().int().min(0).max(1439),
+    endMin: z.number().int().min(1).max(1440),
+    /** The habit a new block is for (FR-HAB-02). */
+    habitId: z.string().min(1).optional(),
+  })
+  .strict()
+  .refine((p) => p.op === "add" || !!p.blockId, {
+    message: "Say which block to move.",
+    path: ["blockId"],
+  });
+type RoutineBlock = z.infer<typeof routineBlock>;
+
+/**
+ * A routine change (R2a, FR-PLN-11): add a template block or move a movable
+ * one, for one work mode. Never deletes. Days already created keep their copy
+ * (FR-PLN-03). Rechecked against the routine as it is when approved.
+ */
+const ROUTINE_BLOCK: ActionDefinition<RoutineBlock> = {
+  type: "routine.block",
+  schema: routineBlock,
+  title: (p) =>
+    `${p.op === "add" ? "Add" : "Move"} '${p.title}' ${p.op === "add" ? "" : "to "}${formatMinutes(
+      p.startMin,
+    )}–${formatMinutes(p.endMin)} on ${ROUTINE_DAYS[p.workMode]}`,
+  approvalType: () => "PLANNING",
+  apply: async ({ userId, tx }, p) => {
+    const blocks = await tx.templateBlock.findMany({
+      where: { userId, workMode: p.workMode },
+      select: {
+        id: true,
+        title: true,
+        startMin: true,
+        endMin: true,
+        kind: true,
+        locked: true,
+        movable: true,
+      },
+    });
+    const problem = routineChangeProblem(blocks, p);
+    if (problem) throw new AppError("CONFLICT", problem);
+    const habit = p.habitId
+      ? await tx.habit.findFirst({ where: { id: p.habitId, userId }, select: { id: true } })
+      : null;
+    if (p.habitId && !habit)
+      throw new AppError("NOT_FOUND", "The habit for this block doesn't exist.");
+    if (p.op === "move") {
+      const moved = await tx.templateBlock.update({
+        where: { id: p.blockId },
+        data: { startMin: p.startMin, endMin: p.endMin },
+        select: { id: true },
+      });
+      return { targetType: "template_block", targetId: moved.id };
+    }
+    const created = await tx.templateBlock.create({
+      data: {
+        userId,
+        workMode: p.workMode,
+        title: p.title,
+        kind: p.kind,
+        startMin: p.startMin,
+        endMin: p.endMin,
+        movable: true,
+        locked: false,
+        habitId: habit?.id ?? null,
+      },
+      select: { id: true },
+    });
+    return { targetType: "template_block", targetId: created.id };
+  },
+};
+
 const personCreate = z
   .object({
     name: z.string().trim().min(1).max(100),
@@ -369,8 +569,11 @@ const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
   [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
   [GOAL_CREATE.type, GOAL_CREATE as ActionDefinition<unknown>],
+  [GOAL_CRITERION_CREATE.type, GOAL_CRITERION_CREATE as ActionDefinition<unknown>],
   [BUSINESS_STEP.type, BUSINESS_STEP as ActionDefinition<unknown>],
   [HABIT_STEP.type, HABIT_STEP as ActionDefinition<unknown>],
+  [HABIT_CREATE.type, HABIT_CREATE as ActionDefinition<unknown>],
+  [ROUTINE_BLOCK.type, ROUTINE_BLOCK as ActionDefinition<unknown>],
   [PERSON_CREATE.type, PERSON_CREATE as ActionDefinition<unknown>],
   [KEY_DATE_CREATE.type, KEY_DATE_CREATE as ActionDefinition<unknown>],
 ]);

@@ -586,6 +586,19 @@ Out of scope until the owner schedules one. Each needs PRD/ARCHITECTURE/DATABASE
 
 ---
 
+## Autopilot R2a (owner-scheduled 11 Dec 2026; from `Ideas.md` #5–#7)
+The owner chose all four recommended options: plan a goal on demand **and** automatically when an AI-proposed goal is approved; plans may contain criteria, repeating tasks, habits and dated milestones; habits get days of the week and a time; the AI may propose routine changes through Approvals (the one setting it may touch).
+
+| # | Item | Status |
+|---|---|---|
+| R2a.1 | **Habits for every pillar + schedule** (FR-HAB-02): `habits.days_of_week`, `habits.time_min`; `habit.create` action (tier 2); habit form and row; chat can propose habits | ✅ Done 11 Dec 2026 |
+| R2a.2 | **Goal planner** (FR-GOL-04): `POST /api/goals/:id/plan`, "Plan this goal", auto-plan after an approved `goal.create`; `goal_criterion.create`; `task.create` gains `goalId`, `repeatRule`, `estimateMin`; source `GOAL_PLAN` | ✅ Done 11 Dec 2026 |
+| R2a.3 | **Routine designer** (FR-PLN-11): `POST /api/planning/templates/suggest`, Settings → Profile & routine → Suggestions; `routine.block` (add or move, never delete; re-checked on approval); source `ROUTINE`; rule-based fallback for timed habits | ✅ Done 11 Dec 2026 |
+
+**Outcome notes (11 Dec 2026):** migration `202612112100_autopilot_r2a` (two `SourceType` values, two habit columns with CHECKs; additive, so approve it straight away). AI features `goal_plan` and `routine_suggest` (large model, 1,500-token context). Unit tests for the plan rules, routine rules, habit weekdays and tiers; integration `autopilot.test.ts` (plan → approve each item, re-plan expiry, auto-plan on approval, fallbacks, re-check on approval, habit schedule); E2E `r2a-autopilot` (plan a goal and approve a criterion, routine suggestion approved and shown on Saturday, habit days and time). The ownership sweep clears rate limits per route, because two more AI routes share the 20-an-hour limit.
+
+---
+
 ## Dependency overview
 
 ```

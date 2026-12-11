@@ -48,6 +48,7 @@ const TARGET_LINKS: Record<string, string> = {
   "task.create": "/tasks",
   "idea.create": "/inbox",
   "goal.create": "/goals",
+  "habit.create": "/habits",
 };
 
 export function toChip(a: AiAction): ActionChip {

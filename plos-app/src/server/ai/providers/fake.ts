@@ -152,6 +152,8 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
       ],
     }),
   model_check: () => "OK",
+  goal_plan: (req) => fakeGoalPlan(lastUserText(req)),
+  routine_suggest: (req) => fakeRoutine(lastUserText(req)),
   profile_import: () =>
     JSON.stringify({
       memories: [
@@ -197,6 +199,89 @@ function fakeCoach(prompt: string): string {
       slot: i === 0 ? "WEEKNIGHT" : "WEEKEND",
       reason: "It moves this stage's checklist forward.",
     })),
+  });
+}
+
+/** Goal plan (R2a): two criteria, a weekly task, a habit and a checkpoint two weeks out. */
+function fakeGoalPlan(prompt: string): string {
+  const today = /Today: (\d{4}-\d{2}-\d{2})/.exec(prompt)?.[1] ?? "2026-01-01";
+  const checkpoint = new Date(`${today}T00:00:00Z`);
+  checkpoint.setUTCDate(checkpoint.getUTCDate() + 14);
+  return JSON.stringify({
+    criteria: [
+      { title: "Finished the first full run-through" },
+      { title: "Kept it up for 4 weeks" },
+    ],
+    repeating: [
+      {
+        title: "Practice session",
+        repeat: "WEEKLY",
+        weekday: 6,
+        estimateMin: 45,
+        reason: "Steady weekly practice moves it forward.",
+      },
+    ],
+    habits: [
+      {
+        title: "10 minutes of prep",
+        details: "Small and steady.",
+        daysOfWeek: [1, 3, 5],
+        time: "07:30",
+        minutes: 10,
+        reason: "A small habit builds momentum.",
+      },
+    ],
+    milestones: [
+      {
+        title: "First checkpoint",
+        dueDate: checkpoint.toISOString().slice(0, 10),
+        estimateMin: 30,
+        reason: "A checkpoint keeps you honest.",
+      },
+    ],
+  });
+}
+
+/** Routine (R2a): add a Saturday slot, move the Saturday learning block, and one clash that is dropped. */
+function fakeRoutine(prompt: string): string {
+  const saturday =
+    /SATURDAY template:\n([\s\S]*?)(?:\n[A-Z]+ template:|\nHabits:)/.exec(prompt)?.[1] ?? "";
+  const learning = /id=(\S+) [^\n]*Learning block/.exec(saturday)?.[1];
+  return JSON.stringify({
+    changes: [
+      {
+        op: "add",
+        workMode: "SATURDAY",
+        title: "Call parents",
+        kind: "PERSONAL",
+        start: "18:00",
+        end: "18:30",
+        reason: "A fixed time makes the call easy to keep.",
+      },
+      ...(learning
+        ? [
+            {
+              op: "move",
+              workMode: "SATURDAY",
+              blockId: learning,
+              title: "Learning block",
+              kind: "LEARNING",
+              start: "11:30",
+              end: "13:30",
+              reason: "Starts after brunch has settled.",
+            },
+          ]
+        : []),
+      {
+        op: "add",
+        workMode: "SATURDAY",
+        title: "Reading",
+        kind: "PERSONAL",
+        start: "19:30",
+        end: "20:00",
+        reason: "Clashes with dinner, so it's dropped.",
+      },
+    ],
   });
 }
 

@@ -14,5 +14,7 @@ const SOURCE_LINKS: Partial<Record<SourceType, string>> = {
 export function sourceLink(type: SourceType, sourceId?: string | null): string | null {
   // Coach steps: the business they're for, or the health coach (no source row).
   if (type === "COACH") return sourceId ? `/businesses/${sourceId}` : "/health";
+  if (type === "GOAL_PLAN") return "/goals";
+  if (type === "ROUTINE") return "/settings/routine";
   return SOURCE_LINKS[type] ?? null;
 }

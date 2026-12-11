@@ -200,6 +200,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-GOL-01 | Keep v1 goals. The category field becomes pillar. Add an optional `measure` source: manual, linked finance goal (from the planner), linked business KPI, habit streak, or a health metric. Progress is calculated automatically when a measure is linked | MUST |
 | FR-GOL-02 | A goal with a target date and progress shows status: On track / At risk / Off track (expected progress compared with actual) | SHOULD |
 | FR-GOL-03 | **"Done when" criteria** (added 9 Dec 2026, owner request F7): a goal can have up to 20 criteria, each ticked met or open; the goal shows "criteria met / total" next to its progress, and when every criterion is met a nudge suggests marking it done. Existing goal milestones became open criteria | SHOULD |
+| FR-GOL-04 | **Goal planner** (added 11 Dec 2026, Autopilot R2a, Ideas #5): "Plan this goal" (goal row menu), and automatically when the owner approves an AI-proposed goal. The AI proposes up to 5 "done when" criteria, 3 repeating tasks (daily, or weekly on a weekday, starting tomorrow), 2 supporting habits (days and a time) and 5 dated milestones between tomorrow and the target date (within a year without one). Each item waits in Approvals and is accepted on its own; what the goal already has is skipped; planning again replaces the undecided items. Without AI, a weekly "check progress" task is offered | SHOULD |
 
 ### 7.6 Daily entry and Journal (`/journal`)
 | ID | Requirement | Pri |
@@ -220,6 +221,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-HAB-01 | Keep v1 habits (including rituals and work-mode filters). Add pillar | MUST |
+| FR-HAB-02 | **Schedule and habits for every pillar** (added 11 Dec 2026, Autopilot R2a, Ideas #7): a habit can have days of the week (none = every day; combined with work modes, both must match) and a time of day. The AI can propose a habit for any pillar (chat, goal plans), with its days and time; it always waits in Approvals | SHOULD |
 
 ### 7.9 Finance (`/finance`)
 PLOS **does not replace** Finance Clarity or the Master Planner. It imports from them and analyses the data.
@@ -400,6 +402,7 @@ v1 Planning doesn't work. It is refactored, tested thoroughly and rebuilt in the
 | FR-PLN-08 | **Times** are stored as minutes from midnight in IST; a day runs from 00:00 to 23:59 (no blocks across midnight in MVP) | MUST |
 | FR-PLN-09 | **Tests:** unit tests for creating days from templates, overlap detection, applying AI changes, and fixed-time/fixed-position rules; end-to-end tests for: create day → edit block → schedule task → AI re-plan → accept some → reload and verify | MUST |
 | FR-PLN-10 | **Plan your day (added 8 Dec 2026):** the first time the app's home page is opened each day, a full-screen flow appears until it is finished or skipped: a short morning brief (day type, first fixed commitment, overdue tasks, habits due, key dates, top nudges), then confirm the day type → set the One Thing → pick Today's tasks (up to 5 pre-ticked, with estimates; 5 minutes if blank) → review where they're placed (in free gaps or inside unlinked deep work, learning, admin or flex blocks) and accept some or all → "Start my day". "Skip for today" is always available. Deep links to other pages are never redirected. The morning brief (FR-NOT-01) links here | MUST |
+| FR-PLN-11 | **Routine suggestions** (added 11 Dec 2026, Autopilot R2a, Ideas #6): Settings → Profile & routine → "Suggest improvements". The AI proposes up to 6 changes to the day templates (add a block, or move one that isn't fixed; never delete), from the profile, goals and habits. A new block may sit inside a deep work, learning, admin or flex block; any other overlap is refused, and each change is checked again when approved. Each waits in Approvals; days already created keep their copy (FR-PLN-03). Without AI, habits with a time but no routine block get one on their days where it fits | SHOULD |
 
 ---
 
@@ -446,8 +449,8 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 |---|---|---|
 | 0: silent | Applied automatically, listed in the activity log | NORMAL memory, nudge creation, ranking |
 | 1: automatic with undo | Created with an "AI" badge, undo available for 24 hours | Create a task or idea in a non-sensitive context; add to Today; a learning task |
-| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks; coach next steps (business steps ≤2 hours, habit steps; owner decision 9 Dec 2026: you accept each one) |
-| 3: never | Not available to the AI | Deleting data; contacting anyone; creating finance transactions; giving medical diagnosis or dosing; changing settings or permissions |
+| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks; coach next steps (business steps ≤2 hours, habit steps; owner decision 9 Dec 2026: you accept each one); goal plan items, new habits and routine changes (R2a, owner decision 11 Dec 2026) |
+| 3: never | Not available to the AI | Deleting data; contacting anyone; creating finance transactions; giving medical diagnosis or dosing; changing settings or permissions (the one exception: routine changes, proposed through Approvals, FR-PLN-11) |
 
 Every AI action is stored with: tier, proposal content, source, resulting state, and who decided (auto or owner).
 

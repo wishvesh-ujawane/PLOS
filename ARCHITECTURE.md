@@ -253,7 +253,7 @@ Then: response envelope → client invalidates `['tasks']` and `['board']` → `
 2. `ai/context` builds the context: pinned + profile memories, memories most relevant to the detected pillar(s) (keyword detection; health memories only when the question is about health), routine, focus, pillar scores, the About me profile. Data minimisation rules apply (§9.4).
 3. `ai/gateway.stream({ feature: "chat", size: "large", tools: readOnlyTools })`. Text and tool calls both stream; after each round of tool calls the results are added and the model is called again. The loop is limited to **3 tool calls** per turn. Tools are read-only, scoped to the user, and run on the server.
 4. The reply streams to the client (server-sent events from the route handler). The closing ` ```actions ` block (§9.3) is held back and never shown.
-5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged. Chat actions in the registry: `task.create`, `idea.create` (tier 1 unless sensitive) and `goal.create` (tier 2).
+5. The final structured `actions[]` are validated → `actions/risk` assigns a tier **in code** → Tier 0/1 applied through the normal services + `AiAction` record; Tier 2 → `AiAction` with status PENDING; Tier 3 → dropped and logged. Chat actions in the registry: `task.create`, `idea.create` (tier 1 unless sensitive), `goal.create` and `habit.create` (tier 2).
 6. The reply passes the guardrails (§9.8) and the assistant message is saved (chips are read from `ai_actions`, usage is in `ai_usage`) → `after()`: memory extraction from the user's message (§9.6). A failed reply is saved with its error code and can be retried.
 
 ### 5.6 Scheduled work (tick)
@@ -532,6 +532,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Undo:** works within the window, only if the target hasn't been changed by the owner since.
 - **Approve:** re-validates the payload and re-checks ownership at approval time.
 - **Removed actions:** `log_expense` / `log_income` are removed from the registry (D4).
+- **R2a actions (11 Dec 2026):** `goal_criterion.create`, `habit.create` (any pillar, with days and time) and `routine.block` (add or move one template block; never delete) are always tier 2, as is every action from the `GOAL_PLAN` and `ROUTINE` sources. `routine.block` re-checks the routine inside the approval transaction (`server/planning/routine-rules.ts`), so a change that no longer fits fails with `CONFLICT` and stays pending. Approving a `goal.create` plans the new goal after the response (`server/goals/plan.ts`, loaded lazily to avoid an import cycle with the approvals service).
 
 ### 9.6 Memory
 - **Extraction** runs in `after()` following a chat turn, a review finalisation, a profile import, and journal saves (only when the "Let AI learn from journal" setting is on; at most once per entry every 30 minutes, and only for entries of 200+ characters, because the journal autosaves).

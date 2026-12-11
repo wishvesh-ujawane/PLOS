@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Plus } from "lucide-react";
+import { Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { celebrate } from "@/components/ui/confetti";
 import { notify } from "@/components/ui/toast";
+import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 import { useKpiOptions } from "@/features/businesses/use-businesses";
 import { useHoldings } from "@/features/finance/use-finance";
 import { HEALTH_METRICS, METRIC_LABELS, METRIC_UNITS, type HealthMetric } from "@/lib/health";
@@ -84,6 +86,12 @@ export function GoalsPage() {
   const [deleting, setDeleting] = React.useState<Goal | null>(null);
   const [criteriaFor, setCriteriaFor] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [planning, setPlanning] = React.useState<{ id: string; title: string } | null>(null);
+  const [planned, setPlanned] = React.useState<{
+    title: string;
+    count: number;
+    fallback: boolean;
+  } | null>(null);
   const today = todayIst();
   const criteriaGoal = (goals.data ?? []).find((g) => g.id === criteriaFor) ?? null;
   const habitName = new Map((habits.data ?? []).map((h) => [h.id, h.title]));
@@ -105,6 +113,29 @@ export function GoalsPage() {
       // A goal reached gets the big burst (DESIGN §11.2).
       if (body.completed === true) celebrate();
     }, message);
+
+  /** R2a goal planner (FR-GOL-04): proposals wait in Approvals. */
+  async function plan(g: Goal) {
+    setError(null);
+    setPlanned(null);
+    setPlanning({ id: g.id, title: g.title });
+    try {
+      const result = await apiFetch<{ proposals: unknown[]; aiStatus: "OK" | "FALLBACK" }>(
+        `/api/goals/${g.id}/plan`,
+        { method: "POST" },
+      );
+      setPlanned({
+        title: g.title,
+        count: result.proposals.length,
+        fallback: result.aiStatus === "FALLBACK",
+      });
+      await client.invalidateQueries({ queryKey: APPROVALS_KEY });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't plan this goal. Try again.");
+    } finally {
+      setPlanning(null);
+    }
+  }
 
   function measureText(g: Goal): string | null {
     if (g.measure === "HABIT_STREAK") {
@@ -178,6 +209,11 @@ export function GoalsPage() {
             <MenuContent>
               <MenuItem onSelect={() => setEditing(g)}>Edit</MenuItem>
               <MenuItem onSelect={() => setCriteriaFor(g.id)}>Criteria</MenuItem>
+              {!done && g.archivedAt === null ? (
+                <MenuItem disabled={planning !== null} onSelect={() => void plan(g)}>
+                  Plan this goal
+                </MenuItem>
+              ) : null}
               <MenuItem
                 onSelect={() =>
                   void patch(g, { completed: !done }, done ? "Goal reopened" : "Goal completed")
@@ -224,6 +260,33 @@ export function GoalsPage() {
       </div>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {planning ? (
+        <Notice>
+          <span className="inline-flex items-center gap-2">
+            <Loader2 aria-hidden="true" className="size-4 animate-spin" />
+            Planning &apos;{planning.title}&apos;…
+          </span>
+        </Notice>
+      ) : planned ? (
+        <Notice
+          tone={planned.count > 0 ? "success" : "neutral"}
+          action={
+            planned.count > 0 ? (
+              <Link
+                href="/approvals"
+                className="font-semibold text-accent underline-offset-4 hover:underline"
+              >
+                Review in Approvals
+              </Link>
+            ) : null
+          }
+        >
+          {planned.count > 0
+            ? `${planned.count} ${planned.count === 1 ? "suggestion" : "suggestions"} for '${planned.title}' ${planned.count === 1 ? "is" : "are"} waiting for you.`
+            : `Nothing new to suggest for '${planned.title}'.`}
+          {planned.fallback ? " AI is paused, so this is a simple starter plan." : ""}
+        </Notice>
+      ) : null}
 
       <QueryRegion
         query={goals}

@@ -26,6 +26,7 @@ Allowed types and payloads:
 - task.create: {"title", "notes"?, "dueDate"? (YYYY-MM-DD), "today"? (true to add it to today), "priority"? ("P1"–"P4"), "pillarKey"?}
 - idea.create: {"text"} (a loose idea for the inbox)
 - goal.create: {"title", "description"?, "pillarKey"?, "horizon"? ("SHORT" | "MEDIUM" | "LONG"), "targetDate"? (YYYY-MM-DD)}
+- habit.create: {"title", "details"?, "pillarKey"?, "daysOfWeek"? ([1–7], 1 = Monday; leave out for every day), "timeMin"? (minutes after midnight), "minutes"?} (a small repeatable habit for any pillar)
 pillarKey is one of HEALTH, FINANCE, CAREER, BUSINESS, RELATIONSHIPS, LEARNING, MIND, HOME. At most 5 actions. Leave the block out when nothing should be created. PLOS decides what is saved at once and what waits for the owner's approval.`;
 
 export function chatSystemPrompt(persona: Persona, context: string): string {

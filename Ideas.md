@@ -14,9 +14,9 @@
 | 2 | Show the evidence behind every suggestion | Done (F8) | — |
 | 3 | Learn from every weekly review | Done (F9) | — |
 | 4 | "Doctor" System health page | Done (F10) | — |
-| 5 | Goal planner: goal → milestones → weekly targets → tasks | New | R2a |
-| 6 | Routine designer (AI proposes routine changes) | New | R2a |
-| 7 | Habits for every pillar | New | R2a |
+| 5 | Goal planner: goal → milestones → weekly targets → tasks | Done (R2a, 11 Dec 2026) | R2a |
+| 6 | Routine designer (AI proposes routine changes) | Done (R2a, 11 Dec 2026) | R2a |
+| 7 | Habits for every pillar | Done (R2a, 11 Dec 2026) | R2a |
 | 8 | Morning plan ready each day | New | R2b |
 | 9 | Live "Now" prompts and Now card | New | R2b |
 | 10 | Auto re-plan after a missed block | New | R2b |
@@ -125,7 +125,7 @@ Profile + priorities + reviews
 
 ## 5. Goal planner: goal → milestones → weekly targets → tasks
 
-**Status:** New
+**Status:** Done (R2a, 11 Dec 2026; PRD FR-GOL-04). Weekly targets are repeating tasks linked to the goal rather than a new table.
 
 **Idea:** the AI turns each goal into a plan: "done when" criteria, dated milestones, a weekly target (for example "3 study sessions") and the repeating tasks or habits that deliver it, each placed in a fitting routine slot.
 
@@ -139,7 +139,7 @@ Profile + priorities + reviews
 
 ## 6. Routine designer (AI proposes routine changes)
 
-**Status:** New
+**Status:** Done (R2a, 11 Dec 2026; PRD FR-PLN-11). Add or move only; never delete.
 
 **Idea:** the AI proposes changes to the routine templates from the profile, priorities and what actually happens. For example: an Exercise block 5–6 PM on four weekdays, a family-time block, a hard stop for side projects before bedtime.
 
@@ -151,7 +151,7 @@ Profile + priorities + reviews
 
 ## 7. Habits for every pillar
 
-**Status:** New
+**Status:** Done (R2a, 11 Dec 2026; PRD FR-HAB-02). Habits now have days of the week and a time of day; the "minimum version" for bad days is still open.
 
 **Idea:** today the AI can only propose Health habits (`habit.step`). Let it propose a habit for any pillar, with days, time of day, a linked routine block and a **minimum version** for bad days (for example "10-minute walk" instead of the full workout).
 

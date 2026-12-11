@@ -82,7 +82,7 @@
 | `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
 | `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
 | `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
-| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2) |
+| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2), `GOAL_PLAN` (goal planner items, source id = the goal; R2a, always tier 2), `ROUTINE` (routine suggestions; R2a, always tier 2) |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
 | `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
 | `ProfileAuthor` | `RULES`, `AI`, `OWNER` |
@@ -356,6 +356,8 @@ Tier-2 (approval-needed) tasks **don't exist as rows** until they're approved. T
 | description | text | yes | | |
 | work_modes | WorkMode[] | no | `{}` | Empty = every day |
 | ritual_type | RitualType | yes | | NULL = normal habit (replaces v1 `isRitual` + `ritualType`) |
+| days_of_week | smallint[] | yes | `{}`; CHECK ⊆ {1…7} | ISO weekdays the habit is for (1 = Monday); empty = every day. Combined with `work_modes`: both must match (FR-HAB-02, R2a) |
+| time_min | smallint | yes | CHECK 0–1439 | Time of day, minutes from IST midnight (FR-HAB-02); used to place it in the routine (FR-PLN-11) |
 | sort_order | integer | no | 0 | |
 | archived_at | timestamptz | yes | | |
 

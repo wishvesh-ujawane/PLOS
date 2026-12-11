@@ -22,6 +22,18 @@ const habitFields = {
     .refine((v) => new Set(v).size === v.length, "Pick each work mode once.")
     .optional(),
   ritualType: z.enum(RITUAL_TYPES).nullable().optional(),
+  daysOfWeek: z
+    .array(z.number().int().min(1).max(7))
+    .max(7)
+    .refine((v) => new Set(v).size === v.length, "Pick each day once.")
+    .optional(),
+  timeMin: z
+    .number()
+    .int()
+    .min(0, "Pick a time of day.")
+    .max(1439, "Pick a time of day.")
+    .nullable()
+    .optional(),
   sortOrder: z.number().int().optional(),
 };
 

@@ -501,6 +501,8 @@ describe("cross-user ownership sweep", { timeout: 120_000 }, () => {
     const reachedLookup = new Set<string>();
 
     for (const route of ownedRoutes) {
+      // Ownership is under test here, not the shared AI rate limit (API §11).
+      await prisma.rateLimit.deleteMany();
       const mod = (await import(path.join(API_ROOT, route, "route.ts"))) as Record<string, unknown>;
       const params = paramsFor(route)!;
       for (const method of METHODS.filter((m) => typeof mod[m] === "function")) {

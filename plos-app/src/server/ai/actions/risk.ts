@@ -18,7 +18,9 @@ export type ActionSource =
   | "JOB"
   | "MANUAL"
   | "LIFE_EVENT"
-  | "COACH";
+  | "COACH"
+  | "GOAL_PLAN"
+  | "ROUTINE";
 
 /** Tier 3: never available to the AI, whatever the payload. */
 const NEVER = [
@@ -37,19 +39,28 @@ const SILENT = new Set(["nudge.create", "ranking.set"]);
 
 /**
  * Always need approval (tier 2). Coach steps (business, habit) are proposals the
- * owner accepts (owner decision 9 Dec 2026, FR-BIZ-05, FR-HLT-05).
+ * owner accepts (owner decision 9 Dec 2026, FR-BIZ-05, FR-HLT-05). Goal plans,
+ * new habits and routine changes too (R2a, owner decision 11 Dec 2026): the
+ * routine is the one setting the AI may propose changes to, and only through
+ * Approvals.
  */
 const APPROVAL = new Set([
   "business.step",
   "habit.step",
+  "habit.create",
   "goal.create",
   "goal.update",
+  "goal_criterion.create",
+  "routine.block",
   "business.stage",
   "planning.replan",
   "memory.update",
   "person.create",
   "key_date.create",
 ]);
+
+/** Proposals from these sources always wait for the owner, whatever the action. */
+const APPROVAL_SOURCES = new Set<ActionSource>(["REVIEW", "LIFE_EVENT", "GOAL_PLAN", "ROUTINE"]);
 
 /** Low-risk creations: tier 1 unless the content raises them to tier 2. */
 const UNDOABLE = new Set(["task.create", "idea.create", "today.add", "learning.task"]);
@@ -90,8 +101,9 @@ export function assessTier({ type, payload, sourceType }: RiskInput): Tier {
   if (APPROVAL.has(type)) return 2;
 
   if (UNDOABLE.has(type)) {
-    // Tasks proposed by a review or after a life event always go to Approvals (PRD §8.4, FR-PRF-06).
-    if (sourceType === "REVIEW" || sourceType === "LIFE_EVENT") return 2;
+    // Tasks proposed by a review, after a life event or in a goal plan always go to Approvals
+    // (PRD §8.4, FR-PRF-06, FR-GOL-04).
+    if (APPROVAL_SOURCES.has(sourceType)) return 2;
     if (isSensitiveContent(payload)) return 2;
     return 1;
   }

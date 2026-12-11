@@ -302,6 +302,10 @@ enum SourceType {
   LIFE_EVENT
   /// Next steps from a domain coach (business 11.3, health 11.5); always tier 2.
   COACH
+  /// A goal plan (R2a, FR-GOL-04); `source_id` is the goal. Always tier 2.
+  GOAL_PLAN
+  /// Routine suggestions (R2a, FR-PLN-11). Always tier 2.
+  ROUTINE
 }
 
 enum ThemePref {
@@ -612,6 +616,10 @@ model Habit {
   description String?
   workModes   WorkMode[]  @default([]) @map("work_modes")
   ritualType  RitualType? @map("ritual_type")
+  /// ISO weekdays (1 = Monday … 7 = Sunday) the habit is for; empty = every day (R2a, FR-HAB-02).
+  daysOfWeek  Int[]       @default([]) @map("days_of_week") @db.SmallInt
+  /// Time of day in minutes from IST midnight, when it has one (R2a, FR-HAB-02).
+  timeMin     Int?        @map("time_min") @db.SmallInt
   sortOrder   Int         @default(0) @map("sort_order")
   archivedAt  DateTime?   @map("archived_at") @db.Timestamptz(3)
   createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)

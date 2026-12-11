@@ -931,6 +931,22 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #54 — Autopilot R2a: goal planner, routine designer, habits for every pillar (2026-12-11)
+
+**Context.** The owner wants PLOS to create goals, routines and daily tasks and drive the day (`Ideas.md`, "PLOS Autopilot"). R2a builds the plan: ideas #5–#7.
+
+**Decision (owner, 11 Dec 2026).**
+- **Everything is proposed, nothing is imposed:** every plan item is its own tier-2 approval, so the owner can accept some and reject the rest with the existing Approvals select mode. New sources `GOAL_PLAN` (source id = the goal) and `ROUTINE`; any action from them is tier 2.
+- **Goal planner:** on demand ("Plan this goal") and automatically after an approved AI-proposed `goal.create`. Contents: criteria, repeating tasks (reuse `task.create` with `goalId`/`repeatRule`/`estimateMin` rather than a new weekly-target table), habits, dated milestones. Pure rules (`plan-rules.ts`) dedupe against what the goal has and keep dates sensible. Without AI: one weekly check-in task.
+- **Routine designer:** the routine becomes the one setting the AI may propose changes to (PRD §8.4 exception). Only add or move, never delete (deleting stays tier 3). Changes are checked against the routine and each other when proposed, and again inside the approval transaction. Without AI: timed habits without a block get one.
+- **Habits:** optional days of the week and time of day (both filters apply with work modes); `habit.create` for any pillar, also from chat.
+
+**Consequences.** Migration `202612112100_autopilot_r2a` (export schema version follows). PRD FR-GOL-04, FR-HAB-02, FR-PLN-11, §8.4; API §7.6, §7.8, §11; DATABASE §3, §6.10; DESIGN §14 (goals, approvals, habit form, routine); ARCHITECTURE §9.5. Later releases build on the habit time and goal plans: the morning plan (#8), live "Now" prompts (#9), auto re-plan (#10).
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |
