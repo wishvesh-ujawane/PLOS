@@ -740,7 +740,7 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 
 ## 16. Success criteria
 
-Measured over the first 8 weeks after MVP launch.
+Measured over the first 8 weeks after MVP launch, from the day the production account was created. Shown in **Settings → Success metrics** (IMPLEMENTATION-PLAN 14.8): each metric with its target, the current figure and whether it's on target; speed, privacy and quality are measured outside the app.
 
 | Area | Metric | Target |
 |---|---|---|

@@ -174,19 +174,33 @@ export async function approveMemory(
   }
   const claimed = await prisma.aiMemory.updateMany({
     where: { id, userId, status: "PENDING" },
-    data: { status: "ACTIVE", expiresAt: activeExpiry(current.kind, current.pinned, now) },
+    data: {
+      status: "ACTIVE",
+      expiresAt: activeExpiry(current.kind, current.pinned, now),
+      decidedAt: now,
+    },
   });
   if (claimed.count !== 1) throw new AppError("CONFLICT", "This memory was already decided.");
   return toMemoryDto(await ownedMemory(userId, id));
 }
 
 /** Reject a proposal, or "Never remember this" on any memory (FR-MEM-02). */
-export async function rejectMemory(userId: string, id: string): Promise<MemoryDto> {
+export async function rejectMemory(
+  userId: string,
+  id: string,
+  now = new Date(),
+): Promise<MemoryDto> {
   const current = await ownedMemory(userId, id);
   if (current.status === "REJECTED") return toMemoryDto(current);
   const row = await prisma.aiMemory.update({
     where: { id: current.id },
-    data: { status: "REJECTED", pinned: false, expiresAt: null },
+    data: {
+      status: "REJECTED",
+      pinned: false,
+      expiresAt: null,
+      // Only a proposal's rejection counts as a decision (success metrics, 14.8).
+      ...(current.status === "PENDING" ? { decidedAt: now } : {}),
+    },
     include: withPillar,
   });
   return toMemoryDto(row);

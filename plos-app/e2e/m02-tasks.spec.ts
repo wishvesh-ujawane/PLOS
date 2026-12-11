@@ -80,11 +80,21 @@ test.describe("Tasks", () => {
     await expect(overdue.getByText(/^Overdue · /)).toBeVisible();
 
     await page.goto("/tasks?view=TODAY");
-    await page
-      .getByRole("list", { name: "Today tasks" })
-      .getByRole("checkbox", { name: "Mark 'Water plants' done" })
-      // The input is visually hidden behind the round check (DESIGN §8.4).
-      .check({ force: true });
+    const todayList = page.getByRole("list", { name: "Today tasks" });
+    const open = todayList.getByRole("checkbox", { name: "Mark 'Water plants' done" });
+    // A forced click skips Playwright's stability wait, so let the rows finish their
+    // entrance first. The list is also server-rendered, so the box exists before React
+    // hydrates; on slow CI runners an early tick was lost. Tick until it registers. The
+    // input is visually hidden behind the round check (DESIGN §8.4).
+    await expect(open).toHaveCount(1);
+    await settle(page);
+    await expect(async () => {
+      if ((await open.count()) > 0)
+        await open.check({ force: true, timeout: 2_000 }).catch(() => {});
+      await expect(
+        todayList.getByRole("checkbox", { name: "Mark 'Water plants' not done" }),
+      ).toBeChecked({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
     await expect(page.getByText("Done. Next one in 7 days")).toBeVisible();
 
     await page.goto("/tasks?view=ALL");

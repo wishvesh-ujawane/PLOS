@@ -461,7 +461,7 @@ Each task follows the same steps:
 - **Profile (10.9):** a nightly `profile` job and "Refresh profile" (202) rewrite only sections whose inputs changed (`ai_inputs_hash`). A summary the owner wrote is never rewritten. Life events trigger an AI revision and can propose follow-ups (`LIFE_EVENT` source, Tier 2).
 - **Deferred to Phase 11 (owner decision):** the chat tools `get_business_kpis` (with 11.3) and `get_health_summary` (with 11.5).
 - **E2E (once for the phase):** the full suite on a local PGlite test DB with `AI_PROVIDER=fake`. After the fixes, the chat (`m12`), profile (`p8`), Board (`m01`) and finance (`m13`) specs pass. The `m02` "Done" strict match and the `m13` timeout under load are known flakiness from before Phase 10.
-- **Owner check still open:** set the Portkey variables on stage (`AI_PROVIDER`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `AI_MODEL`) and confirm no-retention on the Portkey workspace, then run the manual check (chat, brief, re-plan, profile refresh).
+- **Owner check still open:** set the Portkey variables on stage (`AI_PROVIDER`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `AI_MODEL`) and confirm no-retention on the Portkey workspace, then run the manual check (chat, brief, re-plan, profile refresh). **✅ Done 11 Dec 2026:** Portkey is set up and in use in production (owner).
 
 ---
 
@@ -552,6 +552,13 @@ Each task follows the same steps:
 | 14.8 | **Success-criteria tracking set up** (PRD §16): queries or Diagnostics cards for the adoption, AI and finance metrics | The metrics are visible for the 8-week evaluation |
 
 **Phase done when:** every PRD §15.1 MVP item is delivered, PRD §16 measurement has started, and the Life-Board is retired.
+
+**Phase 14 outcome notes (11 Dec 2026):**
+- **Go-live (14.6–14.7, owner):** production runs on `life.wishveshujawane.in` from `main` (PR #5) and is in daily use. The smoke check passes 9 of 9 (database up, functions in Mumbai `bom1`). **Still open:** `plos.cloud101.in` serves the app itself instead of redirecting (RUNBOOK §5.6 step 3: Vercel → Domains → Redirect to `life.wishveshujawane.in`, 308).
+- **Portkey (Phase 10 owner check):** set up and in use in production (owner, 11 Dec 2026).
+- **Security review (14.3):** done by the owner.
+- **Success metrics (14.8):** Settings → **Success metrics** (`GET /api/metrics`) shows every PRD §16 metric with its target, the current figure, a week-by-week strip and On target / Below target / Not enough data / Outside the app. The 8 weeks run from the IST day the production account was created. Day counts use 7-day weeks from that day; reviews and business KPIs use the calendar weeks whose Sunday is in the window; only finished weeks are judged. Three facts the app didn't keep are now recorded (migration `202612111700_success_metrics`, export schema version follows it): the first home-page open per day (`daily_entries.board_opened_at`), the tasks shown in Do now / Today (`daily_entries.suggested_task_ids`, because rankings are overwritten and kept 30 days) and when a pending memory was decided (`ai_memories.decided_at`). These three count from this deploy on. Speed, privacy and regression metrics show as measured outside the app.
+- **Not recorded yet:** 14.1 (contract migration: `goals.milestones` is still in the schema), 14.2 (accessibility pass), 14.4 (performance measurement), 14.5 (stage rehearsal sign-off).
 
 ---
 

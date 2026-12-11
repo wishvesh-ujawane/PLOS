@@ -390,6 +390,8 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | plan_edited_at | timestamptz | yes | | First manual change to that day's blocks; after it, a work-mode change needs a reset |
 | day_started_at | timestamptz | yes | | "Plan your day" finished or skipped (FR-PLN-10) |
 | day_start_skipped | boolean | no | false | |
+| board_opened_at | timestamptz | yes | | First home-page open that day (success metrics, PRD §16, IMPLEMENTATION-PLAN 14.8). Written by the Board without touching `updated_at`; creating it creates the day's row |
+| suggested_task_ids | text[] | yes | `{}` | Every task shown in Do now / Today that day (14.8). `daily_rankings` is overwritten when tasks change and kept only 30 days, so this keeps what was suggested. Plain ids, no FK: a deleted task counts as not done |
 
 ### 6.14 `journals` [std]
 | Column | Type | Null | Constraint | Notes |
@@ -745,6 +747,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | expires_at | timestamptz | yes | | CONTEXT memories: +90 days unless pinned; PENDING memories: +7 days (FR-APR-02), then deleted by upkeep |
 | last_used_at | timestamptz | yes | | |
 | use_count | integer | no | 0 | |
+| decided_at | timestamptz | yes | | When the owner approved or rejected it **as a PENDING proposal** (success metrics, 14.8). "Never remember this" on an ACTIVE memory doesn't set it |
 
 Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row; "Never remember this" sets REJECTED.
 

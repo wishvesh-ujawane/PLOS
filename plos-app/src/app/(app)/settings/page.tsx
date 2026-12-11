@@ -13,6 +13,7 @@ import {
   Lock,
   LogOut,
   Sparkle,
+  Target,
   User,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -116,6 +117,12 @@ export default function SettingsPage() {
               title="System health"
               description="Check imports, jobs, backups, AI, email and reviews."
               href="/settings/diagnostics"
+            />
+            <SettingsRow
+              icon={Target}
+              title="Success metrics"
+              description="How PLOS is doing against its 8-week goals."
+              href="/settings/metrics"
             />
           </SettingsGroup>
         </div>
