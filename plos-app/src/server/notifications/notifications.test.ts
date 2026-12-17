@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { checkupDue, inQuietHours, keyDateDue, logKey, medicationDue, scheduledDue } from "./rules";
-import { contentFor, emailFor, pushPayload } from "./templates";
+import {
+  checkupDue,
+  contentFor,
+  inQuietHours,
+  keyDateDue,
+  medicationDue,
+  scheduledDue,
+} from "@/lib/notifications";
+import { logKey } from "./rules";
+import { emailFor, pushPayload } from "./templates";
 
 const QUIET = { startMin: 22 * 60 + 30, endMin: 6 * 60 + 30 };
 const h = (hours: number, minutes = 0) => hours * 60 + minutes;

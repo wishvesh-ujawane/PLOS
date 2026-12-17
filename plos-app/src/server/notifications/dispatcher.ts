@@ -3,21 +3,20 @@ import type { NotificationType } from "@/generated/prisma/client";
 import { toDbDate, weekStart } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { daysUntil } from "@/lib/health";
+import {
+  checkupDue,
+  keyDateDue,
+  medicationDue,
+  scheduledDue,
+  type QuietHours,
+} from "@/lib/notifications";
 import { isSunday } from "@/lib/reviews";
 import { listCheckups } from "@/server/health/checkups";
 import { dosesOn } from "@/server/health/medicines";
 import { upcomingKeyDates } from "@/server/relations/service";
 import { defaultPrefs, type PrefDto } from "./prefs";
 import { emailLogged, pushLogged, type Notification } from "./delivery";
-import {
-  APPROVAL_WAIT_MS,
-  checkupDue,
-  keyDateDue,
-  logKey,
-  medicationDue,
-  scheduledDue,
-  type QuietHours,
-} from "./rules";
+import { APPROVAL_WAIT_MS, logKey } from "./rules";
 
 /**
  * The notification dispatcher (ARCHITECTURE §5.6–5.7, PRD FR-NOT-01..05), run
