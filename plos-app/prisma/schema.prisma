@@ -248,6 +248,12 @@ enum TokenScope {
   READ_ALL
 }
 
+/// WEB = cookie session; MOBILE = the Android app's bearer session (DATABASE §3, §5.2).
+enum SessionKind {
+  WEB
+  MOBILE
+}
+
 enum AiActionStatus {
   APPLIED
   PENDING
@@ -404,15 +410,17 @@ model User {
   @@map("users")
 }
 
-/// Only the SHA-256 of the 256-bit cookie token is stored (ARCHITECTURE §7.1).
+/// Only the SHA-256 of the 256-bit session token is stored (ARCHITECTURE §7.1).
 model Session {
-  id         String   @id @default(cuid())
-  userId     String   @map("user_id")
-  tokenHash  String   @unique @map("token_hash")
-  expiresAt  DateTime @map("expires_at") @db.Timestamptz(3)
-  lastSeenAt DateTime @default(now()) @map("last_seen_at") @db.Timestamptz(3)
-  userAgent  String?  @map("user_agent")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String      @id @default(cuid())
+  userId     String      @map("user_id")
+  tokenHash  String      @unique @map("token_hash")
+  /// How the token must arrive: WEB as the cookie, MOBILE as a bearer (ARCHITECTURE §7.1a).
+  kind       SessionKind @default(WEB)
+  expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
+  lastSeenAt DateTime    @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  userAgent  String?     @map("user_agent")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

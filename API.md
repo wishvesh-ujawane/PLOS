@@ -514,15 +514,15 @@ None of these has CORS headers: the caller is the installed app, not a browser.
 
 | Method & path | Auth | Request | Response |
 |---|---|---|---|
-| `POST /api/ext/v1/auth/sign-in` | Public, rate-limited like `POST /api/auth/sign-in` (§11) | `{ email, password }` + `X-PLOS-Client` | `200 { token, expiresAt, user }`. `token` is `plos_ms_…`, returned **once** and never logged; the session is `kind = MOBILE`. No cookie. Wrong credentials → `401` with the same generic message as the web |
+| `POST /api/ext/v1/auth/sign-in` | Public, rate-limited like `POST /api/auth/sign-in` (§11) | `{ email, password }` | `200 { token, expiresAt, user }`. `token` is `plos_ms_…`, returned **once** and never logged; the session is `kind = MOBILE`. No cookie. Wrong credentials → `401` with the same generic message as the web |
 | `POST /api/ext/v1/auth/sign-out` | Bearer session | — | `200 { data: null }`; the session row is deleted |
 | `GET /api/ext/v1/app/android/latest` | Bearer session | — | `{ status: "OK", versionCode, versionName, notes, sizeBytes, sha256, publishedAt, minSupportedVersionCode }` for the newest release of this server's channel (stage or production). `{ status: "UNKNOWN", minSupportedVersionCode }` when GitHub can't be reached or the server has no valid token. `notes` is plain text, ≤ 2,000 characters |
 | `GET /api/ext/v1/app/android/download` | Bearer session | `?versionCode=` | `{ url }`: GitHub's short-lived signed link to that APK (an `https` address on a GitHub file host). Unknown version → `404`. GitHub unreachable → `502 UPDATE_UNAVAILABLE` |
 
 **Version gate.**
 - The Android app sends `X-PLOS-Client: android/<versionCode>` on every request.
-- A bearer-session request, or the sign-in above, whose header is missing, malformed or below the server's minimum → `426 UPGRADE_REQUIRED`.
-- Exempt: the two `app/android` endpoints and `auth/sign-out`, so a too-old app can still fetch its update and sign out.
+- A bearer-session request to an internal endpoint (§7) whose header is missing, malformed or below the server's minimum → `426 UPGRADE_REQUIRED`. The check runs before the session is looked up.
+- Exempt: the four endpoints in this section. A too-old app can still sign in, fetch its update and sign out.
 - The minimum is a constant in the server code. It's raised only in the change that removes something older apps need, and only after a newer APK has been released (ARCHITECTURE §19.4).
 
 **Everything else the app does** uses the internal endpoints in §7 with its bearer session.

@@ -205,6 +205,112 @@ describe("defineRoute", () => {
   });
 });
 
+describe("Android app sessions (ARCHITECTURE §7.2, API §8.4)", () => {
+  const APP = { authorization: "Bearer plos_ms_app-token", "x-plos-client": "android/1" };
+  const STALE_COOKIE = {
+    name: "plos_session",
+    value: "must-not-be-set",
+    httpOnly: true as const,
+    secure: false,
+    sameSite: "lax" as const,
+    path: "/" as const,
+    expires: new Date(0),
+  };
+
+  /** A request as the app sends it: no Origin header, no cookie jar. */
+  function appRequest(method: string, headers: Record<string, string> = APP) {
+    return new NextRequest(`${ORIGIN}/api/things`, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      body: method === "GET" ? undefined : "{}",
+    });
+  }
+
+  const change = defineRoute({ auth: "session" }, async ({ userId, setCookie }) => {
+    setCookie(STALE_COOKIE);
+    return { userId };
+  });
+  const appOnly = defineRoute({ auth: "mobile" }, async ({ userId }) => ({ userId }));
+
+  it("accepts a bearer session without an Origin and never sets a cookie", async () => {
+    signedIn(true);
+    const res = await change(appRequest("POST"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { userId: "user-1" } });
+    expect(resolveSession).toHaveBeenCalledWith("plos_ms_app-token", {
+      renew: true,
+      kind: "MOBILE",
+    });
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("looks the cookie up as a web session, and still needs the Origin", async () => {
+    signedIn();
+    const cookie = { cookie: "plos_session=tok" };
+    expect((await change(request("POST", { headers: cookie }))).status).toBe(200);
+    expect(resolveSession).toHaveBeenCalledWith("tok", { renew: true, kind: "WEB" });
+    expect((await change(appRequest("POST", cookie))).status).toBe(403);
+  });
+
+  it("refuses a bearer and a cookie together without looking either up", async () => {
+    signedIn();
+    const res = await change(appRequest("POST", { ...APP, cookie: "plos_session=tok" }));
+    expect(res.status).toBe(401);
+    expect(resolveSession).not.toHaveBeenCalled();
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("rejects an unknown bearer session", async () => {
+    vi.mocked(resolveSession).mockResolvedValue(null);
+    expect((await change(appRequest("GET"))).status).toBe(401);
+  });
+
+  it("answers UPGRADE_REQUIRED for a missing or malformed client version, before the lookup", async () => {
+    signedIn();
+    const { authorization } = APP;
+    const versions: Record<string, string>[] = [
+      {},
+      { "x-plos-client": "android/0" },
+      { "x-plos-client": "ios/3" },
+    ];
+    for (const version of versions) {
+      const res = await change(appRequest("GET", { authorization, ...version }));
+      expect(res.status).toBe(426);
+      expect((await res.json()).error.code).toBe("UPGRADE_REQUIRED");
+    }
+    expect(resolveSession).not.toHaveBeenCalled();
+  });
+
+  it("app-only routes take the bearer session only and aren't version-gated", async () => {
+    signedIn();
+    expect((await appOnly(request("POST"))).status).toBe(401);
+    expect(
+      (await appOnly(request("POST", { headers: { cookie: "plos_session=tok" } }))).status,
+    ).toBe(401);
+    expect(resolveSession).not.toHaveBeenCalled();
+
+    const res = await appOnly(appRequest("POST", { authorization: APP.authorization }));
+    expect(res.status).toBe(200);
+    expect(resolveSession).toHaveBeenCalledWith("plos_ms_app-token", {
+      renew: true,
+      kind: "MOBILE",
+    });
+  });
+
+  it("the app's public sign-in skips the origin check and can't set a cookie", async () => {
+    const signIn = defineRoute({ auth: "mobile-public" }, async ({ setCookie }) => {
+      setCookie(STALE_COOKIE);
+      return { token: "returned-once" };
+    });
+    const res = await signIn(appRequest("POST", {}));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toBeNull();
+
+    const webPublic = defineRoute({ auth: "public" }, async () => "ok");
+    expect((await webPublic(appRequest("POST", {}))).status).toBe(403);
+  });
+});
+
 describe("isAuthorizedCron", () => {
   const req = (authorization?: string) =>
     new Request(`${ORIGIN}/api/cron/x`, { headers: authorization ? { authorization } : {} });

@@ -32,8 +32,9 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const ORIGIN = "http://localhost:3000";
 
 /**
- * Routes that are public by design (API §2.1: `/api/auth/*` and `/api/status`;
- * `ping` is the v1 health check). The cron route authenticates with its secret.
+ * Routes that are public by design (API §2.1: `/api/auth/*`, the Android app's
+ * sign-in and `/api/status`; `ping` is the v1 health check). The cron route
+ * authenticates with its secret.
  */
 const PUBLIC_ROUTES = new Set([
   "auth/forgot",
@@ -41,6 +42,7 @@ const PUBLIC_ROUTES = new Set([
   "auth/sign-in",
   "auth/sign-out",
   "auth/sign-up",
+  "ext/v1/auth/sign-in",
   "ping",
   "status",
 ]);
@@ -127,6 +129,22 @@ describe("proxy CSRF guard", () => {
     for (const pathname of ["/api/cron/tick", "/api/ext/v1/ingest/planner"]) {
       const req = new NextRequest(`${ORIGIN}${pathname}`, { method: "POST" });
       expect(proxy(req).status).toBe(200);
+    }
+  });
+
+  it("lets the Android app's bearer requests through; a cookie alone still needs the Origin", () => {
+    const app = new NextRequest(`${ORIGIN}/api/tasks`, {
+      method: "POST",
+      headers: { authorization: "Bearer plos_ms_app-token" },
+    });
+    expect(proxy(app).status).toBe(200);
+
+    for (const authorization of ["Bearer plos_pat_abc_secret", "Bearer anything-else"]) {
+      const other = new NextRequest(`${ORIGIN}/api/tasks`, {
+        method: "POST",
+        headers: { authorization, cookie: "plos_session=tok" },
+      });
+      expect(proxy(other).status).toBe(403);
     }
   });
 });

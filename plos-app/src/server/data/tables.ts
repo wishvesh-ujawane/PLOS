@@ -164,5 +164,5 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612112100_autopilot_r2a";
+export const EXPORT_SCHEMA_VERSION = "202612172330_session_kind";
 export const EXPORT_FORMAT = "plos-export";

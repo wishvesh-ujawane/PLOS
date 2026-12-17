@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { env } from "@/lib/env";
+import { mobileBearerToken } from "@/lib/mobile-client";
 import { isSameOrigin, needsOriginCheck } from "@/lib/origin";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
 
@@ -7,7 +8,9 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
  * Next.js proxy (formerly middleware), ARCHITECTURE §7.2 and §7.4.
  *
  * - API: blocks cookie-authenticated state changes from other origins (CSRF).
- *   `defineRoute` repeats the check for defence in depth.
+ *   `defineRoute` repeats the check for defence in depth. The Android app's
+ *   bearer requests have no Origin and pass: with a bearer present the route
+ *   wrapper never falls back to the cookie, so there is nothing to forge.
  * - Pages: a fast redirect to /login when there's no session cookie (the
  *   `(app)` layout does the real check), plus a per-request CSP nonce.
  */
@@ -51,7 +54,11 @@ export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (needsOriginCheck(req.method, pathname) && !isSameOrigin(req, env.APP_URL)) {
+    if (
+      needsOriginCheck(req.method, pathname) &&
+      !mobileBearerToken(req) &&
+      !isSameOrigin(req, env.APP_URL)
+    ) {
       return forbidden();
     }
     return NextResponse.next();
