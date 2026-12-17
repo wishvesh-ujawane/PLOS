@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MOBILE_TOKEN_PREFIX } from "@/lib/mobile-client";
 
 /**
  * Auth request bodies (API §7.1–7.2). Unknown fields are rejected (API §3.1).
@@ -20,6 +21,22 @@ export const signInSchema = z
 /** Android app sign-in (API §8.4): no redirect, so no `callbackUrl`. */
 export const mobileSignInSchema = z.object({ email, password }).strict();
 
+/**
+ * What the Android app keeps of the sign-in answer (API §8.4). The other owner
+ * fields the server sends are dropped: the app reads settings from `/api/me`.
+ */
+export const mobileSessionSchema = z.object({
+  token: z.string().startsWith(MOBILE_TOKEN_PREFIX).max(128),
+  expiresAt: z.string().min(1),
+  user: z.object({
+    id: z.string().min(1),
+    email: z.string().min(1),
+    firstName: z.string().nullable(),
+    lastName: z.string().nullable(),
+    theme: z.enum(["SYSTEM", "LIGHT", "DARK"]),
+  }),
+});
+
 export const forgotSchema = z.object({ email }).strict();
 
 export const resetSchema = z.object({ token: z.string().min(1).max(128), password }).strict();
@@ -31,5 +48,6 @@ export const changePasswordSchema = z
 export type SignUpInput = z.infer<typeof signUpSchema>;
 export type SignInInput = z.infer<typeof signInSchema>;
 export type MobileSignInInput = z.infer<typeof mobileSignInSchema>;
+export type MobileSession = z.infer<typeof mobileSessionSchema>;
 export type ResetInput = z.infer<typeof resetSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;

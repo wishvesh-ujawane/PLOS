@@ -1,0 +1,29 @@
+import { Text, type TextProps } from "react-native";
+import { fontWeight, text, useTheme, type Palette, type TextVariant } from "~/lib/theme";
+
+/** Text in the type scale (DESIGN §4.2). Only weights 400 and 600. */
+export interface AppTextProps extends TextProps {
+  variant?: TextVariant;
+  tone?: Extract<keyof Palette, "ink" | "inkMuted" | "accent" | "danger" | "attention">;
+  strong?: boolean;
+}
+
+export function AppText({
+  variant = "body",
+  tone = "ink",
+  strong = false,
+  style,
+  ...props
+}: AppTextProps) {
+  const { colors } = useTheme();
+  return (
+    <Text
+      style={[
+        text[variant],
+        { color: colors[tone], fontWeight: strong ? fontWeight.semibold : fontWeight.regular },
+        style,
+      ]}
+      {...props}
+    />
+  );
+}

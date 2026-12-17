@@ -361,10 +361,10 @@ The Android app can't use a cookie, so it signs in to the same session module an
 | Token | `plos_ms_` followed by a 256-bit random value. The database stores only its SHA-256 hash, in `sessions` with `kind = MOBILE` (web sessions are `kind = WEB`) |
 | Sent as | `Authorization: Bearer plos_ms_…` on every request, with `X-PLOS-Client: android/<versionCode>` |
 | Lifetime | 30 days, renewed on the server when less than 15 days remain and the app is active. The token itself doesn't change |
-| On the phone | Kept only in Android Keystore-backed storage (`expo-secure-store`). Never in the local database, logs or backups |
-| Sign-out | `POST /api/ext/v1/auth/sign-out` deletes the session row; the app then erases its saved data |
+| On the phone | Kept only in Android Keystore-backed storage (`expo-secure-store`), together with the owner's id, email, name and theme so the app opens signed in without a connection. Never in the local database, logs or backups |
+| Sign-out | `POST /api/ext/v1/auth/sign-out` deletes the session row; the app then erases its saved data. Offline, the phone is signed out anyway: the token is erased, and the server's row expires or goes with the next password change |
 | Lost phone | Changing or resetting the password on the web deletes every other session, which signs the phone out. There is no separate device list |
-| Password reset | The existing email flow; the link opens the web reset page |
+| Password reset | The existing email flow. "Forgot password?" in the app opens the website's `/forgot` page in the browser, and the emailed link opens the web reset page |
 
 ### 7.2 Request authentication
 | Caller | Mechanism | Checked by |
@@ -923,7 +923,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Pure rules and constants | `lib/dates`, `money`, `tasks`, `planning`, `habits`, `goals`, `health`, `reviews`, `learning`, `projects`, `businesses`, `relations`, `focus`, `chat`, `tiptap`, `pillars`, `notifications`, `errors` | Values |
 | Response shapes | The DTO interfaces in `features/*/use-*.ts` | Types only |
 
-- **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it (tsconfig `paths`). The mobile app's own code uses the `~/*` alias. A package imported by a shared file (`zod`, …) is resolved as if the app's own code had imported it, by a resolver in `metro.config.js` and by `paths` for the type checker, so there is one copy in the bundle and `plos-app/node_modules` is never read. `lucide-react` is aliased to `lucide-react-native` when the first screen needs icons.
+- **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it (tsconfig `paths`). The mobile app's own code uses the `~/*` alias. A package imported by a shared file (`zod`, …) is resolved as if the app's own code had imported it, by a resolver in `metro.config.js` and by `paths` for the type checker, so there is one copy in the bundle and `plos-app/node_modules` is never read. Metro also reads `tsconfig.json`'s `paths`, so mappings to types-only packages (React's types) live in `tsconfig.typecheck.json`, which only `npm run typecheck` uses. `lucide-react` is aliased to `lucide-react-native` when the first screen needs icons.
 - **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time), and any import that reaches `plos-app` by a relative path. A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths, without installing `plos-app`'s packages.
 - **Allow-list today:** the table above plus `lib/mobile-client` (the version header) and `lib/validations/app-update`.
 - UI, hooks, stores and Tailwind classes are never shared.

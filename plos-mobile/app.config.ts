@@ -12,7 +12,8 @@ const config: ExpoConfig = {
   name: "PLOS Stage",
   slug: "plos",
   scheme: "plos",
-  version: "0.1.0",
+  // Every build has its own name, shown in Settings → About and on its release.
+  version: `0.1.${versionCode}`,
   orientation: "portrait",
   // The app follows the owner's PLOS theme (dark by default, DESIGN DD1), not the phone's.
   userInterfaceStyle: "dark",
@@ -27,7 +28,7 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/android-icon-monochrome.png",
     },
   },
-  plugins: ["expo-router"],
+  plugins: ["expo-router", "expo-secure-store"],
   experiments: { typedRoutes: true },
   extra: {
     apiUrl: process.env.MOBILE_API_URL ?? "",

@@ -7,9 +7,7 @@
     "paths": {
       "~/*": ["./*"],
       "@/*": ["../plos-app/src/*"],
-      "zod": ["./node_modules/zod"],
-      "react": ["./node_modules/@types/react"],
-      "react/*": ["./node_modules/@types/react/*"]
+      "zod": ["./node_modules/zod"]
     }
   },
   "include": ["**/*.ts", "**/*.tsx", "**/*.mts", ".expo/types/**/*.ts", "expo-env.d.ts"]
