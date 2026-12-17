@@ -48,7 +48,7 @@ The root documents, ADL #55 and RUNBOOK §8 describe the app. No code.
 | 2.3 | **Theme and primitives:** tokens generated from `globals.css`; native DESIGN §8 components | The drift test passes; components cover every state |
 | 2.4 | **Shell, API client, sign-in:** tabs and More sheet; client with bearer, version header, envelope and error handling; sign-in, forgot password, sign-out | Unit tests for the client; owner signs in on the phone |
 | 2.5 | **Local store and sync engine:** encrypted database, saved copy, queue, id mapping, conflicts, offline registry, background task, Sync and Sync issues screens | Unit tests cover order, temporary ids, retries and each conflict outcome |
-| 2.6 | **CI and first APK:** `mobile.yml` builds, signs and publishes a release | The owner installs the APK from the release |
+| 2.6 | **CI and first APK:** `mobile.yml` builds, signs and publishes a release, then checks that GitHub's recorded SHA-256 of the APK matches its own | The owner installs the APK from the release |
 | 2.7 | **In-app update:** Board notice, Settings → About, download, checksum, installer, "Update required" | The owner updates from one build to the next on the phone |
 
 ### M3: Daily loop

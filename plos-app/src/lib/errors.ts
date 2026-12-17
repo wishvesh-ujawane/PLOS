@@ -22,6 +22,7 @@ export const ERROR_STATUS = {
   INTERNAL: 500,
   AI_INVALID_OUTPUT: 502,
   STORAGE_FAILED: 502,
+  UPDATE_UNAVAILABLE: 502,
   AI_UNAVAILABLE: 503,
   AI_TIMEOUT: 504,
 } as const;
@@ -47,6 +48,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   INTERNAL: "Something went wrong. Your data is safe. Try again.",
   AI_INVALID_OUTPUT: "AI is paused. Showing rule-based suggestions.",
   STORAGE_FAILED: "The file couldn't be saved. Try again.",
+  UPDATE_UNAVAILABLE: "The update couldn't be downloaded. Try again.",
   AI_UNAVAILABLE: "AI is paused. Showing rule-based suggestions.",
   AI_TIMEOUT: "AI is paused. Showing rule-based suggestions.",
 };

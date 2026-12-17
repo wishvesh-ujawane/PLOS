@@ -973,7 +973,7 @@ The repository is private, so the app can't read GitHub by itself. `server/app-u
 | Publish | `mobile.yml` creates a GitHub release per build, tagged `android-stage-v<versionCode>` (stage) or `android-v<versionCode>` (production), titled with the version name, with the APK attached and "What's new" notes |
 | Find | `GET /api/ext/v1/app/android/latest` returns the newest release of the server's own channel (stage server → stage releases) and `minSupportedVersionCode`. If GitHub can't be reached or the token is missing or expired, it answers `status: "UNKNOWN"` |
 | Download | `GET /api/ext/v1/app/android/download` returns GitHub's short-lived signed link for that APK. The file never passes through Vercel |
-| Check | The app compares the file's SHA-256 with the value from `latest`; a mismatch deletes the file |
+| Check | The app compares the file's SHA-256 with the value from `latest` (the digest GitHub records for the APK); a mismatch deletes the file. `mobile.yml` fails the build if GitHub's recorded digest differs from the one it computed |
 | Install | The file is handed to Android's installer. Android accepts it only if it's signed with the same key as the installed app, and keeps the app's data |
 | When | On opening the app (at most twice a day), daily in the background task, and on demand from Settings → About |
 

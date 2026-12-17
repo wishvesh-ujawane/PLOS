@@ -64,6 +64,8 @@ const serverSchema = z
     FCM_PROJECT_ID: optionalText,
     FCM_CLIENT_EMAIL: optionalText,
     FCM_PRIVATE_KEY: optionalText,
+    /** Read-only GitHub token (this repo, Contents: read) for the app's update check (API §10.7). */
+    GITHUB_RELEASES_TOKEN: optionalText,
   })
   .superRefine((e, ctx) => {
     // ARCHITECTURE §11.2: the production deployment refuses to start half-configured.

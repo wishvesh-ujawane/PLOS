@@ -627,8 +627,8 @@ Accessed only through Prisma (ARCHITECTURE §6). Connection failures map to `INT
 | Auth | `Authorization: Bearer GITHUB_RELEASES_TOKEN`: a fine-grained token limited to this repository, Contents: read-only |
 | Data sent | Nothing personal |
 | Release format | Tag `android-stage-v<versionCode>` or `android-v<versionCode>`; title = version name; body = notes; one `.apk` asset. Drafts are ignored. Other tags are ignored |
-| Checks | The download link must be `https` on a GitHub file host before it's returned. The APK's SHA-256 comes from the release and is checked again by the app |
-| Timeout / failure | 5 s. Unreachable, `401/403` (expired token) or no matching release → `latest` answers `UNKNOWN`; `download` answers `UPDATE_UNAVAILABLE` |
+| Checks | The download link must be `https` on a GitHub file host before it's returned. The APK's SHA-256 is the `digest` GitHub records for the file; a release without one is never offered, and the app checks the download against it |
+| Timeout / failure | 5 s. Unreachable, `401/403` (expired token), an unexpected answer or no matching release → `latest` answers `UNKNOWN`; `download` answers `UPDATE_UNAVAILABLE`. GitHub may answer a download with the file itself instead of a redirect; there's no link to pass on then, so that is `UPDATE_UNAVAILABLE` too and the app offers the download page |
 | Local/test | Not called; a stub answers |
 
 ---
