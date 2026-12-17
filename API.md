@@ -97,7 +97,7 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 - **From R3, every change on a session endpoint accepts it** (`POST`, `PATCH`, `PUT`, `DELETE`), so the Android app can re-send a waiting change after a dropped connection without applying it twice. Exceptions, where the header is ignored:
   - streamed replies (chat): nothing is stored, so re-sending runs the request again;
   - file uploads (`multipart/form-data`);
-  - endpoints whose request or response carries a credential, because the stored copy would keep it for a day: `POST /api/me/password`, `POST /api/account/delete`, `POST /api/tokens`, `POST /api/uploads/sign`.
+  - endpoints whose request or response carries a credential, because the stored copy would keep it for a day: `POST /api/me/password`, `POST /api/account/delete`, `POST /api/tokens`, `POST /api/uploads/sign`, and the vision endpoints that return signed image URLs (`POST /api/visions`, `PATCH /api/visions/:id`, `POST /api/visions/reorder`).
 
   The app never queues any of these (they are online-only).
 - A response over 8 KB isn't stored, so re-sending that request runs it again. For an autosaved document that shows up as a `409`; the app then reads the document and drops its change if the server already has it (ARCHITECTURE §19.5).

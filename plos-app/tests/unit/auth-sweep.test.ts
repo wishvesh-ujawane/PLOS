@@ -108,6 +108,21 @@ describe("proxy CSRF guard", () => {
     expect(proxy(req).status).toBe(403);
   });
 
+  // An app bearer never excuses a cookie: some v1 routes read the cookie whatever else is sent.
+  it.each(stateChanging)("%s blocks a cookie sent with an app bearer and no Origin", (route) => {
+    for (const origin of [undefined, "https://evil.example"]) {
+      const req = new NextRequest(`${ORIGIN}${toUrlPath(route)}`, {
+        method: "POST",
+        headers: {
+          authorization: "Bearer plos_ms_any-value",
+          cookie: "plos_session=tok",
+          ...(origin ? { origin } : {}),
+        },
+      });
+      expect(proxy(req).status).toBe(403);
+    }
+  });
+
   it("blocks state changes with no Origin header", () => {
     const req = new NextRequest(`${ORIGIN}/api/tasks`, { method: "DELETE" });
     expect(proxy(req).status).toBe(403);

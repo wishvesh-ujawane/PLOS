@@ -384,7 +384,7 @@ The Android app can't use a cookie, so it signs in to the same session module an
 
 ### 7.4 CSRF and browser protections
 - `SameSite=Lax` cookies, **plus** a check on every cookie-authenticated request that isn't a GET: the `Origin` header must equal `APP_URL`; otherwise `FORBIDDEN`.
-- Bearer-session requests from the Android app skip the origin check: a bearer token is never attached by a browser on its own, so another site can't ride on it. They are never given a cookie.
+- Bearer-session requests from the Android app skip the origin check: a bearer token is never attached by a browser on its own, so another site can't ride on it. They are never given a cookie. The exemption applies only to a request that carries no session cookie: a cookie always needs its `Origin`, whatever else is sent.
 - **Security headers** set in `proxy.ts`/`next.config`:
 
 | Header | Value |

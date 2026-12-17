@@ -9,8 +9,8 @@ import { SESSION_COOKIE } from "@/lib/session-cookie";
  *
  * - API: blocks cookie-authenticated state changes from other origins (CSRF).
  *   `defineRoute` repeats the check for defence in depth. The Android app's
- *   bearer requests have no Origin and pass: with a bearer present the route
- *   wrapper never falls back to the cookie, so there is nothing to forge.
+ *   bearer requests have no Origin and pass, but only when they carry no
+ *   session cookie.
  * - Pages: a fast redirect to /login when there's no session cookie (the
  *   `(app)` layout does the real check), plus a per-request CSP nonce.
  */
@@ -54,11 +54,11 @@ export function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (
-      needsOriginCheck(req.method, pathname) &&
-      !mobileBearerToken(req) &&
-      !isSameOrigin(req, env.APP_URL)
-    ) {
+    // The Android app's bearer requests have no Origin. Only a request without the
+    // session cookie may skip the check: the v1 routes that don't use `defineRoute`
+    // read the cookie whatever else is sent, so a cookie always needs its Origin.
+    const appRequest = mobileBearerToken(req) !== null && !req.cookies.get(SESSION_COOKIE);
+    if (needsOriginCheck(req.method, pathname) && !appRequest && !isSameOrigin(req, env.APP_URL)) {
       return forbidden();
     }
     return NextResponse.next();
