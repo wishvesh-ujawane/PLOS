@@ -502,7 +502,7 @@ Android replaces an installed app only with a version signed by the **same key**
 1. Save `plos-release.keystore` in your password manager or another safe place off this PC.
 2. Delete the copy in your home folder and clear the clipboard (copy any other text).
 
-**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, and a new release under **Releases**.
+**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built".
 
 ### 8.3 Let the app find its updates (one time, renew when it expires)
 The repo is private, so the app asks the PLOS website whether a newer version exists. The website needs a read-only GitHub token for that.
@@ -540,7 +540,7 @@ Most reminders are set on the phone itself and need none of this. Firebase is ne
 **Check:** in the app, turn on a notification type and allow notifications. **Settings → Notifications → Devices** shows "Android app" as **Active**, and **Send test** arrives on the phone.
 
 ### 8.5 Install the first version
-1. On the phone, open the repo's **Releases** page in the browser, signed in to GitHub. Open the newest release whose name starts with `android-stage-`.
+1. On the phone, open the repo's **Releases** page in the browser, signed in to GitHub. Open the newest release whose tag starts with `android-stage-v` (its title is the version, like `0.1.12`).
 2. Tap the `.apk` file to download it, then open it.
 3. Android asks once to allow your browser to install apps. Allow it, go back, and tap **Install**.
 4. Open PLOS and sign in with your PLOS email and password.

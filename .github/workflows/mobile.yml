@@ -3,6 +3,8 @@ name: Android app
 # ARCHITECTURE.md §16.1 and §19.9. Checks the Android app whenever it, or a file it
 # shares from the web app (§19.3), changes. plos-app's packages are not installed
 # here, which proves the app resolves everything from its own node_modules.
+# On `stage`, once the owner has added the signing key (RUNBOOK §8.2), it also
+# builds the signed APK and publishes it as a GitHub release (§19.8).
 
 on:
   push:
@@ -56,3 +58,125 @@ jobs:
       - run: npm test
       # Builds the JavaScript bundle: every shared import must resolve.
       - run: npm run export
+
+  release-config:
+    name: Is the APK build set up?
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/stage'
+    outputs:
+      ready: ${{ steps.config.outputs.ready }}
+    steps:
+      # Skipped until the owner adds the signing key and the stage address (RUNBOOK §8.2).
+      - id: config
+        working-directory: ${{ github.workspace }}
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          API_URL: ${{ vars.MOBILE_API_URL_STAGE }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [[ "$API_URL" == https://* ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No APK was built: the signing key or MOBILE_API_URL_STAGE (https) is missing. See docs/RUNBOOK.md §8.2."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  apk:
+    name: Signed APK and release
+    runs-on: ubuntu-latest
+    needs: [check, release-config]
+    if: needs.release-config.outputs.ready == 'true'
+    # ARCHITECTURE §19.8–§19.9. The only job that can write: it publishes the release.
+    permissions:
+      contents: write
+    env:
+      # Rises with every run, so Android accepts each build as an update of the last.
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      MOBILE_API_URL: ${{ vars.MOBILE_API_URL_STAGE }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The release notes list the commits since the previous release.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: plos-mobile/.nvmrc
+          cache: npm
+          cache-dependency-path: plos-mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - run: npm ci
+
+      # Continuous native generation: the android/ folder is created here, never committed.
+      - name: Generate the Android project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build the release APK
+        working-directory: plos-mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      # Gradle signs the release with the template's debug key. Signing it again with
+      # the owner's key replaces that signature without editing any generated file.
+      - name: Sign with the release key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          KEYSTORE="$RUNNER_TEMP/release.keystore"
+          APK="$RUNNER_TEMP/plos-stage-${ANDROID_VERSION_CODE}.apk"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$APK" \
+            android/app/build/outputs/apk/release/app-release.apk
+          rm -f "$KEYSTORE"
+          "$BUILD_TOOLS/apksigner" verify "$APK"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="android-stage-v${ANDROID_VERSION_CODE}"
+          NAME="$(npx expo config --json | jq -r .version)"
+          git fetch --tags --quiet
+          PREVIOUS="$(git tag --list 'android-stage-v*' --sort=-version:refname | head -n 1)"
+          if [ -n "$PREVIOUS" ]; then RANGE="$PREVIOUS..HEAD"; else RANGE="-10"; fi
+          # The server shows at most 2,000 characters of notes (API §8.4).
+          NOTES="$(git log --format='- %s' $RANGE -- .)"
+          if [ -z "$NOTES" ]; then NOTES="- Maintenance update."; fi
+          printf '%s\n' "${NOTES:0:1900}" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$APK" \
+            --title "$NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --target "$GITHUB_SHA" \
+            --prerelease
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      # The app checks its download against the SHA-256 GitHub recorded (API §10.7).
+      # A release whose recorded digest is wrong or missing would never install.
+      - name: Check the recorded SHA-256
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          EXPECTED="sha256:$(sha256sum "$APK" | cut -d' ' -f1)"
+          for attempt in 1 2 3 4 5; do
+            RECORDED="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[0].digest // ""')"
+            if [ "$RECORDED" = "$EXPECTED" ]; then exit 0; fi
+            sleep 5
+          done
+          echo "::error::The release's recorded SHA-256 doesn't match the APK that was built."
+          exit 1

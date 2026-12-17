@@ -982,7 +982,7 @@ The repository is private, so the app can't read GitHub by itself. `server/app-u
 
 ### 19.9 Build and install
 - The office PC has no Android SDK and none may be installed (AGENTS §2). **APKs are built only in GitHub Actions.**
-- `mobile.yml`: `npm ci` → lint, type check, unit tests, `expo export` → `expo prebuild --platform android` → Gradle `assembleRelease`, signed from GitHub secrets (§11.3) → release (§19.8). `versionCode` rises with every build.
+- `mobile.yml`: `npm ci` → lint, type check, unit tests, `expo export` → `expo prebuild --platform android` → Gradle `assembleRelease` → signed again with the owner's key from GitHub secrets (§11.3), which replaces the template's debug signature without editing a generated file → release (§19.8). `versionCode` is the workflow's run number, so it rises with every build; the version name is `0.1.<versionCode>`. The APK job is skipped, with a notice, until the signing key and `MOBILE_API_URL_STAGE` (https) are set.
 - **Stage first:** the stage APK has its own application id, so a later production app can sit beside it. A production build is added only at the owner's instruction.
 - The owner installs the first APK by hand (RUNBOOK §8); later versions arrive through the in-app update.
 - Local checks on the office PC: lint, type check, unit tests, `expo export`.
