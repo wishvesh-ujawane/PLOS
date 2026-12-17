@@ -755,7 +755,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | Accessibility | @axe-core/playwright | Every page in both themes; no serious/critical violations | Every pull request |
 | Manual | Keyboard + NVDA / TalkBack | J1, J2, J4, J5, J7 | Before release |
 | v1 regression | Vitest + Playwright | Each kept v1 module's existing behaviour (PRD §4 bug-fix pass) | Added module by module |
-| Android app: unit (R3) | The app's unit-test runner | Sync engine (queue order, temporary ids, retries, conflicts, offline registry), reminder scheduling against the shared rules, API client (envelope, 401, 426, retry rules), update check (version comparison, checksum mismatch), theme tokens in step with `globals.css` | Every push touching `plos-mobile/**` or the shared files |
+| Android app: unit (R3) | Vitest | Sync engine (queue order, temporary ids, retries, conflicts, offline registry), reminder scheduling against the shared rules, API client (envelope, 401, 426, retry rules), update check (version comparison, checksum mismatch), theme tokens in step with `globals.css` | Every push touching `plos-mobile/**` or the shared files |
 | Android app: bundle (R3) | `expo export` | The JavaScript bundle builds and every shared import resolves | Same |
 | Android app: journeys (R3) | Maestro on an Android emulator | J1, J2, J4, J5, J7, capture and approvals, online and offline | CI, before a release |
 | Android app: device (R3) | Owner, on the phone | Install, update, notifications, app lock, share, widget; TalkBack pass | Each phase; an agent never reports a device check as done itself |
@@ -882,7 +882,8 @@ plos-mobile/
 │  ├─ updates/          # update check, download, checksum, install
 │  └─ theme/            # tokens generated from plos-app/src/app/globals.css
 ├─ tests/               # unit tests that don't sit next to their code; fixtures (made up)
-├─ app.config.ts · metro.config.js · eslint.config.mjs · tsconfig.json
+├─ scripts/             # sync-tokens.mts: generates lib/theme/tokens.ts
+├─ app.config.ts · metro.config.js · eslint.config.mjs · tsconfig.json · vitest.config.mts
 └─ package.json · package-lock.json
 ```
 - `plos-mobile` is a separate npm project. There is no root `package.json` and no workspace, so Vercel's build of `plos-app` is untouched.
@@ -908,9 +909,10 @@ plos-mobile/
 | Widget | **expo-widgets** | FR-MOB-12. If its Android support falls short, stop and ask the owner: native Kotlin would break the TypeScript-only rule |
 | Drawing | **react-native-svg**, **lucide-react-native** | Charts (DESIGN §8.11) and icons (same names as `lucide-react`) |
 | Styling | React Native `StyleSheet` + generated tokens | No UI kit, no CSS-in-JS (AGENTS §8) |
-| Tooling | ESLint and Prettier with the repo's rules; a React Native unit-test runner; Maestro (CI only) | §15 |
+| Tooling | ESLint and Prettier with the repo's rules; **Vitest** for the app's pure logic (code under test takes its storage and network as parameters, so it runs in Node); Maestro (CI only) | §15 |
+| Peer only | **react-dom**, pinned to React's version | Expo Router's own dependencies ask for it; nothing in the Android app imports it |
 
-Exact versions are pinned at scaffold time against the official Expo documentation. Stable releases only. Not used: Expo account services (EAS Build, EAS Update, Expo push), any on-device AI.
+Exact versions are pinned at scaffold time against the official Expo documentation: **Expo SDK 58** (React Native 0.88, React 19.3, TypeScript 6), scaffolded 18 Dec 2026. Stable releases only. Not used: Expo account services (EAS Build, EAS Update, Expo push), any on-device AI. A package is added in the change that first uses it.
 
 ### 19.3 Code shared with the web app
 `plos-mobile` imports from `plos-app/src`, read-only. Nothing is moved and nothing is copied.
@@ -921,8 +923,9 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Pure rules and constants | `lib/dates`, `money`, `tasks`, `planning`, `habits`, `goals`, `health`, `reviews`, `learning`, `projects`, `businesses`, `relations`, `focus`, `chat`, `tiptap`, `pillars`, `notifications`, `errors` | Values |
 | Response shapes | The DTO interfaces in `features/*/use-*.ts` | Types only |
 
-- **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it. The mobile app's own code uses the `~/*` alias. One copy of each shared package (`zod`, `react`) is resolved from `plos-mobile/node_modules`. `lucide-react` is aliased to `lucide-react-native`.
-- **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time). A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths.
+- **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it (tsconfig `paths`). The mobile app's own code uses the `~/*` alias. A package imported by a shared file (`zod`, …) is resolved as if the app's own code had imported it, by a resolver in `metro.config.js` and by `paths` for the type checker, so there is one copy in the bundle and `plos-app/node_modules` is never read. `lucide-react` is aliased to `lucide-react-native` when the first screen needs icons.
+- **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time), and any import that reaches `plos-app` by a relative path. A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths, without installing `plos-app`'s packages.
+- **Allow-list today:** the table above plus `lib/mobile-client` (the version header) and `lib/validations/app-update`.
 - UI, hooks, stores and Tailwind classes are never shared.
 
 ### 19.4 Talking to the API

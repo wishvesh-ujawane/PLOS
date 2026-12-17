@@ -606,7 +606,7 @@ A native Android app in `plos-mobile/` that works offline and syncs with the sam
 |---|---|---|
 | M0 | Documents and decisions | ✅ Done 17 Dec 2026 |
 | M1 | Server changes: Android sign-in, bearer sessions, version gate, idempotency, FCM, update endpoints | Code complete 18 Dec 2026 (migrations `202612172330_session_kind`, `202612180130_push_kind`); security review done, its two low findings fixed. Still open: the database tests have only run in CI once `stage` is pushed, and the update endpoints' first real check needs `GITHUB_RELEASES_TOKEN` on stage (RUNBOOK §8.3) |
-| M2 | App foundation, sync engine, CI and first APK, in-app update | Not started |
+| M2 | App foundation, sync engine, CI and first APK, in-app update | In progress: project scaffolded on Expo SDK 58, shared-import bridge and lint guard, generated design tokens, API client core, CI checks (`mobile.yml`), 18 Dec 2026. Open: UI primitives and shell, sign-in, local store and sync engine, signed APK, in-app update |
 | M3–M5 | Screens: daily loop, life modules, reflect/AI/settings | Not started |
 | M6–M8 | Notifications, native extras, hardening | Not started |
 

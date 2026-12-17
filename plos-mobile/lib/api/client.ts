@@ -1,0 +1,168 @@
+import { z } from "zod";
+import { ERROR_STATUS, type ErrorCode } from "@/lib/errors";
+import { CLIENT_HEADER } from "@/lib/mobile-client";
+
+/**
+ * The only code that talks to the PLOS API (ARCHITECTURE §19.4, API §3, §8.4).
+ * It adds the session token and the app version, reads the response envelope,
+ * and turns every failure into an `ApiError`. It takes `fetch` and the token
+ * as parameters, so it has no native imports and is tested in Node.
+ */
+
+/** Failures that never reach the server, or answers that aren't a PLOS envelope. */
+export type ClientErrorCode = ErrorCode | "NETWORK" | "BAD_RESPONSE";
+
+const CLIENT_MESSAGES = {
+  NETWORK: "You're offline or PLOS can't be reached.",
+  BAD_RESPONSE: "PLOS sent an answer this app can't read.",
+} as const;
+
+export class ApiError extends Error {
+  readonly code: ClientErrorCode;
+  /** HTTP status; 0 when the request never got an answer. */
+  readonly status: number;
+  readonly fields: Record<string, string> | undefined;
+  readonly requestId: string | undefined;
+  readonly retryAfterSeconds: number | undefined;
+
+  constructor(
+    code: ClientErrorCode,
+    message: string,
+    status: number,
+    details: {
+      fields?: Record<string, string> | undefined;
+      requestId?: string | undefined;
+      retryAfterSeconds?: number | undefined;
+    } = {},
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+    this.fields = details.fields;
+    this.requestId = details.requestId;
+    this.retryAfterSeconds = details.retryAfterSeconds;
+  }
+}
+
+/**
+ * Whether sending the same request again may succeed (API §13.3): no answer,
+ * rate-limited, or a server-side failure. Anything else needs the user.
+ */
+export function isRetryable(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  return error.code === "NETWORK" || error.status === 429 || error.status >= 500;
+}
+
+const envelopeSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    data: z.unknown(),
+    meta: z.record(z.string(), z.unknown()).optional(),
+  }),
+  z.object({
+    ok: z.literal(false),
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      fields: z.record(z.string(), z.string()).optional(),
+      requestId: z.string().optional(),
+    }),
+  }),
+]);
+
+export interface RequestOptions<T> {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  /** Checks the response data; a mismatch is `BAD_RESPONSE`, never a silent wrong value. */
+  schema: z.ZodType<T>;
+  /** Sent on changes so a re-send can't apply twice (API §3.6). */
+  idempotencyKey?: string;
+  signal?: AbortSignal;
+}
+
+export interface ApiResult<T> {
+  data: T;
+  meta: Record<string, unknown> | undefined;
+}
+
+export interface ApiClientConfig {
+  /** From the build configuration; `https` only (ARCHITECTURE §19.4). */
+  baseUrl: string;
+  versionCode: number;
+  /** The session token from the Keystore, or `null` when signed out. */
+  getToken: () => Promise<string | null>;
+  fetch: typeof fetch;
+  /** The server no longer accepts the session that was sent. */
+  onSessionEnded?: () => void;
+  /** The server no longer serves this app version (`426`). */
+  onUpgradeRequired?: () => void;
+}
+
+export interface ApiClient {
+  request<T>(path: string, options: RequestOptions<T>): Promise<ApiResult<T>>;
+}
+
+function isErrorCode(code: string): code is ErrorCode {
+  return Object.prototype.hasOwnProperty.call(ERROR_STATUS, code);
+}
+
+export function createApiClient(config: ApiClientConfig): ApiClient {
+  const base = new URL(config.baseUrl);
+  if (base.protocol !== "https:") throw new Error("The API address must use https.");
+  const origin = base.origin;
+
+  return {
+    async request<T>(path: string, options: RequestOptions<T>): Promise<ApiResult<T>> {
+      if (!path.startsWith("/api/")) throw new Error("API paths start with /api/.");
+      const token = await config.getToken();
+      const headers: Record<string, string> = {
+        accept: "application/json",
+        [CLIENT_HEADER]: `android/${config.versionCode}`,
+      };
+      if (token) headers.authorization = `Bearer ${token}`;
+      if (options.body !== undefined) headers["content-type"] = "application/json";
+      if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
+
+      let res: Response;
+      try {
+        res = await config.fetch(`${origin}${path}`, {
+          method: options.method ?? "GET",
+          headers,
+          ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+      } catch (cause) {
+        // A cancelled request is the caller's own doing, not a failure to report.
+        if (options.signal?.aborted) throw cause;
+        throw new ApiError("NETWORK", CLIENT_MESSAGES.NETWORK, 0);
+      }
+
+      const parsed = envelopeSchema.safeParse(await res.json().catch(() => null));
+      if (!parsed.success) {
+        throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
+      }
+      const envelope = parsed.data;
+
+      if (!envelope.ok) {
+        const { code, message, fields, requestId } = envelope.error;
+        if (res.status === 401 && token) config.onSessionEnded?.();
+        if (res.status === 426) config.onUpgradeRequired?.();
+        const retryAfter = Number(res.headers.get("retry-after"));
+        // A code newer than this app is still a failure it can show and report.
+        throw new ApiError(isErrorCode(code) ? code : "INTERNAL", message, res.status, {
+          fields,
+          requestId,
+          retryAfterSeconds: retryAfter > 0 ? retryAfter : undefined,
+        });
+      }
+      if (!res.ok) throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
+
+      const data = options.schema.safeParse(envelope.data);
+      if (!data.success) {
+        throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
+      }
+      return { data: data.data, meta: envelope.meta };
+    },
+  };
+}

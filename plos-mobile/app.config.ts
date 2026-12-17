@@ -1,0 +1,39 @@
+import type { ExpoConfig } from "expo/config";
+
+/**
+ * Build configuration (ARCHITECTURE §19.4, §19.9). The API address and the
+ * version code come from the build environment (`mobile.yml`), never from
+ * source. This is the stage app: it has its own application id, so a later
+ * production app can be installed beside it.
+ */
+const versionCode = Number(process.env.ANDROID_VERSION_CODE ?? "1");
+
+const config: ExpoConfig = {
+  name: "PLOS Stage",
+  slug: "plos",
+  scheme: "plos",
+  version: "0.1.0",
+  orientation: "portrait",
+  // The app follows the owner's PLOS theme (dark by default, DESIGN DD1), not the phone's.
+  userInterfaceStyle: "dark",
+  icon: "./assets/icon.png",
+  android: {
+    package: "in.wishveshujawane.plos.stage",
+    versionCode,
+    adaptiveIcon: {
+      backgroundColor: "#E6F4FE",
+      foregroundImage: "./assets/android-icon-foreground.png",
+      backgroundImage: "./assets/android-icon-background.png",
+      monochromeImage: "./assets/android-icon-monochrome.png",
+    },
+  },
+  plugins: ["expo-router"],
+  experiments: { typedRoutes: true },
+  extra: {
+    apiUrl: process.env.MOBILE_API_URL ?? "",
+    channel: "stage",
+    versionCode,
+  },
+};
+
+export default config;
