@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: dateParamsSchema,
     body: scheduleTaskSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => scheduleTask(userId!, params.date, body),
 );

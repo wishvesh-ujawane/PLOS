@@ -5,7 +5,7 @@ import { AppError } from "@/lib/errors";
 import { sha256Hex } from "@/lib/ids";
 import { logger } from "@/lib/logger";
 
-/** Repeat-safe creates (API §3.6). Keys are kept for 24 h. */
+/** Repeat-safe changes (API §3.6). Keys are kept for 24 h. */
 export const IDEMPOTENCY_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_KEY_LENGTH = 100;
 const MAX_STORED_BYTES = 8 * 1024;

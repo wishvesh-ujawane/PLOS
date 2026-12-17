@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listVi
 
 /** POST /api/visions — an uploaded `imagePath` is checked before it's saved. */
 export const POST = defineRoute(
-  { auth: "session", body: visionCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: visionCreateSchema, status: 201 },
   async ({ userId, body }) => createVision(userId!, body),
 );

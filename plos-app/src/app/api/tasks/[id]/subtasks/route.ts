@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: idParamsSchema,
     body: subtaskCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => createSubtask(userId!, params.id, body),
 );

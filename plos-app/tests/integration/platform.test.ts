@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as projectsPost } from "@/app/api/projects/route";
+import { DELETE as taskDelete } from "@/app/api/tasks/[id]/route";
 import { POST as tasksPost } from "@/app/api/tasks/route";
+import { POST as tokensPost } from "@/app/api/tokens/route";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
@@ -145,5 +147,55 @@ describe("idempotency keys", () => {
     const elsewhere = await post(projectsPost, "/api/projects");
     expect(elsewhere.status).toBe(409);
     expect(await prisma.project.count({ where: { userId: USER_ID } })).toBe(0);
+  });
+
+  it("makes a delete repeat-safe too, and never stores a response that holds a secret", async () => {
+    const token = (await createSession(USER_ID, "vitest")).token;
+    const headers = (key?: string) => ({
+      origin: "http://localhost:3000",
+      cookie: `plos_session=${token}`,
+      "content-type": "application/json",
+      ...(key ? { "idempotency-key": key } : {}),
+    });
+    const created = await tasksPost(
+      new NextRequest("http://localhost:3000/api/tasks", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ title: "Clear the desk" }),
+      }),
+    );
+    const id = ((await created.json()) as { data: { id: string } }).data.id;
+    const remove = (key?: string) =>
+      taskDelete(
+        new NextRequest(`http://localhost:3000/api/tasks/${id}`, {
+          method: "DELETE",
+          headers: headers(key),
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+
+    const first = await remove("delete-key");
+    expect(first.status).toBe(200);
+    // The answer to the first try was lost: the retry gets it again instead of NOT_FOUND.
+    const retry = await remove("delete-key");
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await first.json());
+    expect((await remove()).status).toBe(404);
+
+    const newToken = await tokensPost(
+      new NextRequest("http://localhost:3000/api/tokens", {
+        method: "POST",
+        headers: headers("token-key"),
+        body: JSON.stringify({
+          name: "Planner",
+          scopes: ["IMPORT_PLANNER"],
+          allowedOrigin: "https://planner.example.test",
+        }),
+      }),
+    );
+    expect(newToken.status).toBe(201);
+    expect(
+      await prisma.idempotencyKey.count({ where: { userId: USER_ID, key: "token-key" } }),
+    ).toBe(0);
   });
 });

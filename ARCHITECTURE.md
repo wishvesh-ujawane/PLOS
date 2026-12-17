@@ -944,7 +944,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Sending | In the order made: on opening the app, on reconnecting, after each change, and from the background task (about every 15 minutes at best; Android decides) |
 | Items created offline | Get a temporary id. When the create succeeds, `id_map` rewrites the later waiting changes to the real id |
 | Retries | Network errors, `429` and `5xx`: retried with backoff; the queue waits behind the failing change so order is kept. The same `Idempotency-Key` is re-sent, so a change is never applied twice |
-| `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`): the change moves to **Sync issues** with "keep mine" (re-send against the new version) or "keep the server's" |
+| `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`): the app first reads the document again. If the server already holds this change (a re-send whose first answer was lost and too large to replay, API §3.6), the change is dropped silently. Otherwise it moves to **Sync issues** with "keep mine" (re-send against the new version) or "keep the server's" |
 | `404 NOT_FOUND` | The item was deleted elsewhere: the change is dropped with a notice |
 | `422 VALIDATION_FAILED` | The change moves to **Sync issues** to fix or discard |
 | Other changes | Last write wins |

@@ -10,6 +10,6 @@ export const GET = defineRoute(
 
 /** POST /api/people */
 export const POST = defineRoute(
-  { auth: "session", body: personCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: personCreateSchema, status: 201 },
   async ({ userId, body }) => createPerson(userId!, body),
 );

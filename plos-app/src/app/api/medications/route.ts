@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listMe
 
 /** POST /api/medications */
 export const POST = defineRoute(
-  { auth: "session", body: medicationCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: medicationCreateSchema, status: 201 },
   async ({ userId, body }) => createMedication(userId!, body),
 );

@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listCh
 
 /** POST /api/checkups: the next due date follows last done + interval unless given. */
 export const POST = defineRoute(
-  { auth: "session", body: checkupCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: checkupCreateSchema, status: 201 },
   async ({ userId, body }) => createCheckup(userId!, body),
 );

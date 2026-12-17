@@ -94,7 +94,13 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
   - The same key with the same body within 24 h → the original response is returned again.
   - The same key with a different body → `409 CONFLICT`.
   - The key is stored in `idempotency_keys`.
-- **From R3, every change on a session endpoint accepts it** (`POST`, `PATCH`, `PUT`, `DELETE`), so the Android app can re-send a waiting change after a dropped connection without applying it twice. Exceptions: streamed replies (chat) and file uploads (`multipart/form-data`), which the app never queues.
+- **From R3, every change on a session endpoint accepts it** (`POST`, `PATCH`, `PUT`, `DELETE`), so the Android app can re-send a waiting change after a dropped connection without applying it twice. Exceptions, where the header is ignored:
+  - streamed replies (chat): nothing is stored, so re-sending runs the request again;
+  - file uploads (`multipart/form-data`);
+  - endpoints whose request or response carries a credential, because the stored copy would keep it for a day: `POST /api/me/password`, `POST /api/account/delete`, `POST /api/tokens`, `POST /api/uploads/sign`.
+
+  The app never queues any of these (they are online-only).
+- A response over 8 KB isn't stored, so re-sending that request runs it again. For an autosaved document that shows up as a `409`; the app then reads the document and drops its change if the server already has it (ARCHITECTURE §19.5).
 - Imports, planner sync and jobs are repeat-safe by design (fingerprints, content hashes, `job_runs` keys) and don't need the header.
 
 ---

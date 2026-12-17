@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: idParamsSchema,
     body: checklistCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => addChecklistItem(userId!, params.id, body),
 );

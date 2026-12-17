@@ -13,6 +13,6 @@ export const GET = defineRoute(
 
 /** POST /api/projects */
 export const POST = defineRoute(
-  { auth: "session", body: projectCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: projectCreateSchema, status: 201 },
   async ({ userId, body }) => createProject(userId!, body),
 );

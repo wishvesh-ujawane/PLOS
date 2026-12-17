@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => getAct
 
 /** POST /api/focus — start a 90-day focus; 409 while one is active. */
 export const POST = defineRoute(
-  { auth: "session", body: focusCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: focusCreateSchema, status: 201 },
   async ({ userId, body }) => startFocus(userId!, body),
 );

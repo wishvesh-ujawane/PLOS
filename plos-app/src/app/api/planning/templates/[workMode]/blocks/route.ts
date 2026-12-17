@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: workModeParamsSchema,
     body: templateBlockCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => createTemplateBlock(userId!, params.workMode, body),
 );

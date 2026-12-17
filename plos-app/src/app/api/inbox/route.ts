@@ -13,6 +13,6 @@ export const GET = defineRoute(
 
 /** POST /api/inbox — one-line capture (PRD FR-INB-01). */
 export const POST = defineRoute(
-  { auth: "session", body: inboxCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: inboxCreateSchema, status: 201 },
   async ({ userId, body }) => captureItem(userId!, body.content),
 );

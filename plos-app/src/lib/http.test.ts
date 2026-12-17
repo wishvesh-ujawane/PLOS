@@ -1,4 +1,4 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { HttpError } from "@/lib/api";
@@ -53,7 +53,6 @@ describe("defineRoute", () => {
       auth: "session",
       body: z.object({ title: z.string().min(1) }),
       status: 201,
-      idempotent: true,
     },
     async ({ body, userId }) => ({ title: body.title, userId }),
   );
@@ -160,7 +159,7 @@ describe("defineRoute", () => {
     expect(consumeRateLimit).toHaveBeenCalledWith({ key: "t:user-1", limit: 1, windowSeconds: 60 });
   });
 
-  it("replays and stores idempotent creates", async () => {
+  it("replays and stores repeat-safe creates", async () => {
     signedIn();
     vi.mocked(replayIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
     const headers = { "idempotency-key": "key-1" };
@@ -177,6 +176,56 @@ describe("defineRoute", () => {
       ok: true,
       data: { title: "y", userId: "user-1" },
     });
+  });
+
+  it("honours the key on every kind of change to a session route (API §3.6)", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-2" };
+    const update = defineRoute(
+      { auth: "session", body: z.object({ title: z.string() }) },
+      async () => "updated",
+    );
+    const remove = defineRoute({ auth: "session" }, async () => null);
+
+    await update(request("PATCH", { body: { title: "x" }, headers }));
+    expect(storeIdempotent).toHaveBeenLastCalledWith(
+      "user-1",
+      "key-2",
+      { route: "PATCH /api/things", body: { title: "x" } },
+      200,
+      { ok: true, data: "updated" },
+    );
+
+    await remove(request("DELETE", { headers }));
+    expect(storeIdempotent).toHaveBeenLastCalledWith(
+      "user-1",
+      "key-2",
+      { route: "DELETE /api/things", body: undefined },
+      200,
+      { ok: true, data: null },
+    );
+  });
+
+  it("ignores the key on reads, uploads, opted-out and non-session routes, and never stores a streamed reply", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-3" };
+    const read = defineRoute({ auth: "session" }, async () => "read");
+    const secret = defineRoute({ auth: "session", idempotent: false }, async () => "new-secret");
+    const open = defineRoute({ auth: "public" }, async () => "ok");
+    const stream = defineRoute({ auth: "session" }, async () => new NextResponse("event: done"));
+
+    await read(request("GET", { headers }));
+    await secret(request("POST", { headers }));
+    await open(request("POST", { headers }));
+    await read(
+      request("POST", {
+        headers: { ...headers, "content-type": "multipart/form-data; boundary=x" },
+      }),
+    );
+    expect(replayIdempotent).not.toHaveBeenCalled();
+
+    await stream(request("POST", { headers }));
+    expect(storeIdempotent).not.toHaveBeenCalled();
   });
 
   it("hides unexpected errors behind INTERNAL and logs only the error name", async () => {

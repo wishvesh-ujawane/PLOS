@@ -69,8 +69,23 @@ export interface RouteOptions<P, Q, B> {
   status?: number;
   /** Rate limits checked after authentication (API §11). */
   rateLimit?: (ctx: { req: NextRequest; userId: string | null }) => RateLimitRule[];
-  /** Honour `Idempotency-Key` for this create endpoint (session routes only, API §3.6). */
-  idempotent?: boolean;
+  /**
+   * `false` turns off `Idempotency-Key` for this route (API §3.6). Use it where the
+   * request or the response carries a credential, because both are stored for 24 h
+   * (a hash of the body, and the response): passwords, new token secrets, signed URLs.
+   */
+  idempotent?: false;
+}
+
+/**
+ * Every change on a session route may carry an `Idempotency-Key`, so a client
+ * can re-send it safely (API §3.6). Uploads are left out: their body isn't
+ * read here, so two different files couldn't be told apart.
+ */
+function acceptsIdempotencyKey(options: { auth: AuthMode; idempotent?: false }, req: Request) {
+  if (options.auth !== "session" || options.idempotent === false) return false;
+  if (SAFE_METHODS.has(req.method)) return false;
+  return !(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/");
 }
 
 /** Wraps paginated or annotated results: `{ ok, data, meta }`. */
@@ -369,10 +384,11 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         await consumeRateLimit(rule);
       }
 
-      // 4. Repeat-safe creates. The key is fingerprinted with the route, so reusing
+      // 4. Repeat-safe changes. The key is fingerprinted with the route, so reusing
       // it on another endpoint is a CONFLICT rather than a replay of that response.
+      // A streamed reply is never stored, so re-sending one runs it again.
       const idempotencyKey =
-        options.idempotent && userId ? req.headers.get("idempotency-key") : null;
+        userId && acceptsIdempotencyKey(options, req) ? req.headers.get("idempotency-key") : null;
       const rawBody = options.body ? await readJson(req) : undefined;
       const fingerprint = { route: `${req.method} ${req.nextUrl.pathname}`, body: rawBody };
       if (idempotencyKey && userId) {

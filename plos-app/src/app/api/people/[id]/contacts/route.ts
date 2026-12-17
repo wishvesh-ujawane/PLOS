@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: idParamsSchema,
     body: contactCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => logContact(userId!, params.id, body),
 );

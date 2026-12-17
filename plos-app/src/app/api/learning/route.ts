@@ -15,6 +15,6 @@ export const GET = defineRoute(
 
 /** POST /api/learning */
 export const POST = defineRoute(
-  { auth: "session", body: learningCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: learningCreateSchema, status: 201 },
   async ({ userId, body }) => createLearning(userId!, body),
 );
