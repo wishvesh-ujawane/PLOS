@@ -5,7 +5,7 @@
 | **Document** | Product Requirements Document, the source of truth for coding agents |
 | **Product** | PLOS v2: a rebuild of `C:\PLOS` that puts the Life Board front and centre |
 | **Owner** | Wishvesh Ujawane |
-| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). No open items |
+| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). D15 (Android app, §7.22) added by the owner on 17 Dec 2026. No open items |
 | **Labels** | **[A#]** = assumption · **[D#]** = decision needing approval · MUST / SHOULD = priority |
 | **Precedence** | PRD (scope) → `docs/AGENT-ARCHITECT.md` ADLs (architecture) → module agent files. If code and this PRD disagree, the PRD wins until it is changed. |
 
@@ -372,7 +372,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-NOT-01 | Scheduled items: morning brief (default 6:30 AM), evening check-in (default 9 PM), weekly review (Sunday 6 PM), medicine reminders, checkup and key-date reminders, and approvals waiting more than 24 hours | MUST |
-| FR-NOT-02 | Channels: in-app + email + **Web Push** (installed PWA and desktop browsers) **[D8]**. Each type can be turned on or off per channel, and each has a time setting | MUST |
+| FR-NOT-02 | Channels: in-app + email + **Web Push** (installed PWA and desktop browsers) **[D8]**. Each type can be turned on or off per channel, and each has a time setting. The Android app is another push device: it follows the same on/off and time settings (FR-MOB-08) | MUST |
 | FR-NOT-05 | The browser's notification permission is requested only after you turn on a push notification type in Settings or onboarding, never when the page loads. If permission is denied or push fails, the notification falls back to email. You can see the push status for each device in Settings | MUST |
 | FR-NOT-03 | Notification text never includes money amounts, health values, or other people's private details; it links into the app instead | MUST |
 | FR-NOT-04 | Quiet hours (default 10:30 PM – 6:30 AM); nothing except medicine reminders is sent during them | MUST |
@@ -418,6 +418,28 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 | FR-PRF-05 | **Your edits win:** each section has "My notes" that only you write; you can also edit the summary. The AI treats your notes and edits as true and never removes them | MUST |
 | FR-PRF-06 | **Life events:** add dated events (for example "Our second child was born", "Bought a home", "Changed jobs") with a kind and pillar. They appear in the profile at once, trigger an AI refresh of the affected sections, and the AI may propose follow-ups (routine, goals, tasks, key dates) through Approvals | MUST |
 | FR-PRF-07 | **Used everywhere:** chat, ranking wording, the morning brief and the weekly review receive the profile as context (§8.1) | MUST |
+
+### 7.22 Android app (added 17 Dec 2026, owner request) [D15]
+A native Android app that works without a connection. It is a second way to use the same account and data: the web app and the installed PWA stay exactly as they are. The server remains the single source of truth.
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-MOB-01 | **Native Android app**, installed from a signed APK (no app store). Android only | MUST |
+| FR-MOB-02 | **Same screens as the web app:** every MVP screen in §10 except the developer-only Backlog, with the mobile navigation in §10 (Board · Today · Capture · Chat · More) | MUST |
+| FR-MOB-03 | **Opens without a connection.** Every screen shows the copy of your data saved on the phone at the last sync, and says when that was. It refreshes by itself when the phone is online. The first sign-in needs a connection | MUST |
+| FR-MOB-04 | **Changes offline.** These are applied on the phone at once and sent when the phone is next online, in the order you made them: tasks and subtasks, inbox capture and sorting, habit ticks, the daily check-in and journal, plan blocks (done, edit), health check-in, medicine doses, approving or rejecting, and edits to goals, projects, people, learning items and businesses. Sending a change twice never applies it twice | MUST |
+| FR-MOB-05 | **Nothing is lost silently.** A change the server can't accept (the item changed or was deleted elsewhere, or the input is no longer valid) appears in a **Sync issues** list with the reason. You choose: keep mine, keep the server's, or discard. The app shows how many changes are still waiting | MUST |
+| FR-MOB-06 | **Online only:** chat and every other AI feature, imports, data export and restore, account deletion, picture uploads, creating access tokens, and changes to finance settings, reviews, memory, the profile and settings. Offline, these are visible but switched off, with the reason | MUST |
+| FR-MOB-07 | **Sign-in:** email and password. The app keeps its sign-in in Android's protected key storage. Signing out erases everything saved on the phone; if changes are still waiting, it warns first. Changing or resetting the password on the web signs the phone out | MUST |
+| FR-MOB-08 | **Reminders:** the morning brief, evening check-in, weekly review, medicine, checkup and key-date reminders are scheduled on the phone, so they arrive without a connection. "Approvals waiting" and the test notification are sent from the server. FR-NOT-03 (neutral text), FR-NOT-04 (quiet hours) and FR-NOT-05 (ask permission only when a type is turned on; email when the phone can't be reached) all apply | MUST |
+| FR-MOB-09 | **App updates:** when a newer version exists, the Board shows "Version X is available" with **Update** and **Later**; Settings → About shows the installed and latest versions, what's new, and "Check for updates". Update downloads the new version, checks it, and hands it to Android to install over the current one; sign-in, saved data and waiting changes are kept. An app too old for the server shows "Update required": saved data stays readable and changes keep waiting until you update | MUST |
+| FR-MOB-10 | **App lock (optional):** unlock with fingerprint or face when the app opens and after it has been in the background. Off by default; set in Settings | SHOULD |
+| FR-MOB-11 | **Share into PLOS:** text or a link shared from another app is saved to the Inbox (also offline). A shared Finance Clarity CSV opens the import preview (online) | SHOULD |
+| FR-MOB-12 | **Home-screen widget:** the One Thing and the current and next time block. Tapping it opens the app | SHOULD |
+| FR-MOB-13 | **Privacy on the phone:** the saved copy is encrypted; no AI key or other server secret is inside the app; nothing from your data is written to logs; notification text follows FR-NOT-03 | MUST |
+
+---
+
 ## 8. AI requirements
 
 ### 8.1 Context the AI receives
@@ -498,7 +520,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | AI safety | Health guardrail (FR-HLT-07); no financial product recommendations (the AI may model your own numbers but must not recommend specific securities); every AI statement about your data links to its source |
 | Reliability | Imports are all-or-nothing and safe to repeat. Scheduled jobs are safe to re-run. **Database backups are manual:** an encrypted backup through CI, run by the owner weekly or monthly (ARCHITECTURE AD2 §16.5), plus an on-demand JSON export. Data written since the last backup can be lost if the database is lost (accepted risk) |
 | Accessibility | WCAG 2.2 AA: keyboard navigation, visible focus, labelled inputs, contrast ≥4.5:1, no meaning conveyed by colour alone |
-| Responsive / PWA | Mobile-first, built for a 360 px width up to desktop. Installable PWA (manifest, icons). Offline: show a clear offline banner; read-only cached Board is SHOULD; offline editing is out of scope |
+| Responsive / PWA | Mobile-first, built for a 360 px width up to desktop. Installable PWA (manifest, icons). Offline (web and PWA): show a clear offline banner; read-only cached Board is SHOULD; offline editing is out of scope. The Android app works offline (§7.22) |
 | Localisation | English only. Time zone fixed to Asia/Kolkata on server and client (avoids hydration mismatch). Money shown as INR in en-IN grouping (₹1,85,000; lakh/crore abbreviations on charts). Dates shown as 6 Dec 2026 |
 | Maintainability | Validation schemas at every boundary. Server data access by module (service layer); UI only calls APIs or hooks. One ADL per architectural decision |
 | Testing | Unit tests for: import parsing and mapping (v1 and v2, quoting, `""` inside cells, line breaks inside cells, BOM, `\r\n`, formula-guard removal, every FR-FIN-01a validation rule, every FR-FIN-01b class rule), planner sync ingest, duplicate detection, ranking, risk tiering, detectors, Life-Board import, planning (FR-PLN-09). End-to-end tests for J1, J2, J4, J5, J7 and Planning. **Every v1 module that is kept gets a regression suite as part of its bug-fix pass (§4).** CI runs lint, type checking, unit tests, end-to-end tests and a build |
@@ -538,6 +560,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 - **Mobile:** bottom bar with Board · Today (tasks) · Capture (+) · Chat · More.
 - **Desktop:** sidebar grouped as Board · Pillars · Do (Tasks, Planning, Projects, Habits, Inbox) · Life (Finance, Businesses, Health, Relations, Learning) · Reflect (Journal, Reviews) · AI (Chat, Approvals) · Settings.
 - The command palette is kept.
+- **Android app (§7.22):** the same screens and the mobile navigation above.
 
 ---
 
@@ -654,7 +677,9 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | GitHub REST API | Business activity (commits/PRs per linked repo) | Inbound | Read-only token | R2 |
 | YouTube Data API | Trailhead Simplified channel stats → KPIs | Inbound | API key | R2 |
 | MCP server | Ask Copilot in VS Code about your PLOS data | Outbound (read) | Integration token, read-only | R2 |
-| Expo mobile app | Native push, quick capture | Both | PLOS API + token | R3 (per ADL #39) |
+| Android app (Expo) | The whole app on the phone, working offline (§7.22) | Both | PLOS API + its own sign-in session | R3, in build from 17 Dec 2026 **[D15]** |
+| Firebase Cloud Messaging | Server-sent notifications to the Android app ("Approvals waiting", test) | Outbound | Service-account key on the server | R3 |
+| GitHub Releases | Where each Android app version is published; the server reads it so the app can offer updates (FR-MOB-09) | Outbound (read) | Read-only token on the server | R3 |
 | Wearables (Health Connect / Google Health API) | Device health data | Inbound | — | Future |
 
 **Failure handling for every integration:**
@@ -725,7 +750,7 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 | Release | Items |
 |---|---|
 | R2 | Lab report extraction **[D13]**, PWA share target, GitHub + YouTube connectors, MCP server (`read:*` token), read-only offline Board |
-| R3 | Expo mobile app (native push, quick capture), per ADL #39 |
+| R3 | **Android app (§7.22) [D15]:** in build from 17 Dec 2026, ahead of R2 (owner decision). Native, works offline, every MVP screen, reminders, in-app updates, app lock, share into PLOS, widget (ADL #39, #55) |
 | Later | Finance Clarity direct sync (FR-FIN-14) **[D4]**; wearable sync (Health Connect / Google Health API); Google Calendar sync |
 
 ### 15.3 Out of scope
@@ -735,7 +760,8 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 - Re-creating Finance Clarity's entry UI or the Master Planner's planning maths inside PLOS.
 - Multiple currencies; languages other than English; native iOS.
 - Notion integration; Ollama/local models in use; per-user AI provider selection (the adapter code stays, switched off) **[D5]**.
-- Offline editing; real-time collaboration.
+- Offline editing on the web and the PWA (the Android app has it, §7.22); real-time collaboration.
+- App-store distribution (Google Play); an on-phone copy of the whole database with its own rules (the phone keeps saved server answers and waiting changes only).
 - Calculated composite "life score" (scores stay self-rated).
 - Vector or semantic memory search.
 
@@ -798,3 +824,4 @@ Measured over the first 8 weeks after MVP launch, from the day the production ac
 | D12 | AI risk tiers | **As written** (§8.4) |
 | D13 | Lab report extraction | **R2** |
 | D14 | Retire the old Life-Board page | **After** the MVP matches its features and the import is verified (§13.1) |
+| D15 | Android app (17 Dec 2026) | **Build R3 now** as a native Android app that works offline and syncs with the PLOS API (§7.22). Android only; a signed APK built by CI and installed by hand, with in-app updates; reminders scheduled on the phone plus Firebase for server events; the web app and PWA stay unchanged (ADL #55) |

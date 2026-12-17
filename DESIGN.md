@@ -590,7 +590,7 @@ Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below 
 | Page (cannot load at all) | Centred in the content area: message + Try again + "Go to Board" |
 | Not found | "This {item} doesn't exist or was deleted." + link back to the list |
 | Session expired | Redirect to sign-in with a banner explaining why; return to the same page afterwards |
-| Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible |
+| Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible. (Web and PWA. The Android app works offline: §17.2) |
 | AI unavailable | Page banner (once per session; it can be dismissed); AI regions show rule-based content with the label "Rule-based" |
 
 Error text never includes raw server messages, stack traces, money amounts, health values or file contents. The optional "Details" section shows only an error code and a time.
@@ -851,3 +851,94 @@ Two panes on desktop (sessions list + conversation). The conversation is at read
 - New UI needs are solved with existing tokens and components first. A new component or token needs: a rule for when to use it, both themes, all states, and accessibility notes. Add it to this file in the same change.
 - **Not allowed:** colours, sizes, spacing, radii, shadows or durations written directly into a component instead of using a token.
 - Each release is checked against §13 (accessibility) and §10 (states) for every new or changed screen.
+- The Android app (§17) follows the same rules. A token or component is never added for one client only: it's defined here once and built on both.
+
+---
+
+## 17. Android app (R3, PRD §7.22)
+
+The Android app uses this design system unchanged: the same tokens, components, text, states and page layouts (the Mobile column of §12 and the mobile notes in §14). This section lists only what differs on a native screen.
+
+### 17.1 Same system, native parts
+| Topic | Rule |
+|---|---|
+| Tokens | Generated from the web app's token file, never retyped. Dark by default (DD1); light when the owner's theme is LIGHT |
+| Typeface | Roboto, the Android system font (§4.1). Tabular figures where numbers are compared |
+| Components | Native versions of §8 with the same names, variants and states. Dialogs, sheets and menus use the platform's modal behaviour, so focus stays inside them and returns to the opener |
+| Navigation | §7.3 as written: bottom tabs **Board · Today · Capture · Chat · More**; More lists the §7.1 groups |
+| Android Back | Closes the top layer first (menu, sheet, dialog), then goes back one screen. From the Board it leaves the app |
+| Search | The app bar's search button opens a full-screen search with the palette's "Go to", "Create" and results (§7.4). Keyboard shortcuts (§7.5) don't apply |
+| Tooltips | Long-press on an icon-only button shows its name |
+| Touch targets | At least 48 × 48 dp |
+| Motion | §11.2 |
+| Charts | §8.11, including the text summary and "Show as table" |
+
+### 17.2 Saved data and sync
+The app always shows what it has. It never blocks a screen because the phone is offline.
+
+| Situation | Pattern |
+|---|---|
+| Saved data on screen, refreshing | Content stays; a small spinner next to the region title (§10.1) |
+| Offline | Page banner: "You're offline. Showing what was saved {time}." Changes that work offline stay enabled |
+| Online-only action while offline | Disabled, with "Needs a connection" as its hint. Never hidden |
+| A screen never opened online | Empty state: "Connect once to load {items}." |
+| Changes waiting to be sent | A chip in the app bar: sync icon + count ("3 waiting"). It opens **Sync** |
+| A row with a waiting change | A small `ink-muted` clock icon after the title; accessible name "Waiting to sync" |
+| A change the server refused | Page banner: "{n} changes need your attention." + **Review**, which opens **Sync issues** |
+| Everything sent | The chip disappears. No toast |
+
+- **Sync** (Settings → This phone → Sync): last synced time, number of changes waiting, **Sync now** (primary), and a link to Sync issues.
+- **Sync issues:** a list. Each row says what the change was ("Journal for 6 Dec", "Task: Renew passport") and why it wasn't accepted ("This changed on another device", "This item was deleted", or the field error). Actions: **Keep mine**, **Keep the server's** (ghost), **Discard** (destructive ghost, with a confirmation dialog because it can't be undone). Empty state: "Nothing needs your attention."
+- **Page banner priority on Android:** Offline > Session > Sync issues > AI paused > Update available > Stale data. "Update required" (§17.5) is a full screen, not a banner.
+- **Signing out with changes waiting:** a confirmation dialog: "{n} changes haven't been sent yet. Signing out will discard them." **Stay signed in** (primary) and **Sign out anyway** (destructive ghost).
+
+### 17.3 Journal
+- The journal document is shown as written on the web: headings, lists, bold, quotes.
+- The phone edits paragraphs, headings, bullet and numbered lists, and bold.
+- A block the phone can't edit (anything else the web editor produced) is shown read-only with a hairline on its left, and is saved back untouched. Formatting made on the web is never lost by opening the entry on the phone.
+
+### 17.4 Notification permission
+§8.27, with Android's wording:
+- Asked only after a notification type is turned on. First the inline notice ("Allow notifications on this phone to get reminders. You can turn them off anytime."), then Android's own dialog.
+- Denied: "Notifications are blocked on this phone. Reminders will go to your email." + **Open Android settings**.
+- The device list shows the phone as "Android app · {model}" with the same status chip, "Send test" and "Remove".
+
+### 17.5 Updates
+| Where | Pattern |
+|---|---|
+| Board | Inline notice (`accent-soft`) above the first section: "Version {name} is available." **Update** (primary, small) and **Later** (ghost). Later hides it until a newer version exists |
+| Settings → This phone → About | Rows: "Version {name} (build {code})"; "Check for updates" (button, with a spinner while checking); the result ("You're up to date", "Version {name} is available" + **Update**, or "Couldn't check for updates"); "What's new" as plain text |
+| Downloading | The button becomes a progress bar (§8.10) with the percentage and **Cancel**. A failed download shows an inline error and **Try again** |
+| Ready to install | Android's own "Update this app?" dialog follows. The first time, an inline notice explains the one-off Android setting: "Allow PLOS to install updates." + **Open Android settings** |
+| Checksum mismatch | Inline error: "The download didn't match the published file, so it was removed. Try again." |
+| Can't install in the app | "Open download page" (ghost) opens the release in the browser |
+| Update required | Full screen, no tab bar: "Update PLOS to keep syncing." One sentence: "Your saved data is still here, and your changes will be sent after the update." **Update** (primary) and **View saved data** (ghost) |
+
+No celebration after an update. The next launch shows nothing special.
+
+### 17.6 App lock
+- Settings → This phone → App lock: a switch, off by default. Turning it on asks for the fingerprint or face once.
+- Locked: the PLOS mark, "Unlock PLOS", and **Unlock** (primary). No data is visible behind it, and the app switcher shows the lock screen.
+- It locks when the app opens and after 5 minutes in the background.
+- If the phone has no fingerprint or face set up, the switch is disabled with "Set up a screen lock in Android settings first".
+
+### 17.7 Share into PLOS
+- Sharing text or a link to PLOS opens the Capture sheet (§14.3) filled in, with **Save to Inbox** (primary). It works offline.
+- Sharing a `.csv` file opens the import wizard at its preview step (§9.5). Offline: "Importing needs a connection. Share the file again when you're online."
+
+### 17.8 Home-screen widget
+- One size (4 × 2 cells). `surface` background, `radius-lg`.
+- Line 1: eyebrow "ONE THING" and its title (2 lines at most), or "Plan your day" when none is set.
+- Line 2: "Now: {block} · until {time}", then "Next: {block} · {time}" in `ink-muted`.
+- Tapping anywhere opens the Board. No buttons in the first version.
+- It shows what was last synced; no money amounts, health values or names (FR-NOT-03 applies to anything visible outside the app).
+
+### 17.9 Settings on the phone
+Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§17.6), About (§17.5). "Single-key shortcuts" isn't shown.
+
+### 17.10 Accessibility on Android
+- Every control has a TalkBack name, role and state; values are part of the name ("Health score 7 out of 10, up 1").
+- Text follows Android's font size setting up to 200% without clipping; rows grow taller rather than cutting text off.
+- Swipe actions on rows (§11.1) always have a button or menu equivalent.
+- Toasts, sync status changes and "Draft ready" are announced politely.
+- Checked by hand with TalkBack for J1, J2, J4, J5 and J7 before a release (§13).

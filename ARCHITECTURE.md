@@ -41,6 +41,8 @@
 | Files | Supabase Storage, private bucket | Same vendor as the database; signed URLs |
 | Notifications | Resend (email) + Web Push (VAPID) | No native app needed for MVP (D8) |
 
+**R3 (PRD D15):** the Android app (§19) is a second client of the same API, over HTTPS with its own bearer session. It adds no server component: the server stays one Next.js app and one database.
+
 ---
 
 ## 2. Tech stack
@@ -94,6 +96,7 @@
 | **Add** | `openai`, `web-push`, the 5 Radix packages above, `@prisma/adapter-pg`, `pg`, `server-only`, `vitest`, `@axe-core/playwright`, `prettier` (Supabase Storage is called over its REST API with `fetch`, so `@supabase/supabase-js` isn't needed) |
 | **Upgrade** | `next` 16, `react`/`react-dom` 19, `tailwindcss` 4, `prisma`/`@prisma/client` 7, `eslint` 9, `@types/*` |
 | **Rule** | Any new dependency needs a reason in its pull request and must not duplicate something already in this list |
+| **Android app** | `plos-mobile` has its own `package.json`; its dependencies are listed in §19.2. `plos-app` gains none for R3 |
 
 ---
 
@@ -147,7 +150,8 @@ Every file under `server/` starts with the `server-only` marker. ESLint import-b
 PLOS/
 ├─ PRD.md · DESIGN.md · ARCHITECTURE.md · README.md
 ├─ docs/AGENT-ARCHITECT.md                  # ADL log
-├─ .github/workflows/ci.yml
+├─ .github/workflows/ci.yml · mobile.yml    # mobile.yml: Android app checks + signed APK (§19.9)
+├─ plos-mobile/                             # Android app (R3); layout in §19.1
 └─ plos-app/
    ├─ prisma/
    │  ├─ schema.prisma
@@ -170,6 +174,8 @@ PLOS/
    │  │     ├─ auth/{sign-in,sign-up,sign-out,forgot,reset}
    │  │     ├─ <module>/…                   # internal JSON API, one folder per module
    │  │     ├─ ext/v1/ingest/planner        # external, token-auth, versioned
+   │  │     ├─ ext/v1/auth/{sign-in,sign-out}        # Android app sign-in (bearer session, §7.1a)
+   │  │     ├─ ext/v1/app/android/{latest,download}  # Android app updates (§19.8)
    │  │     └─ cron/tick                    # scheduler entry point
    │  ├─ features/<module>/
    │  │  ├─ components/                     # module UI
@@ -188,6 +194,7 @@ PLOS/
    │  │  │  └─ guardrails.ts                # health/finance output checks
    │  │  ├─ imports/ finance-clarity/{csv.ts, v1.ts, v2.ts, classify.ts} · planner/ · lifeboard/ · profile/
    │  │  ├─ notifications/ dispatcher.ts · email.ts · push.ts · templates/
+   │  │  ├─ app-updates/ service.ts         # the only code that calls GitHub Releases (§19.8)
    │  │  └─ jobs/ tick.ts · morning.ts · evening.ts · weekly.ts · upkeep.ts
    │  ├─ components/ ui/ (Button, Card, ListRow, Badge, Dialog, Sheet, …) · layout/ (Sidebar, TabBar, TopBar, Palette)
    │  └─ lib/ env.ts · db.ts · errors.ts · http.ts · money.ts · dates.ts · logger.ts · ids.ts
@@ -272,6 +279,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 ### 5.7 Notification delivery
 1. The dispatcher builds the due notifications and inserts a `NotificationLog` row per channel with a unique key (`type:refId:slot:channel`).
 2. **Push:** `web-push` sends to each active `PushSubscription`. A 404/410 response deactivates that subscription; other failures are counted.
+   - **Android app devices** (`kind = FCM`, R3): the server sends only `APPROVALS_WAITING` and `TEST`, through Firebase Cloud Messaging. The other six types are scheduled on the phone itself (§19.6), so nothing is sent for them and an active Android device counts as reached.
 3. **Email:** via Resend when email is on for the type, or as the fallback when push is on but reached no device (none active, 404/410, or another failure). Email failures that may pass later (timeout, 429, 5xx) are retried by later ticks, 3 attempts in all; push isn't retried. Quiet hours are respected (medicine reminders are exempt).
 4. Payloads contain no money amounts, health values or other people's details. They carry a title, a short neutral line and a deep link (PRD FR-NOT-03).
 
@@ -344,12 +352,27 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 | Password reset | An email (Resend) containing a single-use token. Only its hash is stored, and it's valid for 30 min. A successful reset deletes **all** of the user's sessions and starts a new one. The reset request always answers "If the account exists, an email was sent" |
 | Removed from v1 | NextAuth, `RESET_SECRET` gate (ADL #36), magic links, dev-only login/credentials routes (`/api/dev/*`) are deleted from production builds |
 
+### 7.1a Android app sessions (R3, ADL #55)
+The Android app can't use a cookie, so it signs in to the same session module and receives the token itself.
+
+| Item | Rule |
+|---|---|
+| Sign-in | `POST /api/ext/v1/auth/sign-in` with email and password. The same checks, generic error and rate limits as web sign-in. The response carries the token **once** |
+| Token | `plos_ms_` followed by a 256-bit random value. The database stores only its SHA-256 hash, in `sessions` with `kind = MOBILE` (web sessions are `kind = WEB`) |
+| Sent as | `Authorization: Bearer plos_ms_…` on every request, with `X-PLOS-Client: android/<versionCode>` |
+| Lifetime | 30 days, renewed on the server when less than 15 days remain and the app is active. The token itself doesn't change |
+| On the phone | Kept only in Android Keystore-backed storage (`expo-secure-store`). Never in the local database, logs or backups |
+| Sign-out | `POST /api/ext/v1/auth/sign-out` deletes the session row; the app then erases its saved data |
+| Lost phone | Changing or resetting the password on the web deletes every other session, which signs the phone out. There is no separate device list |
+| Password reset | The existing email flow; the link opens the web reset page |
+
 ### 7.2 Request authentication
 | Caller | Mechanism | Checked by |
 |---|---|---|
 | Owner (pages) | Session cookie | `proxy.ts` (cookie present, fast redirect) + `requireUser()` in `(app)/layout.tsx` (database check) |
 | Owner (API) | Session cookie | `requireUser()` at the start of **every** route handler (the route-handler wrapper does this unless the route is explicitly marked public) |
-| Master Planner | `Authorization: Bearer plos_pat_<id>_<secret>` | `requireToken(scope)`: finds the token by id, compares an HMAC-SHA-256 of the secret (keyed with `APP_SECRET`), checks scope, revocation and allowed origin. **Token routes never accept cookies; cookie routes never accept tokens** |
+| Owner (Android app, R3) | `Authorization: Bearer plos_ms_<token>` (§7.1a) | The same wrapper and the same `auth: "session"` routes. The session's `kind` must match how it arrived: a `MOBILE` session is accepted only as a bearer, a `WEB` session only as a cookie, and a request carrying both is refused. A bearer request without a supported `X-PLOS-Client` version gets `UPGRADE_REQUIRED` (§19.4) |
+| Master Planner | `Authorization: Bearer plos_pat_<id>_<secret>` | `requireToken(scope)`: finds the token by id, compares an HMAC-SHA-256 of the secret (keyed with `APP_SECRET`), checks scope, revocation and allowed origin. **Token routes never accept cookies; cookie routes never accept access tokens** (the Android app's bearer session, above, is a session and not an access token) |
 | Scheduler | `Authorization: Bearer <CRON_SECRET>` | `requireCron()`, a constant-time comparison |
 | Public | — | Only `/login`, `/forgot`, `/reset`, `/api/auth/*`, `manifest`, `sw.js`, static assets |
 
@@ -361,6 +384,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 
 ### 7.4 CSRF and browser protections
 - `SameSite=Lax` cookies, **plus** a check on every cookie-authenticated request that isn't a GET: the `Origin` header must equal `APP_URL`; otherwise `FORBIDDEN`.
+- Bearer-session requests from the Android app skip the origin check: a bearer token is never attached by a browser on its own, so another site can't ride on it. They are never given a cookie.
 - **Security headers** set in `proxy.ts`/`next.config`:
 
 | Header | Value |
@@ -396,6 +420,13 @@ The in-house module is accepted only when **every** case below has an automated 
 | 18 | Session token stored in the database | Only the SHA-256 hash; the raw token never appears in the database or logs | Integration + log redaction test |
 | 19 | Paste and password managers | Login fields allow paste and use the correct `autocomplete` values (WCAG 3.3.8) | E2E |
 | 20 | Return to the original page after login | `callbackUrl` honoured **only** for paths on the same site (no open redirect) | Integration + E2E |
+| 21 | Android sign-in with the correct password (R3) | A `MOBILE` session row (hash only); the token is returned once and no cookie is set | Integration |
+| 22 | Android sign-in: wrong password, unknown email, 6th failure | Same generic error and rate limits as cases 5 and 6 | Integration |
+| 23 | A `MOBILE` token sent as the cookie / a `WEB` token sent as a bearer / a cookie and a bearer together | `UNAUTHENTICATED` in all three | Integration |
+| 24 | Bearer request that isn't a GET, with no `Origin` header | Accepted (the origin check applies to cookies only); the same request with a cookie is still `FORBIDDEN` | Integration (auth sweep) |
+| 25 | Bearer request with a missing, malformed or too-old `X-PLOS-Client` | `UPGRADE_REQUIRED`; the update endpoints and sign-out still answer | Integration |
+| 26 | Android sign-out; password reset or change on the web | The `MOBILE` session row is deleted; the old token no longer works | Integration |
+| 27 | Access-token and cron routes sent a `plos_ms_` bearer | Rejected | Integration |
 
 After the checklist passes, a security review of the auth module is done before release.
 
@@ -406,8 +437,8 @@ After the checklist passes, a security review of the auth module is done before 
 ### 8.1 Surfaces
 | Surface | Path | Auth | Versioning | Consumers |
 |---|---|---|---|---|
-| Internal API | `/api/<module>/…` | Session cookie | Unversioned. It ships in the same deployment as the only web client | PLOS web app |
-| External API | `/api/ext/v1/…` | Personal access token (scoped) | Versioned. Breaking changes need `v2` | Master Planner (MVP); Finance Clarity sync, MCP server, Expo app (Future) |
+| Internal API | `/api/<module>/…` | Session cookie, or the Android app's bearer session (§7.1a) | Unversioned. The web client ships in the same deployment. The Android app is installed separately, so the server keeps a minimum supported app version and changes stay expand → contract (§19.4) | PLOS web app; Android app (R3) |
+| External API | `/api/ext/v1/…` | Personal access token (scoped); the Android sign-in and update endpoints use the bearer session | Versioned. Breaking changes need `v2` | Master Planner (MVP); Android app sign-in and updates (R3); Finance Clarity sync, MCP server (Future) |
 | Jobs | `/api/cron/tick`, `/api/cron/backup-recorded` | Cron secret | — | Supabase `pg_cron` scheduler; backup workflow |
 | Auth | `/api/auth/*` | Public (rate-limited) | — | Login pages |
 
@@ -426,7 +457,7 @@ After the checklist passes, a security review of the auth module is done before 
   - IDs are opaque strings.
 - **Pagination:** cursor-based, `?cursor=&limit=` (default 50, max 100).
 - **Repeat safety:**
-  - Creating items from the client accepts an optional `Idempotency-Key` header (stored for 24 h), so a retried tap doesn't create two tasks.
+  - Creating items from the client accepts an optional `Idempotency-Key` header (stored for 24 h), so a retried tap doesn't create two tasks. From R3 every change on a session route accepts it, so the Android app can safely re-send a waiting change (API §3.6).
   - Imports and syncs are repeat-safe through content hashes and fingerprints.
   - Jobs are repeat-safe through `JobRun` keys.
 - **Size limits:** JSON bodies ≤1 MB; CSV uploads ≤4 MB (AD4). Images and lab files never pass through the API: they're uploaded straight to Storage with signed URLs.
@@ -583,6 +614,8 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 | **Web Push services** (FCM / Mozilla / Apple) | Push delivery | Payload encrypted (VAPID), no sensitive values | Deactivate on 404/410; fall back to email | ✔ |
 | **Scheduler** (Supabase `pg_cron` + `pg_net`, AD1) | Calls `/api/cron/tick` every 15 min | Secret only (stored in Supabase Vault) | A missed tick is caught up by the next one (jobs are due checks, not exact-time triggers); an alert if there's been no tick for 30 min | ✔ |
 | **GitHub Actions** | CI, production migrations, manual encrypted backups (§16.5) | Database dump encrypted on the runner (age) | Blocks merge or deploy; a failed backup is visible in the workflow run | ✔ |
+| **Firebase Cloud Messaging** (HTTP v1) | Server-sent notifications to the Android app: approvals waiting, test (§19.6) | Device token, neutral title and text, a path inside the app | An unregistered token deactivates the device; 429/5xx is retried by a later tick; no device reached → email | R3 |
+| **GitHub Releases** | Holds each signed Android APK; the server reads it to offer updates (§19.8) | Nothing personal: a read-only token and the repo name | The update check answers "unknown"; the app keeps working | R3 |
 | GitHub REST / YouTube Data API | Business connectors | Read-only API keys | Connector marked "stale" | R2 |
 
 ---
@@ -621,6 +654,8 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | `SUPABASE_URL` | server | preview, prod | Storage API |
 | `SUPABASE_SERVICE_ROLE_KEY` | server | preview, prod | Storage (signed URLs) only |
 | `STORAGE_BUCKET` | server | preview, prod | `plos-private` |
+| `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | server | optional (R3) | Firebase service account for sending to the Android app. Without all three, nothing is sent to Android devices |
+| `GITHUB_RELEASES_TOKEN` | server | optional (R3) | Read-only GitHub token (this repo, Contents: read) for the Android update check. Without it the check answers "unknown" |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL` (+ model vars) | server | optional | Kept-but-unused adapters (D5) |
 
 **Removed:** `NEXTAUTH_SECRET`, `NEXTAUTH_URL`, `AUTH_TRUST_HOST`, `SESSION_COOKIE_NAME` (fixed name in code), `DEFAULT_AI_PROVIDER`, `AI_FALLBACK_CHAIN`, `RPM_BUDGET`, `PERSONA_SEED_DIR`, `RESET_SECRET`.
@@ -629,6 +664,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 - Hosted secrets live only in Vercel environment variables (Preview and Production sets kept separate), GitHub Actions secrets (`DIRECT_URL_PROD`, `DIRECT_URL_STAGING` for migrations and backups; `BACKUP_AGE_RECIPIENT`, the owner's **public** age key; `CRON_SECRET_PROD` for recording backups) and Supabase Vault (`CRON_SECRET` + tick URL for `pg_cron`).
 - `.env.local`, `.env.test` and `.env.production.local` are git-ignored. `.env.example` lists names and comments, with no values.
 - **Rotation:** rotating `APP_SECRET` invalidates all access tokens (the owner re-creates them). Rotating `CRON_SECRET` requires updating the scheduler. Rotating the VAPID keys requires every device to subscribe again.
+- **Android app (R3):** the signing keystore and its passwords, and Firebase's `google-services.json`, live only in GitHub Actions secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `GOOGLE_SERVICES_JSON_BASE64`). The stage API address is the Actions variable `MOBILE_API_URL_STAGE`. The owner keeps an offline copy of the keystore: without it an installed app can't be updated, only reinstalled. No server secret is ever built into the APK. `GITHUB_RELEASES_TOKEN` expires and is renewed per RUNBOOK §8.
 
 ---
 
@@ -679,6 +715,9 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | Boundary | Trust | Controls |
 |---|---|---|
 | Browser ↔ App | Untrusted client | HTTPS/HSTS, session cookie flags, origin check, Zod validation, ownership scoping, CSP, rate limits, no secrets in the bundle (`server-only`, only `NEXT_PUBLIC_*` for public values) |
+| Android app ↔ App (R3) | Untrusted client | HTTPS only (cleartext off), bearer session bound to `kind = MOBILE`, the same Zod validation, ownership scoping and rate limits, minimum-version gate, no server secret in the APK |
+| Phone storage (R3) | The owner's device | Session token in the Android Keystore; saved data in an encrypted database; erased on sign-out; optional app lock; nothing from the data in logs |
+| App ↔ FCM / GitHub Releases (R3) | Third-party processors | FCM: device token and neutral text only. GitHub: read-only token, nothing personal sent; download links are short-lived, and the app checks the file's SHA-256 before installing |
 | Planner SPA ↔ External API | Untrusted, token-bearing | Scoped token (HMAC-hashed), origin allow-list per token, CORS limited to registered origins, 1 MB limit, schema validation, repeat-safe hashing, last-used audit, revoke |
 | Scheduler ↔ Tick | Secret-bearing | Constant-time secret comparison; the tick only runs registered jobs; nothing personal is returned in the response |
 | App ↔ Postgres | Trusted | TLS; strong credentials; RLS deny-all for Supabase API roles; anon key unused; migrations only from CI/owner |
@@ -716,6 +755,10 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | Accessibility | @axe-core/playwright | Every page in both themes; no serious/critical violations | Every pull request |
 | Manual | Keyboard + NVDA / TalkBack | J1, J2, J4, J5, J7 | Before release |
 | v1 regression | Vitest + Playwright | Each kept v1 module's existing behaviour (PRD §4 bug-fix pass) | Added module by module |
+| Android app: unit (R3) | The app's unit-test runner | Sync engine (queue order, temporary ids, retries, conflicts, offline registry), reminder scheduling against the shared rules, API client (envelope, 401, 426, retry rules), update check (version comparison, checksum mismatch), theme tokens in step with `globals.css` | Every push touching `plos-mobile/**` or the shared files |
+| Android app: bundle (R3) | `expo export` | The JavaScript bundle builds and every shared import resolves | Same |
+| Android app: journeys (R3) | Maestro on an Android emulator | J1, J2, J4, J5, J7, capture and approvals, online and offline | CI, before a release |
+| Android app: device (R3) | Owner, on the phone | Install, update, notifications, app lock, share, widget; TalkBack pass | Each phase; an agent never reports a device check as done itself |
 
 **Rules:**
 - Bugs found during the refactor get a failing test first.
@@ -736,6 +779,8 @@ On every push to `stage`, every pull request (the owner opens them from `stage` 
 6. E2E + accessibility tests (Playwright against the built app).
 
 Merging requires every step to pass.
+
+**Android app (`mobile.yml`, R3):** runs on pushes to `stage` that touch `plos-mobile/**` or the files it shares from `plos-app/src` (§19.3). Lint, type check, unit tests and `expo export`; then the signed APK and its GitHub release (§19.9).
 
 ### 16.2 Release flow
 | Step | Mechanism |
@@ -793,8 +838,8 @@ After that, one module per pull request.
 | Users | One owner, per-user data scoping everywhere | Multi-user: open sign-up, RLS policies keyed by user, per-user rate limits | Productisation decision (PRD D3) |
 | Background work | 5-min tick + `after()` | Managed queue (e.g. Supabase Queues or QStash) | Jobs exceeding function time limits, or many users |
 | Memory retrieval | Structured (pillar, salience, recency) | pgvector embeddings | Memories in the thousands or poor recall |
-| Offline | None (offline banner) | Read-only cached Board (R2); offline capture queue | R2 |
-| Mobile | Installed PWA | Expo app using `/api/ext/v1` + bearer sessions (R3) | R3 |
+| Offline | Web and PWA: none (offline banner) | Web: read-only cached Board (R2). Android app (R3): saved copy plus waiting changes (§19.5) | R2 / R3 |
+| Mobile | Installed PWA | **Android app, in build (R3, §19):** the internal API with a bearer session; `/api/ext/v1` for sign-in and updates | R3 (owner decision 17 Dec 2026, ADL #55) |
 | Integrations | Planner sync (token) | Finance Clarity sync (`import:finance`), MCP (`read:*`), GitHub/YouTube | Per PRD release plan |
 | Observability | Vercel logs + audit tables | Error tracker with redaction | Repeated undiagnosed failures |
 | Caching | TanStack Query (30 s), server-prefilled Board, 30 s client router cache; API responses `no-store` | Per-user server caching of the Board aggregate | Board p95 > 2 s |
@@ -815,3 +860,126 @@ After that, one module per pull request.
 - **Before cutover:** the planner's "PLOS URL" setting points to the current PLOS production URL.
 - **At cutover (PRD §13.1):** it must be changed to `https://life.wishveshujawane.in`, because browsers don't follow redirects on cross-origin `POST` requests that need a CORS preflight.
 - **If the planner sets a Content-Security-Policy,** its `connect-src` must include the PLOS origin.
+
+---
+
+## 19. Android app (R3, PRD §7.22, ADL #55)
+
+A native Android app in `plos-mobile/`. Every screen reads from a copy of the data saved on the phone. Changes apply at once, wait in a queue on the phone, and are sent to the API when the phone is online. **The server stays the single source of truth**: the phone holds saved server answers and waiting changes, not a database of its own with its own rules.
+
+### 19.1 Layout
+```
+plos-mobile/
+├─ app/                 # Expo Router screens; the same paths as the web (/board, /tasks, …)
+├─ components/ ui/ · layout/     # native versions of the DESIGN §8 primitives and the shell
+├─ features/<module>/   # screens' parts, hooks (TanStack Query), offline rules for that module
+├─ lib/
+│  ├─ api/              # API client: base address, bearer, envelope, errors, streaming
+│  ├─ auth/             # sign-in, Keystore storage, app lock
+│  ├─ store/            # encrypted local database
+│  ├─ sync/             # saved copy, queue of waiting changes, id mapping, background task
+│  ├─ notifications/    # on-phone reminders, FCM registration
+│  ├─ updates/          # update check, download, checksum, install
+│  └─ theme/            # tokens generated from plos-app/src/app/globals.css
+├─ tests/               # unit tests that don't sit next to their code; fixtures (made up)
+├─ app.config.ts · metro.config.js · eslint.config.mjs · tsconfig.json
+└─ package.json · package-lock.json
+```
+- `plos-mobile` is a separate npm project. There is no root `package.json` and no workspace, so Vercel's build of `plos-app` is untouched.
+- The generated `android/` folder is never committed; CI creates it (`expo prebuild`).
+- **Layer rules:** screens (`app/`) use `features/*`, `components/*` and `lib/*`. `components/*` use only `lib/theme` and other components. Only `lib/api` calls `fetch`; only `lib/store` opens the database; only `lib/auth` reads the Keystore. Components and screens reach data through `features/<module>` hooks.
+
+### 19.2 Stack and dependencies
+| Layer | Choice | Reasoning |
+|---|---|---|
+| Framework | **Expo (current stable SDK), React Native, Expo Router**, TypeScript strict | ADL #39. Continuous native generation: no native project to maintain by hand |
+| Server state | **TanStack Query 5**, its cache saved to the local database | Same library and patterns as the web |
+| Validation | **Zod 4**, schemas imported from `plos-app` (§19.3) | One contract for both clients |
+| Local database | **expo-sqlite**, encrypted (SQLCipher); key in the Keystore | PRD FR-MOB-13 |
+| Secrets on the phone | **expo-secure-store** | Android Keystore |
+| Navigation and gestures | Expo Router's required peers (screens, safe-area context, gesture handler, reanimated) | Required by the router |
+| Notifications | **expo-notifications** (on-phone schedules and FCM device token) | §19.6 |
+| Background work | **expo-background-task** (Android WorkManager) | Sends waiting changes, refreshes reminders, checks for updates |
+| Network state | A network-status module | Decides when to send |
+| Files | **expo-file-system**, **expo-document-picker**, **expo-image-picker** | Update download, CSV import, vision pictures |
+| Installer hand-off | **expo-intent-launcher** | Opens Android's installer for an update (§19.8) |
+| App lock | **expo-local-authentication** | FR-MOB-10 |
+| Share into PLOS | A share-intent module | FR-MOB-11 |
+| Widget | **expo-widgets** | FR-MOB-12. If its Android support falls short, stop and ask the owner: native Kotlin would break the TypeScript-only rule |
+| Drawing | **react-native-svg**, **lucide-react-native** | Charts (DESIGN §8.11) and icons (same names as `lucide-react`) |
+| Styling | React Native `StyleSheet` + generated tokens | No UI kit, no CSS-in-JS (AGENTS §8) |
+| Tooling | ESLint and Prettier with the repo's rules; a React Native unit-test runner; Maestro (CI only) | §15 |
+
+Exact versions are pinned at scaffold time against the official Expo documentation. Stable releases only. Not used: Expo account services (EAS Build, EAS Update, Expo push), any on-device AI.
+
+### 19.3 Code shared with the web app
+`plos-mobile` imports from `plos-app/src`, read-only. Nothing is moved and nothing is copied.
+
+| Shared | Source | Import |
+|---|---|---|
+| Validators and input types | `lib/validations/*` | Values |
+| Pure rules and constants | `lib/dates`, `money`, `tasks`, `planning`, `habits`, `goals`, `health`, `reviews`, `learning`, `projects`, `businesses`, `relations`, `focus`, `chat`, `tiptap`, `pillars`, `notifications`, `errors` | Values |
+| Response shapes | The DTO interfaces in `features/*/use-*.ts` | Types only |
+
+- **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it. The mobile app's own code uses the `~/*` alias. One copy of each shared package (`zod`, `react`) is resolved from `plos-mobile/node_modules`. `lucide-react` is aliased to `lucide-react-native`.
+- **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time). A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths.
+- UI, hooks, stores and Tailwind classes are never shared.
+
+### 19.4 Talking to the API
+| Item | Rule |
+|---|---|
+| Address | From build configuration (`MOBILE_API_URL_STAGE`), never written in source. HTTPS only |
+| Headers | `Authorization: Bearer plos_ms_…`, `X-PLOS-Client: android/<versionCode>`, and `Idempotency-Key` on every change |
+| Version gate | The server keeps `MIN_ANDROID_VERSION_CODE` as a code constant. A bearer request below it, or without a valid `X-PLOS-Client`, gets `426 UPGRADE_REQUIRED`. The update endpoints (§19.8) and sign-out are exempt, so a too-old app can still update |
+| Breaking changes | The internal API changes expand → contract. `MIN_ANDROID_VERSION_CODE` is raised in the same change that removes something an older app needs, never before a newer APK has been released |
+| Errors | `401` → erase the token and show sign-in (saved data and waiting changes are kept until the same account signs in again). `426` → "Update required". Others → the same handling as the web (API §5, §13.3) |
+| Streaming | Chat uses the same server-sent events endpoint |
+
+### 19.5 Saved copy and waiting changes
+| Part | Design |
+|---|---|
+| Local database | Tables `query_cache` (saved answers), `outbox` (waiting changes), `id_map` (temporary id → real id), `meta` (last sync, app settings) |
+| Reading | Screens render the saved answer first and refresh it when online. A region showing saved data says when it was last synced |
+| Changing | The change is applied to the saved answers at once (the web's instant-update pattern) and added to `outbox` with a new `Idempotency-Key` |
+| Sending | In the order made: on opening the app, on reconnecting, after each change, and from the background task (about every 15 minutes at best; Android decides) |
+| Items created offline | Get a temporary id. When the create succeeds, `id_map` rewrites the later waiting changes to the real id |
+| Retries | Network errors, `429` and `5xx`: retried with backoff; the queue waits behind the failing change so order is kept. The same `Idempotency-Key` is re-sent, so a change is never applied twice |
+| `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`): the change moves to **Sync issues** with "keep mine" (re-send against the new version) or "keep the server's" |
+| `404 NOT_FOUND` | The item was deleted elsewhere: the change is dropped with a notice |
+| `422 VALIDATION_FAILED` | The change moves to **Sync issues** to fix or discard |
+| Other changes | Last write wins |
+| Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
+| Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
+| Sign-out | Erases the local database and the token. With changes still waiting it warns first |
+
+### 19.6 Notifications
+| Type | Delivered by |
+|---|---|
+| `MORNING_BRIEF`, `EVENING_CHECKIN`, `WEEKLY_REVIEW`, `MEDICATION`, `CHECKUP`, `KEY_DATE` | Scheduled on the phone from the synced preferences and data. The timing rules (quiet hours, lead days, send window) are the pure functions in `lib/notifications`, shared with the server. Schedules are rebuilt after every sync and by the background task, and are set several days ahead |
+| `APPROVALS_WAITING`, `TEST` | The server's dispatcher, through FCM (§5.7) |
+
+- The app registers its FCM token as a push device (`kind = FCM`) only once Android's notification permission is granted, and removes it when permission is withdrawn. Without a device, FR-NOT-05's email fallback applies as usual.
+- Permission is asked only after a type is turned on, never at launch.
+- If the PWA is also installed on the same phone, both will notify; remove the PWA device in Settings.
+
+### 19.7 Design
+DESIGN §17. Tokens are generated from `plos-app/src/app/globals.css` into `lib/theme/tokens.ts`; a unit test fails when they drift.
+
+### 19.8 App updates
+The repository is private, so the app can't read GitHub by itself. `server/app-updates` is the only code that calls GitHub, with `GITHUB_RELEASES_TOKEN`.
+
+| Step | Design |
+|---|---|
+| Publish | `mobile.yml` creates a GitHub release per build, tagged `android-stage-v<versionCode>` (stage) or `android-v<versionCode>` (production), titled with the version name, with the APK attached and "What's new" notes |
+| Find | `GET /api/ext/v1/app/android/latest` returns the newest release of the server's own channel (stage server → stage releases) and `minSupportedVersionCode`. If GitHub can't be reached or the token is missing or expired, it answers `status: "UNKNOWN"` |
+| Download | `GET /api/ext/v1/app/android/download` returns GitHub's short-lived signed link for that APK. The file never passes through Vercel |
+| Check | The app compares the file's SHA-256 with the value from `latest`; a mismatch deletes the file |
+| Install | The file is handed to Android's installer. Android accepts it only if it's signed with the same key as the installed app, and keeps the app's data |
+| When | On opening the app (at most twice a day), daily in the background task, and on demand from Settings → About |
+
+### 19.9 Build and install
+- The office PC has no Android SDK and none may be installed (AGENTS §2). **APKs are built only in GitHub Actions.**
+- `mobile.yml`: `npm ci` → lint, type check, unit tests, `expo export` → `expo prebuild --platform android` → Gradle `assembleRelease`, signed from GitHub secrets (§11.3) → release (§19.8). `versionCode` rises with every build.
+- **Stage first:** the stage APK has its own application id, so a later production app can sit beside it. A production build is added only at the owner's instruction.
+- The owner installs the first APK by hand (RUNBOOK §8); later versions arrive through the in-app update.
+- Local checks on the office PC: lint, type check, unit tests, `expo export`.

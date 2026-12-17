@@ -49,6 +49,7 @@
 | `ThemePref` | `SYSTEM`, `LIGHT`, `DARK` |
 | `WorkMode` | `WFH`, `WFO`, `SATURDAY`, `SUNDAY` |
 | `TokenScope` | `IMPORT_PLANNER` (MVP), `IMPORT_FINANCE`, `READ_ALL` (later releases; defined now so tokens don't need a migration later) |
+| `SessionKind` | `WEB` (cookie session), `MOBILE` (the Android app's bearer session, R3) |
 | `FocusStatus` | `ACTIVE`, `COMPLETED`, `ABANDONED` |
 | `ProjectType` | `OFFICIAL`, `PERSONAL` |
 | `ProjectStage` | `IDEA`, `FOCUS`, `LIVE`, `PARKED`, `ARCHIVED` (replaces v1 `ProjectStatus`, §19) |
@@ -93,6 +94,7 @@
 | `FeedbackKind` | `SNOOZE`, `NOT_RELEVANT` |
 | `NotificationType` | `MORNING_BRIEF`, `EVENING_CHECKIN`, `WEEKLY_REVIEW`, `MEDICATION`, `CHECKUP`, `KEY_DATE`, `APPROVALS_WAITING`, `TEST` |
 | `Channel` | `PUSH`, `EMAIL` |
+| `PushKind` | `WEB_PUSH` (browser or PWA), `FCM` (the Android app, R3) |
 | `DeliveryStatus` | `SENT`, `FAILED`, `SKIPPED` |
 | `JobStatus` | `RUNNING`, `SUCCEEDED`, `FAILED` |
 | `BacklogStatus` / `BacklogSource` | As v1 (developer-only module, PRD D7) |
@@ -203,9 +205,10 @@ The "single owner" rule (sign-up only while there are 0 users) is enforced by th
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
 | token_hash | text | no | UNIQUE | SHA-256 of the 256-bit token; the raw token is never stored |
+| kind | SessionKind | no | `WEB` | `MOBILE` for the Android app (R3, ARCHITECTURE §7.1a). A session is accepted only the way its kind arrives: `WEB` as the cookie, `MOBILE` as a bearer |
 | expires_at | timestamptz | no | | 30 days, renewed when <15 days remain |
 | last_seen_at | timestamptz | no | default now() | Updated at most once per 10 minutes |
-| user_agent | text | yes | | Cut to 200 characters; shown on a future "devices" list |
+| user_agent | text | yes | | Cut to 200 characters; shown on a future "devices" list. The Android app sends its name, version and phone model |
 
 ### 5.3 `password_reset_tokens` [std-ro]
 | Column | Type | Null | Constraint | Notes |
@@ -866,12 +869,15 @@ Created with defaults at sign-up (PRD FR-NOT-01): push on and email off for ever
 ### 10.2 `push_subscriptions` [std]
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
-| endpoint | text | no | UNIQUE | Push service URL |
-| p256dh, auth | text | no | | Subscription keys (S2: they allow sending pushes to the device) |
-| device_label | text | no | | e.g. "Android · Chrome" |
-| active | boolean | no | true | false after a 404/410 response |
+| kind | PushKind | no | `WEB_PUSH` | `FCM` for the Android app (R3) |
+| endpoint | text | no | UNIQUE | `WEB_PUSH`: the push service URL. `FCM`: the device's registration token |
+| p256dh, auth | text | yes | CHECK: both set when `kind = WEB_PUSH`, both NULL when `kind = FCM` | Subscription keys (S2: they allow sending pushes to the device) |
+| device_label | text | no | | e.g. "Android · Chrome", "Android app · Pixel" |
+| active | boolean | no | true | false after a 404/410 response (FCM: the token is no longer registered) |
 | failure_count | smallint | no | 0 | |
 | last_success_at | timestamptz | yes | | |
+
+An `FCM` device receives only `APPROVALS_WAITING` and `TEST` from the server; the Android app schedules the other types itself (ARCHITECTURE §19.6). The app registers a device only while it has Android's notification permission.
 
 ### 10.3 `notification_logs` [std-ro]
 | Column | Type | Null | Constraint | Notes |
@@ -928,6 +934,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `finance_categories` goal key ⇒ SAVING_TRANSFER
   - `learning_items` exam/voucher rules
   - `ai_actions` undo/expiry rules
+  - `push_subscriptions` keys match the kind (Web Push has keys, FCM has none)
 - **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
   - `nudges` one open per dedupe key
@@ -1018,7 +1025,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 ### 15.1 Classification
 | Class | Meaning | Tables / columns |
 |---|---|---|
-| **Secret** | Lets someone act as the owner | `users.password_hash`, `sessions.token_hash`, `password_reset_tokens.token_hash`, `api_tokens.secret_hash`, `push_subscriptions.p256dh/auth` |
+| **Secret** | Lets someone act as the owner | `users.password_hash`, `sessions.token_hash`, `password_reset_tokens.token_hash`, `api_tokens.secret_hash`, `push_subscriptions.p256dh/auth` (an FCM token in `endpoint` is not a secret by itself: sending needs the server's Firebase key) |
 | **S3 sensitive** | Money and health | `finance_*`, `planner_*`, `liability_terms`, `health_logs`, `medications`, `medication_doses`, `checkups`, memories with `sensitivity = SENSITIVE`, AI payloads about money or health |
 | **S2 personal** | Private life and other people | `daily_entries`, `journals`, `people`, `contact_logs`, `key_dates`, `chat_messages`, `ai_memories` (PERSONAL), `reviews`, `pillars` status text, `visions` |
 | **S1 normal** | Everything else | Tasks, projects, habits, goals, learning, businesses, KPIs, settings, operational tables |
@@ -1136,4 +1143,4 @@ The rebuild starts fresh (PRD D11), so this table is a guide for refactoring cod
 | Later | `finance_transactions` from Finance Clarity sync | Same table; new `ImportSource` value; token scope `IMPORT_FINANCE` already exists |
 | Later | Embedding column on `ai_memories` (pgvector) | Only if structured retrieval proves inadequate |
 | Later | `DEVICE` health logs | Enum value already exists; no schema change |
-| R3 | Bearer sessions for the Expo app | Reuse `sessions` with a `kind` column |
+| R3 (in build, ADL #55) | Android app: `sessions.kind` (§5.2) and `push_subscriptions.kind` with nullable keys (§10.2) | Additive migrations, shipped with the code that needs them. The app's saved copy and waiting changes live only on the phone (ARCHITECTURE §19.5); no server table |

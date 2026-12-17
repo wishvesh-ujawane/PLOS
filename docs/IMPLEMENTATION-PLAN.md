@@ -599,6 +599,19 @@ The owner chose all four recommended options: plan a goal on demand **and** auto
 
 ---
 
+## R3: Android app (owner-scheduled 17 Dec 2026, PRD D15, ADL #55)
+A native Android app in `plos-mobile/` that works offline and syncs with the same API (PRD §7.22, ARCHITECTURE §19). The phases, tasks and owner setup are in [MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md).
+
+| # | Phase | Status |
+|---|---|---|
+| M0 | Documents and decisions | ✅ Done 17 Dec 2026 |
+| M1 | Server changes: Android sign-in, bearer sessions, version gate, idempotency, FCM, update endpoints | Not started |
+| M2 | App foundation, sync engine, CI and first APK, in-app update | Not started |
+| M3–M5 | Screens: daily loop, life modules, reflect/AI/settings | Not started |
+| M6–M8 | Notifications, native extras, hardening | Not started |
+
+---
+
 ## Dependency overview
 
 ```

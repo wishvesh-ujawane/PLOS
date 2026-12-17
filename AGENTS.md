@@ -37,6 +37,7 @@ These rules apply to **every coding agent, every task**, in this repository. The
 | **Proxy** | Node network calls (fetch, `next/font`, Playwright browser install, AI calls from local scripts) need `$env:NODE_USE_ENV_PROXY = "1"` on this machine. npm itself works without it |
 | **System changes** | Don't install system software, change global settings, edit the global git config, or change environment variables at machine/user level. Ask the owner instead |
 | **Production access** | Agents never connect to the production database or production Supabase project, and never read production data. Production migrations run only from CI (ARCHITECTURE §16) |
+| **Android builds** | No Android SDK, emulator or Android Studio on this PC, and none may be installed. The Android app's APK is built only in GitHub Actions (ARCHITECTURE §19.9). Locally: lint, type check, unit tests and `expo export`. What happens on a real phone is checked by the owner; never report a device check as done yourself |
 
 ---
 
@@ -69,6 +70,7 @@ These rules apply to **every coding agent, every task**, in this repository. The
 - **Before committing:** `git status` and `git diff --staged` must show **only** files related to the task.
   - Don't stage or commit pre-existing uncommitted changes you didn't make (e.g. modified `.github/agents/*` files): ask the owner what to do with them.
   - Never commit `.env*` files (except `.env.example`), build output, `test-results/`, `node_modules/` or real data.
+  - Never commit the Android signing keystore, `google-services.json`, or the generated `plos-mobile/android/` folder.
 - **Forbidden without explicit owner approval:** force-push, rebase or amend of pushed commits, deleting branches, rewriting history, `git reset --hard` on shared branches, and changing the git hooks or CI to skip checks.
 - **Push only to `stage`**, only when the owner asks (pushing the work of the current task is part of the agreed workflow), and only after the local checks in §14.4 pass.
 
@@ -138,6 +140,13 @@ Use the **product vocabulary** from PRD/DESIGN in code and UI text: *pillar*, *O
 - **One module = one folder in each layer** (`features/tasks`, `server/tasks`, `app/api/tasks`). Cross-module logic goes through services, never shared repositories.
 - **Shared Zod schemas** live in `features/<module>/schemas.ts` and are imported by both the client and the route handler. Don't duplicate validation.
 - **No Server Actions** (ARCHITECTURE §3.2). Data changes go through the API with TanStack Query mutations.
+- **Android app (`plos-mobile/`, ARCHITECTURE §19):**
+  - Follow the §19.1 tree and its layer rules. Only `lib/api` calls `fetch`; only `lib/store` opens the local database; only `lib/auth` reads the Keystore.
+  - It may import from `plos-app/src` **only** what ARCHITECTURE §19.3 lists (validators, pure rules, type-only response shapes). Never copy that code into `plos-mobile`, and never import anything from `plos-app/src/server`, its components or its hooks.
+  - A file that `plos-mobile` imports must stay free of `server-only`, Next.js, Prisma, React DOM and browser-only APIs. If a web change needs one of those there, split the file first.
+  - Every change the app can make is declared `queue` or `online-only` in `features/<module>/offline.ts`. Unlisted means `online-only`.
+  - No secret is ever built into the app: no AI key, no server token, no API address in source.
+  - TypeScript only. If a native feature seems to need Kotlin or Java, stop and ask the owner.
 
 ---
 
@@ -163,7 +172,7 @@ Use the **product vocabulary** from PRD/DESIGN in code and UI text: *pillar*, *O
 
 ## 8. Dependency management
 
-- **The dependency list is ARCHITECTURE §2.4.** Remove what it says to remove, add only what it says to add.
+- **The dependency list is ARCHITECTURE §2.4** (web) **and §19.2** (Android app). Remove what it says to remove, add only what it says to add.
 - **Any new dependency needs owner approval** and an ADL entry. The pull request must say why existing packages, platform APIs (`Intl`, `crypto`, `fetch`, Web APIs) or a small local helper can't do the job.
 - **Prefer, in order:** platform/Node APIs → existing dependencies → a small local helper → a new, well-maintained package.
 - **Never add:** another UI kit, CSS-in-JS, state library, ORM, HTTP client (`axios`), date library, chart library, analytics/tracking SDK, or anything that requires Docker or a native build step on Windows.
@@ -211,6 +220,7 @@ Use the **product vocabulary** from PRD/DESIGN in code and UI text: *pillar*, *O
   - Only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` may be public.
   - Server code imports `server-only`.
   - Never read `process.env` outside `lib/env`.
+  - The Android app holds only its own session token (in the Keystore) and its build-time API address.
 - **Never commit secrets:** `.env.local`, `.env.test` and `.env.production.local` stay untracked. `.env.example` contains names and comments only. If a secret is ever committed, stop and tell the owner immediately (it must be rotated); don't try to rewrite history yourself.
 - **Never print, log, paste or echo** secrets, tokens, cookies, passwords, connection strings, or the contents of `.env*` files: not in terminal output, test snapshots, pull request text or chat.
 - **Authorisation is server-side, always** (API §2.2):
@@ -295,6 +305,8 @@ Follow ARCHITECTURE §15.
 | Bug fix | A failing test that reproduces the bug, written first |
 | Kept v1 module | Its regression suite as part of the bug-fix pass (PRD §4) |
 | Auth | The full ARCHITECTURE §7.5 checklist stays green |
+| Android app: sync, reminders, API client, updates | Unit tests with a fixed clock: queue order, temporary ids, retries, each conflict outcome, the offline registry, reminder times against the shared rules |
+| Android app: a file shared from `plos-app/src` changed | `plos-mobile` type check and `expo export` (CI runs both for those paths) |
 
 ### 14.2 Test rules
 - Tests use **made-up data only** (factories and `tests/fixtures`). No real names, amounts or dates.
@@ -318,6 +330,8 @@ Run from `plos-app/`; the exact script names are defined in `package.json` durin
 6. E2E for the affected journey (when UI or flows changed)
 
 If a check can't run locally (e.g. no test database yet), say so explicitly and rely on CI. **Never report "done" with failing or skipped checks.**
+
+**Android app changes:** run from `plos-mobile/`: lint + format check, type check, unit tests, and `expo export` in place of the build. The APK, the emulator journeys and anything on a real phone are verified in CI or by the owner; say which in the commit body and the report.
 
 ---
 

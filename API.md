@@ -13,8 +13,8 @@
 
 | Surface | Base path | Caller | Auth | Versioned | CORS |
 |---|---|---|---|---|---|
-| **Internal API** | `/api/…` | PLOS web app (same origin) | Session cookie | No: it ships in the same deployment as its only client | None (same-origin only) |
-| **External API** | `/api/ext/v1/…` | Master Planner at `https://finance.wishveshujawane.in` | Personal access token | Yes (`v1`) | Only for the token's allowed origin |
+| **Internal API** | `/api/…` | PLOS web app (same origin); the Android app (R3) | Session cookie; the Android app sends a bearer session (§2.1) | No: the web client ships in the same deployment. The Android app is gated by a minimum version (§8.4) | None (same-origin only; the Android app isn't a browser) |
+| **External API** | `/api/ext/v1/…` | Master Planner at `https://finance.wishveshujawane.in`; the Android app's sign-in and update endpoints (§8.4) | Personal access token; bearer session for §8.4 | Yes (`v1`) | Only for the token's allowed origin |
 | **Job endpoints** | `/api/cron/…` | Supabase `pg_cron` (tick), GitHub Actions (backup record) | `CRON_SECRET` | No | None |
 | **Auth endpoints** | `/api/auth/…` | Login pages | Public, rate-limited | No | None |
 | **Status** | `/api/status` | Deploy smoke check | Public, rate-limited | No | None |
@@ -29,15 +29,16 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 | Caller | Credential | Where it's checked | Notes |
 |---|---|---|---|
 | Owner | `plos_session` cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) | `requireUser()` in the route wrapper, on **every** internal endpoint not marked Public | Session = SHA-256 hash lookup in `sessions`; expired → 401 |
+| Owner (Android app, R3) | `Authorization: Bearer plos_ms_<token>` + `X-PLOS-Client: android/<versionCode>` | The same wrapper, on the same endpoints | A `sessions` row with `kind = MOBILE`. A `MOBILE` token sent as the cookie, a `WEB` token sent as a bearer, or a cookie and a bearer together → 401. Too old or no client version → 426 (§8.4). No cookie is ever set on these responses |
 | Master Planner | `Authorization: Bearer plos_pat_<tokenId>_<secret>` | `requireToken(scope)` | HMAC check of the secret; not revoked; scope present; `Origin` equals the token's `allowedOrigin`. **Cookies are ignored on token routes** |
 | Scheduler / CI | `Authorization: Bearer <CRON_SECRET>` | `requireCron()` | Constant-time comparison. **Cookies and tokens are ignored** |
-| Public | — | — | Only `/api/auth/*` and `/api/status` |
+| Public | — | — | Only `/api/auth/*`, `/api/ext/v1/auth/sign-in` and `/api/status` |
 
 ### 2.2 Authorisation rules (server-side, always)
 1. **Identity comes only from the credential.** A `userId` in a path, query or body is never accepted.
 2. **Ownership:** every id in a path or body is looked up *together with* the caller's `userId`. Not owned or missing → `404 NOT_FOUND` (existence isn't revealed).
 3. **Linked ids** (e.g. `projectId` on a task) are checked for ownership before writing (DATABASE §13).
-4. **Origin check:** every cookie-authenticated request that isn't a `GET` must have `Origin` equal to `APP_URL`; otherwise `403 FORBIDDEN`.
+4. **Origin check:** every cookie-authenticated request that isn't a `GET` must have `Origin` equal to `APP_URL`; otherwise `403 FORBIDDEN`. Bearer-session requests from the Android app aren't cookie-authenticated, so the check doesn't apply to them.
 5. **AI permissions:** AI-initiated writes follow the tiers in ARCHITECTURE §9.5. Endpoints that *trigger* AI (chat, coach, re-plan, review draft, profile import) create **proposals** (`ai_actions`) or Tier 0/1 changes; they never perform Tier-2 changes directly.
 6. **Token scopes:** `IMPORT_PLANNER` is the only MVP scope. Each external route declares its scope.
 7. **Sign-up** is allowed only while the `users` table is empty (PRD D3).
@@ -93,6 +94,7 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
   - The same key with the same body within 24 h → the original response is returned again.
   - The same key with a different body → `409 CONFLICT`.
   - The key is stored in `idempotency_keys`.
+- **From R3, every change on a session endpoint accepts it** (`POST`, `PATCH`, `PUT`, `DELETE`), so the Android app can re-send a waiting change after a dropped connection without applying it twice. Exceptions: streamed replies (chat) and file uploads (`multipart/form-data`), which the app never queues.
 - Imports, planner sync and jobs are repeat-safe by design (fingerprints, content hashes, `job_runs` keys) and don't need the header.
 
 ---
@@ -132,6 +134,8 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 | `AI_TIMEOUT` | 504 | AI call timed out | Same |
 | `AI_INVALID_OUTPUT` | 502 | Output failed validation twice | Same |
 | `STORAGE_FAILED` | 502 | Signing or Storage error | Inline retry |
+| `UPGRADE_REQUIRED` | 426 | The Android app's `X-PLOS-Client` version is missing, malformed or below the server's minimum (§8.4) | "Update required" screen (DESIGN §17.5); saved data stays readable |
+| `UPDATE_UNAVAILABLE` | 502 | The update file's download link couldn't be fetched from GitHub (§10.7) | "Couldn't download the update. Try again" + "Open download page" |
 | `INTERNAL` | 500 | Anything unexpected | Region error state + Retry |
 
 **Rules:**
@@ -156,7 +160,7 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 
 ## 7. Internal endpoints
 
-All endpoints in this section need an **owner session** unless marked **Public**. `:id` values are always checked for ownership (§2.2). Request and response fields refer to DATABASE.md resources (§3.4).
+All endpoints in this section need an **owner session** unless marked **Public**: the web app's cookie, or the Android app's bearer session (§2.1). `:id` values are always checked for ownership (§2.2). Request and response fields refer to DATABASE.md resources (§3.4).
 
 ### 7.1 Auth (Public, rate-limited §11)
 | Method & path | Purpose | Request | Response |
@@ -448,12 +452,14 @@ Pending memories appear in `GET /api/approvals` as `kind: "MEMORY"`, `type: "mem
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/notifications/prefs` · `PUT` | Preferences (whole set) | `{ prefs: [{ type, channel, enabled, timeMin? }] }`: all 7 types × `PUSH`/`EMAIL` (14 rows, each once). Scheduled types need `timeMin` (0–1439), the same on both channels; `MEDICATION` has none (it follows the dose times) | Prefs (same shape). Defaults (created at sign-up, or on first read): push on, email off; morning brief 06:30, evening check-in 21:00, weekly review Sunday 18:00, checkups and key dates 09:00, approvals waiting 18:00 |
-| `GET /api/push/subscriptions` | Devices | — | `[{ id, deviceLabel, active, failureCount, lastSuccessAt }]` (keys are never returned). Status in Settings: inactive = Blocked, failures = Failing, else Active |
-| `POST /api/push/subscriptions` | Register this browser after permission is granted | `{ endpoint (https), keys: { p256dh, auth }, deviceLabel }` | `201 { id }` (same endpoint → updated and active again) |
+| `GET /api/push/subscriptions` | Devices | — | `[{ id, kind, deviceLabel, active, failureCount, lastSuccessAt }]` (keys and tokens are never returned). Status in Settings: inactive = Blocked, failures = Failing, else Active |
+| `POST /api/push/subscriptions` | Register this browser after permission is granted; or register the Android app (R3) | Browser: `{ endpoint (https), keys: { p256dh, auth }, deviceLabel }`. Android app: `{ kind: "FCM", token, deviceLabel }` | `201 { id }` (same endpoint or token → updated and active again) |
 | `DELETE /api/push/subscriptions/:id` | Remove a device | — | `null` |
 | `POST /api/notifications/test` | Send a test now (quiet hours don't apply) | `{ channel, subscriptionId? }` (push: that device, or every active one) | `{ status: SENT \| FAILED \| SKIPPED }` (`SKIPPED`: no active device) |
 
 **Delivery (ARCHITECTURE §5.7):** a type is sent by push when push is on for it, and by email when email is on, **or** as the fallback when push is on but reached no device (none registered, `404/410`, or another failure; FR-NOT-05). Each send has a `notification_logs` row keyed `type:refId:slot:channel` (`refId` is the user for daily types, `medicationId@minutes` for a dose; `slot` is the IST date, or the week start for the weekly review). Scheduled types are due from their time for 3 hours, never in quiet hours (a time inside quiet hours waits for them to end); the evening check-in is skipped once today's check-in is logged and the weekly review once it's final; checkups remind 14 and 3 days before and on the day; key dates on their lead days and the day; approvals once a day when one has waited over 24 hours. Medicine reminders are due for an hour from each unrecorded dose time, quiet hours or not.
+
+**Android app devices (`kind: "FCM"`, R3):** the server sends them only `APPROVALS_WAITING` and `TEST` (§10.6). The other six types are scheduled on the phone from these same preferences and rules, so for those an active Android device counts as reached: no push is sent to it and there's no email fallback because of it. The `PUSH` log row is `SKIPPED` with `ON_DEVICE` when an Android device is the only active one. The app registers only while it has Android's notification permission and removes its device when that is withdrawn.
 | `GET /api/tokens` | Personal access tokens | — | `[{ id, name, scopes, allowedOrigin, lastUsedAt, revokedAt, createdAt }]` |
 | `POST /api/tokens` | Create a token | `{ name, scopes: ["IMPORT_PLANNER"], allowedOrigin }` (`https://` origin required for `IMPORT_PLANNER`) | `201 { token: { …metadata }, secret: "plos_pat_<id>_<secret>" }`. **The secret is returned once only** and never logged |
 | `POST /api/tokens/:id/revoke` | Revoke | — | Token metadata |
@@ -503,6 +509,24 @@ Direct sync from the Master Planner (PRD FR-FIN-06a; ARCHITECTURE §5.4).
 | Preflight from any other origin | `403`, no CORS headers |
 | Actual `POST` | Same `Access-Control-Allow-Origin` (no credentials; cookies aren't used) |
 
+### 8.4 Android app: sign-in, version gate and updates (R3, PRD §7.22)
+None of these has CORS headers: the caller is the installed app, not a browser.
+
+| Method & path | Auth | Request | Response |
+|---|---|---|---|
+| `POST /api/ext/v1/auth/sign-in` | Public, rate-limited like `POST /api/auth/sign-in` (§11) | `{ email, password }` + `X-PLOS-Client` | `200 { token, expiresAt, user }`. `token` is `plos_ms_…`, returned **once** and never logged; the session is `kind = MOBILE`. No cookie. Wrong credentials → `401` with the same generic message as the web |
+| `POST /api/ext/v1/auth/sign-out` | Bearer session | — | `200 { data: null }`; the session row is deleted |
+| `GET /api/ext/v1/app/android/latest` | Bearer session | — | `{ status: "OK", versionCode, versionName, notes, sizeBytes, sha256, publishedAt, minSupportedVersionCode }` for the newest release of this server's channel (stage or production). `{ status: "UNKNOWN", minSupportedVersionCode }` when GitHub can't be reached or the server has no valid token. `notes` is plain text, ≤ 2,000 characters |
+| `GET /api/ext/v1/app/android/download` | Bearer session | `?versionCode=` | `{ url }`: GitHub's short-lived signed link to that APK (an `https` address on a GitHub file host). Unknown version → `404`. GitHub unreachable → `502 UPDATE_UNAVAILABLE` |
+
+**Version gate.**
+- The Android app sends `X-PLOS-Client: android/<versionCode>` on every request.
+- A bearer-session request, or the sign-in above, whose header is missing, malformed or below the server's minimum → `426 UPGRADE_REQUIRED`.
+- Exempt: the two `app/android` endpoints and `auth/sign-out`, so a too-old app can still fetch its update and sign out.
+- The minimum is a constant in the server code. It's raised only in the change that removes something older apps need, and only after a newer APK has been released (ARCHITECTURE §19.4).
+
+**Everything else the app does** uses the internal endpoints in §7 with its bearer session.
+
 ### 8.3 Planner-side contract (change in the `master-financial-planner` repo)
 - **Settings** (stored in the planner's local storage): PLOS URL (`https://…`) and the token. The token is shown masked after saving and is never put in a URL or log.
 - **Sync:** sends `POST` with a 15 s timeout.
@@ -534,7 +558,7 @@ PLOS receives **no third-party webhooks** in MVP: no Resend or push-service deli
 
 ## 10. Outbound integrations
 
-All outbound calls are made **only from the server**. Credentials never reach the browser (only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` are public).
+All outbound calls are made **only from the server**. Credentials never reach the browser or the Android app (only `NEXT_PUBLIC_APP_URL` and `NEXT_PUBLIC_VAPID_PUBLIC_KEY` are public).
 
 ### 10.1 Perficient Portkey (AI)
 | Item | Contract |
@@ -578,6 +602,29 @@ All outbound calls are made **only from the server**. Credentials never reach th
 ### 10.5 Supabase Postgres
 Accessed only through Prisma (ARCHITECTURE §6). Connection failures map to `INTERNAL` with a safe message; nothing is half-written (transactions).
 
+### 10.6 Firebase Cloud Messaging (Android app, R3)
+| Item | Contract |
+|---|---|
+| Call | `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`, with `fetch`, only from `server/notifications/push` |
+| Auth | A short-lived Google access token for the scope `https://www.googleapis.com/auth/firebase.messaging`, obtained with a service-account assertion signed with `FCM_PRIVATE_KEY` (Node `crypto`; no Firebase SDK). Kept in memory until shortly before it expires |
+| Use | `APPROVALS_WAITING` and `TEST` to devices of `kind = FCM` (§7.17) |
+| Payload | `{ token, notification: { title, body }, data: { url }, android: { ttl, priority, collapse_key } }`. Neutral text (FR-NOT-03); `url` is a path inside the app; `collapse_key` = the notification type (newer replaces older) |
+| Responses | `200` → SENT. `404 UNREGISTERED` or an invalid token → device set inactive. `429/5xx`/network → retried on the next tick (≤3 attempts). No Android or browser device reached → email fallback (FR-NOT-05) |
+| Timeout | 10 s |
+| Not configured | Without all three `FCM_*` variables nothing is sent to Android devices; the outcome is logged as `PUSH_NOT_CONFIGURED` |
+| Local/test | Not sent; captured in memory |
+
+### 10.7 GitHub Releases (Android app updates, R3)
+| Item | Contract |
+|---|---|
+| Calls | `GET https://api.github.com/repos/{owner}/{repo}/releases` (newest first) and `GET …/releases/assets/{id}` with `Accept: application/octet-stream` and redirects not followed (the `Location` is the signed link). With `fetch`, only from `server/app-updates` |
+| Auth | `Authorization: Bearer GITHUB_RELEASES_TOKEN`: a fine-grained token limited to this repository, Contents: read-only |
+| Data sent | Nothing personal |
+| Release format | Tag `android-stage-v<versionCode>` or `android-v<versionCode>`; title = version name; body = notes; one `.apk` asset. Drafts are ignored. Other tags are ignored |
+| Checks | The download link must be `https` on a GitHub file host before it's returned. The APK's SHA-256 comes from the release and is checked again by the app |
+| Timeout / failure | 5 s. Unreachable, `401/403` (expired token) or no matching release → `latest` answers `UNKNOWN`; `download` answers `UPDATE_UNAVAILABLE` |
+| Local/test | Not called; a stub answers |
+
 ---
 
 ## 11. Rate limiting
@@ -586,8 +633,8 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 
 | Scope | Endpoint(s) | Limit |
 |---|---|---|
-| Per (email, IP) | `POST /api/auth/sign-in` (failures only) | 5 / 15 min |
-| Per IP | `POST /api/auth/sign-in`, `sign-up`, `reset` | 20 / 15 min |
+| Per (email, IP) | `POST /api/auth/sign-in`, `POST /api/ext/v1/auth/sign-in` (failures only; one shared counter) | 5 / 15 min |
+| Per IP | `POST /api/auth/sign-in`, `sign-up`, `reset`, `POST /api/ext/v1/auth/sign-in` | 20 / 15 min |
 | Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
 | Per user | `POST /api/me/password` | 5 / hour |
 | Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
@@ -597,6 +644,7 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 | Per user | `POST /api/uploads/sign` | 60 / hour |
 | Per user | `GET /api/data/export` · `POST /api/data/restore` · `POST /api/account/delete` | 5 / hour · 3 / day · 3 / day |
 | Per user | `POST /api/notifications/test` | 5 / hour |
+| Per user | `GET /api/ext/v1/app/android/latest` · `…/download` | 30 / hour · 10 / hour |
 | Per IP | `GET /api/status` | 60 / min |
 | Per user | All other internal endpoints | 600 / min (abuse guard only) |
 
@@ -622,6 +670,8 @@ Validated at startup (`lib/env.ts`); a missing required value stops the app from
 | `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `VAPID_PUBLIC_KEY` | §10.3 | Server |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Browser push subscription | **Public** (public key by design) |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | §10.4 | Server |
+| `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | §10.6 | Server, optional (R3) |
+| `GITHUB_RELEASES_TOKEN` | §10.7 | Server, optional (R3) |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OLLAMA_BASE_URL` (+ model vars) | Kept-but-unused adapters (PRD D5) | Server, optional |
 
 ---
@@ -661,6 +711,7 @@ Validated at startup (`lib/env.ts`); a missing required value stops the app from
 | Mutations | No automatic retry; the user retries. Creates send `Idempotency-Key`, so a manual retry is safe |
 | Chat stream | No automatic retry; "Retry" calls `POST /api/chat/messages/:id/retry` |
 | `401` | Redirect to sign-in (pages); keep unsaved form input in memory until navigation |
+| Android app: waiting changes | Re-sent automatically with the **same** `Idempotency-Key` on network errors, `429` and `5xx`, with backoff and in order. `409`, `404` and `422` are never retried: they go to Sync issues or are dropped (ARCHITECTURE §19.5) |
 
 ---
 
@@ -673,4 +724,4 @@ Validated at startup (`lib/env.ts`); a missing required value stops the app from
 | R2 | PWA share target `POST /share-target` (CSV from the Android share menu → import preview) | Uses the existing import endpoints |
 | R2 | Lab reports: upload sign (`LAB_REPORT`), `POST /api/health/labs` (AI extraction → confirm) | DATABASE §20 |
 | R2 | GitHub / YouTube connectors (outbound, read-only keys) | Business KPIs |
-| R3 | Bearer-session login for the Expo app under `/api/ext/v1/auth/*` | Reuses `sessions` |
+| R3 (in build, ADL #55) | Android app: bearer-session sign-in under `/api/ext/v1/auth/*`, the version gate and the update endpoints | Specified in §8.4; reuses `sessions` |

@@ -10,6 +10,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 4. Backups | Taking and restoring backups | Ready (stage now; production at go-live) |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
+| 8. Android app | Signing key, updates, Firebase, installing on your phone | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications) |
 
 **Words used in this guide**
 
@@ -455,3 +456,110 @@ Once a day (with the 3 AM clean-up), chats you haven't used for **120 days** are
 - Nothing is deleted automatically; delete a chat yourself from its menu.
 
 **Check:** in Supabase, `job_runs` has a `chat_archive:<date>` row each day; its `counts.archived` says how many were archived.
+
+---
+
+## 8. Android app
+The Android app is built by GitHub, not on your PC. You install the first version by hand; after that the app offers its own updates. It talks to the **stage** website until you decide to make a production version.
+
+### 8.1 What runs where
+| Task | Office PC | GitHub (automatic) | Your phone |
+|---|---|---|---|
+| Code checks and unit tests for the app | Yes | Yes | — |
+| Building and signing the APK (the install file) | No | Yes | — |
+| Publishing a new version | No | Yes, as a GitHub release | — |
+| Installing, updating, notifications, app lock, widget | — | — | Yes, you check these |
+
+**Rules:**
+- Don't install Android Studio or the Android SDK on the office PC.
+- The signing key, its passwords and the Firebase file go only into your password manager and GitHub secrets. Never into the repo, a chat or an email.
+
+### 8.2 Signing key and stage address (one time)
+Android replaces an installed app only with a version signed by the **same key**. Lose the key and the app can't be updated any more, only removed and installed again (which erases what's saved on the phone, though not your data on the server).
+
+**A. Make the key**
+1. Choose a long password and save it in your password manager first.
+2. On your PC, open PowerShell and run (one line):
+   `& "C:\Program Files\Java\jdk-25\bin\keytool.exe" -genkeypair -v -storetype PKCS12 -keystore "$HOME\plos-release.keystore" -alias plos -keyalg RSA -keysize 2048 -validity 10000`
+   - If that path doesn't exist, look for `keytool.exe` under `C:\Program Files\Java\`.
+   - Enter the password when asked. For the name questions, your name is enough; the rest can stay empty. Answer `yes` to confirm.
+3. Copy the file as text to the clipboard:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\plos-release.keystore")) | Set-Clipboard`
+
+**B. Give it to GitHub**
+1. In GitHub open the repo → **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Add:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Paste the clipboard |
+| `ANDROID_KEYSTORE_PASSWORD` | The password |
+| `ANDROID_KEY_ALIAS` | `plos` |
+| `ANDROID_KEY_PASSWORD` | The same password |
+
+2. On the **Variables** tab add `MOBILE_API_URL_STAGE` = the address of your stage website (starting with `https://`, no `/` at the end).
+
+**C. Keep a backup**
+1. Save `plos-release.keystore` in your password manager or another safe place off this PC.
+2. Delete the copy in your home folder and clear the clipboard (copy any other text).
+
+**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, and a new release under **Releases**.
+
+### 8.3 Let the app find its updates (one time, renew when it expires)
+The repo is private, so the app asks the PLOS website whether a newer version exists. The website needs a read-only GitHub token for that.
+
+1. In GitHub open **your profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Name it `PLOS app updates`. Set the longest expiry offered. Under **Repository access** choose **Only select repositories** → `PLOS`.
+3. Under **Permissions → Repository permissions** set **Contents** to **Read-only**. Leave everything else as it is.
+4. Generate it and copy the token (it's shown once).
+5. In Vercel (stage Preview variables, as in step 2.4 B) add `GITHUB_RELEASES_TOKEN` = the token. Redeploy `stage`.
+6. Put a reminder in your calendar a week before the token expires.
+
+**Check:** in the app, **Settings → This phone → About → Check for updates** says "You're up to date" or offers a version. "Couldn't check for updates" means the token is missing or has expired.
+
+**Renewing:** repeat steps 1–5 with a new token, then delete the old one in GitHub. Until you do, the app keeps working; only the update check stops, and you can still download a version by hand (8.5).
+
+### 8.4 Notifications from the server (Firebase, one time)
+Most reminders are set on the phone itself and need none of this. Firebase is needed only for what the server sends: "Approvals waiting" and the test notification.
+
+1. Go to the Firebase console, signed in with your **personal** Google account. **Add project** → name it → Google Analytics **off**.
+2. **Add app → Android.** Package name: the stage app's id shown in `plos-mobile/app.config.ts` (`android.package`). Register it, then **download `google-services.json`**. Skip the remaining steps on that page.
+3. Copy the file as text to the clipboard (adjust the path to where it was saved):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Downloads\google-services.json")) | Set-Clipboard`
+   In GitHub add the secret `GOOGLE_SERVICES_JSON_BASE64` with the clipboard as its value. Then delete the downloaded file.
+4. In Firebase: **Project settings → Service accounts → Generate new private key**. A `.json` file downloads. Open it in Notepad.
+5. In Vercel (stage Preview variables) add, from that file:
+
+| Name | Value from the file |
+|---|---|
+| `FCM_PROJECT_ID` | `project_id` |
+| `FCM_CLIENT_EMAIL` | `client_email` |
+| `FCM_PRIVATE_KEY` | `private_key`, the whole value between the quotes, including `-----BEGIN` and `-----END` |
+
+6. Delete the downloaded `.json` file. Redeploy `stage`. Push any change to the app so GitHub builds a version that includes the Firebase file.
+
+**Check:** in the app, turn on a notification type and allow notifications. **Settings → Notifications → Devices** shows "Android app" as **Active**, and **Send test** arrives on the phone.
+
+### 8.5 Install the first version
+1. On the phone, open the repo's **Releases** page in the browser, signed in to GitHub. Open the newest release whose name starts with `android-stage-`.
+2. Tap the `.apk` file to download it, then open it.
+3. Android asks once to allow your browser to install apps. Allow it, go back, and tap **Install**.
+4. Open PLOS and sign in with your PLOS email and password.
+
+**Check:** the Board appears. Turn on flight mode, close the app and open it again: the Board still shows, with "You're offline".
+
+### 8.6 Updating
+- The Board shows "Version … is available" when there's a newer build. Tap **Update**; Android asks you to confirm.
+- The first time, Android asks to allow PLOS to install apps. Allow it and tap **Update** again.
+- Your sign-in, saved data and waiting changes are kept.
+- By hand instead: download the newer `.apk` as in 8.5 and open it. It installs over the current app.
+
+**Check:** **Settings → This phone → About** shows the new version.
+
+### 8.7 Lost or replaced phone
+- **Lost:** on the website, change your password (**Settings → Account**). That signs every other device out, including the phone. What's saved on the phone stays encrypted and can't sync any more.
+- **New phone:** install the app (8.5) and sign in. Everything comes from the server. Changes that were still waiting on the old phone are not transferred.
+
+### 8.8 Good to know
+- If you also keep the PLOS website installed on the phone (the PWA), reminders arrive twice. In **Settings → Notifications → Devices**, remove the browser entry for that phone.
+- "Update required" means the app is too old for the website. Your saved data is still readable; update to sync again.
+- The stage app and a future production app are separate apps with separate data.
