@@ -59,6 +59,11 @@ const serverSchema = z
     SUPABASE_URL: z.string().url().optional(),
     SUPABASE_SERVICE_ROLE_KEY: optionalText,
     STORAGE_BUCKET: optionalText,
+
+    // Android app (R3): Firebase service account for server-sent notifications (API §10.6)
+    FCM_PROJECT_ID: optionalText,
+    FCM_CLIENT_EMAIL: optionalText,
+    FCM_PRIVATE_KEY: optionalText,
   })
   .superRefine((e, ctx) => {
     // ARCHITECTURE §11.2: the production deployment refuses to start half-configured.

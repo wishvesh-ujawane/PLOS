@@ -7,10 +7,12 @@ import { logKey } from "./rules";
 
 /**
  * Push devices and the test send (API §7.17, DESIGN §8.27). Subscription keys
- * are Secret (DATABASE §15.1): they're stored but never returned.
+ * are Secret (DATABASE §15.1): they're stored but never returned, and neither
+ * is the Android app's device token.
  */
 export interface DeviceDto {
   id: string;
+  kind: "WEB_PUSH" | "FCM";
   deviceLabel: string;
   active: boolean;
   failureCount: number;
@@ -23,27 +25,46 @@ export async function listDevices(userId: string): Promise<DeviceDto[]> {
   const rows = await prisma.pushSubscription.findMany({
     where: { userId },
     orderBy: [{ active: "desc" }, { updatedAt: "desc" }],
-    select: { id: true, deviceLabel: true, active: true, failureCount: true, lastSuccessAt: true },
+    select: {
+      id: true,
+      kind: true,
+      deviceLabel: true,
+      active: true,
+      failureCount: true,
+      lastSuccessAt: true,
+    },
   });
   return rows.map((r) => ({ ...r, lastSuccessAt: r.lastSuccessAt?.toISOString() ?? null }));
 }
 
-/** Registers this browser; the same endpoint again (e.g. after re-allowing) is updated and reactivated. */
+/**
+ * Registers this browser or the Android app. The same endpoint or token again
+ * (e.g. after re-allowing notifications) is updated and reactivated.
+ */
 export async function registerDevice(
   userId: string,
   input: SubscriptionInput,
 ): Promise<{ id: string }> {
+  const target =
+    input.kind === "FCM"
+      ? { kind: input.kind, endpoint: input.token, p256dh: null, auth: null }
+      : {
+          kind: input.kind,
+          endpoint: input.endpoint,
+          p256dh: input.keys.p256dh,
+          auth: input.keys.auth,
+        };
+  const { endpoint, ...keys } = target;
   const data = {
     userId,
-    p256dh: input.keys.p256dh,
-    auth: input.keys.auth,
+    ...keys,
     deviceLabel: input.deviceLabel,
     active: true,
     failureCount: 0,
   };
   const row = await prisma.pushSubscription.upsert({
-    where: { endpoint: input.endpoint },
-    create: { endpoint: input.endpoint, ...data },
+    where: { endpoint },
+    create: { endpoint, ...data },
     update: data,
     select: { id: true },
   });

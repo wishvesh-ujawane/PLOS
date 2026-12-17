@@ -1899,6 +1899,12 @@ enum DeliveryStatus {
   SKIPPED
 }
 
+/// WEB_PUSH = a browser or the PWA; FCM = the Android app (DATABASE §3, §10.2).
+enum PushKind {
+  WEB_PUSH
+  FCM
+}
+
 /// One row per notification type and channel; defaults are created at sign-up.
 model NotificationPref {
   id        String           @id @default(cuid())
@@ -1920,10 +1926,13 @@ model NotificationPref {
 model PushSubscription {
   id            String    @id @default(cuid())
   userId        String    @map("user_id")
+  kind          PushKind  @default(WEB_PUSH)
+  /// WEB_PUSH: the push service URL. FCM: the Android app's registration token.
   endpoint      String    @unique
   /// Secret (DATABASE §15.1): with `auth`, lets anyone push to the device.
-  p256dh        String
-  auth          String
+  /// Both are set for WEB_PUSH and NULL for FCM (CHECK in the migration).
+  p256dh        String?
+  auth          String?
   deviceLabel   String    @map("device_label")
   active        Boolean   @default(true)
   failureCount  Int       @default(0) @map("failure_count") @db.SmallInt

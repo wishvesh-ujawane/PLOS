@@ -56,15 +56,40 @@ export const prefsPutSchema = z
   });
 export type PrefsPutInput = z.infer<typeof prefsPutSchema>;
 
-export const subscriptionSchema = z
+const deviceLabel = z.string().trim().min(1).max(80);
+
+const webPushSubscriptionSchema = z
   .object({
+    kind: z.literal("WEB_PUSH"),
     endpoint: z.string().url().max(2000).startsWith("https://"),
     keys: z
       .object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) })
       .strict(),
-    deviceLabel: z.string().trim().min(1).max(80),
+    deviceLabel,
   })
   .strict();
+
+/** The Android app (API §7.17): its FCM registration token, no Web Push keys. */
+const fcmSubscriptionSchema = z
+  .object({
+    kind: z.literal("FCM"),
+    token: z
+      .string()
+      .min(32)
+      .max(4096)
+      .regex(/^[\w:.-]+$/, "This isn't a device token."),
+    deviceLabel,
+  })
+  .strict();
+
+/** A browser's body has no `kind` (API §7.17), so a missing one means Web Push. */
+export const subscriptionSchema = z.preprocess(
+  (body) =>
+    body !== null && typeof body === "object" && !Array.isArray(body) && !("kind" in body)
+      ? { ...body, kind: "WEB_PUSH" }
+      : body,
+  z.discriminatedUnion("kind", [webPushSubscriptionSchema, fcmSubscriptionSchema]),
+);
 export type SubscriptionInput = z.infer<typeof subscriptionSchema>;
 
 export const testSchema = z

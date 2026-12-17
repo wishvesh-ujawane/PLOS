@@ -14,6 +14,7 @@ export interface Pref {
 
 export interface Device {
   id: string;
+  kind: "WEB_PUSH" | "FCM";
   deviceLabel: string;
   active: boolean;
   failureCount: number;

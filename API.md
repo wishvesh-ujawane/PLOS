@@ -465,7 +465,7 @@ Pending memories appear in `GET /api/approvals` as `kind: "MEMORY"`, `type: "mem
 
 **Delivery (ARCHITECTURE §5.7):** a type is sent by push when push is on for it, and by email when email is on, **or** as the fallback when push is on but reached no device (none registered, `404/410`, or another failure; FR-NOT-05). Each send has a `notification_logs` row keyed `type:refId:slot:channel` (`refId` is the user for daily types, `medicationId@minutes` for a dose; `slot` is the IST date, or the week start for the weekly review). Scheduled types are due from their time for 3 hours, never in quiet hours (a time inside quiet hours waits for them to end); the evening check-in is skipped once today's check-in is logged and the weekly review once it's final; checkups remind 14 and 3 days before and on the day; key dates on their lead days and the day; approvals once a day when one has waited over 24 hours. Medicine reminders are due for an hour from each unrecorded dose time, quiet hours or not.
 
-**Android app devices (`kind: "FCM"`, R3):** the server sends them only `APPROVALS_WAITING` and `TEST` (§10.6). The other six types are scheduled on the phone from these same preferences and rules, so for those an active Android device counts as reached: no push is sent to it and there's no email fallback because of it. The `PUSH` log row is `SKIPPED` with `ON_DEVICE` when an Android device is the only active one. The app registers only while it has Android's notification permission and removes its device when that is withdrawn.
+**Android app devices (`kind: "FCM"`, R3):** the server sends them only `APPROVALS_WAITING` and `TEST` (§10.6). The other six types are scheduled on the phone from these same preferences and rules, so for those an active Android device counts as reached: no push is sent to it and there's no email fallback because of it. The `PUSH` log row is `SKIPPED` with `ON_DEVICE` when nothing was sent and an Android device is registered. The app registers only while it has Android's notification permission and removes its device when that is withdrawn.
 | `GET /api/tokens` | Personal access tokens | — | `[{ id, name, scopes, allowedOrigin, lastUsedAt, revokedAt, createdAt }]` |
 | `POST /api/tokens` | Create a token | `{ name, scopes: ["IMPORT_PLANNER"], allowedOrigin }` (`https://` origin required for `IMPORT_PLANNER`) | `201 { token: { …metadata }, secret: "plos_pat_<id>_<secret>" }`. **The secret is returned once only** and never logged |
 | `POST /api/tokens/:id/revoke` | Revoke | — | Token metadata |
@@ -611,13 +611,13 @@ Accessed only through Prisma (ARCHITECTURE §6). Connection failures map to `INT
 ### 10.6 Firebase Cloud Messaging (Android app, R3)
 | Item | Contract |
 |---|---|
-| Call | `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`, with `fetch`, only from `server/notifications/push` |
+| Call | `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send`, with `fetch`, only from `server/notifications/fcm` |
 | Auth | A short-lived Google access token for the scope `https://www.googleapis.com/auth/firebase.messaging`, obtained with a service-account assertion signed with `FCM_PRIVATE_KEY` (Node `crypto`; no Firebase SDK). Kept in memory until shortly before it expires |
 | Use | `APPROVALS_WAITING` and `TEST` to devices of `kind = FCM` (§7.17) |
 | Payload | `{ token, notification: { title, body }, data: { url }, android: { ttl, priority, collapse_key } }`. Neutral text (FR-NOT-03); `url` is a path inside the app; `collapse_key` = the notification type (newer replaces older) |
-| Responses | `200` → SENT. `404 UNREGISTERED` or an invalid token → device set inactive. `429/5xx`/network → retried on the next tick (≤3 attempts). No Android or browser device reached → email fallback (FR-NOT-05) |
+| Responses | `200` → SENT. `404` (the token is no longer registered) → device set inactive. Anything else, a timeout or a network error → counted as a failure on the device. As with Web Push, a push isn't retried: if no device was reached, the email fallback is used (FR-NOT-05) |
 | Timeout | 10 s |
-| Not configured | Without all three `FCM_*` variables nothing is sent to Android devices; the outcome is logged as `PUSH_NOT_CONFIGURED` |
+| Not configured | Without all three `FCM_*` variables nothing is sent to Android devices; the outcome is `PUSH_NOT_CONFIGURED`, and the device shows as Failing |
 | Local/test | Not sent; captured in memory |
 
 ### 10.7 GitHub Releases (Android app updates, R3)

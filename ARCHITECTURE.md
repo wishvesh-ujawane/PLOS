@@ -193,7 +193,7 @@ PLOS/
    │  │  │  ├─ prompts/                     # versioned prompt templates per feature
    │  │  │  └─ guardrails.ts                # health/finance output checks
    │  │  ├─ imports/ finance-clarity/{csv.ts, v1.ts, v2.ts, classify.ts} · planner/ · lifeboard/ · profile/
-   │  │  ├─ notifications/ dispatcher.ts · email.ts · push.ts · templates/
+   │  │  ├─ notifications/ dispatcher.ts · email.ts · push.ts · fcm.ts · templates/
    │  │  ├─ app-updates/ service.ts         # the only code that calls GitHub Releases (§19.8)
    │  │  └─ jobs/ tick.ts · morning.ts · evening.ts · weekly.ts · upkeep.ts
    │  ├─ components/ ui/ (Button, Card, ListRow, Badge, Dialog, Sheet, …) · layout/ (Sidebar, TabBar, TopBar, Palette)
@@ -614,7 +614,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 | **Web Push services** (FCM / Mozilla / Apple) | Push delivery | Payload encrypted (VAPID), no sensitive values | Deactivate on 404/410; fall back to email | ✔ |
 | **Scheduler** (Supabase `pg_cron` + `pg_net`, AD1) | Calls `/api/cron/tick` every 15 min | Secret only (stored in Supabase Vault) | A missed tick is caught up by the next one (jobs are due checks, not exact-time triggers); an alert if there's been no tick for 30 min | ✔ |
 | **GitHub Actions** | CI, production migrations, manual encrypted backups (§16.5) | Database dump encrypted on the runner (age) | Blocks merge or deploy; a failed backup is visible in the workflow run | ✔ |
-| **Firebase Cloud Messaging** (HTTP v1) | Server-sent notifications to the Android app: approvals waiting, test (§19.6) | Device token, neutral title and text, a path inside the app | An unregistered token deactivates the device; 429/5xx is retried by a later tick; no device reached → email | R3 |
+| **Firebase Cloud Messaging** (HTTP v1) | Server-sent notifications to the Android app: approvals waiting, test (§19.6) | Device token, neutral title and text, a path inside the app | A token that is no longer registered deactivates the device; any other failure is counted on it; no device reached → email | R3 |
 | **GitHub Releases** | Holds each signed Android APK; the server reads it to offer updates (§19.8) | Nothing personal: a read-only token and the repo name | The update check answers "unknown"; the app keeps working | R3 |
 | GitHub REST / YouTube Data API | Business connectors | Read-only API keys | Connector marked "stale" | R2 |
 
