@@ -8,11 +8,19 @@ import { DESTINATION_GROUPS, SETTINGS } from "./nav";
  * Opens a link the server sent (a nudge, a ranked item): inside the app when
  * it has that screen, otherwise on the PLOS website in the browser.
  */
+/** Destinations whose items have their own screen at `<route>/<id>`. */
+const DETAIL_ROUTES = new Set(["/projects", "/relations", "/businesses"]);
+
 export function appRouteFor(linkUrl: string): Href | null {
   const path = linkUrl.split(/[?#]/)[0] ?? "";
   for (const item of [...DESTINATION_GROUPS.flatMap((g) => g.items), SETTINGS]) {
     if (typeof item.route !== "string") continue;
-    if (path === item.route || path.startsWith(`${item.route}/`)) return item.route;
+    if (path === item.route) return item.route;
+    if (path.startsWith(`${item.route}/`)) {
+      const rest = path.slice(item.route.length + 1);
+      // `/relations/<id>` opens that person; anything deeper opens the section.
+      return DETAIL_ROUTES.has(item.route) && /^[\w-]+$/.test(rest) ? (path as Href) : item.route;
+    }
   }
   return null;
 }

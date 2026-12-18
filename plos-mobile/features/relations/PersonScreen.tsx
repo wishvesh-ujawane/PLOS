@@ -1,0 +1,359 @@
+import { formatDay, todayIst } from "@/lib/dates";
+import { contactCreateSchema, personUpdateSchema } from "@/lib/validations/relations";
+import { router } from "expo-router";
+import { Trash2 } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
+import { AppText } from "~/components/ui/AppText";
+import { Button } from "~/components/ui/Button";
+import { Card } from "~/components/ui/Card";
+import { StatusChip } from "~/components/ui/Chip";
+import { Field } from "~/components/ui/Field";
+import { DateField } from "~/components/ui/Fields";
+import { IconButton } from "~/components/ui/IconButton";
+import { ListRow } from "~/components/ui/ListRow";
+import { Notice } from "~/components/ui/Notice";
+import { Sheet } from "~/components/ui/Sheet";
+import { useToast } from "~/components/ui/Toast";
+import { QueryRegion } from "~/features/shell/QueryRegion";
+import { ApiError } from "~/lib/api/client";
+import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
+import { space } from "~/lib/theme";
+import { usePerson, useRelationsChanges } from "./hooks";
+import { AddKeyDateSheet, firstErrors } from "./RelationsScreen";
+import { editPerson, logContact, type PersonDetail } from "./schemas";
+
+const NEEDS_CONNECTION = "Needs a connection";
+const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
+
+/** A person (`/relations/[id]`): details, contact history and key dates. Edits and logging contact work offline. */
+export function PersonScreen({ id }: { id: string }) {
+  const today = todayIst();
+  const { query, person } = usePerson(id);
+  const { queueChange } = useSyncActions();
+  const { online } = useSyncStatus();
+  const changes = useRelationsChanges();
+  const toast = useToast();
+  const [editing, setEditing] = useState<{ person: PersonDetail } | null>(null);
+  const [logging, setLogging] = useState(false);
+  const [addingDate, setAddingDate] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (change: () => Promise<unknown>, done: string) => {
+    setError(null);
+    try {
+      await change();
+      toast(done);
+    } catch {
+      setError(SAVE_FAILED);
+    }
+  };
+
+  return (
+    <QueryRegion
+      query={{ ...query, data: person ?? undefined }}
+      what="this person"
+      isEmpty={() => false}
+      empty={null}
+    >
+      {(p) => (
+        <>
+          <View style={styles.header}>
+            <AppText variant="title" strong accessibilityRole="header">
+              {p.name}
+            </AppText>
+            <View style={styles.row}>
+              {p.relationship ? <StatusChip label={p.relationship} /> : null}
+              {p.city ? <StatusChip label={p.city} /> : null}
+              {p.dueToReachOut ? <StatusChip label="Reach out" tone="attention" /> : null}
+              {p.archivedAt ? <StatusChip label="Archived" /> : null}
+              {p.waiting ? <StatusChip label="Waiting to sync" /> : null}
+            </View>
+            <AppText tone="inkMuted">
+              {[
+                p.lastContactOn
+                  ? `Last contact ${formatDay(p.lastContactOn, { today })}`
+                  : "No contact logged",
+                p.contactEveryDays ? `keep in touch every ${p.contactEveryDays} days` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </AppText>
+            {p.notes ? <AppText>{p.notes}</AppText> : null}
+            <View style={styles.row}>
+              <Button label="Log contact" onPress={() => setLogging(true)} />
+              <Button label="Edit" variant="secondary" onPress={() => setEditing({ person: p })} />
+              <Button
+                label={p.archivedAt ? "Restore" : "Archive"}
+                variant="ghost"
+                onPress={() =>
+                  void run(
+                    () =>
+                      queueChange(editPerson, {
+                        id: p.id,
+                        name: p.name,
+                        patch: { archived: !p.archivedAt },
+                      }),
+                    p.archivedAt ? "Restored" : "Archived",
+                  )
+                }
+              />
+              <Button
+                label="Delete"
+                variant="destructive-ghost"
+                disabled={!online}
+                accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+                onPress={() =>
+                  Alert.alert(
+                    `Delete '${p.name}'?`,
+                    "Their contact history is deleted; key dates stay. This can't be undone.",
+                    [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Delete",
+                        style: "destructive",
+                        onPress: () =>
+                          changes.removePerson.mutate(p.id, {
+                            onSuccess: () => {
+                              toast("Person deleted");
+                              router.back();
+                            },
+                            onError: (err) =>
+                              setError(
+                                err instanceof ApiError
+                                  ? err.message
+                                  : "Couldn't delete. Try again.",
+                              ),
+                          }),
+                      },
+                    ],
+                  )
+                }
+              />
+            </View>
+          </View>
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <Card>
+            <AppText variant="heading" strong accessibilityRole="header">
+              Key dates
+            </AppText>
+            {p.keyDates.length === 0 ? <AppText tone="inkMuted">No key dates.</AppText> : null}
+            {p.keyDates.map((k, index) => (
+              <ListRow
+                key={k.id}
+                first={index === 0}
+                title={k.title}
+                secondary={`${formatDay(k.date)}${k.repeatsYearly ? " · every year" : ""}${k.nextOccurrence ? ` · next ${formatDay(k.nextOccurrence, { today })}` : ""}`}
+                trailing={
+                  <IconButton
+                    icon={Trash2}
+                    label={`Delete '${k.title}'`}
+                    disabled={!online}
+                    onPress={() =>
+                      changes.removeKeyDate.mutate(k.id, {
+                        onError: (err) =>
+                          setError(
+                            err instanceof ApiError ? err.message : "Couldn't delete. Try again.",
+                          ),
+                      })
+                    }
+                  />
+                }
+              />
+            ))}
+            <Button
+              label="Add a key date"
+              variant="secondary"
+              disabled={!online}
+              accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+              onPress={() => setAddingDate(true)}
+            />
+          </Card>
+          <Card>
+            <AppText variant="heading" strong accessibilityRole="header">
+              Contact history
+            </AppText>
+            {p.contacts.length === 0 ? (
+              <AppText tone="inkMuted">No contact logged yet.</AppText>
+            ) : null}
+            {p.contacts.map((c, index) => (
+              <ListRow
+                key={c.id}
+                first={index === 0}
+                title={formatDay(c.contactedOn, { weekday: true, today })}
+                secondary={c.note ?? undefined}
+              />
+            ))}
+          </Card>
+          <PersonSheet target={editing} onClose={() => setEditing(null)} />
+          <LogContactSheet open={logging} person={p} onClose={() => setLogging(false)} />
+          <AddKeyDateSheet open={addingDate} personId={p.id} onClose={() => setAddingDate(false)} />
+        </>
+      )}
+    </QueryRegion>
+  );
+}
+
+function PersonSheet({
+  target,
+  onClose,
+}: {
+  target: { person: PersonDetail } | null;
+  onClose: () => void;
+}) {
+  const { queueChange } = useSyncActions();
+  const toast = useToast();
+  const blank = { name: "", relationship: "", city: "", notes: "", every: "" };
+  const [form, setForm] = useState(blank);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [shownFor, setShownFor] = useState<typeof target>(null);
+  if (target !== shownFor) {
+    setShownFor(target);
+    const p = target?.person;
+    setForm(
+      p
+        ? {
+            name: p.name,
+            relationship: p.relationship ?? "",
+            city: p.city ?? "",
+            notes: p.notes ?? "",
+            every: p.contactEveryDays ? String(p.contactEveryDays) : "",
+          }
+        : blank,
+    );
+    setFields({});
+  }
+  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  async function save() {
+    if (!target) return;
+    const every = form.every.trim();
+    if (every && !/^\d+$/.test(every)) return setFields({ contactEveryDays: "Use whole days." });
+    const parsed = personUpdateSchema.safeParse({
+      name: form.name,
+      relationship: form.relationship,
+      city: form.city,
+      notes: form.notes,
+      contactEveryDays: every ? Number(every) : null,
+    });
+    if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
+    try {
+      await queueChange(editPerson, {
+        id: target.person.id,
+        name: form.name.trim(),
+        patch: parsed.data,
+      });
+      toast("Saved");
+      onClose();
+    } catch {
+      setFields({ name: SAVE_FAILED });
+    }
+  }
+  return (
+    <Sheet open={target !== null} title="Edit person" onClose={onClose}>
+      <Field
+        label="Name"
+        value={form.name}
+        maxLength={200}
+        error={fields.name}
+        onChangeText={(name) => patch({ name })}
+      />
+      <Field
+        label="Relationship (optional)"
+        value={form.relationship}
+        maxLength={200}
+        onChangeText={(relationship) => patch({ relationship })}
+      />
+      <Field
+        label="City (optional)"
+        value={form.city}
+        maxLength={200}
+        onChangeText={(city) => patch({ city })}
+      />
+      <Field
+        label="Keep in touch every (days, optional)"
+        value={form.every}
+        keyboardType="number-pad"
+        maxLength={3}
+        error={fields.contactEveryDays}
+        onChangeText={(e) => patch({ every: e })}
+      />
+      <Field
+        label="Notes (optional)"
+        value={form.notes}
+        multiline
+        maxLength={10_000}
+        onChangeText={(notes) => patch({ notes })}
+      />
+      <Button label="Save changes" fill onPress={() => void save()} />
+    </Sheet>
+  );
+}
+
+function LogContactSheet({
+  open,
+  person,
+  onClose,
+}: {
+  open: boolean;
+  person: PersonDetail;
+  onClose: () => void;
+}) {
+  const today = todayIst();
+  const { queueChange } = useSyncActions();
+  const toast = useToast();
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDate(today);
+      setNote("");
+      setFields({});
+    }
+  }
+  async function save() {
+    const parsed = contactCreateSchema.safeParse({ contactedOn: date, note });
+    if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
+    if (parsed.data.contactedOn > today)
+      return setFields({ contactedOn: "Pick today or an earlier day." });
+    try {
+      await queueChange(logContact, {
+        personId: person.id,
+        name: person.name,
+        contactedOn: parsed.data.contactedOn,
+        note: parsed.data.note ?? null,
+      });
+      toast("Contact logged");
+      onClose();
+    } catch {
+      setFields({ note: SAVE_FAILED });
+    }
+  }
+  return (
+    <Sheet open={open} title={`Log contact with ${person.name}`} onClose={onClose}>
+      <DateField
+        label="When"
+        value={date}
+        error={fields.contactedOn}
+        shortcuts={[{ label: "Today", value: today }]}
+        onChange={setDate}
+      />
+      <Field
+        label="Note (optional)"
+        value={note}
+        maxLength={500}
+        multiline
+        error={fields.note}
+        onChangeText={setNote}
+      />
+      <Button label="Log contact" fill onPress={() => void save()} />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { gap: space[3] },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+});

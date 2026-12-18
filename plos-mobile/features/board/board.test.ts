@@ -65,6 +65,7 @@ describe("links from the server", () => {
     const { appRouteFor } = await import("~/features/shell/links");
     expect(appRouteFor("/tasks?view=OVERDUE")).toBe("/tasks");
     expect(appRouteFor("/inbox")).toBe("/inbox");
-    expect(appRouteFor("/relations/abc")).toBeNull();
+    expect(appRouteFor("/relations/abc")).toBe("/relations/abc");
+    expect(appRouteFor("/reviews/2026-12-14")).toBeNull();
   });
 });
