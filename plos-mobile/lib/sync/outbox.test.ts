@@ -136,6 +136,24 @@ describe("sending waiting changes (ARCHITECTURE §19.5)", () => {
     expect(await t.store.idMap()).toEqual(new Map([[tempId, "cserver123"]]));
   });
 
+  it("lists what's still waiting by real ids once the server has created the item", async () => {
+    const t = await setup((sent) =>
+      sent.path === "/api/tasks" ? { id: "cserver123" } : offline(),
+    );
+    const tempId = await queue(t, createTask, { title: "Renew passport" });
+    await queue(t, complete, { id: tempId as string, title: "Renew passport" });
+    expect((await t.engine.waiting()).map((c) => c.path)).toEqual([
+      "/api/tasks",
+      `/api/tasks/${tempId}/complete`,
+    ]);
+
+    await t.engine.flush();
+    const waiting = await t.engine.waiting();
+    expect(waiting.map((c) => c.path)).toEqual(["/api/tasks/cserver123/complete"]);
+    // The stored change keeps its temporary id; only the listing is rewritten.
+    expect(await t.queued()).toEqual([`/api/tasks/${tempId}/complete`]);
+  });
+
   it("holds the queue at a change that may succeed later, then re-sends it with the same key", async () => {
     let online = false;
     const t = await setup(() => (online ? {} : offline()));

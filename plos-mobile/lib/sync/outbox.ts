@@ -102,6 +102,11 @@ export interface SyncEngine {
   retryIssue(id: number, body?: unknown): Promise<void>;
   /** Removes a change for good (Discard / Keep the server's). */
   discard(id: number): Promise<void>;
+  /**
+   * Every change not yet accepted, oldest first, naming items by their real id
+   * once the server has created them. Screens lay these over saved answers.
+   */
+  waiting(): Promise<QueuedChange[]>;
 }
 
 /** Backoff after a failed send: 30 s, doubling, at most 15 minutes. */
@@ -236,6 +241,14 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
     async discard(id) {
       await deps.store.remove(id);
+    },
+
+    async waiting() {
+      const [ids, changes] = await Promise.all([deps.store.idMap(), deps.store.list()]);
+      return changes.map((change) => ({
+        ...change,
+        ...withRealIds(change.path, change.body, ids),
+      }));
     },
   };
   return engine;

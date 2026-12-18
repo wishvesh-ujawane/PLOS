@@ -929,6 +929,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 - **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time), and any import that reaches `plos-app` by a relative path. A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths, without installing `plos-app`'s packages.
 - **Allow-list today:** the table above plus `lib/mobile-client` (the version header) and `lib/validations/app-update`.
 - UI, hooks, stores and Tailwind classes are never shared.
+- **Answers are checked on arrival:** every request names a Zod schema for its data (a mismatch is `BAD_RESPONSE`). The app's schemas live in `features/<module>/schemas.ts`, typed against the web's DTO where `features/*/use-*.ts` exports one, so a changed shape fails the type check; otherwise they follow API.md.
 
 ### 19.4 Talking to the API
 | Item | Rule |
@@ -945,7 +946,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 |---|---|
 | Local database | Tables `query_cache` (saved answers), `outbox` (waiting changes), `id_map` (temporary id → real id), `meta` (last sync, app settings) |
 | Reading | Screens render the saved answer first and refresh it when online. A region showing saved data says when it was last synced |
-| Changing | The change is applied to the saved answers at once (the web's instant-update pattern) and added to `outbox` with a new `Idempotency-Key` |
+| Changing | The change is added to `outbox` with a new `Idempotency-Key` and shows at once: each module lays the waiting changes over its saved answers with a pure function (`features/<module>/waiting.ts`), so they survive a restart and a refresh, and rows with a waiting change show the clock icon. When the server accepts changes, saved answers are refreshed |
 | Sending | In the order made: on opening the app, on reconnecting, after each change, and from the background task (about every 15 minutes at best; Android decides) |
 | Items created offline | Get a temporary id. When the create succeeds, `id_map` rewrites the later waiting changes to the real id |
 | Retries | Network errors, `429` and `5xx`: retried with backoff; the queue waits behind the failing change so order is kept. The same `Idempotency-Key` is re-sent, so a change is never applied twice |

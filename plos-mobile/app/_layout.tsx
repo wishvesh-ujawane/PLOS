@@ -109,6 +109,7 @@ function App({ s }: { s: Services }) {
         <Stack.Screen name="settings/sync" />
         <Stack.Screen name="settings/sync-issues" />
         <Stack.Screen name="settings/about" />
+        <Stack.Screen name="inbox" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />

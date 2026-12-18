@@ -16,13 +16,14 @@ import type { ApiClient } from "~/lib/api/client";
 import { build } from "~/lib/build";
 import { keyValue, outboxStore, type KeyValue, type SqlDb } from "~/lib/store/database";
 import { appDatabase, wipeAppDatabase } from "~/lib/store/open";
-import { createSyncEngine, type SyncEngine } from "./outbox";
+import { createSyncEngine, type QueuedChange, type SyncEngine } from "./outbox";
 import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-client";
 import { OWNER_KEY } from "./background";
 import { registerBackgroundWork } from "./background-task";
 import { isOnline } from "./network";
 import { changeFor, type QueueAction } from "./registry";
 import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
+import { createAcceptedTracker, createWaitingList, type WaitingList } from "./waiting";
 
 /**
  * Everything the signed-in app needs to work offline (ARCHITECTURE §19.5): the
@@ -32,6 +33,8 @@ import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
 interface Sync {
   runner: SyncRunner;
   engine: SyncEngine;
+  waiting: WaitingList;
+  api: () => ApiClient;
   /** App settings kept on the phone (last check for updates, Later, …). */
   meta: KeyValue;
   /** Applies on the phone at once (the caller updates the cache) and sends when it can. */
@@ -44,6 +47,17 @@ function useSync(): Sync {
   const sync = useContext(SyncContext);
   if (!sync) throw new Error("useSync is used outside SignedInProviders.");
   return sync;
+}
+
+/** The API client, for screens' queries and online-only changes (ARCHITECTURE §19.4). */
+export function useApi(): ApiClient {
+  return useSync().api();
+}
+
+/** Changes not yet accepted, to lay over saved answers (ARCHITECTURE §19.5). */
+export function useWaitingChanges(): readonly QueuedChange[] {
+  const { waiting } = useSync();
+  return useSyncExternalStore(waiting.subscribe, waiting.get, waiting.get);
 }
 
 /** The `meta` table of the local database. */
@@ -157,6 +171,8 @@ export function SignedInProviders({
     return {
       runner,
       engine,
+      waiting: createWaitingList(() => engine.waiting()),
+      api,
       meta,
       async queueChange(action, input) {
         const { change, createdId } = changeFor(action, input, randomUUID);
@@ -169,7 +185,13 @@ export function SignedInProviders({
 
   useEffect(() => {
     if (!sync) return;
-    const { runner } = sync;
+    const { runner, waiting } = sync;
+    const accepted = createAcceptedTracker();
+    const followQueue = runner.subscribe(() => {
+      void waiting.reload();
+      // Accepted changes alter what the server returns: refresh what's on screen.
+      if (accepted(runner.getStatus())) void queryClient.invalidateQueries();
+    });
     const follow = (state: Network.NetworkState) => {
       const online = isOnline(state);
       onlineManager.setOnline(online);
@@ -185,9 +207,10 @@ export function SignedInProviders({
     return () => {
       network.remove();
       appState.remove();
+      followQueue();
       runner.stop();
     };
-  }, [sync]);
+  }, [sync, queryClient]);
 
   const persister = useMemo(
     () => (db ? databasePersister(async () => keyValue(db, "query_cache")) : null),

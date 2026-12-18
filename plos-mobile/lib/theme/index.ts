@@ -50,7 +50,7 @@ export function elevation1(colors: Palette) {
 export const toastMs = { plain: 6000, withAction: 10000 } as const;
 
 /** Press and disabled feedback (DESIGN §11.2 `motion-fast`; disabled as on the web). */
-export const feedback = { pressScale: 0.97, disabledOpacity: 0.5 } as const;
+export const feedback = { pressScale: 0.97, disabledOpacity: 0.5, sheenOpacity: 0.35 } as const;
 
 export const fontWeight = { regular: "400", semibold: "600" } as const;
 
