@@ -72,6 +72,7 @@ jobs:
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/stage'
     outputs:
       ready: ${{ steps.config.outputs.ready }}
+      journeys: ${{ steps.config.outputs.journeys }}
     steps:
       # Skipped until the owner adds the signing key and the stage address (RUNBOOK §8.2).
       - id: config
@@ -79,12 +80,20 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           API_URL: ${{ vars.MOBILE_API_URL_STAGE }}
+          MAESTRO_EMAIL: ${{ secrets.MAESTRO_EMAIL }}
         run: |
           if [ -n "$KEYSTORE" ] && [[ "$API_URL" == https://* ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::No APK was built: the signing key or MOBILE_API_URL_STAGE (https) is missing. See docs/RUNBOOK.md §8.2."
             echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+          # The phone journeys sign in to the stage website with a test account (RUNBOOK §8.9).
+          if [ -n "$MAESTRO_EMAIL" ]; then
+            echo "journeys=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The phone journeys were skipped: no MAESTRO_EMAIL secret. See docs/RUNBOOK.md §8.9."
+            echo "journeys=false" >> "$GITHUB_OUTPUT"
           fi
 
   apk:
@@ -164,6 +173,15 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify "$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
 
+      # For the phone journeys below; kept briefly, the release keeps the APK itself.
+      - name: Keep the APK for the journeys
+        if: needs.release-config.outputs.journeys == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: plos-stage-apk
+          path: ${{ env.APK }}
+          retention-days: 3
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -200,3 +218,55 @@ jobs:
           done
           echo "::error::The release's recorded SHA-256 doesn't match the APK that was built."
           exit 1
+
+  # ARCHITECTURE §15, §19.9; docs/MOBILE-APP-PLAN.md M8. The just-built APK on an
+  # Android emulator, driven by Maestro (plos-mobile/.maestro) against the stage
+  # website with a test account. Skipped until the MAESTRO_* secrets exist (RUNBOOK §8.9).
+  journeys:
+    name: Phone journeys (Maestro)
+    runs-on: ubuntu-latest
+    needs: [release-config, apk]
+    if: needs.release-config.outputs.journeys == 'true'
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: plos-stage-apk
+          path: ${{ runner.temp }}/apk
+
+      # Maestro runs on Java.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # Hardware acceleration for the emulator on GitHub's Linux runners.
+      - name: Enable KVM
+        working-directory: ${{ github.workspace }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        working-directory: ${{ github.workspace }}
+        run: |
+          curl -fsSL "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run the journeys on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          MAESTRO_EMAIL: ${{ secrets.MAESTRO_EMAIL }}
+          MAESTRO_PASSWORD: ${{ secrets.MAESTRO_PASSWORD }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          working-directory: plos-mobile
+          script: |
+            adb install -r ${{ runner.temp }}/apk/*.apk
+            maestro test .maestro --env MAESTRO_EMAIL="$MAESTRO_EMAIL" --env MAESTRO_PASSWORD="$MAESTRO_PASSWORD"

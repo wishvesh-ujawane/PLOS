@@ -10,7 +10,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 4. Backups | Taking and restoring backups | Ready (stage now; production at go-live) |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
-| 8. Android app | Signing key, updates, Firebase, installing on your phone | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications) |
+| 8. Android app | Signing key, updates, Firebase, installing on your phone, phone journeys in GitHub | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications; 8.9 optional) |
 | 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
 
 **Words used in this guide**
@@ -565,6 +565,14 @@ Most reminders are set on the phone itself and need none of this. Firebase is ne
 - "Update required" means the app is too old for the website. Your saved data is still readable; update to sync again.
 - The stage app and a future production app are separate apps with separate data.
 
+### 8.9 Phone journeys in GitHub (optional, once stage is running)
+GitHub can install each new build on an Android emulator and go through a few journeys with it: sign in and see the Board, capture something offline and watch it sync, open the Settings sections. They use the stage website, so they need it running and an account to sign in with. Until you add the account, this part is skipped and the run says "The phone journeys were skipped".
+
+1. In GitHub: **Settings → Secrets and variables → Actions → Secrets**, add `MAESTRO_EMAIL` and `MAESTRO_PASSWORD`: the email and password you sign in to the **stage** website with (never production's).
+2. Push any change to the app, or run **Actions → Android app → Run workflow** on `stage`.
+
+**Check:** the run shows a green **Phone journeys (Maestro)** job. The capture journey adds one made-up Inbox item and deletes it again. If the job fails while stage is paused, that's expected: remove the two secrets until it's back, or run it again later.
+
 ## 9. Before you start using the Android app
 Everything in the app is built and its automatic checks pass. What's left can only be done by you, on GitHub, Vercel and your phone, once the stage website is running again. Work through it in order and tick each line. If a check fails, note what you saw (screen, message, time) and stop there.
 
@@ -574,6 +582,7 @@ Everything in the app is built and its automatic checks pass. What's left can on
 - [ ] **Stage database is up to date.** The migration job of that run applied the app's two changes (`202612172330_session_kind` and `202612180130_push_kind`); its log ends without errors.
 - [ ] **Updates:** `GITHUB_RELEASES_TOKEN` is set on Vercel stage (8.3).
 - [ ] **Notifications from the server** (optional; reminders on the phone work without it): Firebase set up and `GOOGLE_SERVICES_JSON_BASE64` added (8.4), then a new build made.
+- [ ] **Phone journeys in GitHub** (optional): the stage test-account secrets added (8.9) and the **Phone journeys (Maestro)** job green.
 - [ ] **Newest version on the phone.** Install the newest release by hand once (8.5): versions before the in-app update can't update themselves. From then on the app offers updates.
 
 ### 9.2 Checks on the phone

@@ -1,0 +1,36 @@
+# J2 and FR-MOB-04: a capture made offline shows at once, waits, and is sent
+# when the phone is back online. The made-up item is deleted at the end.
+appId: in.wishveshujawane.plos.stage
+name: Capture offline, then it syncs
+---
+- launchApp
+- runFlow:
+    when:
+      visible: "Sign in"
+    file: common/sign-in.yaml
+- extendedWaitUntil:
+    visible: "ONE THING"
+    timeout: 30000
+- setAirplaneMode: enabled
+- tapOn: "Capture"
+- tapOn: "What's on your mind\\?"
+- inputText: "Made-up Maestro capture"
+# The tab bar hides while the keyboard is open, so this is the sheet's button.
+- tapOn: "Capture"
+- extendedWaitUntil:
+    visible: ".* waiting"
+    timeout: 10000
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: ".* waiting"
+    timeout: 90000
+- tapOn: "More"
+- tapOn: "Inbox"
+- assertVisible: "Made-up Maestro capture"
+- tapOn: "More for 'Made-up Maestro capture'"
+- tapOn: "Delete"
+# Android's confirmation.
+- tapOn: "Delete"
+- extendedWaitUntil:
+    notVisible: "Made-up Maestro capture"
+    timeout: 30000

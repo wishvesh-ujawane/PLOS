@@ -1,0 +1,12 @@
+# Signs in with the test account from the CI secrets (RUNBOOK 8.9).
+appId: in.wishveshujawane.plos.stage
+---
+- tapOn: "Email"
+- inputText: ${MAESTRO_EMAIL}
+- tapOn: "Password"
+- inputText: ${MAESTRO_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "ONE THING"
+    timeout: 30000

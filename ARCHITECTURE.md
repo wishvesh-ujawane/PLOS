@@ -1006,3 +1006,4 @@ The repository is private, so the app can't read GitHub by itself. `server/app-u
 - **Stage first:** the stage APK has its own application id, so a later production app can sit beside it. A production build is added only at the owner's instruction.
 - The owner installs the first APK by hand (RUNBOOK §8); later versions arrive through the in-app update.
 - Local checks on the office PC: lint, type check, unit tests, `expo export`.
+- **Phone journeys:** `mobile.yml`'s `journeys` job installs the new APK on an Android emulator (API 34) and runs the Maestro flows in `plos-mobile/.maestro` (sign in and the Board; capture offline, then sync; Settings sections) against the stage website with the `MAESTRO_EMAIL` / `MAESTRO_PASSWORD` secrets. It's skipped until those secrets exist (RUNBOOK §8.9), and needs the stage website running.
