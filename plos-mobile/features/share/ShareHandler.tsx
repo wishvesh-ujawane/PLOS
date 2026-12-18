@@ -6,6 +6,7 @@ import { MAX_IMPORT_BYTES } from "~/features/finance/ImportScreen";
 import { CaptureSheet } from "~/features/inbox/CaptureSheet";
 import { useAppOpen } from "~/features/lock/AppLock";
 import { useSyncStatus } from "~/lib/sync/provider";
+import { holdSharedFile } from "./pending";
 import { capturedText, isCsv } from "./shared";
 
 /**
@@ -27,11 +28,10 @@ export function ShareHandler() {
     else if (!online)
       toast("Importing needs a connection. Share the file again when you're online.");
     else if (file.size !== null && file.size > MAX_IMPORT_BYTES) toast("This file is over 4 MB.");
-    else
-      router.push({
-        pathname: "/finance/import",
-        params: { sharedUri: file.path, sharedName: file.fileName, sharedType: file.mimeType },
-      });
+    else {
+      holdSharedFile({ uri: file.path, name: file.fileName, mimeType: file.mimeType });
+      router.push("/finance/import");
+    }
     resetShareIntent();
   }, [appOpen, file, online, toast, resetShareIntent]);
 

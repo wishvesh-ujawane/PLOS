@@ -44,6 +44,7 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
         aria-invalid={error ? true : undefined}
         placeholderTextColor={colors.inkMuted}
         selectionColor={colors.accent}
+        maxFontSizeMultiplier={2}
         style={[
           styles.input,
           { backgroundColor: colors.surfaceSunken, borderColor, color: colors.ink },

@@ -16,8 +16,9 @@ export function appRouteFor(linkUrl: string): Href | null {
   const path = linkUrl.split(/[?#]/)[0] ?? "";
   // Pillar pages open from the Board and aren't in More, so they're matched here.
   if (/^\/pillars\/[a-z-]+$/.test(path)) return path as Href;
-  // About me and the Settings sections keep the web's paths (app/profile, app/settings/[section]).
-  if (path === "/profile" || path === "/onboarding") return path;
+  // Screens outside More's list, at the web's paths: the Board, Plan your day (the
+  // morning brief opens it), About me and setup.
+  if (["/board", "/today", "/profile", "/onboarding"].includes(path)) return path as Href;
   const setting = /^\/settings\/([a-z-]+)$/.exec(path)?.[1];
   if (setting && isSettingsSection(setting)) return `/settings/${setting}`;
   for (const item of [...DESTINATION_GROUPS.flatMap((g) => g.items), SETTINGS]) {
@@ -38,5 +39,6 @@ export function openLink(linkUrl: string): Promise<unknown> {
     router.push(route);
     return Promise.resolve();
   }
-  return Linking.openURL(new URL(linkUrl, build.apiUrl).toString());
+  // "//host/…" would resolve to another site; links from the server are paths on PLOS.
+  return Linking.openURL(new URL(linkUrl.replace(/^\/{2,}/, "/"), build.apiUrl).toString());
 }

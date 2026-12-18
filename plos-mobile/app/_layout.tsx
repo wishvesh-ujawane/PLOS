@@ -1,10 +1,11 @@
-import { Stack } from "expo-router";
+import { Stack, type ErrorBoundaryProps } from "expo-router";
 import { ShareIntentProvider } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
+import { ErrorState } from "~/components/ui/ErrorState";
 import { ToastProvider, useToast } from "~/components/ui/Toast";
 import { useAuthState } from "~/features/auth/use-auth";
 import { AppLockGate } from "~/features/lock/AppLock";
@@ -171,6 +172,22 @@ function App({ s }: { s: Services }) {
         stack
       )}
     </ThemeContext.Provider>
+  );
+}
+
+/**
+ * A screen that failed to draw (AGENTS §10, DESIGN §8.19). Expo Router shows
+ * this in place of the app; saved data and waiting changes are untouched.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.centre, { backgroundColor: colors.bg }]}>
+      <ErrorState
+        message="Something went wrong on this screen. Nothing you saved was lost."
+        onRetry={() => void retry()}
+      />
+    </View>
   );
 }
 

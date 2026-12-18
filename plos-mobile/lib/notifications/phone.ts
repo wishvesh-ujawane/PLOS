@@ -144,7 +144,8 @@ export function cancelReminders(): Promise<void> {
 /** The path a tapped notification opens, from the reminder or the server's FCM message. */
 export function pathOf(response: Notifications.NotificationResponse): string | null {
   const url: unknown = response.notification.request.content.data?.url;
-  return typeof url === "string" && url.startsWith("/") ? url : null;
+  // A path inside the app only: "//host" would leave it.
+  return typeof url === "string" && /^\/(?!\/)/.test(url) ? url : null;
 }
 
 export { addPushTokenListener, useLastNotificationResponse } from "expo-notifications";

@@ -18,6 +18,8 @@ export function AppText({
   const { colors } = useTheme();
   return (
     <Text
+      // DESIGN §17.10: text follows Android's font size up to 200%.
+      maxFontSizeMultiplier={2}
       style={[
         text[variant],
         { color: colors[tone], fontWeight: strong ? fontWeight.semibold : fontWeight.regular },

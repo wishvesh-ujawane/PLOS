@@ -11,6 +11,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
 | 8. Android app | Signing key, updates, Firebase, installing on your phone | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications) |
+| 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
 
 **Words used in this guide**
 
@@ -556,10 +557,82 @@ Most reminders are set on the phone itself and need none of this. Firebase is ne
 **Check:** **Settings → This phone → About** shows the new version.
 
 ### 8.7 Lost or replaced phone
-- **Lost:** on the website, change your password (**Settings → Account**). That signs every other device out, including the phone. What's saved on the phone stays encrypted and can't sync any more.
+- **Lost:** on the website, sign out, then use **Forgot password?** on the sign-in page and set a new password from the email. A reset ends every other session, including the phone's. What's saved on the phone stays encrypted and can't sync any more. Then remove the phone in **Settings → Notifications → Devices**.
 - **New phone:** install the app (8.5) and sign in. Everything comes from the server. Changes that were still waiting on the old phone are not transferred.
 
 ### 8.8 Good to know
 - If you also keep the PLOS website installed on the phone (the PWA), reminders arrive twice. In **Settings → Notifications → Devices**, remove the browser entry for that phone.
 - "Update required" means the app is too old for the website. Your saved data is still readable; update to sync again.
 - The stage app and a future production app are separate apps with separate data.
+
+## 9. Before you start using the Android app
+Everything in the app is built and its automatic checks pass. What's left can only be done by you, on GitHub, Vercel and your phone, once the stage website is running again. Work through it in order and tick each line. If a check fails, note what you saw (screen, message, time) and stop there.
+
+### 9.1 One-time setup
+- [ ] **Stage website is back.** Open the stage address in a browser: the PLOS sign-in page appears. "This deployment is paused" or a Vercel error page (402) means the free allowance is used up; wait for it to reset or change the plan in Vercel. While it's paused the app says "PLOS isn't answering right now" and keeps your changes waiting.
+- [ ] **Code is on stage.** The latest commits are pushed to `stage` and **Actions** shows green runs for the website checks, the database migrations and **Android app** (with **Signed APK and release**).
+- [ ] **Stage database is up to date.** The migration job of that run applied the app's two changes (`202612172330_session_kind` and `202612180130_push_kind`); its log ends without errors.
+- [ ] **Updates:** `GITHUB_RELEASES_TOKEN` is set on Vercel stage (8.3).
+- [ ] **Notifications from the server** (optional; reminders on the phone work without it): Firebase set up and `GOOGLE_SERVICES_JSON_BASE64` added (8.4), then a new build made.
+- [ ] **Newest version on the phone.** Install the newest release by hand once (8.5): versions before the in-app update can't update themselves. From then on the app offers updates.
+
+### 9.2 Checks on the phone
+Use made-up test entries and delete them afterwards.
+
+**Sign-in, sync and offline**
+- [ ] Sign in. The Board, Today, Capture, Chat and More open.
+- [ ] Flight mode on: capture something, tick a task, park an Inbox item, write in today's journal. Each shows at once, with the "waiting" chip in the app bar. Close and reopen the app: they're still there.
+- [ ] Flight mode off: the chip clears within a minute, and the website shows the same changes.
+- [ ] A conflict: with the phone offline, edit today's journal on the phone and on the website. Back online, **Settings → This phone → Sync → Sync issues** offers **Keep mine** and **Keep the server's**.
+- [ ] Leave the phone for half an hour with a change waiting (app closed, online): **Sync** shows a later "Last synced" (the background task ran).
+
+**Daily loop and life modules** (each screen loads; one change each works)
+- [ ] Tasks: the views and filters, a new task offline, subtasks, done with Undo, delete.
+- [ ] Board: set and tick the One Thing offline; snooze an item online; a link to a screen the app doesn't have opens the website.
+- [ ] Journal and the evening check-in; Habits (tick today offline); Planning (tick a block offline; schedule a task online); Plan your day.
+- [ ] Approvals (approve, edit, reject with Undo); Projects; Goals; Health (check-in and a dose offline); Finance (overview, a CSV import online); Relations; Businesses; Learning; a pillar page; Focus and visions.
+
+**Reflect, AI and settings**
+- [ ] Chat: a reply streams in; Stop works; an action chip's Undo works.
+- [ ] Weekly review: start, the AI draft, finalise.
+- [ ] Memory, About me (edit My notes), and every section in Settings opens. Offline, each shows what it showed last and its buttons say "Needs a connection".
+- [ ] Setup: if the Board shows "Let's set up your board", **Set up** opens the five steps; **Skip setup** goes back to the Board.
+- [ ] Don't test **Delete my account** on your real account.
+
+**Notifications** (Settings → Notifications)
+- [ ] With a type on for push, the notice asks to allow notifications, then Android's dialog appears. Allow.
+- [ ] Set the morning brief two minutes ahead and save. Turn on flight mode: the reminder still arrives. Tapping it opens Plan your day.
+- [ ] A medicine dose time inside quiet hours still reminds; a dose recorded before its time doesn't.
+- [ ] With Firebase set up: **Devices** lists "Android app · {your phone}" as **Active**, and **Send test** arrives.
+- [ ] Block notifications for PLOS in Android settings: the app shows "Notifications are blocked on this phone…", and the phone disappears from **Devices** after the next sync.
+
+**App lock, sharing, widget**
+- [ ] **Settings → This phone → App lock** on (asks for your fingerprint once). Close and reopen PLOS: it's locked; Unlock works. Away under 5 minutes: still open. Away 5 minutes or more: locked. The app switcher shows the lock screen.
+- [ ] Share a web page from the browser to PLOS: Capture opens with the link; Save works, also offline.
+- [ ] Share a Finance Clarity CSV from the Files app to PLOS: the import opens at its preview (online). Offline it says to share it again later.
+- [ ] Add the **PLOS today** widget (long-press the home screen → Widgets). It shows the One Thing and the block now and next; tapping opens the Board. Sign out: it says "Open PLOS to sign in".
+
+**Updates**
+- [ ] Push any small change to `stage`. After the build, the Board shows "Version … is available". **Later** hides it; **Settings → This phone → About** still offers it. **Update** installs it and keeps your data.
+
+### 9.3 Known differences from the website
+These are done on the website; the app says so where it matters.
+- Goals measured by a linked KPI, habit, health metric or planner goal are set up on the website.
+- Health trends show as a table, not a chart.
+- No bulk approve or reject on the phone.
+- In the journal, italic, quotes and nested lists can't be edited on the phone (they show and are kept).
+- New finance categories, business KPIs, vision pictures, the blocks of each day type, and data export and restore.
+- Name, theme and password aren't changed in the app (the website has no screen for them either).
+- A new access token is copied by selecting its text (there's no Copy button).
+- Reminders can arrive a few minutes late: Android may delay them to save battery.
+- The widget shows what was last synced, refreshed when you open the Board and about every 15 minutes in the background.
+
+### 9.4 If something goes wrong
+| You see | What it means | Do this |
+|---|---|---|
+| "PLOS isn't answering right now" | The stage website is paused or down | Check 9.1, first line. Changes keep waiting |
+| "Update required" | The website needs a newer app | Update from the Board, or install by hand (8.5) |
+| A change under **Sync issues** | The server refused it (deleted elsewhere, or not valid) | Fix and retry, or discard it |
+| "Couldn't check for updates" | `GITHUB_RELEASES_TOKEN` is missing or expired | 8.3 |
+| No reminders | Permission off, or push off for that type | Settings → Notifications |
+| Signed out unexpectedly | The session ended (password reset, or expired) | Sign in again; waiting changes are kept |

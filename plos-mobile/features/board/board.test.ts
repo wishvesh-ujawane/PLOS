@@ -78,6 +78,15 @@ describe("links from the server", () => {
     expect(appRouteFor("/settings/ai")).toBe("/settings/ai");
     expect(appRouteFor("/settings/unknown")).toBe("/settings");
     expect(appRouteFor("/profile")).toBe("/profile");
+    expect(appRouteFor("/today")).toBe("/today");
+    expect(appRouteFor("/board")).toBe("/board");
     expect(appRouteFor("/pillars/health")).toBe("/pillars/health");
+  });
+
+  it("opens other links on the PLOS website, never on another site", async () => {
+    const { openLink } = await import("~/features/shell/links");
+    const Linking = await import("expo-linking");
+    await openLink("//elsewhere.test/page");
+    expect(Linking.openURL).toHaveBeenLastCalledWith("https://plos.example/elsewhere.test/page");
   });
 });
