@@ -13,6 +13,8 @@ const DETAIL_ROUTES = new Set(["/projects", "/relations", "/businesses"]);
 
 export function appRouteFor(linkUrl: string): Href | null {
   const path = linkUrl.split(/[?#]/)[0] ?? "";
+  // Pillar pages open from the Board and aren't in More, so they're matched here.
+  if (/^\/pillars\/[a-z-]+$/.test(path)) return path as Href;
   for (const item of [...DESTINATION_GROUPS.flatMap((g) => g.items), SETTINGS]) {
     if (typeof item.route !== "string") continue;
     if (path === item.route) return item.route;

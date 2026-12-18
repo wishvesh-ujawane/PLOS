@@ -67,5 +67,6 @@ describe("links from the server", () => {
     expect(appRouteFor("/inbox")).toBe("/inbox");
     expect(appRouteFor("/relations/abc")).toBe("/relations/abc");
     expect(appRouteFor("/reviews/2026-12-14")).toBeNull();
+    expect(appRouteFor("/pillars/health")).toBe("/pillars/health");
   });
 });

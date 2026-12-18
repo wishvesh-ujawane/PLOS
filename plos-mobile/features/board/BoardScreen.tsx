@@ -13,6 +13,7 @@ import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { useToast } from "~/components/ui/Toast";
+import { FocusCard, VisionsCard } from "~/features/focus/FocusCards";
 import { useDailyEntry } from "~/features/journal/hooks";
 import { saveDailyEntry } from "~/features/journal/offline";
 import { openLink } from "~/features/shell/links";
@@ -101,6 +102,8 @@ export function BoardScreen({ top }: { top: ReactNode }) {
       {b.approvals.count > 0 ? <ApprovalsCard board={b} /> : null}
       <KeyDatesCard board={b} />
       <PillarsCard board={b} />
+      <FocusCard />
+      <VisionsCard />
     </>
   );
 }

@@ -1,8 +1,9 @@
 import { addDays, formatDay, formatMinutes, istMinutes } from "@/lib/dates";
+import { PILLARS } from "@/lib/pillars";
 import { nowAndNext } from "@/lib/planning";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
@@ -266,9 +267,11 @@ export function PillarsCard({ board }: { board: Board }) {
         Life pillars
       </AppText>
       {board.pillars.map((p, index) => (
-        <View
+        <Pressable
           key={p.id}
-          accessible
+          accessibilityRole="button"
+          accessibilityHint="Opens the pillar"
+          onPress={() => router.push(`/pillars/${PILLARS[p.key].slug}`)}
           accessibilityLabel={`${p.name}: ${p.score === null ? "not rated" : `score ${p.score} out of 10`}${p.scoreDelta ? `, ${p.scoreDelta > 0 ? "up" : "down"} ${Math.abs(p.scoreDelta)}` : ""}. ${p.headlineSignal ?? ""} ${p.nextText ? `Next: ${p.nextText}` : ""}`}
           style={[
             styles.pillar,
@@ -291,7 +294,7 @@ export function PillarsCard({ board }: { board: Board }) {
               {`Next: ${p.nextText}`}
             </AppText>
           ) : null}
-        </View>
+        </Pressable>
       ))}
     </Card>
   );
