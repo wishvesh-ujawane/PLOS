@@ -72,6 +72,17 @@ describe("createApiClient (ARCHITECTURE §19.4)", () => {
     expect(sent().init?.method).toBe("GET");
   });
 
+  it("uploads a form as it is, leaving its content type to the platform", async () => {
+    const { client, sent } = clientWith(async () =>
+      respond(201, { ok: true, data: { id: "t1", title: "x" } }),
+    );
+    const form = new FormData();
+    form.set("file", "a,b\n1,2");
+    await client.request("/api/imports/finance-clarity", { method: "POST", form, schema: task });
+    expect(sent().init?.body).toBe(form);
+    expect(sent().headers["content-type"]).toBeUndefined();
+  });
+
   it("refuses an address that isn't https and a path outside the API", async () => {
     const config = { versionCode: 1, getToken: async () => null, fetch: vi.fn<typeof fetch>() };
     expect(() => createApiClient({ ...config, baseUrl: "http://plos.example.test" })).toThrow();

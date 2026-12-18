@@ -83,6 +83,11 @@ const envelopeSchema = z.union([
 export interface RequestOptions<T> {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
+  /**
+   * A file upload (`multipart/form-data`, API §7.11) instead of a JSON body. The
+   * platform sets the content type with its boundary.
+   */
+  form?: FormData;
   /** Checks the response data; a mismatch is `BAD_RESPONSE`, never a silent wrong value. */
   schema: z.ZodType<T>;
   /** Sent on changes so a re-send can't apply twice (API §3.6). */
@@ -130,7 +135,7 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         [CLIENT_HEADER]: `android/${config.versionCode}`,
       };
       if (token) headers.authorization = `Bearer ${token}`;
-      if (options.body !== undefined) headers["content-type"] = "application/json";
+      if (options.body !== undefined && !options.form) headers["content-type"] = "application/json";
       if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
 
       let res: Response;
@@ -138,7 +143,11 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         res = await config.fetch(`${origin}${path}`, {
           method: options.method ?? "GET",
           headers,
-          ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+          ...(options.form
+            ? { body: options.form }
+            : options.body !== undefined
+              ? { body: JSON.stringify(options.body) }
+              : {}),
           ...(options.signal ? { signal: options.signal } : {}),
         });
       } catch (cause) {
