@@ -6,6 +6,7 @@ import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { ToastProvider, useToast } from "~/components/ui/Toast";
 import { useAuthState } from "~/features/auth/use-auth";
+import { PhoneNotifications } from "~/features/notifications/PhoneNotifications";
 import { UpdateProvider } from "~/features/updates/UpdateProvider";
 import { UpdateRequiredScreen } from "~/features/updates/UpdateRequiredScreen";
 import type { ApiClient } from "~/lib/api/client";
@@ -81,7 +82,11 @@ function SignedInApp({
       loading={<Blank theme={theme} />}
       failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
     >
-      <UpdateProvider api={api}>{children}</UpdateProvider>
+      <UpdateProvider api={api}>
+        {children}
+        {/* After the screens, so a tapped notification can navigate once they exist. */}
+        <PhoneNotifications />
+      </UpdateProvider>
     </SignedInProviders>
   );
 }

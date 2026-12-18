@@ -958,7 +958,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Other changes | Last write wins |
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
-| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the update check if due; the update answer is saved so the next opening shows it |
+| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the reminders are rebuilt (§19.6), then the update check if due; the update answer is saved so the next opening shows it |
 | Sign-out | Erases the local database and the token. With changes still waiting it warns first |
 | Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again |
 | Rules in code | `lib/sync/outbox.ts` (queue), `temp-ids.ts`, `registry.ts`, `runner.ts` (when to send), `query-client.ts` (saved answers); `lib/store/database.ts` (tables) and `open.ts` (SQLCipher, key in the Keystore). The queue and tables are unit-tested against Node's built-in SQLite. Temporary ids are `tmp_<uuid>` and are replaced only as whole path segments or whole string values. A change that names an item whose create is a sync issue waits with it. Resolving an issue sends it with a new `Idempotency-Key`. Retry backoff: 30 s doubling to 15 min, or longer if the server sends `Retry-After`. Saved answers are kept 7 days and discarded when the app version changes |
@@ -972,6 +972,10 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 - The app registers its FCM token as a push device (`kind = FCM`) only once Android's notification permission is granted, and removes it when permission is withdrawn. Without a device, FR-NOT-05's email fallback applies as usual.
 - Permission is asked only after a type is turned on, never at launch.
 - If the PWA is also installed on the same phone, both will notify; remove the PWA device in Settings.
+- **In code:** `lib/notifications/plan.ts` (the pure plan: 7 days ahead, only types with push on, a time inside quiet hours waits for them to end within the send window, nothing already past), `sources.ts` (reads its inputs: preferences, quiet hours, today's check-in, the latest review, checkups, key dates, medicines and today's doses) and `phone.ts` (expo-notifications: the "Reminders" and "Medicine reminders" channels, scheduling, the FCM device). A rebuild replaces every reminder; offline it fails and the reminders already set stay.
+- **When:** after syncs while the app is open (at most once a minute), after Notifications settings are saved, and in the background task. Signing out cancels the reminders and removes this phone's push device first.
+- Exact alarms aren't requested (DESIGN has no screen for that Android setting), so Android may deliver a reminder a few minutes late.
+- The APK includes Firebase only when CI has `GOOGLE_SERVICES_JSON_BASE64` (RUNBOOK §8.4). Without it the build succeeds and the phone's reminders work; only the server's notifications don't reach the phone.
 
 ### 19.7 Design
 DESIGN §17. Tokens are generated from `plos-app/src/app/globals.css` into `lib/theme/tokens.ts`; a unit test fails when they drift.

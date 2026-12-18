@@ -5,7 +5,7 @@ import {
   isScheduledType,
   type NotificationType,
 } from "@/lib/notifications";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -16,6 +16,8 @@ import { SwitchField } from "~/components/ui/Fields";
 import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { useToast } from "~/components/ui/Toast";
+import { PhoneCard } from "~/features/notifications/PhoneCard";
+import { useRefreshPhoneNotifications } from "~/features/notifications/PhoneNotifications";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { parseTime, timeText } from "~/features/shell/time";
 import { space } from "~/lib/theme";
@@ -34,15 +36,17 @@ const validTime = (minutes: number | null): minutes is number =>
   minutes !== null && !Number.isNaN(minutes);
 
 /**
- * Notifications (DESIGN §14.13, §17.4): each type on push and email with its
- * time, quiet hours, and the devices. `phone` is this phone's own status (M6).
+ * Notifications (DESIGN §14.13, §17.4): this phone, each type on push and
+ * email with its time, quiet hours, and the devices. Saving rebuilds the
+ * reminders this phone sets for itself (ARCHITECTURE §19.6).
  */
-export function NotificationsSection({ phone }: { phone?: ReactNode }) {
+export function NotificationsSection() {
   const prefs = usePrefs();
   const me = useMe();
+  const pushOn = (prefs.data ?? []).some((p) => p.channel === "PUSH" && p.enabled);
   return (
     <>
-      {phone}
+      <PhoneCard pushOn={pushOn} />
       <QueryRegion
         query={prefs}
         what="your notification settings"
@@ -60,9 +64,9 @@ export function NotificationsSection({ phone }: { phone?: ReactNode }) {
     </>
   );
 }
-
 function PrefsForm({ prefs }: { prefs: Pref[] }) {
   const { online, hint } = useOnline();
+  const refreshPhone = useRefreshPhoneNotifications();
   const changes = useSettingsChanges();
   const toast = useToast();
   const [rows, setRows] = useState(prefs);
@@ -97,7 +101,10 @@ function PrefsForm({ prefs }: { prefs: Pref[] }) {
     }
     setError(null);
     changes.prefs.mutate(next, {
-      onSuccess: () => toast("Notifications saved"),
+      onSuccess: () => {
+        toast("Notifications saved");
+        refreshPhone().catch(() => undefined);
+      },
       onError: (e) => setError(errorText(e)),
     });
   }
@@ -148,6 +155,7 @@ function PrefsForm({ prefs }: { prefs: Pref[] }) {
 
 function QuietHoursCard({ me }: { me: Me }) {
   const { online, hint } = useOnline();
+  const refreshPhone = useRefreshPhoneNotifications();
   const changes = useSettingsChanges();
   const toast = useToast();
   const [start, setStart] = useState(timeText(me.quietStartMin));
@@ -163,7 +171,13 @@ function QuietHoursCard({ me }: { me: Me }) {
     setError(null);
     changes.me.mutate(
       { quietStartMin, quietEndMin },
-      { onSuccess: () => toast("Quiet hours saved"), onError: (e) => setError(errorText(e)) },
+      {
+        onSuccess: () => {
+          toast("Quiet hours saved");
+          refreshPhone().catch(() => undefined);
+        },
+        onError: (e) => setError(errorText(e)),
+      },
     );
   }
 

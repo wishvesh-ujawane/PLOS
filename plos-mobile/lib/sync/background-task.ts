@@ -4,6 +4,7 @@ import * as Network from "expo-network";
 import * as TaskManager from "expo-task-manager";
 import { AppState } from "react-native";
 import { build } from "~/lib/build";
+import { rebuildReminders } from "~/lib/notifications/phone";
 import { services } from "~/lib/services";
 import { appDatabase } from "~/lib/store/open";
 import { createUpdateController } from "~/lib/updates/controller";
@@ -36,6 +37,7 @@ TaskManager.defineTask(TASK, async () => {
       api: () => s.api,
       now: () => new Date(),
       uuid: randomUUID,
+      rebuildReminders: () => rebuildReminders(s.api),
       checkForUpdate: (meta) =>
         createUpdateController({
           effects: apkEffects(() => s.api),

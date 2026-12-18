@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 import type { Auth, AuthState, SignInResult } from "~/lib/auth/session";
+import { cancelReminders, forgetPushDevice } from "~/lib/notifications/phone";
 import { services } from "~/lib/services";
+import { keyValue } from "~/lib/store/database";
+import { appDatabase } from "~/lib/store/open";
 import { eraseSavedData } from "~/lib/sync/provider";
 
 function requireAuth(): Auth {
@@ -21,6 +24,12 @@ export function signIn(input: { email: string; password: string }): Promise<Sign
 
 /** Signs out and erases everything this phone saved for the account (FR-MOB-07). */
 export async function signOut(): Promise<void> {
+  const s = services;
+  // Before the session ends: the server then stops pushing to this phone, and no reminder is left behind.
+  if (s) {
+    await cancelReminders().catch(() => undefined);
+    await forgetPushDevice(s.api, keyValue(await appDatabase(), "meta")).catch(() => undefined);
+  }
   await requireAuth().signOut();
   await eraseSavedData();
 }

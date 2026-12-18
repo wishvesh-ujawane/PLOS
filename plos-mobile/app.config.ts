@@ -8,6 +8,8 @@ import type { ExpoConfig } from "expo/config";
  */
 const versionCode = Number(process.env.ANDROID_VERSION_CODE ?? "1");
 const applicationId = "in.wishveshujawane.plos.stage";
+// Firebase, for what only the server sends (RUNBOOK §8.4). Without it the phone's own reminders still work.
+const googleServicesFile = process.env.GOOGLE_SERVICES_FILE;
 
 const config: ExpoConfig = {
   name: "PLOS Stage",
@@ -24,6 +26,7 @@ const config: ExpoConfig = {
     versionCode,
     // The in-app update hands the downloaded APK to Android's installer (ARCHITECTURE §19.8).
     permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
+    ...(googleServicesFile ? { googleServicesFile } : {}),
     adaptiveIcon: {
       backgroundColor: "#E6F4FE",
       foregroundImage: "./assets/android-icon-foreground.png",
@@ -38,6 +41,11 @@ const config: ExpoConfig = {
     "expo-background-task",
     // The local database is encrypted (PRD FR-MOB-13, ARCHITECTURE §19.5).
     ["expo-sqlite", { useSQLCipher: true }],
+    // Reminders set on the phone and the server's FCM messages (ARCHITECTURE §19.6).
+    [
+      "expo-notifications",
+      { icon: "./assets/android-icon-monochrome.png", defaultChannel: "reminders" },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {
