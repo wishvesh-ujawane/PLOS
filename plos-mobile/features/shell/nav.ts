@@ -50,7 +50,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
       { label: "Projects", icon: FolderKanban, route: "/projects" },
       { label: "Habits", icon: Repeat, route: "/habits" },
       { label: "Inbox", icon: Inbox, route: "/inbox" },
-      { label: "Goals", icon: Target },
+      { label: "Goals", icon: Target, route: "/goals" },
     ],
   },
   {

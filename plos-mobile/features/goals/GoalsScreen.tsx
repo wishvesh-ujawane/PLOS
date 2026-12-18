@@ -1,0 +1,485 @@
+import { addDays, formatDay, todayIst } from "@/lib/dates";
+import { GOAL_HORIZONS, HORIZON_LABELS, STATUS_LABELS } from "@/lib/goals";
+import { goalCreateSchema } from "@/lib/validations/goal";
+import { router } from "expo-router";
+import { Trash2 } from "lucide-react-native";
+import { useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
+import { AppText } from "~/components/ui/AppText";
+import { Button } from "~/components/ui/Button";
+import { Card } from "~/components/ui/Card";
+import { StatusChip } from "~/components/ui/Chip";
+import { EmptyState } from "~/components/ui/EmptyState";
+import { Field } from "~/components/ui/Field";
+import { ChoiceField, DateField, SwitchField } from "~/components/ui/Fields";
+import { IconButton } from "~/components/ui/IconButton";
+import { ListRow } from "~/components/ui/ListRow";
+import { Notice } from "~/components/ui/Notice";
+import { Progress } from "~/components/ui/Progress";
+import { RoundCheck } from "~/components/ui/RoundCheck";
+import { Sheet } from "~/components/ui/Sheet";
+import { useToast } from "~/components/ui/Toast";
+import { QueryRegion } from "~/features/shell/QueryRegion";
+import { usePillarOptions } from "~/features/tasks/hooks";
+import { ApiError } from "~/lib/api/client";
+import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
+import { space } from "~/lib/theme";
+import { useGoalChanges, useGoals } from "./hooks";
+import { editGoal, setCriterionMet, type Goal } from "./schemas";
+
+const STATUS_TONE = { ON_TRACK: "accent", AT_RISK: "attention", OFF_TRACK: "danger" } as const;
+const NEEDS_CONNECTION = "Needs a connection";
+const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
+
+function errorText(err: unknown): string {
+  return err instanceof ApiError ? err.message : "Couldn't do that. Try again.";
+}
+
+/** Goals (PRD FR-GOL-*, DESIGN §14.3): by pillar, with status, progress and criteria. */
+export function GoalsScreen() {
+  const [showArchived, setShowArchived] = useState(false);
+  const { query, goals } = useGoals(showArchived);
+  const pillars = usePillarOptions();
+  const { online } = useSyncStatus();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const open = goals.find((g) => g.id === openId) ?? null;
+  const groups = [
+    ...(pillars.data ?? []).map((p) => ({ key: p.id, label: p.name })),
+    { key: "", label: "No pillar" },
+  ];
+
+  return (
+    <>
+      <Button
+        label="New goal"
+        disabled={!online}
+        accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+        onPress={() => setCreating(true)}
+      />
+      <SwitchField label="Show archived and done" value={showArchived} onChange={setShowArchived} />
+      <QueryRegion
+        query={{ ...query, data: query.data ? goals : undefined }}
+        what="your goals"
+        isEmpty={(list) => list.length === 0}
+        empty={
+          <Card>
+            <EmptyState
+              title="No goals yet."
+              explanation="Set one goal per pillar that matters this year."
+            />
+          </Card>
+        }
+      >
+        {(list) =>
+          groups.map((group) => {
+            const items = list.filter((g) => (g.pillarId ?? "") === group.key);
+            if (items.length === 0) return null;
+            return (
+              <Card key={group.key || "none"}>
+                <AppText variant="eyebrow" strong tone="inkMuted" accessibilityRole="header">
+                  {group.label.toUpperCase()}
+                </AppText>
+                {items.map((g, index) => (
+                  <View key={g.id} style={styles.goal}>
+                    <ListRow
+                      first={index === 0}
+                      title={g.title}
+                      secondary={[
+                        HORIZON_LABELS[g.horizon],
+                        g.targetDate ? `By ${formatDay(g.targetDate)}` : null,
+                        g.criteria.length > 0
+                          ? `${g.criteria.filter((c) => c.metAt).length} of ${g.criteria.length} criteria met`
+                          : null,
+                        g.completedAt ? "Done" : g.archivedAt ? "Archived" : null,
+                        g.waiting ? "Waiting to sync" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={
+                        g.status ? (
+                          <StatusChip
+                            label={STATUS_LABELS[g.status]}
+                            tone={STATUS_TONE[g.status]}
+                          />
+                        ) : null
+                      }
+                      onPress={() => setOpenId(g.id)}
+                    />
+                    <Progress
+                      label={`${g.title} progress`}
+                      value={g.progress / 100}
+                      caption={`${g.progress}%`}
+                    />
+                  </View>
+                ))}
+              </Card>
+            );
+          })
+        }
+      </QueryRegion>
+      <GoalSheet goal={open} onClose={() => setOpenId(null)} />
+      <NewGoalSheet open={creating} onClose={() => setCreating(false)} />
+    </>
+  );
+}
+
+/** A goal's details and actions: progress, criteria, done, archive, plan, edit, delete. */
+function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }) {
+  const { queueChange } = useSyncActions();
+  const { online } = useSyncStatus();
+  const changes = useGoalChanges();
+  const toast = useToast();
+  const [current, setCurrent] = useState("");
+  const [criterion, setCriterion] = useState("");
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [shownFor, setShownFor] = useState<string | null>(null);
+  if (goal && goal.id !== shownFor) {
+    setShownFor(goal.id);
+    setCurrent(goal.currentValue === null ? String(goal.progress) : String(goal.currentValue));
+    setTitle(goal.title);
+    setCriterion("");
+    setError(null);
+  }
+  if (!goal)
+    return (
+      <Sheet open={false} title="" onClose={onClose}>
+        {null}
+      </Sheet>
+    );
+  const manual = goal.measure === "MANUAL";
+  const byValue = goal.targetValue !== null;
+
+  async function edit(patch: Parameters<typeof editGoal.build>[0]["patch"], done: string) {
+    if (!goal) return;
+    setError(null);
+    try {
+      await queueChange(editGoal, { id: goal.id, title: goal.title, patch });
+      toast(done);
+    } catch {
+      setError(SAVE_FAILED);
+    }
+  }
+
+  function saveProgress() {
+    const n = Number(current);
+    if (!current.trim() || !Number.isFinite(n) || n < 0)
+      return setError(byValue ? "Use 0 or more." : "Use 0 to 100.");
+    if (!byValue && (n > 100 || !Number.isInteger(n))) return setError("Use 0 to 100.");
+    void edit(byValue ? { currentValue: n } : { progress: n }, "Progress saved");
+  }
+
+  const allMet = goal.criteria.length > 0 && goal.criteria.every((c) => c.metAt);
+  return (
+    <Sheet open title={goal.title} onClose={onClose}>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <Progress
+        label="Progress"
+        value={goal.progress / 100}
+        caption={`${goal.progress}%${goal.status ? ` · ${STATUS_LABELS[goal.status]}` : ""}`}
+      />
+      {goal.description ? <AppText tone="inkMuted">{goal.description}</AppText> : null}
+      {manual ? (
+        <View style={styles.row}>
+          <View style={styles.grow}>
+            <Field
+              label={
+                byValue
+                  ? `Current value${goal.unit ? ` (${goal.unit})` : ""} of ${goal.targetValue}`
+                  : "Progress (%)"
+              }
+              value={current}
+              keyboardType="decimal-pad"
+              onChangeText={setCurrent}
+            />
+          </View>
+          <Button label="Save" variant="secondary" onPress={saveProgress} />
+        </View>
+      ) : (
+        <AppText variant="small" tone="inkMuted">
+          Progress comes from its linked measure.
+        </AppText>
+      )}
+      <AppText variant="subheading" strong accessibilityRole="header">
+        Done when
+      </AppText>
+      {goal.criteria.length === 0 ? (
+        <AppText variant="small" tone="inkMuted">
+          No criteria yet.
+        </AppText>
+      ) : null}
+      {goal.criteria.map((c) => (
+        <View key={c.id} style={styles.row}>
+          <RoundCheck
+            checked={c.metAt !== null}
+            label={`'${c.text}' ${c.metAt ? "not met" : "met"}`}
+            onChange={(met) =>
+              void queueChange(setCriterionMet, { id: c.id, text: c.text, met }).catch(() =>
+                setError(SAVE_FAILED),
+              )
+            }
+          />
+          <AppText style={styles.grow}>{c.text}</AppText>
+          <IconButton
+            icon={Trash2}
+            label={`Remove '${c.text}'`}
+            disabled={!online}
+            onPress={() =>
+              changes.removeCriterion.mutate(c.id, { onError: (err) => setError(errorText(err)) })
+            }
+          />
+        </View>
+      ))}
+      {allMet && !goal.completedAt ? (
+        <Notice
+          tone="success"
+          action={
+            <Button
+              label="Mark goal done"
+              variant="ghost"
+              onPress={() => void edit({ completed: true }, "Goal done")}
+            />
+          }
+        >
+          Every criterion is met. Mark the goal done?
+        </Notice>
+      ) : null}
+      <View style={styles.row}>
+        <View style={styles.grow}>
+          <Field
+            label="Add a criterion"
+            value={criterion}
+            maxLength={200}
+            onChangeText={setCriterion}
+          />
+        </View>
+        <Button
+          label="Add"
+          variant="secondary"
+          disabled={!online || !criterion.trim()}
+          accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+          onPress={() =>
+            changes.addCriterion.mutate(
+              { goalId: goal.id, text: criterion.trim() },
+              { onSuccess: () => setCriterion(""), onError: (err) => setError(errorText(err)) },
+            )
+          }
+        />
+      </View>
+      <View style={styles.row}>
+        <View style={styles.grow}>
+          <Field label="Title" value={title} maxLength={200} onChangeText={setTitle} />
+        </View>
+        <Button
+          label="Rename"
+          variant="secondary"
+          disabled={!title.trim() || title.trim() === goal.title}
+          onPress={() => void edit({ title: title.trim() }, "Saved")}
+        />
+      </View>
+      <View style={styles.actions}>
+        {goal.completedAt ? (
+          <Button
+            label="Reopen"
+            variant="secondary"
+            onPress={() => void edit({ completed: false }, "Goal reopened")}
+          />
+        ) : (
+          <Button
+            label="Mark done"
+            variant="secondary"
+            onPress={() => void edit({ completed: true }, "Goal done")}
+          />
+        )}
+        <Button
+          label={goal.archivedAt ? "Restore" : "Archive"}
+          variant="ghost"
+          onPress={() =>
+            void edit(
+              { archived: !goal.archivedAt },
+              goal.archivedAt ? "Goal restored" : "Goal archived",
+            )
+          }
+        />
+        <Button
+          label="Plan this goal"
+          variant="ghost"
+          disabled={!online}
+          loading={changes.plan.isPending}
+          accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+          onPress={() =>
+            changes.plan.mutate(goal.id, {
+              onSuccess: (r) =>
+                toast(
+                  r.proposals.length > 0
+                    ? `${r.proposals.length} suggestions are waiting`
+                    : "Nothing new to suggest",
+                  r.proposals.length > 0
+                    ? { label: "Review", onPress: () => router.push("/approvals") }
+                    : undefined,
+                ),
+              onError: (err) => setError(errorText(err)),
+            })
+          }
+        />
+        <Button
+          label="Delete"
+          variant="destructive-ghost"
+          disabled={!online}
+          accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+          onPress={() =>
+            Alert.alert(`Delete '${goal.title}'?`, "This can't be undone.", [
+              { text: "Cancel", style: "cancel" },
+              {
+                text: "Delete",
+                style: "destructive",
+                onPress: () =>
+                  changes.remove.mutate(goal.id, {
+                    onSuccess: () => {
+                      toast("Goal deleted");
+                      onClose();
+                    },
+                    onError: (err) => setError(errorText(err)),
+                  }),
+              },
+            ])
+          }
+        />
+      </View>
+    </Sheet>
+  );
+}
+
+function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const today = todayIst();
+  const pillars = usePillarOptions();
+  const changes = useGoalChanges();
+  const toast = useToast();
+  const blank = {
+    title: "",
+    pillarId: "",
+    horizon: "MEDIUM" as Goal["horizon"],
+    targetDate: "",
+    targetValue: "",
+    unit: "",
+    criteria: "",
+  };
+  const [form, setForm] = useState(blank);
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setForm(blank);
+      setFields({});
+    }
+  }
+  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+
+  function save() {
+    const target = form.targetValue.trim() ? Number(form.targetValue) : null;
+    const parsed = goalCreateSchema.safeParse({
+      title: form.title,
+      pillarId: form.pillarId || null,
+      horizon: form.horizon,
+      targetDate: form.targetDate.trim() || null,
+      measure: "MANUAL",
+      targetValue: target,
+      unit: form.unit,
+      criteria: form.criteria
+        .split("\n")
+        .map((c) => c.trim())
+        .filter(Boolean),
+    });
+    if (!parsed.success) {
+      const next: Record<string, string> = {};
+      for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
+      return setFields(next);
+    }
+    changes.create.mutate(parsed.data, {
+      onSuccess: () => {
+        toast("Goal added");
+        onClose();
+      },
+      onError: (err) => setFields({ title: errorText(err) }),
+    });
+  }
+
+  return (
+    <Sheet open={open} title="New goal" onClose={onClose}>
+      <Field
+        label="Title"
+        value={form.title}
+        maxLength={200}
+        error={fields.title}
+        onChangeText={(title) => patch({ title })}
+      />
+      <ChoiceField
+        label="Pillar (optional)"
+        value={form.pillarId}
+        choices={[
+          { value: "", label: "No pillar" },
+          ...(pillars.data ?? []).map((p) => ({ value: p.id, label: p.name })),
+        ]}
+        onChange={(pillarId) => patch({ pillarId })}
+      />
+      <ChoiceField
+        label="Horizon"
+        value={form.horizon}
+        choices={GOAL_HORIZONS.map((h) => ({ value: h, label: HORIZON_LABELS[h] }))}
+        onChange={(horizon) => patch({ horizon })}
+      />
+      <DateField
+        label="Target date (optional)"
+        value={form.targetDate}
+        error={fields.targetDate}
+        shortcuts={[
+          { label: "In 3 months", value: addDays(today, 91) },
+          { label: "In a year", value: addDays(today, 365) },
+          { label: "No date", value: "" },
+        ]}
+        onChange={(targetDate) => patch({ targetDate })}
+      />
+      <View style={styles.row}>
+        <View style={styles.grow}>
+          <Field
+            label="Target value (optional)"
+            value={form.targetValue}
+            keyboardType="decimal-pad"
+            error={fields.targetValue}
+            onChangeText={(targetValue) => patch({ targetValue })}
+          />
+        </View>
+        <View style={styles.grow}>
+          <Field
+            label="Unit (optional)"
+            value={form.unit}
+            maxLength={40}
+            onChangeText={(unit) => patch({ unit })}
+          />
+        </View>
+      </View>
+      <Field
+        label="Done when (optional)"
+        hint="One criterion per line"
+        value={form.criteria}
+        multiline
+        error={fields.criteria}
+        onChangeText={(criteria) => patch({ criteria })}
+      />
+      <AppText variant="small" tone="inkMuted">
+        Goals measured by a habit, a business KPI, a health metric or the Master Planner are set up
+        on the web.
+      </AppText>
+      <Button label="Add goal" fill loading={changes.create.isPending} onPress={save} />
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  goal: { gap: space[1], paddingBottom: space[2] },
+  row: { flexDirection: "row", alignItems: "flex-end", gap: space[2] },
+  grow: { flex: 1 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+});

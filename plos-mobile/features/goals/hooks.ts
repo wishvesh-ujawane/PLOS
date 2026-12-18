@@ -1,0 +1,69 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { z } from "zod";
+import { withWaitingEdits } from "~/lib/sync/overlay";
+import { useApi, useWaitingChanges } from "~/lib/sync/provider";
+import { goalEdits, goalListSchema, withWaitingCriteria } from "./schemas";
+
+export const GOALS_KEY = ["goals"] as const;
+
+export function useGoals(includeArchived: boolean) {
+  const api = useApi();
+  const waiting = useWaitingChanges();
+  const query = useQuery({
+    queryKey: [...GOALS_KEY, "list", { includeArchived }],
+    queryFn: async ({ signal }) =>
+      (
+        await api.request(`/api/goals${includeArchived ? "?includeArchived=true" : ""}`, {
+          schema: goalListSchema,
+          signal,
+        })
+      ).data,
+  });
+  const goals = useMemo(
+    () => withWaitingCriteria(withWaitingEdits(query.data ?? [], waiting, goalEdits), waiting),
+    [query.data, waiting],
+  );
+  return { query, goals };
+}
+
+/** The goal changes that need a connection (PRD FR-MOB-06). */
+export function useGoalChanges() {
+  const api = useApi();
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: GOALS_KEY });
+  const send = (method: "POST" | "DELETE", path: string, body?: unknown) =>
+    api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
+  return {
+    create: useMutation({
+      mutationFn: (body: unknown) => send("POST", "/api/goals", body),
+      onSettled: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (id: string) => send("DELETE", `/api/goals/${id}`),
+      onSettled: refresh,
+    }),
+    addCriterion: useMutation({
+      mutationFn: ({ goalId, text }: { goalId: string; text: string }) =>
+        send("POST", `/api/goals/${goalId}/criteria`, { text }),
+      onSettled: refresh,
+    }),
+    removeCriterion: useMutation({
+      mutationFn: (id: string) => send("DELETE", `/api/goal-criteria/${id}`),
+      onSettled: refresh,
+    }),
+    plan: useMutation({
+      mutationFn: (goalId: string) =>
+        api
+          .request(`/api/goals/${goalId}/plan`, {
+            method: "POST",
+            schema: z.object({
+              proposals: z.array(z.unknown()),
+              aiStatus: z.enum(["OK", "FALLBACK"]),
+            }),
+          })
+          .then((r) => r.data),
+      onSettled: () => client.invalidateQueries({ queryKey: ["approvals"] }),
+    }),
+  };
+}
