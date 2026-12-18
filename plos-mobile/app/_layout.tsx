@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { ShareIntentProvider } from "expo-share-intent";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
@@ -6,7 +7,9 @@ import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { ToastProvider, useToast } from "~/components/ui/Toast";
 import { useAuthState } from "~/features/auth/use-auth";
+import { AppLockGate } from "~/features/lock/AppLock";
 import { PhoneNotifications } from "~/features/notifications/PhoneNotifications";
+import { ShareHandler } from "~/features/share/ShareHandler";
 import { UpdateProvider } from "~/features/updates/UpdateProvider";
 import { UpdateRequiredScreen } from "~/features/updates/UpdateRequiredScreen";
 import type { ApiClient } from "~/lib/api/client";
@@ -82,11 +85,14 @@ function SignedInApp({
       loading={<Blank theme={theme} />}
       failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
     >
-      <UpdateProvider api={api}>
-        {children}
-        {/* After the screens, so a tapped notification can navigate once they exist. */}
-        <PhoneNotifications />
-      </UpdateProvider>
+      <AppLockGate>
+        <UpdateProvider api={api}>
+          {children}
+          {/* After the screens, so a tapped notification or a share can navigate once they exist. */}
+          <PhoneNotifications />
+          <ShareHandler />
+        </UpdateProvider>
+      </AppLockGate>
     </SignedInProviders>
   );
 }
@@ -169,7 +175,10 @@ function App({ s }: { s: Services }) {
 }
 
 export default function RootLayout() {
-  return services ? <App s={services} /> : <NotSetUp />;
+  return (
+    // First, so a share that opened the app is kept until it's signed in and unlocked (DESIGN §17.7).
+    <ShareIntentProvider>{services ? <App s={services} /> : <NotSetUp />}</ShareIntentProvider>
+  );
 }
 
 const styles = StyleSheet.create({

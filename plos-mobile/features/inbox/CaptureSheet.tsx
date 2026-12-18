@@ -15,12 +15,21 @@ const MAX_LENGTH = 500;
 /**
  * Capture (DESIGN §7.3, PRD FR-INB-01, FR-MOB-04): saves to the Inbox for
  * sorting later. It works offline: the capture waits in the queue and the app
- * bar shows it as waiting until it's sent.
+ * bar shows it as waiting until it's sent. `initial` fills it in, e.g. with
+ * text shared from another app (DESIGN §17.7).
  */
-export function CaptureSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CaptureSheet({
+  open,
+  onClose,
+  initial = "",
+}: {
+  open: boolean;
+  onClose: () => void;
+  initial?: string;
+}) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState(initial);
   const [error, setError] = useState<string | undefined>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);

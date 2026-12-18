@@ -8,8 +8,8 @@ export const OWNER_KEY = "ownerId";
 
 /**
  * The background task's work (ARCHITECTURE §19.2, §19.5, §19.6, §19.8): send
- * waiting changes, rebuild the phone's reminders, then check for an app update
- * if one is due. Android decides when it
+ * waiting changes, rebuild the phone's reminders, refresh the home-screen
+ * widget, then check for an app update if one is due. Android decides when it
  * runs, about every 15 minutes at best. Everything is passed in, so it's
  * tested in Node.
  */
@@ -25,6 +25,8 @@ export interface BackgroundDeps {
   uuid: () => string;
   /** Sets the phone's reminders from fresh data (ARCHITECTURE §19.6). */
   rebuildReminders(): Promise<unknown>;
+  /** Shows today's One Thing and blocks on the home-screen widget (DESIGN §17.8). */
+  refreshWidget(): Promise<unknown>;
   /** Checks for an update if one is due and saves the answer for the next opening. */
   checkForUpdate(meta: KeyValue): Promise<void>;
 }
@@ -64,6 +66,7 @@ export async function runBackgroundWork(deps: BackgroundDeps): Promise<Backgroun
 
   // A failure keeps the reminders set earlier; they're planned days ahead.
   await deps.rebuildReminders().catch(() => undefined);
+  await deps.refreshWidget().catch(() => undefined);
   await deps.checkForUpdate(meta);
   return "done";
 }

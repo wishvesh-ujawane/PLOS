@@ -879,6 +879,7 @@ plos-mobile/
 │  ├─ store/            # encrypted local database
 │  ├─ sync/             # saved copy, queue of waiting changes, id mapping, background task
 │  ├─ notifications/    # on-phone reminders, FCM registration
+│  ├─ widget/           # the home-screen widget: content, Compose layout, refresh
 │  ├─ updates/          # update check, download, checksum, install
 │  └─ theme/            # tokens generated from plos-app/src/app/globals.css
 ├─ tests/               # unit tests that don't sit next to their code; fixtures (made up)
@@ -958,7 +959,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Other changes | Last write wins |
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
-| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the reminders are rebuilt (§19.6), then the update check if due; the update answer is saved so the next opening shows it |
+| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the reminders are rebuilt (§19.6) and the widget refreshed (§19.6a), then the update check if due; the update answer is saved so the next opening shows it |
 | Sign-out | Erases the local database and the token. With changes still waiting it warns first |
 | Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again |
 | Rules in code | `lib/sync/outbox.ts` (queue), `temp-ids.ts`, `registry.ts`, `runner.ts` (when to send), `query-client.ts` (saved answers); `lib/store/database.ts` (tables) and `open.ts` (SQLCipher, key in the Keystore). The queue and tables are unit-tested against Node's built-in SQLite. Temporary ids are `tmp_<uuid>` and are replaced only as whole path segments or whole string values. A change that names an item whose create is a sync issue waits with it. Resolving an issue sends it with a new `Idempotency-Key`. Retry backoff: 30 s doubling to 15 min, or longer if the server sends `Retry-After`. Saved answers are kept 7 days and discarded when the app version changes |
@@ -976,6 +977,13 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 - **When:** after syncs while the app is open (at most once a minute), after Notifications settings are saved, and in the background task. Signing out cancels the reminders and removes this phone's push device first.
 - Exact alarms aren't requested (DESIGN has no screen for that Android setting), so Android may deliver a reminder a few minutes late.
 - The APK includes Firebase only when CI has `GOOGLE_SERVICES_JSON_BASE64` (RUNBOOK §8.4). Without it the build succeeds and the phone's reminders work; only the server's notifications don't reach the phone.
+
+### 19.6a App lock, share into PLOS and the widget
+| Feature | Design |
+|---|---|
+| App lock (FR-MOB-10, DESIGN §17.6) | `features/lock/AppLock.tsx` wraps the signed-in app. The choice is kept in the local database's `meta` (`appLock`), off by default; timing in `lib/auth/lock.ts`, the fingerprint or face check in `lib/auth/biometrics.ts` (expo-local-authentication, with Android's PIN fallback). The lock screen is its own window (a modal), so it opens above any sheet left open when the app went away; the app behind it is hidden from TalkBack. Sheets and shares wait until it's open |
+| Share into PLOS (FR-MOB-11, DESIGN §17.7) | expo-share-intent with Android's `text/*` share filter (text, links, CSV files). `ShareIntentProvider` sits at the root, so a share that opened the app waits for sign-in and the lock; `features/share/ShareHandler.tsx` opens the Capture sheet filled in, or the import at its preview with the file as route params. `app/+native-intent.tsx` sends the share's `plos://dataUrl=…` link to the start screen |
+| Widget (FR-MOB-12, DESIGN §17.8) | expo-widgets with `enableAndroid`; the layout in `lib/widget/TodayWidget.tsx` uses only Expo UI Compose components, and its colours and sizes come in its props from the design tokens. Android widgets show a snapshot (no timeline), set from the Board when the app shows it and by the background task; tapping opens `plos://board`. Signing out replaces it with "Open PLOS to sign in" |
 
 ### 19.7 Design
 DESIGN §17. Tokens are generated from `plos-app/src/app/globals.css` into `lib/theme/tokens.ts`; a unit test fails when they drift.

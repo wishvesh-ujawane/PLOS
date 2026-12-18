@@ -1,7 +1,7 @@
 import { formatMoney } from "@/lib/money";
 import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -14,7 +14,15 @@ import { space } from "~/lib/theme";
 import { useCategories, useCsvImport } from "./hooks";
 import { CLASS_LABELS, type CsvPreview, type FinanceClass } from "./schemas";
 
-const MAX_BYTES = 4 * 1024 * 1024;
+export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
+
+/** A file shared into PLOS from another app (DESIGN §17.7), already checked for size. */
+export interface SharedFile {
+  uri: string;
+  name: string;
+  mimeType: string;
+}
+
 const STEPS = ["Choose file", "Preview", "Map categories", "Confirm"] as const;
 
 function errorText(err: unknown): string {
@@ -25,9 +33,10 @@ function errorText(err: unknown): string {
 
 /**
  * The Finance Clarity CSV import (DESIGN §9.5): choose a file with Android's
- * picker, preview, map new categories, confirm. Online-only (PRD FR-MOB-06).
+ * picker (or shared from another app, DESIGN §17.7), preview, map new
+ * categories, confirm. Online-only (PRD FR-MOB-06).
  */
-export function ImportScreen() {
+export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
   const { online } = useSyncStatus();
   const flow = useCsvImport();
   const categories = useCategories();
@@ -38,6 +47,14 @@ export function ImportScreen() {
   const [done, setDone] = useState<string | null>(null);
   const busy = flow.upload.isPending || flow.map.isPending || flow.confirm.isPending;
 
+  const onUploaded = {
+    onSuccess: (p: CsvPreview) => {
+      setPreview(p);
+      setStep(1);
+    },
+    onError: (err: Error) => setError(errorText(err)),
+  };
+
   async function choose() {
     setError(null);
     const picked = await DocumentPicker.getDocumentAsync({
@@ -46,19 +63,28 @@ export function ImportScreen() {
     });
     const file = picked.canceled ? null : picked.assets[0];
     if (!file) return;
-    if (file.size !== undefined && file.size > MAX_BYTES)
+    if (file.size !== undefined && file.size > MAX_IMPORT_BYTES)
       return setError("This file is over 4 MB.");
     flow.upload.mutate(
       { uri: file.uri, name: file.name, mimeType: file.mimeType ?? "text/csv" },
-      {
-        onSuccess: (p) => {
-          setPreview(p);
-          setStep(1);
-        },
-        onError: (err) => setError(errorText(err)),
-      },
+      onUploaded,
     );
   }
+
+  // A shared file goes straight to its preview, once (DESIGN §17.7).
+  const sendShared = flow.upload.mutate;
+  const sharedSent = useRef(false);
+  useEffect(() => {
+    if (!shared || !online || sharedSent.current) return;
+    sharedSent.current = true;
+    sendShared(shared, {
+      onSuccess: (p) => {
+        setPreview(p);
+        setStep(1);
+      },
+      onError: (err) => setError(errorText(err)),
+    });
+  }, [shared, online, sendShared]);
 
   function saveMappings() {
     if (!preview) return;

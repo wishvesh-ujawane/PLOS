@@ -8,6 +8,7 @@ import { Card } from "~/components/ui/Card";
 import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { signOut, useAuthState } from "~/features/auth/use-auth";
+import { AppLockSetting } from "~/features/lock/AppLock";
 import { AppScreen } from "~/features/shell/AppScreen";
 import { SETTINGS_SECTIONS, type SettingsSectionKey } from "~/features/settings/sections";
 import { signOutWarning, syncSummary } from "~/features/sync/summary";
@@ -84,8 +85,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * Settings (DESIGN §14.13, §17.9): the web's groups, then **This phone** (Sync
- * and About; App lock arrives with M7) and the account.
+ * Settings (DESIGN §14.13, §17.9): the web's groups, then **This phone** (Sync,
+ * App lock and About) and the account.
  */ export default function SettingsScreen() {
   const state = useAuthState();
   const sync = useSyncStatus();
@@ -131,6 +132,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
           icon={RefreshCw}
           onPress={() => router.push("/settings/sync")}
         />
+        <AppLockSetting />
         <ListRow
           title="About"
           secondary={`Version ${build.versionName}`}

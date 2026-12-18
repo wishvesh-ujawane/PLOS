@@ -46,6 +46,30 @@ const config: ExpoConfig = {
       "expo-notifications",
       { icon: "./assets/android-icon-monochrome.png", defaultChannel: "reminders" },
     ],
+    // Share text, a link or a CSV file into PLOS (DESIGN §17.7). Android only.
+    ["expo-share-intent", { androidIntentFilters: ["text/*"], disableIOS: true }],
+    // The home-screen widget (DESIGN §17.8), built from Expo UI's Compose components.
+    [
+      "expo-widgets",
+      {
+        enableAndroid: true,
+        // Only iOS uses an app group; set so it isn't derived from an iOS id this app doesn't have.
+        groupIdentifier: `group.${applicationId}`,
+        widgets: [
+          {
+            name: "TodayWidget",
+            displayName: "PLOS today",
+            description: "Your One Thing and the block now and next.",
+            android: {
+              targetCellWidth: 4,
+              targetCellHeight: 2,
+              resizeMode: "horizontal",
+              initialLayout: "./lib/widget/TodayWidget.tsx",
+            },
+          },
+        ],
+      },
+    ],
   ],
   experiments: { typedRoutes: true },
   extra: {

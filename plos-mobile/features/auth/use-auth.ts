@@ -4,6 +4,7 @@ import { cancelReminders, forgetPushDevice } from "~/lib/notifications/phone";
 import { services } from "~/lib/services";
 import { keyValue } from "~/lib/store/database";
 import { appDatabase } from "~/lib/store/open";
+import { clearWidget } from "~/lib/widget/refresh";
 import { eraseSavedData } from "~/lib/sync/provider";
 
 function requireAuth(): Auth {
@@ -28,6 +29,7 @@ export async function signOut(): Promise<void> {
   // Before the session ends: the server then stops pushing to this phone, and no reminder is left behind.
   if (s) {
     await cancelReminders().catch(() => undefined);
+    clearWidget();
     await forgetPushDevice(s.api, keyValue(await appDatabase(), "meta")).catch(() => undefined);
   }
   await requireAuth().signOut();

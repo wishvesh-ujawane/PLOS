@@ -1,7 +1,7 @@
 import { formatDay, todayIst } from "@/lib/dates";
 import { router } from "expo-router";
 import { X } from "lucide-react-native";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -21,6 +21,7 @@ import { openLink } from "~/features/shell/links";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
+import { showOnWidget } from "~/lib/widget/refresh";
 import {
   ApprovalsCard,
   DayCard,
@@ -61,6 +62,10 @@ export function BoardScreen({ top }: { top: ReactNode }) {
   const today = todayIst();
   const board = useBoard(today);
   const b = board.data;
+  // The home-screen widget shows what the Board shows now (DESIGN §17.8).
+  useEffect(() => {
+    if (b) showOnWidget({ oneThing: b.dailyEntry?.oneThing ?? null, blocks: b.dayBlocks });
+  }, [b]);
 
   if (!b) {
     return (

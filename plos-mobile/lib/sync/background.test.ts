@@ -26,6 +26,7 @@ async function setup(overrides: Partial<BackgroundDeps> = {}, owner = "user-1") 
   const api = { request } as unknown as ApiClient;
   const checkForUpdate = vi.fn(async () => undefined);
   const rebuildReminders = vi.fn(async () => 0);
+  const refreshWidget = vi.fn(async () => undefined);
   const deps: BackgroundDeps = {
     signedInAs: async () => "user-1",
     appActive: () => false,
@@ -35,25 +36,28 @@ async function setup(overrides: Partial<BackgroundDeps> = {}, owner = "user-1") 
     now: () => NOW,
     uuid: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`,
     rebuildReminders,
+    refreshWidget,
     checkForUpdate,
     ...overrides,
   };
-  return { db, deps, request, checkForUpdate, rebuildReminders };
+  return { db, deps, request, checkForUpdate, rebuildReminders, refreshWidget };
 }
 
 describe("background work (ARCHITECTURE §19.5, §19.6)", () => {
-  it("sends waiting changes, records the sync, rebuilds reminders, then checks for an update", async () => {
+  it("sends waiting changes, records the sync, rebuilds reminders and the widget, then checks for an update", async () => {
     const t = await setup();
     expect(await runBackgroundWork(t.deps)).toBe("done");
     expect(t.request).toHaveBeenCalledTimes(1);
     expect(await outboxStore(t.db).list()).toEqual([]);
     expect(await keyValue(t.db, "meta").get(LAST_SYNCED_KEY)).toBe(NOW.toISOString());
     expect(t.rebuildReminders).toHaveBeenCalledTimes(1);
+    expect(t.refreshWidget).toHaveBeenCalledTimes(1);
     expect(t.checkForUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it("still checks for an update when the reminders can't be rebuilt", async () => {
-    const t = await setup({ rebuildReminders: async () => Promise.reject(new Error("offline")) });
+  it("still checks for an update when reminders or the widget can't be refreshed", async () => {
+    const fail = async () => Promise.reject(new Error("offline"));
+    const t = await setup({ rebuildReminders: fail, refreshWidget: fail });
     expect(await runBackgroundWork(t.deps)).toBe("done");
     expect(t.checkForUpdate).toHaveBeenCalledTimes(1);
   });
