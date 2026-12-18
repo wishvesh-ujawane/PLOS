@@ -18,10 +18,15 @@ const projectOrigin = path.join(projectRoot, "package.json");
 const isPackage = (name) =>
   !name.startsWith(".") && !name.startsWith("@/") && !path.isAbsolute(name);
 
+// The shared pillar list names its icons from lucide-react; the same icons, by
+// the same names, come from lucide-react-native here (ARCHITECTURE §19.3).
+const ALIASES = { "lucide-react": "lucide-react-native" };
+
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   const fromShared = context.originModulePath.startsWith(sharedRoot + path.sep);
   const origin = fromShared && isPackage(moduleName) ? projectOrigin : context.originModulePath;
-  return context.resolveRequest({ ...context, originModulePath: origin }, moduleName, platform);
+  const name = ALIASES[moduleName] ?? moduleName;
+  return context.resolveRequest({ ...context, originModulePath: origin }, name, platform);
 };
 
 module.exports = config;

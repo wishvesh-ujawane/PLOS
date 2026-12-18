@@ -1,17 +1,11 @@
-import { Card } from "~/components/ui/Card";
-import { EmptyState } from "~/components/ui/EmptyState";
+import { TasksScreen } from "~/features/tasks/TasksScreen";
 import { AppScreen } from "~/features/shell/AppScreen";
 
-/** Today's tasks (DESIGN §14.3). Arrives with the daily loop (docs/MOBILE-APP-PLAN.md M3). */
-export default function TasksScreen() {
+/** Tasks (`/tasks`, DESIGN §14.3): the Today tab, as on the web. */
+export default function Tasks() {
   return (
     <AppScreen title="Tasks">
-      <Card>
-        <EmptyState
-          title="Tasks come to the app in the next version."
-          explanation="Anything you capture now waits in the Inbox."
-        />
-      </Card>
+      <TasksScreen />
     </AppScreen>
   );
 }

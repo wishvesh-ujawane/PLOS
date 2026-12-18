@@ -78,3 +78,21 @@ export const ThemeContext = createContext<Theme>(themeNamed("dark"));
 export function useTheme(): Theme {
   return useContext(ThemeContext);
 }
+
+const PILLAR_COLOURS = {
+  HEALTH: "pillarHealth",
+  FINANCE: "pillarFinance",
+  CAREER: "pillarCareer",
+  BUSINESS: "pillarBusiness",
+  RELATIONSHIPS: "pillarRelationships",
+  LEARNING: "pillarLearning",
+  MIND: "pillarMind",
+  HOME: "pillarHome",
+} as const satisfies Record<string, keyof Palette>;
+
+export type PillarColourKey = keyof typeof PILLAR_COLOURS;
+
+/** A pillar's marker colour (DESIGN §3.3): markers only, never the only signal. */
+export function pillarColour(colors: Palette, key: PillarColourKey): string {
+  return colors[PILLAR_COLOURS[key]];
+}

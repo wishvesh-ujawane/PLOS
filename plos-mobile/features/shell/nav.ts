@@ -45,7 +45,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
   {
     label: "Do",
     items: [
-      { label: "Tasks", icon: SquareCheck },
+      { label: "Tasks", icon: SquareCheck, route: "/tasks" },
       { label: "Planning", icon: CalendarDays },
       { label: "Projects", icon: FolderKanban },
       { label: "Habits", icon: Repeat },
