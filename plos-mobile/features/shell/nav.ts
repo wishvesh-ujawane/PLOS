@@ -73,7 +73,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
   {
     label: "AI",
     items: [
-      { label: "Chat", icon: MessageSquare },
+      { label: "Chat", icon: MessageSquare, route: "/chat" },
       { label: "Approvals", icon: CheckCheck, route: "/approvals" },
     ],
   },

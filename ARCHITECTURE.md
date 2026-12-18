@@ -940,7 +940,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Breaking changes | The internal API changes expand → contract. `MIN_ANDROID_VERSION_CODE` is raised in the same change that removes something an older app needs, never before a newer APK has been released |
 | Errors | `401` → erase the token and show sign-in (saved data and waiting changes are kept until the same account signs in again). `426` → "Update required". An answer that isn't an API envelope (a hosting error page such as a paused deployment, or a Wi-Fi login page) → "PLOS isn't answering right now", retried like a network error. Others → the same handling as the web (API §5, §13.3) |
 | Uploads | Files (the Finance Clarity CSV) go as `multipart/form-data` through the same client (its `form` option), picked with expo-document-picker |
-| Streaming | Chat uses the same server-sent events endpoint |
+| Streaming | Chat uses the same server-sent events endpoint, read as it arrives with `expo/fetch` (part of Expo; React Native's own fetch can't stream) through the client's `stream` method; events are parsed by `lib/api/sse.ts` |
 
 ### 19.5 Saved copy and waiting changes
 | Part | Design |

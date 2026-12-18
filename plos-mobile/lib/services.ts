@@ -1,3 +1,4 @@
+import { fetch as expoFetch } from "expo/fetch";
 import { createApiClient, type ApiClient } from "~/lib/api/client";
 import { keystoreSessionStore } from "~/lib/auth/keystore";
 import { createAuth, type Auth } from "~/lib/auth/session";
@@ -20,6 +21,8 @@ function createServices(): Services | null {
       versionCode: build.versionCode,
       getToken: () => auth.token(),
       fetch,
+      // Expo's fetch reads a response as it arrives; React Native's own can't (chat replies).
+      streamFetch: expoFetch,
       onSessionEnded: () => auth.sessionEnded(),
       onUpgradeRequired: () => upgradeRequired.set(),
     });

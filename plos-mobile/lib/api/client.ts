@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ERROR_STATUS, type ErrorCode } from "@/lib/errors";
 import { CLIENT_HEADER } from "@/lib/mobile-client";
+import { parseSse, type SseEvent } from "./sse";
 
 /**
  * The only code that talks to the PLOS API (ARCHITECTURE §19.4, API §3, §8.4).
@@ -107,6 +108,8 @@ export interface ApiClientConfig {
   /** The session token from the Keystore, or `null` when signed out. */
   getToken: () => Promise<string | null>;
   fetch: typeof fetch;
+  /** A fetch that can read a response as it arrives (expo/fetch), for chat replies. */
+  streamFetch?: typeof fetch;
   /** The server no longer accepts the session that was sent. */
   onSessionEnded?: () => void;
   /** The server no longer serves this app version (`426`). */
@@ -115,6 +118,15 @@ export interface ApiClientConfig {
 
 export interface ApiClient {
   request<T>(path: string, options: RequestOptions<T>): Promise<ApiResult<T>>;
+  /**
+   * A streamed reply (`text/event-stream`, API §7.15): each event as it arrives.
+   * Errors before the stream starts are ApiErrors, as for `request`.
+   */
+  stream(
+    path: string,
+    options: { body?: unknown; signal?: AbortSignal },
+    onEvent: (event: SseEvent) => void,
+  ): Promise<void>;
 }
 
 function isErrorCode(code: string): code is ErrorCode {
@@ -125,6 +137,31 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
   const base = new URL(config.baseUrl);
   if (base.protocol !== "https:") throw new Error("The API address must use https.");
   const origin = base.origin;
+
+  async function headersFor(extra: Record<string, string>) {
+    const token = await config.getToken();
+    const headers: Record<string, string> = {
+      [CLIENT_HEADER]: `android/${config.versionCode}`,
+      ...extra,
+    };
+    if (token) headers.authorization = `Bearer ${token}`;
+    return { headers, token };
+  }
+
+  /** The error a non-OK answer carries, after telling the app about an ended session or a too-old app. */
+  async function failure(res: Response, token: string | null): Promise<ApiError> {
+    const parsed = envelopeSchema.safeParse(await res.json().catch(() => null));
+    if (!parsed.success || parsed.data.ok) {
+      return new ApiError("SERVER_UNAVAILABLE", CLIENT_MESSAGES.SERVER_UNAVAILABLE, res.status);
+    }
+    const { code, message, fields, requestId } = parsed.data.error;
+    if (res.status === 401 && token) config.onSessionEnded?.();
+    if (res.status === 426) config.onUpgradeRequired?.();
+    return new ApiError(isErrorCode(code) ? code : "INTERNAL", message, res.status, {
+      fields,
+      requestId,
+    });
+  }
 
   return {
     async request<T>(path: string, options: RequestOptions<T>): Promise<ApiResult<T>> {
@@ -182,6 +219,40 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
       }
       return { data: data.data, meta: envelope.meta };
+    },
+
+    async stream(path, options, onEvent) {
+      if (!path.startsWith("/api/")) throw new Error("API paths start with /api/.");
+      const { headers, token } = await headersFor({
+        accept: "text/event-stream",
+        "content-type": "application/json",
+      });
+      let res: Response;
+      try {
+        res = await (config.streamFetch ?? config.fetch)(`${origin}${path}`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(options.body ?? {}),
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+      } catch (cause) {
+        if (options.signal?.aborted) throw cause;
+        throw new ApiError("NETWORK", CLIENT_MESSAGES.NETWORK, 0);
+      }
+      if (!res.ok || !res.body) throw await failure(res, token);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parsed = parseSse(buffer);
+        buffer = parsed.rest;
+        parsed.events.forEach(onEvent);
+      }
+      const last = parseSse(`${buffer}\n\n`);
+      last.events.forEach(onEvent);
     },
   };
 }

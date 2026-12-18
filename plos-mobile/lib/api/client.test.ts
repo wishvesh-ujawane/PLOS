@@ -231,3 +231,48 @@ describe("isRetryable (API §13.3)", () => {
     expect(isRetryable(new Error("other"))).toBe(false);
   });
 });
+
+describe("streamed replies (API §7.15)", () => {
+  function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
+    const encoder = new TextEncoder();
+    return new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+  }
+
+  it("calls back for each event as it arrives, even split across chunks", async () => {
+    const body = streamOf([
+      'event: message\ndata: {"userMessageId":"u1","assistantMessageId":"a1"}\n\nevent: tok',
+      'en\ndata: {"text":"Hel"}\n\nevent: token\ndata: {"text":"lo"}\n\n',
+      'event: done\ndata: {"finishReason":"stop"}',
+    ]);
+    const streamFetch = vi.fn<typeof fetch>(async () => new Response(body, { status: 200 }));
+    const { client } = clientWith(async () => respond(500, {}), { streamFetch });
+    const events: string[] = [];
+    await client.stream("/api/chat/sessions/s1/messages", { body: { content: "Hi" } }, (e) =>
+      events.push(`${e.event}:${JSON.stringify(e.data)}`),
+    );
+    expect(events).toEqual([
+      'message:{"userMessageId":"u1","assistantMessageId":"a1"}',
+      'token:{"text":"Hel"}',
+      'token:{"text":"lo"}',
+      'done:{"finishReason":"stop"}',
+    ]);
+    const [, init] = streamFetch.mock.calls[0] ?? [];
+    expect((init?.headers as Record<string, string>).accept).toBe("text/event-stream");
+  });
+
+  it("throws the server's error when the reply can't start", async () => {
+    const streamFetch = vi.fn<typeof fetch>(async () =>
+      respond(429, { ok: false, error: { code: "RATE_LIMITED", message: "Too many messages." } }),
+    );
+    const { client } = clientWith(async () => respond(500, {}), { streamFetch });
+    const error = await failure(
+      client.stream("/api/chat/sessions/s1/messages", {}, () => undefined),
+    );
+    expect([error.code, error.message]).toEqual(["RATE_LIMITED", "Too many messages."]);
+  });
+});

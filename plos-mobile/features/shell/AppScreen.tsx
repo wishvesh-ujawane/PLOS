@@ -17,9 +17,12 @@ import { pageBanner } from "./banner";
 export function AppScreen({
   title,
   detail = false,
+  scroll = true,
   children,
 }: {
   title: string;
+  /** Off for screens that lay themselves out (Chat: the list and the composer). */
+  scroll?: boolean;
   /** Shows the back arrow (DESIGN §7.3). */
   detail?: boolean;
   children: ReactNode;
@@ -52,9 +55,13 @@ export function AppScreen({
           }
         />
       ) : null}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <View style={styles.column}>{children}</View>
-      </ScrollView>
+      {scroll ? (
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+          <View style={styles.column}>{children}</View>
+        </ScrollView>
+      ) : (
+        <View style={styles.fill}>{children}</View>
+      )}
     </SafeAreaView>
   );
 }
@@ -63,4 +70,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: space[4] },
   column: { gap: space[5] },
+  fill: { flex: 1 },
 });
