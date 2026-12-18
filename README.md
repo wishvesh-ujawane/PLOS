@@ -9,6 +9,7 @@ PLOS is a personal productivity & life-management web app: time-blocked daily pl
 - **Production:** deployed on Vercel (auto-deploys from `main`)
 - **Repo:** https://github.com/wishvesh-ujawane/PLOS
 - **App code:** [plos-app/](plos-app/)
+- **Playbook:** [docs/playbook/](docs/playbook/README.md) records the prompts, activities and decisions behind the v2 web app, and how to rebuild it with Claude
 
 ---
 
