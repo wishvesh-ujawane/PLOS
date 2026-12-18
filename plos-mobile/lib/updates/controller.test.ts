@@ -100,6 +100,34 @@ describe("in-app update (PRD FR-MOB-09, DESIGN §17.5)", () => {
     expect(t.effects.latest).toHaveBeenCalledTimes(2);
   });
 
+  it("still offers the build after the app is reopened before the next check is due", async () => {
+    const t = await setup(async () => release(12));
+    await t.controller.checkIfDue();
+    const reopened = createUpdateController({
+      effects: t.effects,
+      meta: t.meta,
+      installed: 11,
+      now: () => NOW,
+    });
+    await reopened.checkIfDue();
+    expect(t.effects.latest).toHaveBeenCalledTimes(1);
+    expect(reopened.getState()).toMatchObject({
+      checked: "available",
+      offer: { kind: "available" },
+      newest: { versionCode: 12 },
+    });
+
+    // Once that build is installed, the saved answer offers nothing.
+    const updated = createUpdateController({
+      effects: t.effects,
+      meta: t.meta,
+      installed: 12,
+      now: () => NOW,
+    });
+    await updated.checkIfDue();
+    expect(updated.getState()).toMatchObject({ checked: "upToDate", offer: { kind: "none" } });
+  });
+
   it("says up to date, or that it couldn't check", async () => {
     const current = await setup(async () => release(11));
     await current.controller.checkNow();

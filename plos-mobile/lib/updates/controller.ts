@@ -1,4 +1,4 @@
-import type { LatestRelease } from "@/lib/validations/app-update";
+import { latestReleaseSchema, type LatestRelease } from "@/lib/validations/app-update";
 import type { KeyValue } from "~/lib/store/database";
 import {
   offerFor,
@@ -60,6 +60,8 @@ export interface UpdateController {
 
 export const LAST_CHECKED_KEY = "update.lastCheckedAt";
 export const DISMISSED_KEY = "update.dismissedVersion";
+/** The last answer, so a later opening (or the background check) still knows what to offer. */
+export const LATEST_KEY = "update.latest";
 
 export function createUpdateController<F>(deps: {
   effects: UpdateEffects<F>;
@@ -87,18 +89,35 @@ export function createUpdateController<F>(deps: {
     return Number.isInteger(saved) && saved > 0 ? saved : null;
   }
 
+  async function apply(latest: LatestRelease): Promise<void> {
+    const newest = latest.status === "OK" && latest.versionCode > deps.installed ? latest : null;
+    set({
+      offer: offerFor(latest, deps.installed, await dismissed()),
+      newest,
+      checked: latest.status === "UNKNOWN" ? "unknown" : newest ? "available" : "upToDate",
+    });
+  }
+
+  /** The saved answer, if it's still readable; a changed shape is simply ignored. */
+  async function saved(): Promise<LatestRelease | null> {
+    const raw = await deps.meta.get(LATEST_KEY);
+    if (!raw) return null;
+    try {
+      const parsed = latestReleaseSchema.safeParse(JSON.parse(raw));
+      return parsed.success ? parsed.data : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function check(): Promise<void> {
     if (state.checking) return;
     set({ checking: true });
     try {
       const latest = await deps.effects.latest();
       await deps.meta.set(LAST_CHECKED_KEY, deps.now().toISOString());
-      const newest = latest.status === "OK" && latest.versionCode > deps.installed ? latest : null;
-      set({
-        offer: offerFor(latest, deps.installed, await dismissed()),
-        newest,
-        checked: latest.status === "UNKNOWN" ? "unknown" : newest ? "available" : "upToDate",
-      });
+      await deps.meta.set(LATEST_KEY, JSON.stringify(latest));
+      await apply(latest);
     } catch {
       // Offline or PLOS isn't answering: nothing to offer; About says it couldn't check.
       set({ checked: "unknown" });
@@ -118,7 +137,9 @@ export function createUpdateController<F>(deps: {
     },
 
     async checkIfDue() {
-      if (shouldCheck(await deps.meta.get(LAST_CHECKED_KEY), deps.now())) await check();
+      if (shouldCheck(await deps.meta.get(LAST_CHECKED_KEY), deps.now())) return check();
+      const latest = await saved();
+      if (latest) await apply(latest);
     },
 
     checkNow: check,
