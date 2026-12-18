@@ -84,10 +84,25 @@ test.describe("Design system page @mobile", () => {
     await page.keyboard.press("Enter");
     const menu = page.getByRole("menu");
     await expect(menu).toBeVisible();
-    // Opening with Enter focuses the first item; ArrowDown pressed before that is swallowed by the trigger.
-    await expect(menu.getByRole("menuitem", { name: "Move up" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(menu.getByRole("menuitem", { name: "Move down" })).toBeFocused();
+    const moveUp = menu.getByRole("menuitem", { name: "Move up" });
+    const moveDown = menu.getByRole("menuitem", { name: "Move down" });
+
+    // Radix focuses the first item only while it believes the keyboard is in use, and
+    // any pointer event (the touch-emulated Pixel 7 profile sends them) clears that.
+    // Then focus stays on the menu itself, and the first ArrowDown reaches the first
+    // item. Either start is correct keyboard behaviour; both must reach the items.
+    const focusedIn = (locator: typeof menu) =>
+      locator.evaluate((el) => el.contains(document.activeElement));
+    await expect.poll(() => focusedIn(menu)).toBe(true);
+    for (let presses = 0; presses < 2; presses++) {
+      if (await moveDown.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("ArrowDown");
+      // Each press lands on an item; wait for it before deciding whether to press again.
+      await expect
+        .poll(async () => (await focusedIn(moveUp)) || (await focusedIn(moveDown)))
+        .toBe(true);
+    }
+    await expect(moveDown).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await expect(trigger).toBeFocused();
