@@ -21,7 +21,7 @@ import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-clie
 import { OWNER_KEY } from "./background";
 import { registerBackgroundWork } from "./background-task";
 import { isOnline } from "./network";
-import { changeFor, type QueueAction } from "./registry";
+import { changeFor, isDocumentAction, type QueueAction } from "./registry";
 import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
 import { createAcceptedTracker, createWaitingList, type WaitingList } from "./waiting";
 
@@ -84,6 +84,10 @@ export function useSyncActions() {
       },
       discard: async (id: number) => {
         await engine.discard(id);
+        await runner.kick();
+      },
+      keepMine: async (id: number) => {
+        await engine.keepMine(id);
         await runner.kick();
       },
     }),
@@ -155,6 +159,13 @@ export function SignedInProviders({
       now: () => new Date(),
       uuid: randomUUID,
       onDropped: (change) => onDropped(change.label),
+      documents: {
+        isDocument: isDocumentAction,
+        versions: {
+          get: (path) => meta.get(`doc:${path}`),
+          set: (path, version) => meta.set(`doc:${path}`, version),
+        },
+      },
     });
     const runner = createSyncRunner({
       engine,

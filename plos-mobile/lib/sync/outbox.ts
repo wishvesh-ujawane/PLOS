@@ -91,6 +91,26 @@ export interface SyncEngineDeps {
    * quietly; otherwise it becomes a conflict issue.
    */
   alreadyApplied?: (change: QueuedChange, api: ApiClient) => Promise<boolean>;
+  /** Autosaved documents (daily check-in, journal): see `DocumentRules`. */
+  documents?: DocumentRules;
+}
+
+/**
+ * Autosaved documents are saved with `expectedUpdatedAt` (API §3.5). The phone's
+ * saves of one document follow each other, so each is sent against the version
+ * the phone's previous save produced (or a newer one it has read). An unsent
+ * save is replaced by the next one rather than queued behind it. After a `409`
+ * the document is read again: if it already holds the change, the change is
+ * dropped; otherwise it's a conflict, and "Keep mine" re-sends it against the
+ * version just read (ARCHITECTURE §19.5).
+ */
+export interface DocumentRules {
+  isDocument(action: string): boolean;
+  /** The last version this phone saved, by path. */
+  versions: {
+    get(path: string): Promise<string | null>;
+    set(path: string, version: string): Promise<void>;
+  };
 }
 
 export interface SyncEngine {
@@ -102,6 +122,11 @@ export interface SyncEngine {
   retryIssue(id: number, body?: unknown): Promise<void>;
   /** Removes a change for good (Discard / Keep the server's). */
   discard(id: number): Promise<void>;
+  /**
+   * Keep mine: sends a conflicting change again. A document save is re-based on
+   * the version the server has now; anything else is sent as it is.
+   */
+  keepMine(id: number): Promise<void>;
   /**
    * Every change not yet accepted, oldest first, naming items by their real id
    * once the server has created them. Screens lay these over saved answers.
@@ -125,6 +150,38 @@ function createdIdOf(data: unknown): string | null {
   return typeof data.id === "string" ? data.id : null;
 }
 
+function updatedAtOf(data: unknown): string | null {
+  if (data === null || typeof data !== "object" || !("updatedAt" in data)) return null;
+  return typeof data.updatedAt === "string" ? data.updatedAt : null;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? // A non-array object: its keys are strings.
+      (value as Record<string, unknown>)
+    : null;
+}
+
+/** The body with `expectedUpdatedAt` set to the newer of its own and `known` (ISO times sort as text). */
+function withVersion(body: unknown, known: string | null): unknown {
+  const record = asRecord(body);
+  if (!record || !known) return body;
+  const own = typeof record.expectedUpdatedAt === "string" ? record.expectedUpdatedAt : null;
+  return { ...record, expectedUpdatedAt: own && own > known ? own : known };
+}
+
+/** Whether the saved document already has every field this change sets. */
+function documentHolds(body: unknown, saved: unknown): boolean {
+  const change = asRecord(body);
+  const current = asRecord(saved);
+  if (!change || !current) return false;
+  return Object.entries(change).every(
+    ([key, value]) =>
+      key === "expectedUpdatedAt" ||
+      JSON.stringify(current[key] ?? null) === JSON.stringify(value ?? null),
+  );
+}
+
 function issueFrom(error: ApiError): SyncIssue {
   const kind = error.status === 409 ? "conflict" : error.status === 422 ? "invalid" : "refused";
   return { kind, message: error.message, ...(error.fields ? { fields: error.fields } : {}) };
@@ -132,6 +189,14 @@ function issueFrom(error: ApiError): SyncIssue {
 
 export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let running: Promise<FlushResult> | null = null;
+  /** The change being sent right now; it's never replaced mid-send. */
+  let sendingId: number | null = null;
+  const isDocument = (change: Pick<QueuedChange, "action">) =>
+    deps.documents?.isDocument(change.action) ?? false;
+
+  async function readDocument(path: string): Promise<unknown> {
+    return (await deps.api().request(path, { schema: anyJson })).data;
+  }
 
   async function run(): Promise<FlushResult> {
     const ids = await deps.store.idMap();
@@ -165,6 +230,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       }
 
       const request = withRealIds(change.path, change.body, ids);
+      if (isDocument(change) && deps.documents) {
+        request.body = withVersion(request.body, await deps.documents.versions.get(request.path));
+      }
+      sendingId = change.id;
       try {
         const { data } = await deps.api().request(request.path, {
           method: change.method,
@@ -172,6 +241,10 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           schema: anyJson,
           idempotencyKey: change.idempotencyKey,
         });
+        const version = updatedAtOf(data);
+        if (isDocument(change) && deps.documents && version) {
+          await deps.documents.versions.set(request.path, version);
+        }
         if (change.createsId) {
           const realId = createdIdOf(data);
           if (realId) {
@@ -198,7 +271,16 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           deps.onDropped?.(change, "deleted");
           continue;
         }
-        if (error.status === 409 && deps.alreadyApplied) {
+        if (error.status === 409 && isDocument(change)) {
+          // If it can't be read now, it's treated as a conflict: nothing is dropped unchecked.
+          const saved = await readDocument(request.path).catch(() => null);
+          if (documentHolds(request.body, saved)) {
+            const version = updatedAtOf(saved);
+            if (version && deps.documents) await deps.documents.versions.set(request.path, version);
+            await deps.store.remove(change.id);
+            continue;
+          }
+        } else if (error.status === 409 && deps.alreadyApplied) {
           if (await deps.alreadyApplied(change, deps.api())) {
             await deps.store.remove(change.id);
             continue;
@@ -206,6 +288,8 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
         }
         await deps.store.update(change.id, { issue: issueFrom(error) });
         if (change.createsId) held.add(change.createsId);
+      } finally {
+        sendingId = null;
       }
     }
     return { status: "done" };
@@ -213,6 +297,16 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
   const engine: SyncEngine = {
     async enqueue(change) {
+      if (isDocument(change)) {
+        // The newest save of a document replaces one that hasn't been tried yet.
+        const unsent = (await deps.store.list())
+          .filter((c) => c.action === change.action && c.path === change.path)
+          .at(-1);
+        if (unsent && unsent.attempts === 0 && !unsent.issue && unsent.id !== sendingId) {
+          await deps.store.update(unsent.id, { body: change.body });
+          return { ...unsent, body: change.body };
+        }
+      }
       return deps.store.add({
         ...change,
         idempotencyKey: deps.uuid(),
@@ -241,6 +335,19 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
     async discard(id) {
       await deps.store.remove(id);
+    },
+
+    async keepMine(id) {
+      const change = (await deps.store.list()).find((c) => c.id === id);
+      if (!change) return;
+      if (!isDocument(change)) return engine.retryIssue(id);
+      const ids = await deps.store.idMap();
+      const { path } = withRealIds(change.path, null, ids);
+      const current = updatedAtOf(await readDocument(path));
+      const rest = Object.fromEntries(
+        Object.entries(asRecord(change.body) ?? {}).filter(([key]) => key !== "expectedUpdatedAt"),
+      );
+      await engine.retryIssue(id, current ? { ...rest, expectedUpdatedAt: current } : rest);
     },
 
     async waiting() {

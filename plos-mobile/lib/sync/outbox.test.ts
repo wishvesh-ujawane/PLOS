@@ -317,6 +317,90 @@ describe("changes the server refuses (PRD FR-MOB-05)", () => {
   });
 });
 
+describe("autosaved documents (API §3.5)", () => {
+  const saveEntry = queueAction<{ date: string; did: string; expectedUpdatedAt?: string }>(
+    "test.entry",
+    {
+      document: true,
+      build: ({ date, ...body }) => ({
+        method: "PUT",
+        path: `/api/daily-entries/${date}`,
+        body,
+        label: `Daily check-in for ${date}`,
+      }),
+    },
+  );
+  const conflict = () => new ApiError("CONFLICT", "This changed elsewhere. Reload", 409);
+
+  async function documentSetup(answer: (sent: Sent) => unknown) {
+    const t = await setup(answer);
+    const versions = new Map<string, string>();
+    const engine = createSyncEngine({
+      ...t.deps,
+      documents: {
+        isDocument: (action) => action === "test.entry",
+        versions: {
+          get: async (path) => versions.get(path) ?? null,
+          set: async (path, version) => void versions.set(path, version),
+        },
+      },
+    });
+    return { ...t, engine, versions };
+  }
+
+  it("replaces an unsent save, then sends each save against the phone's last version", async () => {
+    let version = 1;
+    const t = await documentSetup((sent) =>
+      sent.method === "PUT" ? { updatedAt: `2026-12-18T10:00:0${++version}.000Z` } : {},
+    );
+    const day = "2026-12-18";
+    await queue(t, saveEntry, {
+      date: day,
+      did: "A",
+      expectedUpdatedAt: "2026-12-18T10:00:01.000Z",
+    });
+    await queue(t, saveEntry, {
+      date: day,
+      did: "AB",
+      expectedUpdatedAt: "2026-12-18T10:00:01.000Z",
+    });
+    expect(await t.store.list()).toHaveLength(1);
+
+    await t.engine.flush();
+    await queue(t, saveEntry, {
+      date: day,
+      did: "ABC",
+      expectedUpdatedAt: "2026-12-18T10:00:01.000Z",
+    });
+    await t.engine.flush();
+    expect(t.sent.map((s) => s.body)).toEqual([
+      { did: "AB", expectedUpdatedAt: "2026-12-18T10:00:01.000Z" },
+      { did: "ABC", expectedUpdatedAt: "2026-12-18T10:00:02.000Z" },
+    ]);
+  });
+
+  it("drops a save the server already holds, and keeps a real conflict for Keep mine", async () => {
+    const server = { did: "Same", updatedAt: "2026-12-18T11:00:00.000Z" };
+    const t = await documentSetup((sent) => (sent.method === "PUT" ? conflict() : server));
+    await queue(t, saveEntry, { date: "2026-12-18", did: "Same", expectedUpdatedAt: "old" });
+    await t.engine.flush();
+    expect(await t.store.list()).toEqual([]);
+
+    await queue(t, saveEntry, { date: "2026-12-18", did: "Mine", expectedUpdatedAt: "old" });
+    await t.engine.flush();
+    const [issue] = await t.store.list();
+    expect(issue?.issue?.kind).toBe("conflict");
+
+    await t.engine.keepMine(issue!.id);
+    const [again] = await t.store.list();
+    expect(again).toMatchObject({
+      issue: null,
+      body: { did: "Mine", expectedUpdatedAt: "2026-12-18T11:00:00.000Z" },
+    });
+    expect(again?.idempotencyKey).not.toBe(issue?.idempotencyKey);
+  });
+});
+
 describe("temporary ids", () => {
   const temp = "tmp_00000000-0000-4000-8000-000000000001";
 

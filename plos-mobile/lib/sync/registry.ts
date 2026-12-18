@@ -22,18 +22,35 @@ export interface QueueAction<I> {
   build(input: I, createdId: string | null): QueueRequest;
   /** Whether this action creates an item (and so gets a temporary id). */
   readonly creates: boolean;
+  /** An autosaved document save (`DocumentRules` in outbox.ts). */
+  readonly document: boolean;
 }
 
-const names = new Set<string>();
+const actions = new Map<string, QueueAction<never>>();
 
 export function queueAction<I>(
   name: string,
-  options: { creates?: boolean; build: (input: I, createdId: string | null) => QueueRequest },
+  options: {
+    creates?: boolean;
+    document?: boolean;
+    build: (input: I, createdId: string | null) => QueueRequest;
+  },
 ): QueueAction<I> {
   // Each name means one request shape; a duplicate would make two actions indistinguishable.
-  if (names.has(name)) throw new Error(`Offline action declared twice: ${name}`);
-  names.add(name);
-  return { name, creates: options.creates ?? false, build: options.build };
+  if (actions.has(name)) throw new Error(`Offline action declared twice: ${name}`);
+  const action: QueueAction<I> = {
+    name,
+    creates: options.creates ?? false,
+    document: options.document ?? false,
+    build: options.build,
+  };
+  actions.set(name, action);
+  return action;
+}
+
+/** Whether a queued change is an autosaved document save. */
+export function isDocumentAction(name: string): boolean {
+  return actions.get(name)?.document ?? false;
 }
 
 /** The change to queue for `action` with `input`, and the temporary id of what it creates. */

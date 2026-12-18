@@ -31,13 +31,13 @@ function confirmDiscard(label: string): Promise<boolean> {
 
 /**
  * Sync issues (DESIGN §17.2): each change the server didn't accept, why, and
- * what to do. "Keep the server's" drops the change and refreshes saved data.
- * "Keep mine" re-sends against the newer version; it arrives with the first
- * autosaved document (journal, daily check-in) in M3.
+ * what to do (PRD FR-MOB-05). "Keep mine" sends it again, against the newer
+ * version for an autosaved document; "Keep the server's" drops it and refreshes
+ * saved data; "Discard" drops it after a confirmation.
  */
 export function SyncIssues() {
   const { colors } = useTheme();
-  const { issues, discard } = useSyncActions();
+  const { issues, discard, keepMine } = useSyncActions();
   const { issues: count } = useSyncStatus();
   const queryClient = useQueryClient();
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -54,13 +54,14 @@ export function SyncIssues() {
   // Reads again whenever the number of issues changes (one resolved, one added).
   useEffect(read, [read, count]);
 
-  const resolve = async (issue: IssueSummary, keepServer: boolean) => {
-    if (!keepServer && !(await confirmDiscard(issue.label))) return;
+  const resolve = async (issue: IssueSummary, choice: "mine" | "server" | "discard") => {
+    if (choice === "discard" && !(await confirmDiscard(issue.label))) return;
     setBusyId(issue.id);
     setActionFailed(false);
     try {
-      await discard(issue.id);
-      if (keepServer) await queryClient.invalidateQueries();
+      if (choice === "mine") await keepMine(issue.id);
+      else await discard(issue.id);
+      if (choice === "server") await queryClient.invalidateQueries();
       read();
     } catch {
       setActionFailed(true);
@@ -117,19 +118,27 @@ export function SyncIssues() {
           </AppText>
           <View style={styles.actions}>
             {issue.issue.kind === "conflict" ? (
-              <Button
-                label="Keep the server's"
-                variant="ghost"
-                disabled={busyId !== null}
-                onPress={() => void resolve(issue, true)}
-              />
+              <>
+                <Button
+                  label="Keep mine"
+                  variant="secondary"
+                  disabled={busyId !== null}
+                  onPress={() => void resolve(issue, "mine")}
+                />
+                <Button
+                  label="Keep the server's"
+                  variant="ghost"
+                  disabled={busyId !== null}
+                  onPress={() => void resolve(issue, "server")}
+                />
+              </>
             ) : null}
             <Button
               label="Discard"
               variant="destructive-ghost"
               loading={busyId === issue.id}
               disabled={busyId !== null && busyId !== issue.id}
-              onPress={() => void resolve(issue, false)}
+              onPress={() => void resolve(issue, "discard")}
             />
           </View>
         </View>
