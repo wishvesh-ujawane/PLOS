@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor } from "~/lib/sync/registry";
-import { checkHabitForm, formFromHabit, parseTime } from "./form";
+import { parseTime } from "~/features/shell/time";
+import { checkHabitForm, formFromHabit } from "./form";
 import { setHabitDone, waitingTicks } from "./schemas";
 
 const tick = (id: string, date: string, done: boolean, n: number): QueuedChange => ({

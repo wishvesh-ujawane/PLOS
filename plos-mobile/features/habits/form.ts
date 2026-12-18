@@ -1,5 +1,6 @@
 import { habitCreateSchema, type HabitCreateInput } from "@/lib/validations/habit";
 import type { RitualType, WorkMode } from "@/lib/habits";
+import { parseTime, timeText } from "~/features/shell/time";
 import type { Habit } from "./schemas";
 
 /** The habit form (the web's HabitFormDialog, DESIGN §14.3 habit form). Pure. */
@@ -16,27 +17,15 @@ export interface HabitFormValues {
 }
 
 export function formFromHabit(habit: Habit | null): HabitFormValues {
-  const t = habit?.timeMin;
   return {
     title: habit?.title ?? "",
     description: habit?.description ?? "",
     pillarId: habit?.pillarId ?? "",
     daysOfWeek: habit?.daysOfWeek ?? [],
-    time:
-      t === null || t === undefined
-        ? ""
-        : `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`,
+    time: timeText(habit?.timeMin),
     workModes: habit?.workModes ?? [],
     ritualType: habit?.ritualType ?? "",
   };
-}
-
-/** "7:30" → 450 minutes from midnight; null when empty; NaN when it isn't a time. */
-export function parseTime(text: string): number | null {
-  const value = text.trim();
-  if (!value) return null;
-  const match = /^([01]?\d|2[0-3])[:.]([0-5]\d)$/.exec(value);
-  return match ? Number(match[1]) * 60 + Number(match[2]) : Number.NaN;
 }
 
 export type HabitFormResult =
