@@ -7,6 +7,9 @@ name: Android app
 # builds the signed APK and publishes it as a GitHub release (§19.8).
 
 on:
+  # Actions → Android app → Run workflow on `stage`: builds the APK again without a
+  # commit, e.g. after fixing a secret (RUNBOOK §8.2).
+  workflow_dispatch:
   push:
     branches: [stage, main]
     paths:
@@ -62,7 +65,7 @@ jobs:
   release-config:
     name: Is the APK build set up?
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/stage'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/stage'
     outputs:
       ready: ${{ steps.config.outputs.ready }}
     steps:

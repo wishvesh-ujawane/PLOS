@@ -502,7 +502,7 @@ Android replaces an installed app only with a version signed by the **same key**
 1. Save `plos-release.keystore` in your password manager or another safe place off this PC.
 2. Delete the copy in your home folder and clear the clipboard (copy any other text).
 
-**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built".
+**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built". To build again without a commit (for example after fixing a secret), open **Actions → Android app → Run workflow**, branch `stage`.
 
 ### 8.3 Let the app find its updates (one time, renew when it expires)
 The repo is private, so the app asks the PLOS website whether a newer version exists. The website needs a read-only GitHub token for that.
