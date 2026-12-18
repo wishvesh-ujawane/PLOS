@@ -970,7 +970,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - New external services: Firebase Cloud Messaging and GitHub Releases (read). New optional server variables: `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`, `GITHUB_RELEASES_TOKEN`. New GitHub Actions secrets for signing and `google-services.json`.
 - Schema: `sessions.kind`, `push_subscriptions.kind` with nullable keys (additive migrations, shipped with their code).
 - New error codes `UPGRADE_REQUIRED` and `UPDATE_UNAVAILABLE`.
-- `plos-mobile` dependencies are listed in ARCHITECTURE §19.2 and approved with this decision. `plos-app` gains none.
+- `plos-mobile` dependencies are listed in ARCHITECTURE §19.2 and approved with this decision. `plos-app` gains none. **Added 18 Dec 2026 (owner approval):** `expo-crypto`, for random ids and the update's SHA-256, which React Native doesn't provide.
 - Files that `plos-mobile` imports from `plos-app/src` must stay free of server-only, Next.js and browser-only code; CI type-checks and bundles the app whenever they change.
 - Documents: PRD §7.22, §9, §10, §13, §15, D15; ARCHITECTURE §1, §4, §5.7, §7, §8, §10, §11, §13, §15, §16.1, §17, §19; DATABASE §3, §5.2, §10.2, §11.2, §15.1, §20; API §1, §2, §3.6, §5, §7.17, §8.4, §10.6, §10.7, §11, §12, §13.3, §14; DESIGN §10.3, §16, §17; AGENTS §2, §3.3, §6, §8, §11, §14; RUNBOOK §8; `docs/MOBILE-APP-PLAN.md` rewritten as the R3 build plan.
 - Supersedes the parts of ADL #39 that conflict: auth contract, `@plos/shared`, first-slice module list, store submission, EAS. ADL #39's choice of React Native with Expo and the `plos-mobile/` folder stand.

@@ -28,7 +28,12 @@ const config: ExpoConfig = {
       monochromeImage: "./assets/android-icon-monochrome.png",
     },
   },
-  plugins: ["expo-router", "expo-secure-store"],
+  plugins: [
+    "expo-router",
+    "expo-secure-store",
+    // The local database is encrypted (PRD FR-MOB-13, ARCHITECTURE §19.5).
+    ["expo-sqlite", { useSQLCipher: true }],
+  ],
   experiments: { typedRoutes: true },
   extra: {
     apiUrl: process.env.MOBILE_API_URL ?? "",

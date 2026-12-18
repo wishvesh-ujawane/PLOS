@@ -1,0 +1,207 @@
+import { onlineManager } from "@tanstack/react-query";
+import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
+import { randomUUID } from "expo-crypto";
+import * as Network from "expo-network";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { AppState } from "react-native";
+import type { ApiClient } from "~/lib/api/client";
+import { build } from "~/lib/build";
+import { keyValue, outboxStore, type SqlDb } from "~/lib/store/database";
+import { appDatabase, wipeAppDatabase } from "~/lib/store/open";
+import { createSyncEngine, type SyncEngine } from "./outbox";
+import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-client";
+import { changeFor, type QueueAction } from "./registry";
+import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
+
+/**
+ * Everything the signed-in app needs to work offline (ARCHITECTURE §19.5): the
+ * encrypted database, the saved query cache and the queue of waiting changes.
+ */
+const OWNER_KEY = "ownerId";
+
+interface Sync {
+  runner: SyncRunner;
+  engine: SyncEngine;
+  /** Applies on the phone at once (the caller updates the cache) and sends when it can. */
+  queueChange<I>(action: QueueAction<I>, input: I): Promise<string | null>;
+}
+
+const SyncContext = createContext<Sync | null>(null);
+
+function useSync(): Sync {
+  const sync = useContext(SyncContext);
+  if (!sync) throw new Error("useSync is used outside SignedInProviders.");
+  return sync;
+}
+
+export function useSyncStatus(): SyncStatus {
+  const { runner } = useSync();
+  return useSyncExternalStore(runner.subscribe, runner.getStatus, runner.getStatus);
+}
+
+export function useSyncActions() {
+  const { runner, engine, queueChange } = useSync();
+  return {
+    queueChange,
+    syncNow: () => runner.kick(),
+    issues: () => runner.issues(),
+    retryIssue: async (id: number, body?: unknown) => {
+      await engine.retryIssue(id, body);
+      await runner.kick();
+    },
+    discard: async (id: number) => {
+      await engine.discard(id);
+      await runner.kick();
+    },
+  };
+}
+
+/** Opens the database for `ownerId`, erasing what another account left behind. */
+async function openFor(ownerId: string): Promise<SqlDb> {
+  let db = await appDatabase();
+  const owner = await keyValue(db, "meta").get(OWNER_KEY);
+  if (owner && owner !== ownerId) {
+    await wipeAppDatabase();
+    db = await appDatabase();
+  }
+  await keyValue(db, "meta").set(OWNER_KEY, ownerId);
+  return db;
+}
+
+function isOnline(state: Network.NetworkState): boolean {
+  // `isInternetReachable` is unknown for a moment after a change; connected is enough then.
+  return Boolean(state.isConnected) && state.isInternetReachable !== false;
+}
+
+export function SignedInProviders({
+  ownerId,
+  api,
+  onSignedOut,
+  onUpgradeRequired,
+  loading,
+  failed,
+  children,
+}: {
+  ownerId: string;
+  api: () => ApiClient;
+  onSignedOut: () => void;
+  onUpgradeRequired: () => void;
+  /** Shown while the database opens (a few milliseconds). */
+  loading: ReactNode;
+  /** Shown if it can't be opened; `retry` tries again. */
+  failed: (retry: () => void) => ReactNode;
+  children: ReactNode;
+}) {
+  const queryClient = useMemo(() => createQueryClient(), []);
+  const [db, setDb] = useState<SqlDb | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    openFor(ownerId).then(
+      (opened) => {
+        if (!cancelled) setDb(opened);
+      },
+      () => {
+        if (!cancelled) setError(true);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerId, attempt]);
+
+  const sync = useMemo<Sync | null>(() => {
+    if (!db) return null;
+    const store = outboxStore(db);
+    const engine = createSyncEngine({
+      store,
+      api,
+      now: () => new Date(),
+      uuid: randomUUID,
+    });
+    const runner = createSyncRunner({
+      engine,
+      store,
+      meta: keyValue(db, "meta"),
+      now: () => new Date(),
+      setTimer: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => clearTimeout(timer);
+      },
+      onSignedOut,
+      onUpgradeRequired,
+    });
+    return {
+      runner,
+      engine,
+      async queueChange(action, input) {
+        const { change, createdId } = changeFor(action, input, randomUUID);
+        await engine.enqueue(change);
+        void runner.kick();
+        return createdId;
+      },
+    };
+  }, [db, api, onSignedOut, onUpgradeRequired]);
+
+  useEffect(() => {
+    if (!sync) return;
+    const { runner } = sync;
+    const follow = (state: Network.NetworkState) => {
+      const online = isOnline(state);
+      onlineManager.setOnline(online);
+      runner.setOnline(online);
+    };
+    const network = Network.addNetworkStateListener(follow);
+    const appState = AppState.addEventListener("change", (next) => {
+      if (next === "active") void runner.kick();
+    });
+    void runner.start().then(async () => follow(await Network.getNetworkStateAsync()));
+    return () => {
+      network.remove();
+      appState.remove();
+      runner.stop();
+    };
+  }, [sync]);
+
+  const persister = useMemo(
+    () => (db ? databasePersister(async () => keyValue(db, "query_cache")) : null),
+    [db],
+  );
+
+  if (error)
+    return (
+      <>
+        {failed(() => {
+          setError(false);
+          setAttempt((n) => n + 1);
+        })}
+      </>
+    );
+  if (!sync || !persister) return <>{loading}</>;
+  return (
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{
+        persister,
+        maxAge: SAVED_FOR_MS,
+        // A new app version may read answers differently; it starts from fresh ones.
+        buster: String(build.versionCode),
+      }}
+    >
+      <SyncContext.Provider value={sync}>{children}</SyncContext.Provider>
+    </PersistQueryClientProvider>
+  );
+}
+
+/** Erases everything this phone saved for the signed-in account (sign-out). */
+export { wipeAppDatabase as eraseSavedData };

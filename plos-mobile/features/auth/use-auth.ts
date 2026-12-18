@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Auth, AuthState, SignInResult } from "~/lib/auth/session";
 import { services } from "~/lib/services";
+import { eraseSavedData } from "~/lib/sync/provider";
 
 function requireAuth(): Auth {
   // The root layout renders nothing that calls this when the build has no API address.
@@ -18,6 +19,8 @@ export function signIn(input: { email: string; password: string }): Promise<Sign
   return requireAuth().signIn(input);
 }
 
-export function signOut(): Promise<void> {
-  return requireAuth().signOut();
+/** Signs out and erases everything this phone saved for the account (FR-MOB-07). */
+export async function signOut(): Promise<void> {
+  await requireAuth().signOut();
+  await eraseSavedData();
 }

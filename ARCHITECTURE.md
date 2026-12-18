@@ -894,14 +894,15 @@ plos-mobile/
 | Layer | Choice | Reasoning |
 |---|---|---|
 | Framework | **Expo (current stable SDK), React Native, Expo Router**, TypeScript strict | ADL #39. Continuous native generation: no native project to maintain by hand |
-| Server state | **TanStack Query 5**, its cache saved to the local database | Same library and patterns as the web |
+| Server state | **TanStack Query 5** and **@tanstack/react-query-persist-client**, the cache saved to the local database by a small persister in `lib/sync` | Same library and patterns as the web |
 | Validation | **Zod 4**, schemas imported from `plos-app` (§19.3) | One contract for both clients |
 | Local database | **expo-sqlite**, encrypted (SQLCipher); key in the Keystore | PRD FR-MOB-13 |
 | Secrets on the phone | **expo-secure-store** | Android Keystore |
+| Random ids and checksums | **expo-crypto** | Idempotency keys and temporary ids (`randomUUID`), the database key, and the update's SHA-256. React Native has no `crypto.getRandomValues`. Approved by the owner 18 Dec 2026 |
 | Navigation and gestures | Expo Router's required peers (screens, safe-area context, gesture handler, reanimated) | Required by the router |
 | Notifications | **expo-notifications** (on-phone schedules and FCM device token) | §19.6 |
 | Background work | **expo-background-task** (Android WorkManager) | Sends waiting changes, refreshes reminders, checks for updates |
-| Network state | A network-status module | Decides when to send |
+| Network state | **expo-network** | Decides when to send |
 | Files | **expo-file-system**, **expo-document-picker**, **expo-image-picker** | Update download, CSV import, vision pictures |
 | Installer hand-off | **expo-intent-launcher** | Opens Android's installer for an update (§19.8) |
 | App lock | **expo-local-authentication** | FR-MOB-10 |
@@ -954,6 +955,8 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
 | Sign-out | Erases the local database and the token. With changes still waiting it warns first |
+| Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again |
+| Rules in code | `lib/sync/outbox.ts` (queue), `temp-ids.ts`, `registry.ts`, `runner.ts` (when to send), `query-client.ts` (saved answers); `lib/store/database.ts` (tables) and `open.ts` (SQLCipher, key in the Keystore). The queue and tables are unit-tested against Node's built-in SQLite. Temporary ids are `tmp_<uuid>` and are replaced only as whole path segments or whole string values. A change that names an item whose create is a sync issue waits with it. Resolving an issue sends it with a new `Idempotency-Key`. Retry backoff: 30 s doubling to 15 min, or longer if the server sends `Retry-After`. Saved answers are kept 7 days and discarded when the app version changes |
 
 ### 19.6 Notifications
 | Type | Delivered by |
