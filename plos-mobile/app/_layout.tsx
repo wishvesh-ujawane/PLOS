@@ -114,6 +114,7 @@ function App({ s }: { s: Services }) {
         <Stack.Screen name="approvals" />
         <Stack.Screen name="habits" />
         <Stack.Screen name="planning" />
+        <Stack.Screen name="today" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />

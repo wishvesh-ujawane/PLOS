@@ -1,0 +1,335 @@
+import { formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
+import type { Task } from "@/features/tasks/use-tasks";
+import { WORK_MODES, type WorkMode } from "@/lib/planning";
+import { router } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import { AppText } from "~/components/ui/AppText";
+import { Button } from "~/components/ui/Button";
+import { Card } from "~/components/ui/Card";
+import { StatusChip } from "~/components/ui/Chip";
+import { Field } from "~/components/ui/Field";
+import { Notice } from "~/components/ui/Notice";
+import { RoundCheck } from "~/components/ui/RoundCheck";
+import { SegmentedControl } from "~/components/ui/SegmentedControl";
+import { Skeleton } from "~/components/ui/Skeleton";
+import { ApiError } from "~/lib/api/client";
+import { useSyncStatus } from "~/lib/sync/provider";
+import { space } from "~/lib/theme";
+import { useStart, useStartChanges, type StartData } from "./start";
+import type { Proposal } from "./schemas";
+
+const STEPS = ["Day type", "One Thing", "Today's tasks", "Your day"] as const;
+const PRESELECT = 5;
+const MODE_LABELS: Record<WorkMode, string> = {
+  WFH: "WFH",
+  WFO: "WFO",
+  SATURDAY: "Sat",
+  SUNDAY: "Sun",
+};
+const MODE_NAMES: Record<WorkMode, string> = {
+  WFH: "work-from-home",
+  WFO: "office",
+  SATURDAY: "Saturday",
+  SUNDAY: "Sunday",
+};
+
+function greeting(minutes: number): string {
+  if (minutes < 12 * 60) return "Good morning";
+  if (minutes < 17 * 60) return "Good afternoon";
+  return "Good evening";
+}
+
+function errorText(err: unknown): string {
+  return err instanceof ApiError
+    ? err.message
+    : "Couldn't save. Check your connection and try again.";
+}
+
+/** "Plan your day" (PRD FR-PLN-10, DESIGN §14.4b): the morning brief, then four steps. */
+export function PlanYourDay() {
+  const date = todayIst();
+  const start = useStart(date);
+  const { online } = useSyncStatus();
+
+  if (!online) {
+    return (
+      <Notice
+        action={
+          <Button
+            label="Go to the Board"
+            variant="ghost"
+            onPress={() => router.replace("/board")}
+          />
+        }
+      >
+        Planning your day needs a connection. Your Board works offline.
+      </Notice>
+    );
+  }
+  if (start.isError) {
+    return (
+      <Notice
+        tone="danger"
+        action={<Button label="Try again" variant="ghost" onPress={() => void start.refetch()} />}
+      >
+        {`Couldn't load your day. Nothing was changed. ${errorText(start.error)}`}
+      </Notice>
+    );
+  }
+  if (!start.data) return <Skeleton label="Getting your day ready" rows={4} />;
+  return <Steps key={date} date={date} data={start.data} />;
+}
+
+function Steps({ date, data }: { date: string; data: StartData }) {
+  const changes = useStartChanges(date);
+  const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<WorkMode>(data.workMode);
+  const [modeNote, setModeNote] = useState<string | null>(null);
+  const [oneThing, setOneThing] = useState(data.oneThing ?? data.oneThingSuggestion ?? "");
+  const [added, setAdded] = useState<Task[]>([]);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(
+    () => new Set(data.candidates.slice(0, PRESELECT).map((t) => t.id)),
+  );
+  const [minutes, setMinutes] = useState<Record<string, string>>({});
+  const [quick, setQuick] = useState("");
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  const tasks = [...data.candidates, ...added];
+  const busy = changes.place.isPending || changes.finish.isPending;
+  const b = data.brief;
+
+  const toggle = (set: ReadonlySet<string>, id: string, on: boolean) => {
+    const next = new Set(set);
+    if (on) next.add(id);
+    else next.delete(id);
+    return next;
+  };
+
+  function changeMode(next: WorkMode) {
+    setModeNote(null);
+    changes.workMode.mutate(next, {
+      onSuccess: () => setMode(next),
+      onError: (err) =>
+        setModeNote(
+          err instanceof ApiError && err.status === 409
+            ? "You've already changed today's plan, so its type stays as it is. You can reset the day in Planning."
+            : errorText(err),
+        ),
+    });
+  }
+
+  function addTask() {
+    const title = quick.trim();
+    if (!title) return;
+    setError(null);
+    changes.addTask.mutate(
+      { title },
+      {
+        onSuccess: (task) => {
+          // A task added here starts unticked (DESIGN §14.4b).
+          setAdded((prev) => [...prev, task]);
+          setQuick("");
+        },
+        onError: (err) => setError(errorText(err)),
+      },
+    );
+  }
+
+  function place() {
+    const list = tasks.filter((t) => picked.has(t.id));
+    for (const t of list) {
+      const typed = minutes[t.id]?.trim();
+      if (typed && !/^\d+$/.test(typed)) return setError(`Use whole minutes for '${t.title}'.`);
+    }
+    setError(null);
+    changes.place.mutate(
+      list.map((task) => ({
+        task,
+        minutes: minutes[task.id]?.trim() ? Number(minutes[task.id]) : null,
+      })),
+      {
+        onSuccess: (p) => {
+          setProposal(p);
+          setSelected(new Set(p.changes.map((c) => c.changeId)));
+          setStep(3);
+        },
+        onError: (err) => setError(errorText(err)),
+      },
+    );
+  }
+
+  function finish(skip: boolean) {
+    setError(null);
+    changes.finish.mutate(
+      { skip, oneThing, proposalId: proposal?.proposalId ?? null, changeIds: [...selected] },
+      { onSuccess: () => router.replace("/board"), onError: (err) => setError(errorText(err)) },
+    );
+  }
+
+  return (
+    <>
+      <Card>
+        <AppText variant="small" tone="inkMuted">
+          {formatDay(date, { weekday: true })}
+        </AppText>
+        <AppText variant="subheading" strong accessibilityRole="header">
+          {`${greeting(istMinutes())}${b.firstName ? `, ${b.firstName}` : ""}. It's a ${MODE_NAMES[mode]} day.`}
+        </AppText>
+        {/* AI-written summary: plain text only, never markup. */}
+        {b.summary ? <AppText>{b.summary}</AppText> : null}
+        <View style={styles.chips}>
+          {b.firstFixed ? (
+            <StatusChip
+              label={`First fixed: ${b.firstFixed.title} at ${formatMinutes(b.firstFixed.startMin)}`}
+            />
+          ) : null}
+          <StatusChip
+            label={`${b.overdueCount} overdue ${b.overdueCount === 1 ? "task" : "tasks"}`}
+            tone={b.overdueCount > 0 ? "attention" : "neutral"}
+          />
+          <StatusChip label={`${b.habitsDue} ${b.habitsDue === 1 ? "habit" : "habits"} due`} />
+          {b.keyDatesToday.map((k) => (
+            <StatusChip key={k} label={`Today: ${k}`} tone="accent" />
+          ))}
+        </View>
+        {b.nudges.map((n) => (
+          <AppText key={n.id} variant="small">{`• ${n.title}`}</AppText>
+        ))}
+      </Card>
+      {data.started ? (
+        <Notice tone="success">
+          {data.skipped
+            ? "You skipped planning today. You can plan again below."
+            : "Today is already planned. You can plan again below."}
+        </Notice>
+      ) : (
+        <Button
+          label="Skip for today"
+          variant="ghost"
+          disabled={busy}
+          onPress={() => finish(true)}
+        />
+      )}
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <Card>
+        <AppText variant="small" tone="inkMuted">{`Step ${step + 1} of ${STEPS.length}`}</AppText>
+        <AppText variant="heading" strong accessibilityRole="header">
+          {STEPS[step]}
+        </AppText>
+        {step === 0 ? (
+          <>
+            <SegmentedControl
+              label="Day type"
+              value={mode}
+              options={WORK_MODES.map((m) => ({ value: m, label: MODE_LABELS[m] }))}
+              onChange={changeMode}
+            />
+            {modeNote ? <Notice tone="attention">{modeNote}</Notice> : null}
+          </>
+        ) : null}
+        {step === 1 ? (
+          <Field
+            label="The one thing that matters most today"
+            hint={data.oneThingSuggestion ? `Suggestion: ${data.oneThingSuggestion}` : undefined}
+            value={oneThing}
+            maxLength={500}
+            onChangeText={setOneThing}
+          />
+        ) : null}
+        {step === 2 ? (
+          <>
+            {tasks.length === 0 ? (
+              <AppText tone="inkMuted">No open tasks for today. Add one below.</AppText>
+            ) : null}
+            {tasks.map((t) => (
+              <View key={t.id} style={styles.task}>
+                <RoundCheck
+                  checked={picked.has(t.id)}
+                  label={`Plan '${t.title}' today`}
+                  onChange={(on) => setPicked((cur) => toggle(cur, t.id, on))}
+                />
+                <AppText style={styles.grow}>{t.title}</AppText>
+                <View style={styles.minutes}>
+                  <Field
+                    label="Minutes"
+                    value={minutes[t.id] ?? (t.estimateMin ? String(t.estimateMin) : "")}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    onChangeText={(v) => setMinutes((m) => ({ ...m, [t.id]: v }))}
+                  />
+                </View>
+              </View>
+            ))}
+            <Field
+              label="Add a task for today"
+              value={quick}
+              maxLength={200}
+              onChangeText={setQuick}
+              onSubmitEditing={addTask}
+            />
+            <Button
+              label="Add task"
+              variant="secondary"
+              loading={changes.addTask.isPending}
+              onPress={addTask}
+            />
+          </>
+        ) : null}
+        {step === 3 && proposal ? (
+          <>
+            {proposal.changes.length === 0 ? (
+              <AppText tone="inkMuted">Nothing new to place.</AppText>
+            ) : null}
+            {proposal.changes.map((c) => (
+              <View key={c.changeId} style={styles.task}>
+                <RoundCheck
+                  checked={selected.has(c.changeId)}
+                  label={`Include '${c.title}'`}
+                  onChange={(on) => setSelected((cur) => toggle(cur, c.changeId, on))}
+                />
+                <View style={styles.grow}>
+                  <AppText strong>{c.title}</AppText>
+                  <AppText variant="small" tone="inkMuted">
+                    {`${formatMinutes(c.startMin)}–${formatMinutes(c.endMin)} · ${c.reason}`}
+                  </AppText>
+                </View>
+              </View>
+            ))}
+            {proposal.unplaced.length > 0 ? (
+              <AppText variant="small" tone="attention">
+                {`Didn't fit: ${proposal.unplaced.map((id) => tasks.find((t) => t.id === id)?.title ?? "a task").join(", ")}`}
+              </AppText>
+            ) : null}
+          </>
+        ) : null}
+        <View style={styles.nav}>
+          {step > 0 ? (
+            <Button
+              label="Back"
+              variant="ghost"
+              disabled={busy}
+              onPress={() => setStep((s) => s - 1)}
+            />
+          ) : null}
+          <Button
+            label={step === 2 ? "Place my tasks" : step === 3 ? "Start my day" : "Continue"}
+            loading={busy}
+            onPress={() =>
+              step === 2 ? place() : step === 3 ? finish(false) : setStep((s) => s + 1)
+            }
+          />
+        </View>
+      </Card>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
+  task: { flexDirection: "row", alignItems: "center", gap: space[3] },
+  grow: { flex: 1 },
+  minutes: { width: space[7] + space[6] },
+  nav: { flexDirection: "row", justifyContent: "flex-end", gap: space[2] },
+});
