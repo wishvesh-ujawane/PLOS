@@ -298,13 +298,15 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   const engine: SyncEngine = {
     async enqueue(change) {
       if (isDocument(change)) {
-        // The newest save of a document replaces one that hasn't been tried yet.
+        // The newest save of a document is merged into one that hasn't been tried
+        // yet: a partial save (the Board's One Thing tick) keeps the earlier fields.
         const unsent = (await deps.store.list())
           .filter((c) => c.action === change.action && c.path === change.path)
           .at(-1);
         if (unsent && unsent.attempts === 0 && !unsent.issue && unsent.id !== sendingId) {
-          await deps.store.update(unsent.id, { body: change.body });
-          return { ...unsent, body: change.body };
+          const body = { ...(asRecord(unsent.body) ?? {}), ...(asRecord(change.body) ?? {}) };
+          await deps.store.update(unsent.id, { body });
+          return { ...unsent, body };
         }
       }
       return deps.store.add({

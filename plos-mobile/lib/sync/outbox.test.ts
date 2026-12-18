@@ -348,6 +348,33 @@ describe("autosaved documents (API §3.5)", () => {
     return { ...t, engine, versions };
   }
 
+  it("merges a partial save into the unsent one, so earlier fields aren't lost", async () => {
+    const t = await documentSetup(() => ({ updatedAt: "2026-12-18T10:00:05.000Z" }));
+    await queue(t, saveEntry, { date: "2026-12-18", did: "Wrote this" });
+    const tick = queueAction<{ done: boolean }>("test.entry.tick", {
+      document: true,
+      build: ({ done }) => ({
+        method: "PUT",
+        path: "/api/daily-entries/2026-12-18",
+        body: { oneThingDone: done },
+        label: "One Thing",
+      }),
+    });
+    const merged = createSyncEngine({
+      ...t.deps,
+      documents: {
+        isDocument: () => true,
+        versions: { get: async () => null, set: async () => {} },
+      },
+    });
+    // Same document, same action name as the queued save, so it merges.
+    const { change } = changeFor(tick, { done: true }, t.deps.uuid);
+    await merged.enqueue({ ...change, action: "test.entry" });
+    expect((await t.store.list()).map((c) => c.body)).toEqual([
+      { did: "Wrote this", oneThingDone: true },
+    ]);
+  });
+
   it("replaces an unsent save, then sends each save against the phone's last version", async () => {
     let version = 1;
     const t = await documentSetup((sent) =>
