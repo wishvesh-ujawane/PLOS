@@ -18,6 +18,9 @@ import { keyValue, outboxStore, type KeyValue, type SqlDb } from "~/lib/store/da
 import { appDatabase, wipeAppDatabase } from "~/lib/store/open";
 import { createSyncEngine, type SyncEngine } from "./outbox";
 import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-client";
+import { OWNER_KEY } from "./background";
+import { registerBackgroundWork } from "./background-task";
+import { isOnline } from "./network";
 import { changeFor, type QueueAction } from "./registry";
 import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
 
@@ -25,7 +28,6 @@ import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
  * Everything the signed-in app needs to work offline (ARCHITECTURE §19.5): the
  * encrypted database, the saved query cache and the queue of waiting changes.
  */
-const OWNER_KEY = "ownerId";
 
 interface Sync {
   runner: SyncRunner;
@@ -85,11 +87,6 @@ async function openFor(ownerId: string): Promise<SqlDb> {
   }
   await keyValue(db, "meta").set(OWNER_KEY, ownerId);
   return db;
-}
-
-function isOnline(state: Network.NetworkState): boolean {
-  // `isInternetReachable` is unknown for a moment after a change; connected is enough then.
-  return Boolean(state.isConnected) && state.isInternetReachable !== false;
 }
 
 export function SignedInProviders({
@@ -183,6 +180,8 @@ export function SignedInProviders({
       if (next === "active") void runner.kick();
     });
     void runner.start().then(async () => follow(await Network.getNetworkStateAsync()));
+    // Best effort: without it, waiting changes are still sent whenever the app is open.
+    registerBackgroundWork().catch(() => undefined);
     return () => {
       network.remove();
       appState.remove();

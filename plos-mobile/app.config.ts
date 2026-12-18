@@ -34,6 +34,8 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
+    // Sends waiting changes and checks for updates in the background (ARCHITECTURE §19.2).
+    "expo-background-task",
     // The local database is encrypted (PRD FR-MOB-13, ARCHITECTURE §19.5).
     ["expo-sqlite", { useSQLCipher: true }],
   ],

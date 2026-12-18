@@ -2,7 +2,7 @@
   "name": "plos-mobile",
   "version": "0.1.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "engines": {
     "node": ">=24 <25"
   },
@@ -21,6 +21,7 @@
     "@tanstack/react-query": "^5.108.8",
     "@tanstack/react-query-persist-client": "^5.108.8",
     "expo": "~58.1.4",
+    "expo-background-task": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-file-system": "~58.0.18",
@@ -31,6 +32,7 @@
     "expo-secure-store": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
+    "expo-task-manager": "~58.0.16",
     "lucide-react-native": "^1.94.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",

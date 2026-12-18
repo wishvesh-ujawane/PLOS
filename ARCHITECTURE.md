@@ -883,6 +883,7 @@ plos-mobile/
 │  └─ theme/            # tokens generated from plos-app/src/app/globals.css
 ├─ tests/               # unit tests that don't sit next to their code; fixtures (made up)
 ├─ scripts/             # sync-tokens.mts: generates lib/theme/tokens.ts
+├─ index.ts           # entry: defines the background task, then starts Expo Router
 ├─ app.config.ts · metro.config.js · eslint.config.mjs · tsconfig.json · vitest.config.mts
 └─ package.json · package-lock.json
 ```
@@ -901,7 +902,7 @@ plos-mobile/
 | Random ids and checksums | **expo-crypto** | Idempotency keys and temporary ids (`randomUUID`), the database key, and the update's SHA-256. React Native has no `crypto.getRandomValues`. Approved by the owner 18 Dec 2026 |
 | Navigation and gestures | Expo Router's required peers (screens, safe-area context, gesture handler, reanimated) | Required by the router |
 | Notifications | **expo-notifications** (on-phone schedules and FCM device token) | §19.6 |
-| Background work | **expo-background-task** (Android WorkManager) | Sends waiting changes, refreshes reminders, checks for updates |
+| Background work | **expo-background-task** (Android WorkManager), with its required **expo-task-manager** | Sends waiting changes, refreshes reminders, checks for updates. The task is defined in `index.ts` because Android may start the app's JavaScript only to run it |
 | Network state | **expo-network** | Decides when to send |
 | Files | **expo-file-system**, **expo-document-picker**, **expo-image-picker** | Update download, CSV import, vision pictures |
 | Installer hand-off | **expo-intent-launcher** | Opens Android's installer for an update (§19.8) |
@@ -954,6 +955,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Other changes | Last write wins |
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
+| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the update check if due; the update answer is saved so the next opening shows it |
 | Sign-out | Erases the local database and the token. With changes still waiting it warns first |
 | Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again |
 | Rules in code | `lib/sync/outbox.ts` (queue), `temp-ids.ts`, `registry.ts`, `runner.ts` (when to send), `query-client.ts` (saved answers); `lib/store/database.ts` (tables) and `open.ts` (SQLCipher, key in the Keystore). The queue and tables are unit-tested against Node's built-in SQLite. Temporary ids are `tmp_<uuid>` and are replaced only as whole path segments or whole string values. A change that names an item whose create is a sync issue waits with it. Resolving an issue sends it with a new `Idempotency-Key`. Retry backoff: 30 s doubling to 15 min, or longer if the server sends `Retry-After`. Saved answers are kept 7 days and discarded when the app version changes |
