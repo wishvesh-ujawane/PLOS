@@ -1,5 +1,5 @@
 import { formatMinutes, istMinutes, todayIst } from "@/lib/dates";
-import { nowAndNext, WORK_MODES, type WorkMode } from "@/lib/planning";
+import { nowAndNext, WORK_MODES } from "@/lib/planning";
 import { Clock } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -22,14 +22,8 @@ import { size, space, useTheme } from "~/lib/theme";
 import { useDay, usePlanningChanges } from "./hooks";
 import { completeBlock, editBlock } from "./offline";
 import { BlockSheet, ReviewSheet, ScheduleSheet } from "./PlanningSheets";
-import { KIND_LABELS, type Block, type Proposal } from "./schemas";
+import { KIND_LABELS, MODE_LABELS, type Block, type Proposal } from "./schemas";
 
-const MODE_LABELS: Record<WorkMode, string> = {
-  WFH: "WFH",
-  WFO: "WFO",
-  SATURDAY: "Sat",
-  SUNDAY: "Sun",
-};
 const NEEDS_CONNECTION = "Needs a connection";
 
 /**

@@ -16,6 +16,7 @@ import { useToast } from "~/components/ui/Toast";
 import { FocusCard, VisionsCard } from "~/features/focus/FocusCards";
 import { useDailyEntry } from "~/features/journal/hooks";
 import { saveDailyEntry } from "~/features/journal/offline";
+import { useMe } from "~/features/settings/hooks";
 import { openLink } from "~/features/shell/links";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -34,6 +35,21 @@ const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
 
 function errorText(err: unknown): string {
   return err instanceof ApiError ? err.message : "Couldn't do that. Try again.";
+}
+
+/** Until setup is finished (API §7.2 `onboardedAt`), the Board offers it, as on the web. */
+function SetUpNotice() {
+  const me = useMe();
+  if (!me.data || me.data.user.onboardedAt) return null;
+  return (
+    <Notice
+      action={
+        <Button label="Set up" variant="secondary" onPress={() => router.push("/onboarding")} />
+      }
+    >
+      Let&apos;s set up your board: bring in your Life-Board, profile and routine.
+    </Notice>
+  );
 }
 
 /**
@@ -81,6 +97,7 @@ export function BoardScreen({ top }: { top: ReactNode }) {
           Couldn&apos;t refresh your Board. This is what it showed last.
         </Notice>
       ) : null}
+      <SetUpNotice />
       {b.jobsStopped ? (
         <Notice tone="danger">
           Scheduled jobs aren&apos;t running, so reminders and the morning brief are paused.

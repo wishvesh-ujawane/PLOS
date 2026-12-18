@@ -1,5 +1,5 @@
 import type { Block, Day, Proposal } from "@/features/planning/use-planning";
-import { BLOCK_KINDS, WORK_MODES, type BlockKind } from "@/lib/planning";
+import { BLOCK_KINDS, WORK_MODES, type BlockKind, type WorkMode } from "@/lib/planning";
 import { z } from "zod";
 import { taskSchema } from "~/features/tasks/schemas";
 
@@ -62,6 +62,20 @@ export const proposalSchema: z.ZodType<Proposal> = z.object({
 });
 
 export type { Block, Day, Proposal };
+
+/** Day types, short and in full, worded as on the web (features/planning/kinds.ts). */
+export const MODE_LABELS: Record<WorkMode, string> = {
+  WFH: "WFH",
+  WFO: "WFO",
+  SATURDAY: "Sat",
+  SUNDAY: "Sun",
+};
+export const WORK_MODE_NAMES: Record<WorkMode, string> = {
+  WFH: "Work from home",
+  WFO: "Work from office",
+  SATURDAY: "Saturday",
+  SUNDAY: "Sunday",
+};
 
 /** Block types (DESIGN §8.26), worded as on the web (features/planning/kinds.ts). */
 export const KIND_LABELS: Record<BlockKind, string> = {

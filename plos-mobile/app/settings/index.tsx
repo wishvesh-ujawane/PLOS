@@ -1,6 +1,6 @@
-import { router } from "expo-router";
-import { Info, RefreshCw } from "lucide-react-native";
-import { useState } from "react";
+import { router, type Href } from "expo-router";
+import { Download, Info, RefreshCw, User, type LucideIcon } from "lucide-react-native";
+import { useState, type ReactNode } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -9,6 +9,7 @@ import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { signOut, useAuthState } from "~/features/auth/use-auth";
 import { AppScreen } from "~/features/shell/AppScreen";
+import { SETTINGS_SECTIONS, type SettingsSectionKey } from "~/features/settings/sections";
 import { signOutWarning, syncSummary } from "~/features/sync/summary";
 import { build } from "~/lib/build";
 import { useSyncStatus } from "~/lib/sync/provider";
@@ -31,12 +32,61 @@ function confirmSignOut(warning: string): Promise<boolean> {
   });
 }
 
+type Row = { title: string; description: string; icon: LucideIcon; href: Href };
+
+const section = (key: SettingsSectionKey): Row => ({
+  ...SETTINGS_SECTIONS[key],
+  href: `/settings/${key}`,
+});
+
+/** The groups and order of the web's Settings page (DESIGN §14.13). */
+const GROUPS: readonly { title: string; rows: Row[] }[] = [
+  {
+    title: "Personal setup",
+    rows: [
+      {
+        title: "About me",
+        description: "What PLOS knows about you, your notes and life events.",
+        icon: User,
+        href: "/profile",
+      },
+      section("routine"),
+      section("pillars"),
+    ],
+  },
+  { title: "AI & memory", rows: [section("memory"), section("ai"), section("ai-usage")] },
+  {
+    title: "Workspace",
+    rows: [
+      section("connections"),
+      {
+        title: "Imports & mappings",
+        description: "Finance Clarity imports and your category mappings.",
+        icon: Download,
+        href: "/finance/import",
+      },
+      section("diagnostics"),
+      section("metrics"),
+    ],
+  },
+  { title: "Preferences", rows: [section("notifications")] },
+];
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Card>
+      <AppText variant="heading" strong accessibilityRole="header">
+        {title}
+      </AppText>
+      <View>{children}</View>
+    </Card>
+  );
+}
+
 /**
- * Settings (DESIGN §14.13, §17.9). On the phone so far: the **This phone**
- * group (Sync and About; App lock arrives with M7) and the account. The other
- * sections arrive with M5 (docs/MOBILE-APP-PLAN.md).
- */
-export default function SettingsScreen() {
+ * Settings (DESIGN §14.13, §17.9): the web's groups, then **This phone** (Sync
+ * and About; App lock arrives with M7) and the account.
+ */ export default function SettingsScreen() {
   const state = useAuthState();
   const sync = useSyncStatus();
   const [busy, setBusy] = useState(false);
@@ -59,27 +109,39 @@ export default function SettingsScreen() {
 
   return (
     <AppScreen title="Settings" detail>
+      {GROUPS.map((group) => (
+        <Group key={group.title} title={group.title}>
+          {group.rows.map((row, index) => (
+            <ListRow
+              key={row.title}
+              first={index === 0}
+              title={row.title}
+              secondary={row.description}
+              icon={row.icon}
+              onPress={() => router.push(row.href)}
+            />
+          ))}
+        </Group>
+      ))}
+      <Group title="This phone">
+        <ListRow
+          first
+          title="Sync"
+          secondary={syncSummary(sync)}
+          icon={RefreshCw}
+          onPress={() => router.push("/settings/sync")}
+        />
+        <ListRow
+          title="About"
+          secondary={`Version ${build.versionName}`}
+          icon={Info}
+          onPress={() => router.push("/settings/about")}
+        />
+      </Group>
       <Card>
         <AppText variant="heading" strong accessibilityRole="header">
-          This phone
+          Account
         </AppText>
-        <View>
-          <ListRow
-            first
-            title="Sync"
-            secondary={syncSummary(sync)}
-            icon={RefreshCw}
-            onPress={() => router.push("/settings/sync")}
-          />
-          <ListRow
-            title="About"
-            secondary={`Version ${build.versionName}`}
-            icon={Info}
-            onPress={() => router.push("/settings/about")}
-          />
-        </View>
-      </Card>
-      <Card>
         <View style={styles.account}>
           <AppText variant="eyebrow" tone="inkMuted">
             SIGNED IN AS
@@ -88,6 +150,13 @@ export default function SettingsScreen() {
         </View>
         {failed ? <Notice tone="danger">{SIGN_OUT_FAILED}</Notice> : null}
         <Button label="Sign out" variant="secondary" loading={busy} onPress={onSignOut} />
+        <ListRow
+          first
+          title={SETTINGS_SECTIONS.data.title}
+          secondary={SETTINGS_SECTIONS.data.description}
+          icon={SETTINGS_SECTIONS.data.icon}
+          onPress={() => router.push("/settings/data")}
+        />
       </Card>
     </AppScreen>
   );

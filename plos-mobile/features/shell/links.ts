@@ -1,6 +1,7 @@
 import type { Href } from "expo-router";
 import { router } from "expo-router";
 import * as Linking from "expo-linking";
+import { isSettingsSection } from "~/features/settings/sections";
 import { build } from "~/lib/build";
 import { DESTINATION_GROUPS, SETTINGS } from "./nav";
 
@@ -15,6 +16,10 @@ export function appRouteFor(linkUrl: string): Href | null {
   const path = linkUrl.split(/[?#]/)[0] ?? "";
   // Pillar pages open from the Board and aren't in More, so they're matched here.
   if (/^\/pillars\/[a-z-]+$/.test(path)) return path as Href;
+  // About me and the Settings sections keep the web's paths (app/profile, app/settings/[section]).
+  if (path === "/profile" || path === "/onboarding") return path;
+  const setting = /^\/settings\/([a-z-]+)$/.exec(path)?.[1];
+  if (setting && isSettingsSection(setting)) return `/settings/${setting}`;
   for (const item of [...DESTINATION_GROUPS.flatMap((g) => g.items), SETTINGS]) {
     if (typeof item.route !== "string") continue;
     if (path === item.route) return item.route;

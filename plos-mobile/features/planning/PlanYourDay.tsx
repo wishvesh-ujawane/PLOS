@@ -17,16 +17,10 @@ import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { useStart, useStartChanges, type StartData } from "./start";
-import type { Proposal } from "./schemas";
+import { MODE_LABELS, type Proposal } from "./schemas";
 
 const STEPS = ["Day type", "One Thing", "Today's tasks", "Your day"] as const;
 const PRESELECT = 5;
-const MODE_LABELS: Record<WorkMode, string> = {
-  WFH: "WFH",
-  WFO: "WFO",
-  SATURDAY: "Sat",
-  SUNDAY: "Sun",
-};
 const MODE_NAMES: Record<WorkMode, string> = {
   WFH: "work-from-home",
   WFO: "office",

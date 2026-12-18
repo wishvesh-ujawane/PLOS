@@ -7,7 +7,11 @@ vi.mock("expo-router", () => ({ router: { push: vi.fn() } }));
 vi.mock("lucide-react-native", () => {
   const icon = () => null;
   const names = [
+    "Activity",
+    "BarChart3",
+    "Bell",
     "BookText",
+    "Brain",
     "CalendarDays",
     "CheckCheck",
     "ClipboardCheck",
@@ -16,9 +20,12 @@ vi.mock("lucide-react-native", () => {
     "HeartPulse",
     "Inbox",
     "LayoutGrid",
+    "Link2",
+    "Lock",
     "MessageSquare",
     "Repeat",
     "Settings",
+    "Sparkle",
     "SquareCheck",
     "Store",
     "Target",
@@ -68,6 +75,9 @@ describe("links from the server", () => {
     expect(appRouteFor("/relations/abc")).toBe("/relations/abc");
     expect(appRouteFor("/reviews/r1")).toBe("/reviews/r1");
     expect(appRouteFor("/settings/data/export")).toBe("/settings");
+    expect(appRouteFor("/settings/ai")).toBe("/settings/ai");
+    expect(appRouteFor("/settings/unknown")).toBe("/settings");
+    expect(appRouteFor("/profile")).toBe("/profile");
     expect(appRouteFor("/pillars/health")).toBe("/pillars/health");
   });
 });
