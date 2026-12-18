@@ -907,8 +907,8 @@ plos-mobile/
 | Files | **expo-file-system**, **expo-document-picker**, **expo-image-picker** | Update download, CSV import, vision pictures |
 | Installer hand-off | **expo-intent-launcher** | Opens Android's installer for an update (§19.8) |
 | App lock | **expo-local-authentication** | FR-MOB-10 |
-| Share into PLOS | A share-intent module | FR-MOB-11 |
-| Widget | **expo-widgets** | FR-MOB-12. If its Android support falls short, stop and ask the owner: native Kotlin would break the TypeScript-only rule |
+| Share into PLOS | **expo-share-intent** | FR-MOB-11. Community module with a config plugin; chosen by the owner 18 Dec 2026 (ADL #56) |
+| Widget | **expo-widgets** with **@expo/ui** (its Jetpack Compose components) | FR-MOB-12. Android widgets are built only from `@expo/ui` components; approved by the owner 18 Dec 2026 (ADL #56). Still TypeScript only |
 | Drawing | **react-native-svg**, **lucide-react-native** | Charts (DESIGN §8.11) and icons (same names as `lucide-react`) |
 | Styling | React Native `StyleSheet` + generated tokens | No UI kit, no CSS-in-JS (AGENTS §8) |
 | Tooling | ESLint and Prettier with the repo's rules; **Vitest** for the app's pure logic (code under test takes its storage and network as parameters, so it runs in Node); Maestro (CI only) | §15 |
@@ -924,6 +924,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Validators and input types | `lib/validations/*` | Values |
 | Pure rules and constants | `lib/dates`, `money`, `tasks`, `planning`, `habits`, `goals`, `health`, `reviews`, `learning`, `projects`, `businesses`, `relations`, `focus`, `chat`, `tiptap`, `pillars`, `notifications`, `errors` | Values |
 | Response shapes | The DTO interfaces in `features/*/use-*.ts` | Types only |
+| Plain-words Settings text | `features/data/health-text.ts` (System health), `features/metrics/metrics-text.ts` (Success metrics) | Values (ADL #56) |
 
 - **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it (tsconfig `paths`). The mobile app's own code uses the `~/*` alias. A package imported by a shared file (`zod`, …) is resolved as if the app's own code had imported it, by a resolver in `metro.config.js` and by `paths` for the type checker, so there is one copy in the bundle and `plos-app/node_modules` is never read. Metro also reads `tsconfig.json`'s `paths`, so mappings to types-only packages (React's types) live in `tsconfig.typecheck.json`, which only `npm run typecheck` uses. `lucide-react` (imported by the shared pillar list) resolves to `lucide-react-native`: an alias in `metro.config.js` and a `paths` entry in `tsconfig.typecheck.json`.
 - **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time), and any import that reaches `plos-app` by a relative path. A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths, without installing `plos-app`'s packages.

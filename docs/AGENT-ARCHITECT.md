@@ -979,6 +979,24 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #56 — Android app: shared Settings text, share-intent and widget packages (2026-12-18)
+
+**Context.** Building M5 and M7 of `docs/MOBILE-APP-PLAN.md` hit three things ADL #55 left open. The web's plain-words text for System health and Success metrics lives in two pure files under `features/`, outside the §19.3 allow-list, and copying them is forbidden. ARCHITECTURE §19.2 named only "a share-intent module" for FR-MOB-11. `expo-widgets` (FR-MOB-12) builds Android widgets only from `@expo/ui`'s Jetpack Compose components, a package §19.2 didn't list.
+
+**Decision (owner, 18 Dec 2026).**
+- `features/data/health-text.ts` and `features/metrics/metrics-text.ts` join the §19.3 allow-list as values. They import only `lib/dates` and type-only response shapes, so the phone shows the same labels, fix hints and targets as the web.
+- The share-intent module is **expo-share-intent** (community package, config plugin, no Kotlin of our own).
+- The widget uses **expo-widgets** with **@expo/ui**, still TypeScript only.
+
+**Consequences.**
+- ARCHITECTURE §19.2 and §19.3 updated; `plos-mobile/eslint.config.mjs` allows the two files; `mobile.yml` re-checks the app when they change.
+- A web change to either file must stay free of server-only, Next.js and browser-only code.
+- Requirement ids: FR-MOB-11, FR-MOB-12, PRD §16 (Success metrics), IMPLEMENTATION-PLAN F10 (System health).
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

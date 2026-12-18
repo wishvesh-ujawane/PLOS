@@ -16,6 +16,8 @@ on:
       - "plos-mobile/**"
       - "plos-app/src/lib/**"
       - "plos-app/src/features/**/use-*.ts"
+      - "plos-app/src/features/data/health-text.ts"
+      - "plos-app/src/features/metrics/metrics-text.ts"
       - "plos-app/src/app/globals.css"
       - ".github/workflows/mobile.yml"
   pull_request:
@@ -24,6 +26,8 @@ on:
       - "plos-mobile/**"
       - "plos-app/src/lib/**"
       - "plos-app/src/features/**/use-*.ts"
+      - "plos-app/src/features/data/health-text.ts"
+      - "plos-app/src/features/metrics/metrics-text.ts"
       - "plos-app/src/app/globals.css"
       - ".github/workflows/mobile.yml"
 
