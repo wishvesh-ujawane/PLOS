@@ -10,6 +10,7 @@ PLOS is a personal productivity & life-management web app: time-blocked daily pl
 - **Repo:** https://github.com/wishvesh-ujawane/PLOS
 - **App code:** [plos-app/](plos-app/)
 - **Android app (R3, in build):** `plos-mobile/`, a native app that works offline and syncs with the same API. Plan: [docs/MOBILE-APP-PLAN.md](docs/MOBILE-APP-PLAN.md); design: ARCHITECTURE §19; owner setup: [docs/RUNBOOK.md](docs/RUNBOOK.md) §8. It is built only in GitHub Actions (no Android SDK on the development PC)
+- **Playbook:** [docs/playbook/](docs/playbook/README.md) records the prompts, activities and decisions behind the v2 web app, and how to rebuild it with Claude
 
 ---
 
