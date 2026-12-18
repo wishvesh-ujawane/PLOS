@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor } from "~/lib/sync/registry";
-import { logContact, withWaitingContacts, type Person } from "./schemas";
+import { logContact, withWaitingContacts, type ContactLog, type Person } from "./schemas";
 
 const person: Person = {
   id: "p1",
@@ -33,7 +33,8 @@ describe("contact logged offline (PRD FR-MOB-04)", () => {
       nextAttemptAt: null,
       issue: null,
     };
-    const shown = withWaitingContacts({ ...person, contacts: [] }, [queued]);
+    const withHistory: Person & { contacts: ContactLog[] } = { ...person, contacts: [] };
+    const shown = withWaitingContacts(withHistory, [queued]);
     expect(shown).toMatchObject({ lastContactOn: "2026-12-18", dueToReachOut: false });
     expect(shown.contacts.map((c) => [c.contactedOn, c.note])).toEqual([["2026-12-18", "Coffee"]]);
   });

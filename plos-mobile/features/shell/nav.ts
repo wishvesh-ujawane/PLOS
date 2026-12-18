@@ -57,7 +57,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     label: "Life",
     items: [
       { label: "Finance", icon: Wallet, route: "/finance" },
-      { label: "Businesses", icon: Store },
+      { label: "Businesses", icon: Store, route: "/businesses" },
       { label: "Health", icon: HeartPulse, route: "/health" },
       { label: "Relations", icon: Users, route: "/relations" },
       { label: "Learning", icon: GraduationCap },

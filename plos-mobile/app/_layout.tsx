@@ -123,6 +123,8 @@ function App({ s }: { s: Services }) {
         <Stack.Screen name="finance/import" />
         <Stack.Screen name="relations/index" />
         <Stack.Screen name="relations/[id]" />
+        <Stack.Screen name="businesses/index" />
+        <Stack.Screen name="businesses/[id]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
