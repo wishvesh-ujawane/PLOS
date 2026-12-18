@@ -24,9 +24,30 @@ export const size = {
   /** Focus ring width (DESIGN §13). */
   focusRing: 2,
   icon: 16,
+  /** Icons in toolbars, the app bar and the tab bar (DESIGN §8.1). */
+  iconLg: 20,
+  /** The mobile app bar and the bottom tab bar, before the safe-area inset (DESIGN §7.3, §7.4a). */
+  barH: 56,
+  /** The Capture circle in the tab bar (DESIGN §7.3). */
+  capture: 48,
+  /** The PLOS mark in the app bar. */
+  mark: 28,
+  /** Count badge height (DESIGN §8.5). */
+  badgeH: 18,
+  /** The sheet's drag handle (DESIGN §8.15). */
+  handleW: 36,
+  handleH: 4,
   /** Forms and auth cards don't grow past this (DESIGN §14.14). */
   authCardMax: 400,
 } as const;
+
+/** `elevation-1` (DESIGN §6.2): floating layers such as sheets and toasts. */
+export function elevation1(colors: Palette) {
+  return { boxShadow: `0 4px 16px ${colors.shadowColor}` } as const;
+}
+
+/** Toast timing (DESIGN §8.14). */
+export const toastMs = { plain: 6000, withAction: 10000 } as const;
 
 /** Press and disabled feedback (DESIGN §11.2 `motion-fast`; disabled as on the web). */
 export const feedback = { pressScale: 0.97, disabledOpacity: 0.5 } as const;

@@ -1,0 +1,76 @@
+import { ChevronRight, type LucideIcon } from "lucide-react-native";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { size, space, useTheme } from "~/lib/theme";
+import { AppText } from "./AppText";
+
+/**
+ * List row (DESIGN §8.3): leading icon → title + secondary line → trailing
+ * meta. At least `row-h`, separated by a hairline. With `onPress` the whole
+ * row opens something and shows a chevron.
+ */
+export function ListRow({
+  title,
+  secondary,
+  icon: Icon,
+  trailing,
+  onPress,
+  accessibilityHint,
+  first = false,
+}: {
+  title: string;
+  secondary?: string | undefined;
+  icon?: LucideIcon | undefined;
+  trailing?: ReactNode;
+  onPress?: (() => void) | undefined;
+  accessibilityHint?: string | undefined;
+  /** The first row of a list has no top hairline. */
+  first?: boolean;
+}) {
+  const { colors } = useTheme();
+  const content = (
+    <>
+      {Icon ? <Icon size={size.iconLg} color={colors.inkMuted} /> : null}
+      <View style={styles.main}>
+        <AppText strong numberOfLines={2}>
+          {title}
+        </AppText>
+        {secondary ? (
+          <AppText variant="small" tone="inkMuted" numberOfLines={2}>
+            {secondary}
+          </AppText>
+        ) : null}
+      </View>
+      {trailing}
+      {onPress ? <ChevronRight size={size.iconLg} color={colors.inkMuted} /> : null}
+    </>
+  );
+  const rowStyle = [
+    styles.row,
+    !first && { borderTopWidth: size.border, borderTopColor: colors.line },
+  ];
+  if (!onPress) return <View style={rowStyle}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={secondary ? `${title}, ${secondary}` : title}
+      accessibilityHint={accessibilityHint}
+      android_ripple={{ color: colors.surfaceSunken }}
+      style={rowStyle}
+      onPress={onPress}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: {
+    minHeight: size.rowH,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[3],
+    paddingVertical: space[2],
+  },
+  main: { flex: 1, gap: space[1] },
+});

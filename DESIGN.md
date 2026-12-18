@@ -886,6 +886,7 @@ The app always shows what it has. It never blocks a screen because the phone is 
 | A row with a waiting change | A small `ink-muted` clock icon after the title; accessible name "Waiting to sync" |
 | A change the server refused | Page banner: "{n} changes need your attention." + **Review**, which opens **Sync issues** |
 | Everything sent | The chip disappears. No toast |
+| A waiting change whose item was deleted elsewhere | The change is dropped; toast: "Not sent: "{label}" was deleted elsewhere." |
 
 - **Sync** (Settings → This phone → Sync): last synced time, number of changes waiting, **Sync now** (primary), and a link to Sync issues.
 - **Sync issues:** a list. Each row says what the change was ("Journal for 6 Dec", "Task: Renew passport") and why it wasn't accepted ("This changed on another device", "This item was deleted", or the field error). Actions: **Keep mine**, **Keep the server's** (ghost), **Discard** (destructive ghost, with a confirmation dialog because it can't be undone). Empty state: "Nothing needs your attention."

@@ -56,19 +56,23 @@ export function useSyncStatus(): SyncStatus {
 
 export function useSyncActions() {
   const { runner, engine, queueChange } = useSync();
-  return {
-    queueChange,
-    syncNow: () => runner.kick(),
-    issues: () => runner.issues(),
-    retryIssue: async (id: number, body?: unknown) => {
-      await engine.retryIssue(id, body);
-      await runner.kick();
-    },
-    discard: async (id: number) => {
-      await engine.discard(id);
-      await runner.kick();
-    },
-  };
+  // Stable, so screens can depend on these functions in effects.
+  return useMemo(
+    () => ({
+      queueChange,
+      syncNow: () => runner.kick(),
+      issues: () => runner.issues(),
+      retryIssue: async (id: number, body?: unknown) => {
+        await engine.retryIssue(id, body);
+        await runner.kick();
+      },
+      discard: async (id: number) => {
+        await engine.discard(id);
+        await runner.kick();
+      },
+    }),
+    [runner, engine, queueChange],
+  );
 }
 
 /** Opens the database for `ownerId`, erasing what another account left behind. */
@@ -93,6 +97,7 @@ export function SignedInProviders({
   api,
   onSignedOut,
   onUpgradeRequired,
+  onDropped,
   loading,
   failed,
   children,
@@ -101,6 +106,8 @@ export function SignedInProviders({
   api: () => ApiClient;
   onSignedOut: () => void;
   onUpgradeRequired: () => void;
+  /** A waiting change was dropped because its item was deleted elsewhere (404). */
+  onDropped: (label: string) => void;
   /** Shown while the database opens (a few milliseconds). */
   loading: ReactNode;
   /** Shown if it can't be opened; `retry` tries again. */
@@ -136,6 +143,7 @@ export function SignedInProviders({
       api,
       now: () => new Date(),
       uuid: randomUUID,
+      onDropped: (change) => onDropped(change.label),
     });
     const runner = createSyncRunner({
       engine,
@@ -160,7 +168,7 @@ export function SignedInProviders({
         return createdId;
       },
     };
-  }, [db, api, onSignedOut, onUpgradeRequired]);
+  }, [db, api, onSignedOut, onUpgradeRequired, onDropped]);
 
   useEffect(() => {
     if (!sync) return;

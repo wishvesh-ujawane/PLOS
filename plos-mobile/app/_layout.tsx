@@ -1,12 +1,14 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
+import { ToastProvider, useToast } from "~/components/ui/Toast";
 import { useAuthState } from "~/features/auth/use-auth";
 import { UpdateProvider } from "~/features/updates/UpdateProvider";
 import { UpdateRequiredScreen } from "~/features/updates/UpdateRequiredScreen";
+import type { ApiClient } from "~/lib/api/client";
 import { services, type Services } from "~/lib/services";
 import { SignedInProviders } from "~/lib/sync/provider";
 import { ThemeContext, space, themeFor, themeNamed, useTheme, type Theme } from "~/lib/theme";
@@ -46,6 +48,44 @@ function SavedDataFailed({ theme, retry }: { theme: Theme; retry: () => void }) 
   );
 }
 
+/** The signed-in app: saved data, the queue and updates (ARCHITECTURE §19.5, §19.8). */
+function SignedInApp({
+  ownerId,
+  s,
+  api,
+  theme,
+  children,
+}: {
+  ownerId: string;
+  s: Services;
+  api: () => ApiClient;
+  theme: Theme;
+  children: ReactNode;
+}) {
+  const toast = useToast();
+  // Stable callbacks, so the sync engine isn't rebuilt on every render.
+  const sessionEnded = useMemo(() => () => s.auth.sessionEnded(), [s]);
+  const upgradeRequired = useMemo(() => () => s.upgradeRequired.set(), [s]);
+  // ARCHITECTURE §19.5: a change whose item was deleted elsewhere is dropped with a notice.
+  const dropped = useCallback(
+    (label: string) => toast(`Not sent: "${label}" was deleted elsewhere.`),
+    [toast],
+  );
+  return (
+    <SignedInProviders
+      ownerId={ownerId}
+      api={api}
+      onSignedOut={sessionEnded}
+      onUpgradeRequired={upgradeRequired}
+      onDropped={dropped}
+      loading={<Blank theme={theme} />}
+      failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
+    >
+      <UpdateProvider api={api}>{children}</UpdateProvider>
+    </SignedInProviders>
+  );
+}
+
 /** Signed-out visitors see only sign-in; the app's screens need a session (FR-MOB-07). */
 function App({ s }: { s: Services }) {
   const state = useAuthState();
@@ -54,8 +94,6 @@ function App({ s }: { s: Services }) {
   }, [s]);
   // Stable callbacks, so the sync engine isn't rebuilt on every render.
   const api = useMemo(() => () => s.api, [s]);
-  const sessionEnded = useMemo(() => () => s.auth.sessionEnded(), [s]);
-  const upgradeRequired = useMemo(() => () => s.upgradeRequired.set(), [s]);
   const upgrade = useSyncExternalStore(s.upgradeRequired.subscribe, s.upgradeRequired.get);
 
   const signedIn = state.status === "signedIn";
@@ -66,6 +104,11 @@ function App({ s }: { s: Services }) {
     >
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="settings/index" />
+        <Stack.Screen name="settings/sync" />
+        <Stack.Screen name="settings/sync-issues" />
+        <Stack.Screen name="settings/about" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
@@ -80,23 +123,16 @@ function App({ s }: { s: Services }) {
         // The Keystore answers in a few milliseconds; a blank canvas avoids a flash of sign-in.
         <Blank theme={theme} />
       ) : signedIn ? (
-        <SignedInProviders
-          ownerId={state.user.id}
-          api={api}
-          onSignedOut={sessionEnded}
-          onUpgradeRequired={upgradeRequired}
-          loading={<Blank theme={theme} />}
-          failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
-        >
-          <UpdateProvider api={api}>
+        <ToastProvider>
+          <SignedInApp ownerId={state.user.id} s={s} api={api} theme={theme}>
             {upgrade.required && !upgrade.hidden ? (
               // FR-MOB-09: the server refused this version; saved data stays one tap away.
               <UpdateRequiredScreen onViewSavedData={s.upgradeRequired.hide} />
             ) : (
               stack
             )}
-          </UpdateProvider>
-        </SignedInProviders>
+          </SignedInApp>
+        </ToastProvider>
       ) : (
         stack
       )}

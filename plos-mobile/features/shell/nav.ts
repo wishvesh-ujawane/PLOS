@@ -1,0 +1,96 @@
+import type { Href } from "expo-router";
+import {
+  BookText,
+  CalendarDays,
+  CheckCheck,
+  ClipboardCheck,
+  FolderKanban,
+  GraduationCap,
+  HeartPulse,
+  Inbox,
+  LayoutGrid,
+  MessageSquare,
+  Repeat,
+  Settings,
+  SquareCheck,
+  Store,
+  Target,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react-native";
+
+/**
+ * Every destination, in the groups and order of DESIGN §7.1 (the web's
+ * `components/layout/nav.ts`). An item without a `route` has no screen in the
+ * app yet and isn't shown, so More never leads to a missing screen. Pillar
+ * pages open from the Board, as on the web.
+ */
+export interface Destination {
+  label: string;
+  icon: LucideIcon;
+  route?: Href;
+}
+
+export interface DestinationGroup {
+  label: string | null;
+  items: Destination[];
+}
+
+export const BOARD: ShownDestination = { label: "Board", icon: LayoutGrid, route: "/board" };
+export const SETTINGS: ShownDestination = { label: "Settings", icon: Settings, route: "/settings" };
+
+export const DESTINATION_GROUPS: DestinationGroup[] = [
+  { label: null, items: [BOARD] },
+  {
+    label: "Do",
+    items: [
+      { label: "Tasks", icon: SquareCheck },
+      { label: "Planning", icon: CalendarDays },
+      { label: "Projects", icon: FolderKanban },
+      { label: "Habits", icon: Repeat },
+      { label: "Inbox", icon: Inbox },
+      { label: "Goals", icon: Target },
+    ],
+  },
+  {
+    label: "Life",
+    items: [
+      { label: "Finance", icon: Wallet },
+      { label: "Businesses", icon: Store },
+      { label: "Health", icon: HeartPulse },
+      { label: "Relations", icon: Users },
+      { label: "Learning", icon: GraduationCap },
+    ],
+  },
+  {
+    label: "Reflect",
+    items: [
+      { label: "Journal", icon: BookText },
+      { label: "Reviews", icon: ClipboardCheck },
+    ],
+  },
+  {
+    label: "AI",
+    items: [
+      { label: "Chat", icon: MessageSquare },
+      { label: "Approvals", icon: CheckCheck },
+    ],
+  },
+];
+
+export interface ShownDestination extends Destination {
+  route: Href;
+}
+
+/** Groups with only the destinations that have a screen, and no empty groups. */
+export function shownGroups(
+  groups: DestinationGroup[] = DESTINATION_GROUPS,
+): { label: string | null; items: ShownDestination[] }[] {
+  return groups
+    .map((group) => ({
+      label: group.label,
+      items: group.items.filter((item): item is ShownDestination => item.route !== undefined),
+    }))
+    .filter((group) => group.items.length > 0);
+}
