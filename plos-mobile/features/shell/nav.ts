@@ -67,7 +67,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     label: "Reflect",
     items: [
       { label: "Journal", icon: BookText, route: "/journal" },
-      { label: "Reviews", icon: ClipboardCheck },
+      { label: "Reviews", icon: ClipboardCheck, route: "/reviews" },
     ],
   },
   {

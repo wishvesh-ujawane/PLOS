@@ -9,7 +9,7 @@ import { DESTINATION_GROUPS, SETTINGS } from "./nav";
  * it has that screen, otherwise on the PLOS website in the browser.
  */
 /** Destinations whose items have their own screen at `<route>/<id>`. */
-const DETAIL_ROUTES = new Set(["/projects", "/relations", "/businesses"]);
+const DETAIL_ROUTES = new Set(["/projects", "/relations", "/businesses", "/reviews"]);
 
 export function appRouteFor(linkUrl: string): Href | null {
   const path = linkUrl.split(/[?#]/)[0] ?? "";
