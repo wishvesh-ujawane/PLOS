@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { colors, radius, text } from "./tokens";
+import { colors, radius as generatedRadius, text } from "./tokens";
 
 /**
  * The app's design values (DESIGN §3–§6, §17.1). Colours, radii and the type
@@ -33,7 +33,10 @@ export const feedback = { pressScale: 0.97, disabledOpacity: 0.5 } as const;
 
 export const fontWeight = { regular: "400", semibold: "600" } as const;
 
-export { radius, text };
+/** Radii (DESIGN §6.2): the generated ones, plus `full` (999), which the web writes as a utility. */
+export const radius = { ...generatedRadius, full: 999 } as const;
+
+export { text };
 
 /** Dark by default; light only when the owner picked it (DESIGN DD1). */
 export function themeFor(preference: "SYSTEM" | "LIGHT" | "DARK" | undefined): ThemeName {

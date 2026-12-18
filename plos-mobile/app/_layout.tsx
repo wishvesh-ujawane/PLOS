@@ -1,10 +1,12 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { useAuthState } from "~/features/auth/use-auth";
+import { UpdateProvider } from "~/features/updates/UpdateProvider";
+import { UpdateRequiredScreen } from "~/features/updates/UpdateRequiredScreen";
 import { services, type Services } from "~/lib/services";
 import { SignedInProviders } from "~/lib/sync/provider";
 import { ThemeContext, space, themeFor, themeNamed, useTheme, type Theme } from "~/lib/theme";
@@ -44,10 +46,6 @@ function SavedDataFailed({ theme, retry }: { theme: Theme; retry: () => void }) 
   );
 }
 
-// "Update required" arrives with the in-app update (docs/MOBILE-APP-PLAN.md 2.7);
-// until then waiting changes simply stay queued.
-const noUpgradeScreenYet = () => undefined;
-
 /** Signed-out visitors see only sign-in; the app's screens need a session (FR-MOB-07). */
 function App({ s }: { s: Services }) {
   const state = useAuthState();
@@ -57,6 +55,8 @@ function App({ s }: { s: Services }) {
   // Stable callbacks, so the sync engine isn't rebuilt on every render.
   const api = useMemo(() => () => s.api, [s]);
   const sessionEnded = useMemo(() => () => s.auth.sessionEnded(), [s]);
+  const upgradeRequired = useMemo(() => () => s.upgradeRequired.set(), [s]);
+  const upgrade = useSyncExternalStore(s.upgradeRequired.subscribe, s.upgradeRequired.get);
 
   const signedIn = state.status === "signedIn";
   const theme = themeNamed(themeFor(signedIn ? state.user.theme : undefined));
@@ -84,11 +84,18 @@ function App({ s }: { s: Services }) {
           ownerId={state.user.id}
           api={api}
           onSignedOut={sessionEnded}
-          onUpgradeRequired={noUpgradeScreenYet}
+          onUpgradeRequired={upgradeRequired}
           loading={<Blank theme={theme} />}
           failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
         >
-          {stack}
+          <UpdateProvider api={api}>
+            {upgrade.required && !upgrade.hidden ? (
+              // FR-MOB-09: the server refused this version; saved data stays one tap away.
+              <UpdateRequiredScreen onViewSavedData={s.upgradeRequired.hide} />
+            ) : (
+              stack
+            )}
+          </UpdateProvider>
         </SignedInProviders>
       ) : (
         stack

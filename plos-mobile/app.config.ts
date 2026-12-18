@@ -7,6 +7,7 @@ import type { ExpoConfig } from "expo/config";
  * production app can be installed beside it.
  */
 const versionCode = Number(process.env.ANDROID_VERSION_CODE ?? "1");
+const applicationId = "in.wishveshujawane.plos.stage";
 
 const config: ExpoConfig = {
   name: "PLOS Stage",
@@ -19,8 +20,10 @@ const config: ExpoConfig = {
   userInterfaceStyle: "dark",
   icon: "./assets/icon.png",
   android: {
-    package: "in.wishveshujawane.plos.stage",
+    package: applicationId,
     versionCode,
+    // The in-app update hands the downloaded APK to Android's installer (ARCHITECTURE §19.8).
+    permissions: ["android.permission.REQUEST_INSTALL_PACKAGES"],
     adaptiveIcon: {
       backgroundColor: "#E6F4FE",
       foregroundImage: "./assets/android-icon-foreground.png",
@@ -39,6 +42,7 @@ const config: ExpoConfig = {
     apiUrl: process.env.MOBILE_API_URL ?? "",
     channel: "stage",
     versionCode,
+    applicationId,
   },
 };
 

@@ -2,15 +2,18 @@ import { createApiClient, type ApiClient } from "~/lib/api/client";
 import { keystoreSessionStore } from "~/lib/auth/keystore";
 import { createAuth, type Auth } from "~/lib/auth/session";
 import { build } from "~/lib/build";
+import { createUpgradeRequired, type UpgradeRequired } from "~/lib/updates/required";
 
 /** The app's long-lived parts, made once and wired to each other. */
 export interface Services {
   api: ApiClient;
   auth: Auth;
+  upgradeRequired: UpgradeRequired;
 }
 
 function createServices(): Services | null {
   try {
+    const upgradeRequired = createUpgradeRequired();
     const auth: Auth = createAuth({ store: keystoreSessionStore, api: () => api });
     const api = createApiClient({
       baseUrl: build.apiUrl,
@@ -18,8 +21,9 @@ function createServices(): Services | null {
       getToken: () => auth.token(),
       fetch,
       onSessionEnded: () => auth.sessionEnded(),
+      onUpgradeRequired: () => upgradeRequired.set(),
     });
-    return { api, auth };
+    return { api, auth, upgradeRequired };
   } catch {
     // The build has no usable https API address (app.config.ts). The root layout
     // shows that instead of the app; `mobile.yml` refuses to build such an APK.

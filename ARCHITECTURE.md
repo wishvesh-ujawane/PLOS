@@ -979,8 +979,8 @@ The repository is private, so the app can't read GitHub by itself. `server/app-u
 | Publish | `mobile.yml` creates a GitHub release per build, tagged `android-stage-v<versionCode>` (stage) or `android-v<versionCode>` (production), titled with the version name, with the APK attached and "What's new" notes |
 | Find | `GET /api/ext/v1/app/android/latest` returns the newest release of the server's own channel (stage server → stage releases) and `minSupportedVersionCode`. If GitHub can't be reached or the token is missing or expired, it answers `status: "UNKNOWN"` |
 | Download | `GET /api/ext/v1/app/android/download` returns GitHub's short-lived signed link for that APK. The file never passes through Vercel |
-| Check | The app compares the file's SHA-256 with the value from `latest` (the digest GitHub records for the APK); a mismatch deletes the file. `mobile.yml` fails the build if GitHub's recorded digest differs from the one it computed |
-| Install | The file is handed to Android's installer. Android accepts it only if it's signed with the same key as the installed app, and keeps the app's data |
+| Check | The app downloads into its cache folder and compares the file's SHA-256 (computed natively by expo-file-system) with the value from `latest` (the digest GitHub records for the APK); a mismatch deletes the file. Earlier downloads are removed when the next check starts. `mobile.yml` fails the build if GitHub's recorded digest differs from the one it computed |
+| Install | The file's content URI is handed to Android's installer (`ACTION_VIEW`, read permission granted). The app declares `REQUEST_INSTALL_PACKAGES`; the first time, Android asks the owner to allow PLOS to install apps, and the app can open that setting. Android accepts the file only if it's signed with the same key as the installed app, and keeps the app's data |
 | When | On opening the app (at most twice a day), daily in the background task, and on demand from Settings → About |
 
 ### 19.9 Build and install

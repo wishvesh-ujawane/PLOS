@@ -7,7 +7,8 @@ import { Card } from "~/components/ui/Card";
 import { Notice } from "~/components/ui/Notice";
 import { signOut, useAuthState } from "~/features/auth/use-auth";
 import { signOutWarning, syncSummary } from "~/features/sync/summary";
-import { build } from "~/lib/build";
+import { AboutCard } from "~/features/updates/AboutCard";
+import { UpdateNotice } from "~/features/updates/UpdateNotice";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space, useTheme } from "~/lib/theme";
 
@@ -61,6 +62,7 @@ export default function StartScreen() {
         <AppText variant="page" strong accessibilityRole="header">
           PLOS
         </AppText>
+        <UpdateNotice />
         <Card>
           <AppText variant="heading" strong accessibilityRole="header">
             Sync
@@ -88,12 +90,10 @@ export default function StartScreen() {
             </AppText>
             <AppText strong>{state.user.email}</AppText>
           </View>
-          <AppText variant="small" tone="inkMuted">
-            Version {build.versionName} (build {build.versionCode})
-          </AppText>
           {failed ? <Notice tone="danger">{SIGN_OUT_FAILED}</Notice> : null}
           <Button label="Sign out" variant="secondary" loading={busy} onPress={onSignOut} />
         </Card>
+        <AboutCard />
       </ScrollView>
     </SafeAreaView>
   );

@@ -14,7 +14,7 @@ import {
 import { AppState } from "react-native";
 import type { ApiClient } from "~/lib/api/client";
 import { build } from "~/lib/build";
-import { keyValue, outboxStore, type SqlDb } from "~/lib/store/database";
+import { keyValue, outboxStore, type KeyValue, type SqlDb } from "~/lib/store/database";
 import { appDatabase, wipeAppDatabase } from "~/lib/store/open";
 import { createSyncEngine, type SyncEngine } from "./outbox";
 import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-client";
@@ -30,6 +30,8 @@ const OWNER_KEY = "ownerId";
 interface Sync {
   runner: SyncRunner;
   engine: SyncEngine;
+  /** App settings kept on the phone (last check for updates, Later, …). */
+  meta: KeyValue;
   /** Applies on the phone at once (the caller updates the cache) and sends when it can. */
   queueChange<I>(action: QueueAction<I>, input: I): Promise<string | null>;
 }
@@ -40,6 +42,11 @@ function useSync(): Sync {
   const sync = useContext(SyncContext);
   if (!sync) throw new Error("useSync is used outside SignedInProviders.");
   return sync;
+}
+
+/** The `meta` table of the local database. */
+export function useSyncMeta(): KeyValue {
+  return useSync().meta;
 }
 
 export function useSyncStatus(): SyncStatus {
@@ -123,6 +130,7 @@ export function SignedInProviders({
   const sync = useMemo<Sync | null>(() => {
     if (!db) return null;
     const store = outboxStore(db);
+    const meta = keyValue(db, "meta");
     const engine = createSyncEngine({
       store,
       api,
@@ -132,7 +140,7 @@ export function SignedInProviders({
     const runner = createSyncRunner({
       engine,
       store,
-      meta: keyValue(db, "meta"),
+      meta,
       now: () => new Date(),
       setTimer: (run, ms) => {
         const timer = setTimeout(run, ms);
@@ -144,6 +152,7 @@ export function SignedInProviders({
     return {
       runner,
       engine,
+      meta,
       async queueChange(action, input) {
         const { change, createdId } = changeFor(action, input, randomUUID);
         await engine.enqueue(change);
