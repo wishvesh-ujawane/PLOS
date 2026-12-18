@@ -111,6 +111,7 @@ function App({ s }: { s: Services }) {
         <Stack.Screen name="settings/about" />
         <Stack.Screen name="inbox" />
         <Stack.Screen name="journal" />
+        <Stack.Screen name="approvals" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
