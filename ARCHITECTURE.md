@@ -935,7 +935,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Headers | `Authorization: Bearer plos_ms_…`, `X-PLOS-Client: android/<versionCode>`, and `Idempotency-Key` on every change |
 | Version gate | The server keeps `MIN_ANDROID_VERSION_CODE` as a code constant (`lib/mobile-client`). A bearer request to an internal endpoint below it, or without a valid `X-PLOS-Client`, gets `426 UPGRADE_REQUIRED`. The app's own endpoints under `/api/ext/v1` (sign-in, sign-out, updates) are exempt, so a too-old app can still sign in and update |
 | Breaking changes | The internal API changes expand → contract. `MIN_ANDROID_VERSION_CODE` is raised in the same change that removes something an older app needs, never before a newer APK has been released |
-| Errors | `401` → erase the token and show sign-in (saved data and waiting changes are kept until the same account signs in again). `426` → "Update required". Others → the same handling as the web (API §5, §13.3) |
+| Errors | `401` → erase the token and show sign-in (saved data and waiting changes are kept until the same account signs in again). `426` → "Update required". An answer that isn't an API envelope (a hosting error page such as a paused deployment, or a Wi-Fi login page) → "PLOS isn't answering right now", retried like a network error. Others → the same handling as the web (API §5, §13.3) |
 | Streaming | Chat uses the same server-sent events endpoint |
 
 ### 19.5 Saved copy and waiting changes

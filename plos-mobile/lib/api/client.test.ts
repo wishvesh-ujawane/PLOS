@@ -162,10 +162,25 @@ describe("createApiClient (ARCHITECTURE §19.4)", () => {
     ).rejects.toMatchObject({ name: "AbortError" });
   });
 
+  it("says PLOS isn't answering when something else answers, and that's worth retrying", async () => {
+    const cases = [
+      // What Vercel sends for a paused deployment.
+      () => respond(402, "Payment required\n\nDEPLOYMENT_DISABLED"),
+      () => respond(200, "<html>Wi-Fi login page</html>"),
+      () => respond(503, "<html>Service unavailable</html>"),
+      () => respond(200, { data: { id: "t1" } }),
+    ];
+    for (const answer of cases) {
+      const { client } = clientWith(async () => answer());
+      const error = await failure(client.request("/api/tasks/t1", { schema: task }));
+      expect(error.code).toBe("SERVER_UNAVAILABLE");
+      expect(error.message).toBe("PLOS isn't answering right now. Try again later.");
+      expect(isRetryable(error)).toBe(true);
+    }
+  });
+
   it("never returns data it couldn't check", async () => {
     const cases = [
-      () => respond(200, "<html>proxy login page</html>"),
-      () => respond(200, { data: { id: "t1" } }),
       () => respond(200, { ok: true, data: { id: 1, title: "wrong type" } }),
       () => respond(500, { ok: true, data: { id: "t1", title: "ok on a failed status" } }),
     ];

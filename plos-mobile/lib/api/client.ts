@@ -9,11 +9,18 @@ import { CLIENT_HEADER } from "@/lib/mobile-client";
  * as parameters, so it has no native imports and is tested in Node.
  */
 
-/** Failures that never reach the server, or answers that aren't a PLOS envelope. */
-export type ClientErrorCode = ErrorCode | "NETWORK" | "BAD_RESPONSE";
+/**
+ * Failures that aren't the API's own error codes:
+ * - `NETWORK`: no answer at all (offline, DNS, timeout).
+ * - `SERVER_UNAVAILABLE`: something answered, but not the PLOS API (a hosting
+ *   error page such as a paused deployment, or a Wi-Fi login page).
+ * - `BAD_RESPONSE`: the PLOS API answered with data this app can't check.
+ */
+export type ClientErrorCode = ErrorCode | "NETWORK" | "SERVER_UNAVAILABLE" | "BAD_RESPONSE";
 
 const CLIENT_MESSAGES = {
   NETWORK: "You're offline or PLOS can't be reached.",
+  SERVER_UNAVAILABLE: "PLOS isn't answering right now. Try again later.",
   BAD_RESPONSE: "PLOS sent an answer this app can't read.",
 } as const;
 
@@ -47,11 +54,13 @@ export class ApiError extends Error {
 
 /**
  * Whether sending the same request again may succeed (API §13.3): no answer,
- * rate-limited, or a server-side failure. Anything else needs the user.
+ * not the API answering, rate-limited, or a server-side failure. Anything else
+ * needs the user.
  */
 export function isRetryable(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
-  return error.code === "NETWORK" || error.status === 429 || error.status >= 500;
+  if (error.code === "NETWORK" || error.code === "SERVER_UNAVAILABLE") return true;
+  return error.status === 429 || error.status >= 500;
 }
 
 const envelopeSchema = z.union([
@@ -138,9 +147,10 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         throw new ApiError("NETWORK", CLIENT_MESSAGES.NETWORK, 0);
       }
 
+      // Every PLOS API answer is an envelope; anything else came from something in between.
       const parsed = envelopeSchema.safeParse(await res.json().catch(() => null));
       if (!parsed.success) {
-        throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
+        throw new ApiError("SERVER_UNAVAILABLE", CLIENT_MESSAGES.SERVER_UNAVAILABLE, res.status);
       }
       const envelope = parsed.data;
 
