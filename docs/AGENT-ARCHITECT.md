@@ -997,6 +997,28 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #57 — PLOS moves to its own Vercel account (2026-12-20)
+
+**Context.** Production (`life.wishveshujawane.in`) and stage (`plos-stage.vercel.app`) run in one Vercel Hobby team that is shared with another project. On 11 Dec 2026 that project's 2-minute job, together with PLOS's tick, used up the team's monthly CPU allowance. Vercel paused the team, so both PLOS websites answered 402 (ARCHITECTURE §16.4, RUNBOOK §9.1).
+
+**Decision (owner, 20 Dec 2026).**
+- Production and stage move to a **new Vercel account on the Hobby plan**, connected to GitHub `wishvesh-ujawane`, with the same root directory (`plos-app`), branches (`main`, `stage`), region (`bom1`) and settings.
+- Production keeps `life.wishveshujawane.in`, so the scheduler, backups, planner and devices need no change.
+- Stage takes a new `*.vercel.app` address in the new account, not a custom domain.
+- A brief production outage while the domain moves is accepted.
+
+**Consequences.**
+- RUNBOOK §10 holds the owner's steps.
+- No code, schema or API changes.
+- Every Vercel setting keeps its value, so sessions, the planner token, the scheduler and push keep working.
+- The stage address changes once. GitHub `STAGE_APP_URL` and `MOBILE_API_URL_STAGE` are updated, a new APK is installed by hand, and stage devices are set up again for push.
+- Other projects stay out of the new account, so they can't pause PLOS again.
+- Requirement ids: AD1 (scheduler), ADL #45 (branches and environments), PRD D9 (production domain).
+
+**Status.** Accepted; the move itself is done by the owner.
+
+---
+
 ---
 
 | File | Status |

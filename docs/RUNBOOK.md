@@ -12,6 +12,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
 | 8. Android app | Signing key, updates, Firebase, installing on your phone, phone journeys in GitHub | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications; 8.9 optional) |
 | 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
+| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Ready (one time) |
 
 **Words used in this guide**
 
@@ -645,3 +646,155 @@ These are done on the website; the app says so where it matters.
 | "Couldn't check for updates" | `GITHUB_RELEASES_TOKEN` is missing or expired | 8.3 |
 | No reminders | Permission off, or push off for that type | Settings → Notifications |
 | Signed out unexpectedly | The session ended (password reset, or expired) | Sign in again; waiting changes are kept |
+
+---
+
+## 10. Moving to a new Vercel account
+This moves both websites to a new Vercel account on the free **Hobby** plan (ADL #57). You do every step in the Vercel, GitHub, Supabase and DNS websites; the agent never signs in to Vercel.
+
+**What changes and what doesn't:**
+
+| | Production | Stage |
+|---|---|---|
+| Address | Stays `life.wishveshujawane.in` | **Changes** to an address in the new account (step 10.2) |
+| Database (Supabase) | Not touched | Not touched |
+| Scheduler, backups, planner sync | Keep working, nothing to change | Two GitHub variables and the planner change (10.5) |
+| Phone app | Not affected (it talks to stage) | Needs one new build, installed by hand (10.5) |
+| Downtime | A few minutes while the address moves (10.6) | Until the new stage is set up |
+
+**Order:** 10.1 → 10.2 → 10.3 → 10.4 → 10.5 (stage first, as the test) → 10.6 (production) → 10.7 → 10.8.
+
+### 10.1 Before you start
+1. Open your password manager and check that you have the **value** of every setting below. Vercel hides most values, so they can't be copied out of the old account.
+2. In the **old** Vercel project, open **Settings → Environment Variables**. Write down the **name** of every variable and which environment it belongs to (**Production**, or **Preview** for branch `stage`). Never copy values into a file or a chat.
+3. Use the list below as a checklist. Any variable that's in the old project but not here (for example `ENABLE_DESIGN_PAGE` on stage): copy it too.
+
+| Setting | Production | Stage |
+|---|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | Production database (5.1) | Stage database (2.2) |
+| `APP_URL`, `NEXT_PUBLIC_APP_URL` | `https://life.wishveshujawane.in` | The **new** stage address (10.2) |
+| `APP_SECRET`, `CRON_SECRET` | Same values as today | Same values as today |
+| `AI_PROVIDER`, `AI_MODEL`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` | If set today | If set today |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | If set today | If set today (2.7) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | If set today | If set today (2.9) |
+| `VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Same values as today | Same values as today |
+| `GITHUB_RELEASES_TOKEN` | If set today | If set today (8.3) |
+| `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | If set today | If set today (8.4) |
+
+**Why the same values:**
+- **`APP_SECRET`** keeps the planner's access token working.
+- **`CRON_SECRET`** keeps the scheduler working (it's also saved in the Supabase Vault and in GitHub).
+- **The VAPID keys** keep your devices' notifications working.
+
+If you've lost a value, see 10.8.
+
+**Check:** you have every value, and the list of names, ready.
+
+### 10.2 Create the account and the project
+1. Sign up at vercel.com with your personal email and choose **Hobby**. If you sign up with GitHub and Vercel says your GitHub account is already linked to another Vercel account, sign up with your email instead.
+2. **Add New → Project → Import Git Repository.** When asked, install the Vercel app on GitHub account `wishvesh-ujawane` with **Only select repositories → PLOS**.
+3. On the import screen:
+   - **Project Name:** e.g. `plos`.
+   - **Root Directory:** `plos-app`.
+   - **Framework:** Next.js (Vercel finds it itself).
+   - Leave **Environment Variables** empty here. Values entered on this screen would go to every environment, including stage.
+4. Click **Deploy**. The first build may fail because settings are missing. That's expected; you redeploy in 10.5 and 10.6.
+5. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes.
+
+**Check:** the project exists and the stage address shows under **Domains** with branch `stage`.
+
+### 10.3 Add the settings
+In the new project, open **Settings → Environment Variables**.
+1. **Production:** add every Production variable from 10.1, with **only Production** ticked.
+2. **Stage:** add every stage variable from 10.1, with **only Preview** ticked. Choose **"Select a custom Preview branch"** and enter `stage`. `APP_URL` and `NEXT_PUBLIC_APP_URL` are the new stage address from 10.2.
+3. Tick **Sensitive** for every secret (passwords, keys, tokens, database addresses).
+4. Add nothing to **Development** or to Preview for all branches.
+
+**Rules for secrets (as in 2.4):**
+- Never use a production value on stage, or a stage value on production.
+- Never use the same random value for two settings.
+
+**Check:** the Production list and the `stage` list match your notes from 10.1. The only difference from the old project is the stage address.
+
+### 10.4 Project settings
+In the new project, open **Settings**:
+1. **Build and Deployment → Node.js Version:** `24.x`.
+2. **Functions → Function Region:** Mumbai (`bom1`), or no override. `plos-app/vercel.json` already asks for `bom1`.
+3. **Deployment Protection → Vercel Authentication:** off. PLOS has its own sign-in, and the Master Planner can't get past Vercel's login (2.4 E).
+4. **Build and Deployment → Ignored Build Step:** leave it empty. Don't copy the old pre-go-live rule (B2) that skipped production builds.
+
+**Check:** each of the four matches.
+
+### 10.5 Stage first (it's the test)
+**A. Build and check**
+1. **Deployments** → the latest `stage` deployment → **Redeploy**. If there's none, push any commit to `stage`.
+2. When it says **Ready**, run from `C:\PLOS\plos-app` (on the office PC, prefix with `$env:NODE_USE_ENV_PROXY="1";`):
+   `npm run smoke -- https://<new stage address>`
+   Every line must say PASS.
+3. Open the new stage address and sign in with your stage account. Your stage data is there, because the database didn't move.
+
+**B. Point everything at the new stage address**
+1. GitHub → **Settings → Secrets and variables → Actions → Variables**:
+   - change `STAGE_APP_URL` (backups, 4.1) to the new stage address;
+   - change `MOBILE_API_URL_STAGE` (phone app, 8.2) to the new stage address.
+2. Phone app: open **Actions → Android app → Run workflow**, branch `stage`. When it's green, install the new release on the phone by hand (8.5). The installed app still asks the old address for updates, so it can't find this version itself.
+   - The app installs over the current one and keeps your saved data and waiting changes.
+   - If it asks you to sign in, sign in again.
+3. Master Planner: only if you connected it to stage (2.8), change the PLOS address there to the new stage address. The token stays the same.
+4. Stage notifications: on each device you use with stage, open **Settings → Notifications → Set up this device** again. Push is tied to the site address.
+
+**Check:**
+- the smoke check passes;
+- stage shows your data;
+- **Settings → System health** is OK or explained;
+- the phone app syncs;
+- **Actions** shows a green run on `stage`.
+
+### 10.6 Production (a few minutes of downtime)
+1. In the new project, open **Deployments** and filter by **Production**. The latest deployment (from `main`) must be **Ready**. If the first build failed (10.2), open it and click **Redeploy**.
+2. Run the smoke check on its own address (shown on the deployment, ending in `.vercel.app`):
+   `npm run smoke -- https://<new production .vercel.app address>`
+   Every line must say PASS. Don't continue until it does.
+3. In the **old** project, open **Settings → Domains** and **remove** `life.wishveshujawane.in`. The site stops answering from here on.
+4. In the **new** project, open **Settings → Domains → Add** `life.wishveshujawane.in` (Production).
+   - If Vercel asks for a **TXT** record to prove you own the domain, add it at your domain provider.
+   - If Vercel shows a different **CNAME** or **A** record from the one your domain provider has now, change it to Vercel's.
+5. Wait until the domain shows **Valid Configuration** and the certificate (HTTPS) is issued. This usually takes a few minutes; a DNS change can take longer.
+
+Nothing else changes for production: the Supabase Vault, `PROD_APP_URL` in GitHub, the planner and your devices all keep the same address and secrets.
+
+### 10.7 Checks after the move
+1. Run `npm run smoke -- https://life.wishveshujawane.in`. Every line must say PASS.
+2. Open the Board: it loads with your data. If you're asked to sign in, sign in.
+3. **Settings → System health:** every line is OK or explained.
+4. **Scheduler:** after 30 minutes, the Board doesn't show "Scheduled jobs aren't running", and the `job_runs` table in the production Supabase project has new `tick:…` rows.
+5. **Settings → Notifications → Send test:** the notification arrives.
+6. In the planner, press **Sync to PLOS**: "Already up to date" or "Synced".
+7. **Clean up the old project:** open **Settings → Git → Disconnect**, so pushes no longer try to build there.
+
+**If production doesn't work:**
+- **The new build has a problem:** in the new project, open **Deployments**, pick an earlier Ready production deployment and click **Promote to Production**.
+- **A setting is wrong:** fix it in **Settings → Environment Variables**, then **Redeploy**.
+- **Moving back to the old account only works if its team isn't paused.** Remove the domain from the new project and add it back to the old one.
+
+Tell the agent which check failed and what you saw. Never paste secrets into the chat.
+
+### 10.8 Later, and if a value is lost
+**After a week without problems:**
+- Delete the old project (**Settings → Advanced → Delete Project**). Deleting the old account is up to you.
+- Keep other projects (such as the one with the 2-minute job) out of the new account. They would share PLOS's free allowance again (ARCHITECTURE §16.4).
+
+**If you've lost a value, make a new one and update everything that uses it:**
+
+| Lost value | What to do |
+|---|---|
+| `APP_SECRET` | Generate a new one (at least 32 characters). The planner's token stops working: make a new token in **Settings → Connections** and paste it in the planner (2.8) |
+| `CRON_SECRET` | Generate a new one (at least 16 characters). Also update `plos_cron_secret` in that Supabase project's Vault (section 3) and `CRON_SECRET_PROD` or `CRON_SECRET_STAGING` in GitHub (4.1) |
+| VAPID keys | Make a new pair (2.9 B) and set all four values. Set up every device again (2.9 C) |
+| `DATABASE_URL`, `DIRECT_URL` | Copy them again from Supabase **Connect**. If you reset the database password, also update `DIRECT_URL_PROD` or `DIRECT_URL_STAGING` in GitHub |
+| `SUPABASE_SERVICE_ROLE_KEY` | Copy it again from Supabase **Project Settings → API** |
+| `RESEND_API_KEY`, `PORTKEY_API_KEY` | Make a new key in Resend or Portkey and delete the old one there |
+| `GITHUB_RELEASES_TOKEN` | Make a new token (8.3) |
+| `FCM_*` | Generate a new private key in Firebase (8.4 steps 4–5) |
+
+**Good to know:** the Hobby plan is for personal, non-commercial use, which PLOS is. If the new account is ever paused (402 "Payment required"), the free allowance is used up. Wait for it to reset, or change the plan in Vercel.
