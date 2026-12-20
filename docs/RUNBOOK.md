@@ -691,15 +691,21 @@ If you've lost a value, see 10.8.
 **Check:** you have every value, and the list of names, ready.
 
 ### 10.2 Create the account and the project
-1. Sign up at vercel.com with your personal email and choose **Hobby**. If you sign up with GitHub and Vercel says your GitHub account is already linked to another Vercel account, sign up with your email instead.
-2. **Add New → Project → Import Git Repository.** When asked, install the Vercel app on GitHub account `wishvesh-ujawane` with **Only select repositories → PLOS**.
-3. On the import screen:
+1. Sign up at vercel.com with a personal email and choose **Hobby**.
+2. **Move the GitHub link to the new account.** On Hobby, Vercel builds a push only if the GitHub account that made the commit is linked to the Vercel account. Your commits come from `wishvesh-ujawane`, and a GitHub account can be linked to only one Vercel account.
+   1. In the **old** account, open **Account Settings → Authentication**. Check that you can sign in there with email, so you're not locked out.
+   2. Still in the old account, disconnect **GitHub** on that page.
+   3. Sign in to the **new** account. Open **Account Settings → Authentication → GitHub → Connect** and sign in to GitHub as `wishvesh-ujawane`.
+
+   From now on, the old project no longer builds new pushes. The live website keeps running as it is.
+3. **Add New → Project → Import Git Repository.** If PLOS isn't in the list, click **Adjust GitHub App Permissions** and allow **Only select repositories → PLOS** for `wishvesh-ujawane`.
+4. On the import screen:
    - **Project Name:** e.g. `plos`.
    - **Root Directory:** `plos-app`.
    - **Framework:** Next.js (Vercel finds it itself).
    - Leave **Environment Variables** empty here. Values entered on this screen would go to every environment, including stage.
-4. Click **Deploy**. The first build may fail because settings are missing. That's expected; you redeploy in 10.5 and 10.6.
-5. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes.
+5. Click **Deploy**. The first build may fail because settings are missing. That's expected; you redeploy in 10.5 and 10.6.
+6. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes.
 
 **Check:** the project exists and the stage address shows under **Domains** with branch `stage`.
 
