@@ -5,6 +5,7 @@ import { POST as dismissRoute } from "@/app/api/nudges/[id]/dismiss/route";
 import { GET as nudgesGet } from "@/app/api/nudges/route";
 import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { isSunday } from "@/lib/reviews";
 import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
 import { createSession } from "@/server/auth/session";
 import type { Detector } from "@/server/nudges/detectors";
@@ -42,15 +43,21 @@ async function call<T = unknown>(
   };
 }
 
+/**
+ * The day the detectors run: today, or Saturday when the suite runs on a Sunday.
+ * The weekly-review nudge (FR-REV-01) is due on Sundays and would change every count here.
+ */
+const DAY = isSunday(todayIst()) ? addDays(todayIst(), -1) : todayIst();
+
 async function addOverdueTasks(n: number) {
-  const dueDate = toDbDate(addDays(todayIst(), -2));
+  const dueDate = toDbDate(addDays(DAY, -2));
   for (let i = 0; i < n; i++) {
     await prisma.task.create({ data: { userId, title: `Overdue ${i}`, priority: "P1", dueDate } });
   }
 }
 
-/** 10:00 AM IST today, so evening-only detectors stay quiet whenever the suite runs. */
-const morning = () => new Date(`${todayIst()}T04:30:00Z`);
+/** 10:00 AM IST on `DAY`, so evening-only detectors stay quiet whenever the suite runs. */
+const morning = () => new Date(`${DAY}T04:30:00Z`);
 
 const openNudges = () =>
   prisma.nudge.findMany({ where: { userId, dismissedAt: null, actedAt: null } });
