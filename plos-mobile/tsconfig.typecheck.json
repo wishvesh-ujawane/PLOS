@@ -12,7 +12,9 @@
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"],
       // The shared pillar list imports lucide-react; the app bundles lucide-react-native (metro.config.js).
-      "lucide-react": ["./node_modules/lucide-react-native"]
+      "lucide-react": ["./node_modules/lucide-react-native"],
+      // The shared use-*.ts hooks the app takes response types from import TanStack Query.
+      "@tanstack/react-query": ["./node_modules/@tanstack/react-query"]
     }
   }
 }
