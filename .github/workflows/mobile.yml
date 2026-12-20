@@ -8,7 +8,9 @@ name: Android app
 
 on:
   # Actions → Android app → Run workflow on `stage`: builds the APK again without a
-  # commit, e.g. after fixing a secret (RUNBOOK §8.2).
+  # commit, e.g. after fixing a secret (RUNBOOK §8.2). GitHub shows that button only
+  # once this file is on the default branch (`main`); until then, push a change to
+  # one of the paths below.
   workflow_dispatch:
   push:
     branches: [stage, main]

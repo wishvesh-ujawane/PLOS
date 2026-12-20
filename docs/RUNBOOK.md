@@ -504,7 +504,7 @@ Android replaces an installed app only with a version signed by the **same key**
 1. Save `plos-release.keystore` in your password manager or another safe place off this PC.
 2. Delete the copy in your home folder and clear the clipboard (copy any other text).
 
-**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built". To build again without a commit (for example after fixing a secret), open **Actions → Android app → Run workflow**, branch `stage`.
+**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built". To build again without a commit (for example after fixing a secret), open **Actions → Android app → Run workflow**, branch `stage`. GitHub shows that button only once the app has been merged into `main`. Until then, ask the agent to push a small change to the app (or to `.github/workflows/mobile.yml`), which starts a new build.
 
 ### 8.3 Let the app find its updates (one time, renew when it expires)
 The repo is private, so the app asks the PLOS website whether a newer version exists. The website needs a read-only GitHub token for that.
@@ -570,7 +570,7 @@ Most reminders are set on the phone itself and need none of this. Firebase is ne
 GitHub can install each new build on an Android emulator and go through a few journeys with it: sign in and see the Board, capture something offline and watch it sync, open the Settings sections. They use the stage website, so they need it running and an account to sign in with. Until you add the account, this part is skipped and the run says "The phone journeys were skipped".
 
 1. In GitHub: **Settings → Secrets and variables → Actions → Secrets**, add `MAESTRO_EMAIL` and `MAESTRO_PASSWORD`: the email and password you sign in to the **stage** website with (never production's).
-2. Push any change to the app, or run **Actions → Android app → Run workflow** on `stage`.
+2. Push any change to the app, or run **Actions → Android app → Run workflow** on `stage` (once that button exists, 8.2).
 
 **Check:** the run shows a green **Phone journeys (Maestro)** job. The capture journey adds one made-up Inbox item and deletes it again. If the job fails while stage is paused, that's expected: remove the two secrets until it's back, or run it again later.
 
@@ -743,7 +743,7 @@ In the new project, open **Settings**:
 1. GitHub → **Settings → Secrets and variables → Actions → Variables**:
    - change `STAGE_APP_URL` (backups, 4.1) to the new stage address;
    - change `MOBILE_API_URL_STAGE` (phone app, 8.2) to the new stage address.
-2. Phone app: open **Actions → Android app → Run workflow**, branch `stage`. When it's green, install the new release on the phone by hand (8.5). The installed app still asks the old address for updates, so it can't find this version itself.
+2. Phone app: start a new build: **Actions → Android app → Run workflow**, branch `stage`, or, if that button isn't there yet (8.2), a pushed change to the app. When it's green, install the new release on the phone by hand (8.5). The installed app still asks the old address for updates, so it can't find this version itself.
    - The app installs over the current one and keeps your saved data and waiting changes.
    - If it asks you to sign in, sign in again.
 3. Master Planner: only if you connected it to stage (2.8), change the PLOS address there to the new stage address. The token stays the same.
