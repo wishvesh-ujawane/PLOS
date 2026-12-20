@@ -1015,7 +1015,11 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - Other projects stay out of the new account, so they can't pause PLOS again.
 - Requirement ids: AD1 (scheduler), ADL #45 (branches and environments), PRD D9 (production domain).
 
-**Status.** Accepted; the move itself is done by the owner.
+**Status.** Done 20 Dec 2026 (owner).
+- Both websites run on the new account and pass the smoke check (9/9, functions in `bom1`).
+- Stage is now `https://plosapp-stage.vercel.app`.
+- Lesson: on Hobby, Vercel builds a push only if the commit's GitHub author is linked to the Vercel account, so the GitHub link had to move to the new account first (RUNBOOK §10.2).
+- New Vercel projects turn on Vercel Authentication for previews by default; it had to be switched off for stage (§10.4).
 
 ---
 

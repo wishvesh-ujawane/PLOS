@@ -113,8 +113,8 @@ The `postinstall` hook runs `prisma generate` so Vercel always builds against a 
 ## Deployment (Vercel)
 
 - Agents commit and push to `stage`; the owner opens pull requests from `stage` into `main` (ADL #43, AGENTS.md §3).
-- **`main` is the production branch** (ADL #45; the owner switches Vercel from `production-main` per [docs/RUNBOOK.md](docs/RUNBOOK.md) §2.1). Production (`plos.cloud101.in`) stays unchanged until v2 go-live.
-- **`stage`** deploys to a stable stage website with its own Supabase `plos-stage` database for testing (RUNBOOK §2). Other branches get throw-away previews without a database.
+- **`main` is the production branch** (ADL #45). Production is `https://life.wishveshujawane.in`, live since 11 Dec 2026, on PLOS's own Vercel account (ADL #57, [docs/RUNBOOK.md](docs/RUNBOOK.md) §10).
+- **`stage`** deploys to the stable stage website `https://plosapp-stage.vercel.app`, with its own Supabase `plos-stage` database for testing (RUNBOOK §2). Other branches get throw-away previews without a database.
 - Database migrations reach shared databases only through CI (`prisma migrate deploy`), never `prisma db push`. The v1 hosted-migration script is frozen since the v2 baseline (DATABASE.md §17, RUNBOOK §2.3).
 
 ---

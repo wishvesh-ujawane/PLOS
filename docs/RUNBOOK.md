@@ -12,13 +12,13 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
 | 8. Android app | Signing key, updates, Firebase, installing on your phone, phone journeys in GitHub | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications; 8.9 optional) |
 | 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
-| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Ready (one time) |
+| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Websites moved 20 Dec 2026; finish 10.5 B (GitHub variables, phone app) |
 
 **Words used in this guide**
 
 | Word | Meaning |
 |---|---|
-| **Production** | The real website you use every day: `plos.cloud101.in` |
+| **Production** | The real website you use every day: `life.wishveshujawane.in` |
 | **Stage** | A private copy of the website for testing new work. It has its own database, so testing never touches your real data |
 | **Branch** | A line of code in GitHub. `main` feeds production; `stage` feeds the stage website |
 | **Environment variable** | A setting (like a password or address) stored in Vercel, not in the code |
@@ -235,7 +235,7 @@ The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it 
    Click **Create token**.
 3. Copy the token. PLOS shows it **once**.
 4. In the planner, open **Privacy & backup → Sync to PLOS**. Paste:
-   - PLOS address: your stage address, e.g. `https://plos-stage.vercel.app`
+   - PLOS address: your stage address, e.g. `https://plosapp-stage.vercel.app`
    - Access token: the token from step 3
    Then click **Connect**.
 5. Make sure the planner isn't showing its sample data (PLOS refuses sample data), then click **Sync to PLOS**.
@@ -344,7 +344,7 @@ A backup is a copy of the database and the pictures, locked with your own key. O
    - Stage: `DIRECT_URL_STAGING` (already there), `CRON_SECRET_STAGING` (the stage `CRON_SECRET`), and for pictures `SUPABASE_URL_STAGING` and `SUPABASE_SERVICE_ROLE_KEY_STAGING`
    - Only if stage has Vercel Authentication on: `VERCEL_BYPASS_STAGING` (step 2.6)
    - Production (at go-live): `DIRECT_URL_PROD`, `CRON_SECRET_PROD`, `SUPABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY_PROD`
-3. Under **Variables**, add `STAGE_APP_URL` (e.g. `https://plos-stage.vercel.app`) and, at go-live, `PROD_APP_URL`. Add `STORAGE_BUCKET` only if your bucket isn't called `plos-private`.
+3. Under **Variables**, add `STAGE_APP_URL` (e.g. `https://plosapp-stage.vercel.app`) and, at go-live, `PROD_APP_URL`. Add `STORAGE_BUCKET` only if your bucket isn't called `plos-private`.
 
 ### 4.2 Take a backup
 1. GitHub → **Actions → Backup → Run workflow**. Choose `stage` or `production`. Leave the Postgres version at `17` unless Supabase shows a different major version (**Project Settings → Infrastructure**).
@@ -705,7 +705,7 @@ If you've lost a value, see 10.8.
    - **Framework:** Next.js (Vercel finds it itself).
    - Leave **Environment Variables** empty here. Values entered on this screen would go to every environment, including stage.
 5. Click **Deploy**. The first build may fail because settings are missing. That's expected; you redeploy in 10.5 and 10.6.
-6. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes.
+6. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes. (Chosen on 20 Dec 2026: `https://plosapp-stage.vercel.app`.)
 
 **Check:** the project exists and the stage address shows under **Domains** with branch `stage`.
 

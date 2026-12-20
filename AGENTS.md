@@ -56,7 +56,7 @@ These rules apply to **every coding agent, every task**, in this repository. The
 ### 3.2 Branches
 - **`stage`** is the working branch (owner decision, 6 Dec 2026). Agents commit to `stage` and push `stage`. **The owner opens pull requests from `stage` into `main` by hand.** Agents never open, merge or approve pull requests into `main`.
 - **`main` is the production branch** (owner decision, ADL #45). The owner switches Vercel's production branch from `production-main` to `main` in the Vercel project settings; until that switch is made, production keeps deploying from `production-main` exactly as today. After the switch, `production-main` is frozen (history only).
-- **Production stays as it is during the rebuild** (`plos.cloud101.in`, its current database, ADL #45). Agents never touch production, its database or its environment variables. v2 reaches production only at go-live (Phase 14), on a new Supabase production project.
+- **Production is live** on `life.wishveshujawane.in` (v2, its own Supabase production project, since 11 Dec 2026; ADL #57 for its Vercel account). Agents never touch production, its database or its environment variables. Code reaches production only through the owner's pull request from `stage` into `main`.
 - **`stage` is the testing environment:** a stable stage website on Vercel with its own Supabase **stage** database (setup in `docs/RUNBOOK.md` §2). "Staging" in ARCHITECTURE.md, DATABASE.md and API.md means this `stage` environment.
 - **Agents never push to `main` or `production-main`.**
 - Short-lived topic branches (`feat/<module>-<short>`, `fix/…`) are allowed locally for experiments, but the result lands on `stage` as clean commits.

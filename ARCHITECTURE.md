@@ -627,8 +627,8 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 |---|---|---|---|---|
 | **Local** | **No local database (PD3).** Local work = lint, type check, unit tests, build. Database-backed work is verified in CI or on staging | `fake` by default; `portkey` optional | Logged to the console (no sending) unless keys are set | `http://localhost:3000` |
 | **Test** (CI) | GitHub Actions Postgres service (`plos_test`), reset per run | `fake` | Disabled (captured in memory) | `http://localhost:3000` |
-| **Stage** (Vercel Preview environment, branch `stage`, ADL #45) | Supabase **stage** project (`plos-stage`, Mumbai) | `portkey` | Resend test mode; push enabled | Stable stage URL (Vercel branch domain, RUNBOOK §2). "Staging" in these documents means this environment |
-| **Production** | Until go-live: unchanged (current hosted database, `plos.cloud101.in`). From go-live (Phase 14): new Supabase **production** project | `portkey` | Live | `plos.cloud101.in` → `life.wishveshujawane.in` after cutover (PRD §13.1) |
+| **Stage** (Vercel Preview environment, branch `stage`, ADL #45) | Supabase **stage** project (`plos-stage`, Mumbai) | `portkey` | Resend test mode; push enabled | `https://plosapp-stage.vercel.app`, a stable Vercel domain for branch `stage` (RUNBOOK §2, §10). "Staging" in these documents means this environment |
+| **Production** | Supabase **production** project (since go-live, Phase 14) | `portkey` | Live | `https://life.wishveshujawane.in` since 11 Dec 2026 (PRD §13.1); `plos.cloud101.in` is retired |
 
 ### 11.2 Variables
 All variables are validated at startup by a Zod schema in `lib/env.ts`, which is server-only. A missing or invalid required variable stops the app from starting; on the production deployment (`VERCEL_ENV=production`) that includes `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, and `AI_PROVIDER=fake` or `ENABLE_DESIGN_PAGE=1` are refused. Only variables prefixed `NEXT_PUBLIC_` reach the browser. The production template is `plos-app/.env.production.hosted.example` (names and placeholders only).
