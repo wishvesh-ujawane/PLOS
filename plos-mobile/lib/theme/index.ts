@@ -10,8 +10,7 @@ export type ThemeName = keyof typeof colors;
 export type Palette = Record<keyof (typeof colors)["dark"], string>;
 export type TextVariant = keyof typeof text;
 
-/** Spacing scale (DESIGN §6.1): the only spacing values. */
-export const space = { 1: 4, 2: 8, 3: 12, 4: 16, 5: 24, 6: 32, 7: 48 } as const;
+export { space } from "./space";
 
 /** Sizes (DESIGN §6.2, §17.1). */
 export const size = {

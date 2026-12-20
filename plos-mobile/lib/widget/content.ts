@@ -1,7 +1,10 @@
 import { formatMinutes } from "@/lib/dates";
 import { nowAndNext } from "@/lib/planning";
-import { radius, space, text } from "~/lib/theme";
-import { colors } from "~/lib/theme/tokens";
+// Relative on purpose: when the Android build records the widget's first layout,
+// expo-widgets follows only relative imports and empties every other one, and
+// these values are read as soon as this file loads.
+import { space } from "../theme/space";
+import { colors, radius, text } from "../theme/tokens";
 
 /**
  * The home-screen widget's content (PRD FR-MOB-12, DESIGN §17.8): today's One
