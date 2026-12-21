@@ -1,4 +1,7 @@
 import type { ExpoConfig } from "expo/config";
+import { AndroidConfig, withDangerousMod, type ConfigPlugin } from "expo/config-plugins";
+import fs from "node:fs";
+import path from "node:path";
 
 /**
  * Build configuration (ARCHITECTURE §19.4, §19.9). The API address and the
@@ -8,6 +11,34 @@ import type { ExpoConfig } from "expo/config";
  */
 const versionCode = Number(process.env.ANDROID_VERSION_CODE ?? "1");
 const applicationId = "in.wishveshujawane.plos.stage";
+
+/**
+ * `in` is a Kotlin keyword, so the package line of a Kotlin file must write it as
+ * `` `in` ``. Expo's own files do; expo-widgets writes its widget provider with the
+ * bare id, which doesn't compile. This rewrites that line with Expo's escaping.
+ * Applied to the exported config, whose changes run after the `plugins` list's, so
+ * after expo-widgets has written the file.
+ */
+const withKotlinSafeWidgetPackage: ConfigPlugin = (base) =>
+  withDangerousMod(base, [
+    "android",
+    (mod) => {
+      const dir = path.join(
+        mod.modRequest.platformProjectRoot,
+        "app/src/main/java",
+        ...applicationId.split("."),
+      );
+      const bare = `package ${applicationId}\n`;
+      const safe = `package ${AndroidConfig.Package.kotlinSanitized(applicationId)}\n`;
+      for (const name of fs.readdirSync(dir).filter((f) => f.endsWith("WidgetProvider.kt"))) {
+        const file = path.join(dir, name);
+        const source = fs.readFileSync(file, "utf8");
+        if (source.startsWith(bare)) fs.writeFileSync(file, safe + source.slice(bare.length));
+      }
+      return Promise.resolve(mod);
+    },
+  ]);
+
 // Firebase, for what only the server sends (RUNBOOK §8.4). Without it the phone's own reminders still work.
 const googleServicesFile = process.env.GOOGLE_SERVICES_FILE;
 
@@ -80,4 +111,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default config;
+export default withKotlinSafeWidgetPackage(config);
