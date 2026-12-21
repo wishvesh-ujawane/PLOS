@@ -12,7 +12,7 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
 | 8. Android app | Signing key, updates, Firebase, installing on your phone, phone journeys in GitHub | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications; 8.9 optional) |
 | 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
-| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Websites moved 20 Dec 2026; finish 10.5 B (GitHub variables, phone app) |
+| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Done 21 Dec 2026 (websites 20 Dec, phone app 21 Dec) |
 
 **Words used in this guide**
 
@@ -284,6 +284,24 @@ Reminders (morning brief, medicines, key dates…) go by push to your phone or b
 - Notification text never contains amounts, health values or names; it links into PLOS.
 - "Blocked" means the browser stopped accepting pushes (e.g. notifications were turned off). Allow them again and choose **Set up this device**.
 - Changing the VAPID keys means every device has to be set up again.
+
+### 2.10 Turn on AI (stage)
+Without these settings, stage works with rule-based suggestions, and the website and the phone app show "AI is paused". **Settings → System health** then says "AI isn't set up".
+
+1. In Portkey, create an API key for stage. Don't reuse production's key, so you can turn off one without the other.
+2. In Vercel (stage Preview variables, as in step 2.4 B) add:
+   - `AI_PROVIDER` = `portkey`
+   - `PORTKEY_API_KEY` = the stage key
+   - `PORTKEY_BASE_URL` = the Portkey gateway address (the same as production's)
+   - `AI_MODEL` = the model's name in Portkey's model catalog
+   - `PORTKEY_CONFIG_ID` only if production uses a Portkey config
+3. Redeploy `stage`.
+
+**Check:** **Settings → System health** shows AI as "Working". After the next Board refresh, "AI is paused" is gone; send one chat message to check.
+
+**Good to know:**
+- "The last AI call failed" means the settings are there, but the key or the model is wrong. Open **Settings → AI model**.
+- All four of `AI_PROVIDER`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL` and `AI_MODEL` are needed. With any one missing, AI stays off.
 
 ---
 
@@ -674,7 +692,7 @@ This moves both websites to a new Vercel account on the free **Hobby** plan (ADL
 | `DATABASE_URL`, `DIRECT_URL` | Production database (5.1) | Stage database (2.2) |
 | `APP_URL`, `NEXT_PUBLIC_APP_URL` | `https://life.wishveshujawane.in` | The **new** stage address (10.2) |
 | `APP_SECRET`, `CRON_SECRET` | Same values as today | Same values as today |
-| `AI_PROVIDER`, `AI_MODEL`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` | If set today | If set today |
+| `AI_PROVIDER`, `AI_MODEL`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` | If set today | If set today. The stage setup (2.4) never listed them; to turn AI on, see 2.10 |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | If set today | If set today (2.7) |
 | `RESEND_API_KEY`, `EMAIL_FROM` | If set today | If set today (2.9) |
 | `VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Same values as today | Same values as today |

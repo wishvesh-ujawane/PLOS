@@ -1020,6 +1020,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - Stage is now `https://plosapp-stage.vercel.app`.
 - Lesson: on Hobby, Vercel builds a push only if the commit's GitHub author is linked to the Vercel account, so the GitHub link had to move to the new account first (RUNBOOK §10.2).
 - New Vercel projects turn on Vercel Authentication for previews by default; it had to be switched off for stage (§10.4).
+- 21 Dec 2026: the GitHub variables point at the new stage address, and the phone app was rebuilt for it and installed by hand (RUNBOOK §10.5).
 
 ---
 
