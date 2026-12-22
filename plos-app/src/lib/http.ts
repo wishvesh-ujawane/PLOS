@@ -10,7 +10,7 @@ import { logger } from "@/lib/logger";
 import { CLIENT_HEADER, isSupportedClient, mobileBearerToken } from "@/lib/mobile-client";
 import { SAFE_METHODS, isSameOrigin } from "@/lib/origin";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
-import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { claimIdempotent, releaseIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit, type RateLimitRule } from "@/server/auth/rate-limit";
 import { clientInfo, type ClientInfo } from "@/server/auth/require";
 import { requireToken } from "@/server/auth/tokens";
@@ -331,6 +331,8 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
     let session: ResolvedSession | null = null;
     // True when the Android app's bearer session authenticated the request.
     let viaBearer = false;
+    // The idempotency key this request holds until its answer is stored or it fails.
+    let claimed: { userId: string; key: string } | null = null;
     let status = 500;
     let errorCode: string | undefined;
 
@@ -392,7 +394,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       const rawBody = options.body ? await readJson(req) : undefined;
       const fingerprint = { route: `${req.method} ${req.nextUrl.pathname}`, body: rawBody };
       if (idempotencyKey && userId) {
-        const replay = await replayIdempotent(userId, idempotencyKey, fingerprint);
+        const replay = await claimIdempotent(userId, idempotencyKey, fingerprint);
         if (replay) {
           status = replay.status;
           return finalize(
@@ -401,6 +403,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
             cookies,
           );
         }
+        claimed = { userId, key: idempotencyKey };
       }
 
       // 5. Input validation
@@ -432,6 +435,9 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       status = options.status ?? 200;
       // Streamed responses (sseResponse) pass through with the standard headers.
       if (result instanceof NextResponse) {
+        // Never stored, so the key is given back: re-sending runs the request again.
+        if (claimed) await releaseIdempotent(claimed.userId, claimed.key);
+        claimed = null;
         status = result.status;
         return finalize(result, requestId, cookies);
       }
@@ -440,11 +446,21 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
           ? { ok: true as const, data: result.data, meta: result.meta }
           : { ok: true as const, data: result ?? null };
 
-      if (idempotencyKey && userId) {
-        await storeIdempotent(userId, idempotencyKey, fingerprint, status, envelope);
+      if (claimed) {
+        const { userId: owner, key } = claimed;
+        // The change is saved. A failure to store its answer must not report it as failed.
+        claimed = null;
+        await storeIdempotent(owner, key, status, envelope).catch(() =>
+          logger.error("idempotency_not_stored", { requestId, userId: owner }),
+        );
       }
       return finalize(NextResponse.json(envelope, { status }), requestId, cookies);
     } catch (err) {
+      if (claimed) {
+        // Nothing was saved: let a retry with the same key run. A claim that can't be
+        // released ends by itself (IDEMPOTENCY_CLAIM_MS).
+        await releaseIdempotent(claimed.userId, claimed.key).catch(() => undefined);
+      }
       const mapped = toErrorEnvelope(err, requestId);
       status = mapped.status;
       errorCode = mapped.code;

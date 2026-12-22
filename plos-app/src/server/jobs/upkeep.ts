@@ -1,6 +1,7 @@
 import "server-only";
 import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { IDEMPOTENCY_TTL_MS } from "@/server/auth/idempotency";
 import { expirePendingActions } from "@/server/approvals/service";
 import { expirePreviews } from "@/server/imports/service";
 import { runMemoryUpkeep } from "@/server/memory/retrieval";
@@ -20,7 +21,7 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     where: { OR: [{ expiresAt: { lt: ago(DAY_MS) } }, { usedAt: { lt: ago(DAY_MS) } }] },
   });
   const idempotencyKeys = await prisma.idempotencyKey.deleteMany({
-    where: { createdAt: { lt: ago(DAY_MS) } },
+    where: { createdAt: { lt: ago(IDEMPOTENCY_TTL_MS) } },
   });
   const rateLimits = await prisma.rateLimit.deleteMany({
     where: { windowStart: { lt: ago(RATE_LIMIT_MAX_WINDOW_MS) } },

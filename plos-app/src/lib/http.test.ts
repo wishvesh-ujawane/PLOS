@@ -4,7 +4,7 @@ import { z } from "zod";
 import { HttpError } from "@/lib/api";
 import { AppError } from "@/lib/errors";
 import { defineRoute, isAuthorizedCron, toErrorEnvelope, withMeta } from "@/lib/http";
-import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { claimIdempotent, releaseIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit } from "@/server/auth/rate-limit";
 import { resolveSession } from "@/server/auth/session";
 
@@ -14,8 +14,9 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
 }));
 vi.mock("@/server/auth/rate-limit", () => ({ consumeRateLimit: vi.fn() }));
 vi.mock("@/server/auth/idempotency", () => ({
-  replayIdempotent: vi.fn(async () => null),
-  storeIdempotent: vi.fn(),
+  claimIdempotent: vi.fn(async () => null),
+  releaseIdempotent: vi.fn(async () => undefined),
+  storeIdempotent: vi.fn(async () => undefined),
 }));
 
 const ORIGIN = "http://localhost:3000";
@@ -161,7 +162,7 @@ describe("defineRoute", () => {
 
   it("replays and stores repeat-safe creates", async () => {
     signedIn();
-    vi.mocked(replayIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
+    vi.mocked(claimIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
     const headers = { "idempotency-key": "key-1" };
     const replayed = await create(request("POST", { body: { title: "x" }, headers }));
     expect(replayed.status).toBe(201);
@@ -171,8 +172,8 @@ describe("defineRoute", () => {
     await create(request("POST", { body: { title: "y" }, headers }));
     // The key is fingerprinted with its route, so it can't replay another endpoint's response.
     const fingerprint = { route: "POST /api/things", body: { title: "y" } };
-    expect(replayIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
-    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", fingerprint, 201, {
+    expect(claimIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
+    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", 201, {
       ok: true,
       data: { title: "y", userId: "user-1" },
     });
@@ -188,22 +189,16 @@ describe("defineRoute", () => {
     const remove = defineRoute({ auth: "session" }, async () => null);
 
     await update(request("PATCH", { body: { title: "x" }, headers }));
-    expect(storeIdempotent).toHaveBeenLastCalledWith(
-      "user-1",
-      "key-2",
-      { route: "PATCH /api/things", body: { title: "x" } },
-      200,
-      { ok: true, data: "updated" },
-    );
+    expect(storeIdempotent).toHaveBeenLastCalledWith("user-1", "key-2", 200, {
+      ok: true,
+      data: "updated",
+    });
 
     await remove(request("DELETE", { headers }));
-    expect(storeIdempotent).toHaveBeenLastCalledWith(
-      "user-1",
-      "key-2",
-      { route: "DELETE /api/things", body: undefined },
-      200,
-      { ok: true, data: null },
-    );
+    expect(storeIdempotent).toHaveBeenLastCalledWith("user-1", "key-2", 200, {
+      ok: true,
+      data: null,
+    });
   });
 
   it("ignores the key on reads, uploads, opted-out and non-session routes, and never stores a streamed reply", async () => {
@@ -222,10 +217,27 @@ describe("defineRoute", () => {
         headers: { ...headers, "content-type": "multipart/form-data; boundary=x" },
       }),
     );
-    expect(replayIdempotent).not.toHaveBeenCalled();
+    expect(claimIdempotent).not.toHaveBeenCalled();
 
     await stream(request("POST", { headers }));
     expect(storeIdempotent).not.toHaveBeenCalled();
+    expect(releaseIdempotent).toHaveBeenCalledWith("user-1", "key-3");
+  });
+
+  it("gives the key back when the change fails, and never reports a saved change as failed", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-4" };
+    const fails = defineRoute({ auth: "session" }, async () => {
+      throw new AppError("NOT_FOUND");
+    });
+    expect((await fails(request("POST", { headers }))).status).toBe(404);
+    expect(releaseIdempotent).toHaveBeenCalledWith("user-1", "key-4");
+
+    vi.mocked(releaseIdempotent).mockClear();
+    vi.mocked(storeIdempotent).mockRejectedValueOnce(new Error("database away"));
+    const saves = defineRoute({ auth: "session" }, async () => "saved");
+    expect((await saves(request("POST", { headers }))).status).toBe(200);
+    expect(releaseIdempotent).not.toHaveBeenCalled();
   });
 
   it("hides unexpected errors behind INTERNAL and logs only the error name", async () => {
