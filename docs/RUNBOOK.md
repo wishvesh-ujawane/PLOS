@@ -286,7 +286,7 @@ Reminders (morning brief, medicines, key dates…) go by push to your phone or b
 - Changing the VAPID keys means every device has to be set up again.
 
 ### 2.10 Turn on AI (stage)
-Without these settings, stage works with rule-based suggestions, and the website and the phone app show "AI is paused". **Settings → System health** then says "AI isn't set up".
+Without these settings, stage works with rule-based suggestions, and the website and the phone app show "AI is paused". **Settings → System** then says "AI isn't set up".
 
 1. In Portkey, create an API key for stage. Don't reuse production's key, so you can turn off one without the other.
 2. In Vercel (stage Preview variables, as in step 2.4 B) add:
@@ -297,10 +297,10 @@ Without these settings, stage works with rule-based suggestions, and the website
    - `PORTKEY_CONFIG_ID` only if production uses a Portkey config
 3. Redeploy `stage`.
 
-**Check:** **Settings → System health** shows AI as "Working". After the next Board refresh, "AI is paused" is gone; send one chat message to check.
+**Check:** **Settings → System** shows AI as "Working". After the next Board refresh, "AI is paused" is gone; send one chat message to check.
 
 **Good to know:**
-- "The last AI call failed" means the settings are there, but the key or the model is wrong. Open **Settings → AI model**.
+- "The last AI call failed" means the settings are there, but the key or the model is wrong. Open **Settings → System → AI model**.
 - All four of `AI_PROVIDER`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL` and `AI_MODEL` are needed. With any one missing, AI stays off.
 
 ---
@@ -351,7 +351,7 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
 ---
 
 ## 4. Backups
-A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, once a week. When the last one is more than 7 days old, PLOS adds a task **"Take a PLOS backup"** and ticks it once the backup is recorded. **Settings → System health** shows the last backup.
+A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, once a week. When the last one is more than 7 days old, PLOS adds a task **"Take a PLOS backup"** and ticks it once the backup is recorded. **Settings → System** shows the last backup.
 
 ### 4.1 One-time setup
 1. **Your backup key (age).** On a computer where you're allowed to install it, install `age` (https://age-encryption.org), then run `age-keygen -o plos-backup-key.txt`.
@@ -373,7 +373,7 @@ A backup is a copy of the database and the pictures, locked with your own key. O
 - "… is not set for production. Nothing was backed up" means that secret is missing. Before 22 Dec 2026 the run silently backed up **stage** instead, so don't rely on older files named `plos-backup-production-…` until you've checked one.
 - A warning about the Storage secrets means the pictures aren't in the file.
 
-**Check:** Settings → System health shows **Last backup: Today**.
+**Check:** Settings → System shows **Last backup: Today**.
 
 ### 4.3 Restore (and the restore drill)
 Practise this once before go-live, and again after big schema changes. Use a **new, empty** Supabase project for the drill (e.g. `plos-restore-drill`), never the live one. You need a computer with `age` and the Postgres 17 client (`pg_restore`), for example a GitHub Codespace.
@@ -401,7 +401,7 @@ You do these steps in the Supabase, Vercel, GitHub and DNS websites. The agent p
 
 **What the code already does for production:**
 - Functions run in Mumbai (`bom1`, `plos-app/vercel.json`), next to the database. Stage got this too: before, every query crossed from the US to Mumbai.
-- The app refuses to start in production without `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, or with `AI_PROVIDER=fake` (`src/lib/env.ts`). Missing optional services (email, push, AI, storage) only turn their feature off; **Settings → System health** shows which.
+- The app refuses to start in production without `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, or with `AI_PROVIDER=fake` (`src/lib/env.ts`). Missing optional services (email, push, AI, storage) only turn their feature off; **Settings → System** shows which.
 - CI job **Migrate production database** runs on every push to `main`, after all checks pass and after **you approve it**. It first refuses any database whose migration history isn't this repo's (such as the v1 database), then runs `prisma migrate deploy`.
 - `npm run smoke -- <address>` checks a deployment without signing in (§6).
 
@@ -438,7 +438,7 @@ If the job says **"Refusing to migrate"**, `DIRECT_URL_PROD` points at the wrong
 3. Scheduler: section 3 in the production project, with the production address and `CRON_SECRET`.
 4. Reminders: 2.9 with the production values; set up your devices again.
 5. Backups: 4.1 production secrets and the `PROD_APP_URL` variable, then take the first backup (4.2).
-6. **Settings → System health:** every line is OK or explained.
+6. **Settings → System:** every line is OK or explained.
 
 ### 5.6 Domain cutover (`life.wishveshujawane.in`)
 **11 Dec 2026:** done; the owner disconnected `plos.cloud101.in` instead of redirecting it (step 3), so the old address no longer answers.
@@ -776,7 +776,7 @@ In the new project, open **Settings**:
 **Check:**
 - the smoke check passes;
 - stage shows your data;
-- **Settings → System health** is OK or explained;
+- **Settings → System** is OK or explained;
 - the phone app syncs;
 - **Actions** shows a green run on `stage`.
 
@@ -796,7 +796,7 @@ Nothing else changes for production: the Supabase Vault, `PROD_APP_URL` in GitHu
 ### 10.7 Checks after the move
 1. Run `npm run smoke -- https://life.wishveshujawane.in`. Every line must say PASS.
 2. Open the Board: it loads with your data. If you're asked to sign in, sign in.
-3. **Settings → System health:** every line is OK or explained.
+3. **Settings → System:** every line is OK or explained.
 4. **Scheduler:** after 30 minutes, the Board doesn't show "Scheduled jobs aren't running", and the `job_runs` table in the production Supabase project has new `tick:…` rows.
 5. **Settings → Notifications → Send test:** the notification arrives.
 6. In the planner, press **Sync to PLOS**: "Already up to date" or "Synced".

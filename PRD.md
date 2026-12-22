@@ -157,7 +157,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.1 Life Board (home, `/board`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days. On phones (<700 px), Do now comes directly after One Thing and Today's progress comes after Today (22 Dec 2026) | MUST |
+| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days. On phones (<700 px), Do now comes directly after One Thing and Today's progress comes after Today (22 Dec 2026). The approvals shown are decided in place (FR-APR-03) (V2 Phase 1, 22 Dec 2026) | MUST |
 | FR-BRD-02 | Pillar card shows: name, icon, latest score (1–10) with change since last week, one headline signal (e.g. "3 overdue", "Budget 92% used", "No workout in 5 days"), and the "Next" step. Tap opens the pillar page | MUST |
 | FR-BRD-03 | **One Thing:** the single must-do for today; editable; tick when done. If it's empty, the AI suggests one from the top Do-now item | MUST |
 | FR-BRD-04 | **Do now / Today** items come from the ranking engine (§8.3). Each shows title, pillar, reason, rough effort, and the actions Done / Snooze (choose a date) / Not relevant | MUST |
@@ -360,6 +360,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 |---|---|---|
 | FR-APR-01 | Every Tier-2 AI action (§8.4) and every pending memory appears here: what it is, why it was proposed, where it came from, and Approve / Edit and approve / Reject | MUST |
 | FR-APR-02 | Pending items expire after 7 days if not handled; the expiry is recorded | MUST |
+| FR-APR-03 | **Decide on the Board:** each of the Board's top 3 approvals has Approve and Reject, with the same Undo as the Approvals page. Proposals about money, health or people have Review instead of Approve: they open in full on the Approvals page first (V2 Phase 1, 22 Dec 2026) | MUST |
 
 ### 7.17 Memory (`/settings/memory`)
 | ID | Requirement | Pri |
@@ -385,7 +386,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-ONB-03 | **Profile import:** the AI turns the markdown into proposed memories, people, key dates and goals, all shown in Approvals for you to confirm. Routine times it finds pre-fill the wizard's Routine step, which you save yourself (changing settings is never an AI action, §8.4; owner decision 10 Dec 2026) | MUST |
 | FR-DAT-01 | Export all of your data as one JSON file at any time; also import a full PLOS export (restore) | MUST |
 | FR-DAT-02 | Delete account: removes all of your data after a typed confirmation | MUST |
-| FR-OPS-01 | **System health** (Settings, added 9 Dec 2026, owner request F10): one row per part of PLOS (Finance Clarity import, Master Planner sync, scheduled jobs, backup, AI, email, approvals and memories waiting), each OK, needs attention or off, with a hint on how to fix it. A feature that isn't set up shows "Off", not an error | SHOULD |
+| FR-OPS-01 | **System health** (Settings → System, added 9 Dec 2026, owner request F10): one row per part of PLOS (Finance Clarity import, Master Planner sync, scheduled jobs, backup, AI, email, approvals and memories waiting), each OK, needs attention or off, with a hint on how to fix it. A feature that isn't set up shows "Off", not an error | SHOULD |
 | FR-OPS-02 | **Backup reminder** (owner decision 22 Dec 2026): when the last database backup is more than 7 days old, PLOS adds one task "Take a PLOS backup" due today, with the steps. It's ticked when the backup is recorded; there is never more than one open | MUST |
 
 ### 7.20 Planning: time-blocked day (`/planning`) [D6]
@@ -506,7 +507,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 - One gateway: **Perficient Portkey** (confirmed allowed by the owner), through an OpenAI-compatible client, following the existing pattern in `InterviewPrep/src/server/ai/portkey.ts`. The existing provider adapters (OpenAI, Anthropic, Gemini, Ollama) stay in the code behind the same interface but are switched off by configuration **[D5]**.
 - **Request settings:** a trace ID and the feature name are sent as metadata; Portkey's do-not-track setting is always on; the client never retries (Portkey handles retries and fallbacks); timeout per request.
 - **Model routing by feature** (set in configuration, not code): small model for extraction, ranking wording and the brief; larger model for chat, the weekly review and the business coach.
-- **Cost:** usage (tokens, estimated cost) is recorded for each call and shown in Settings → AI usage, for visibility only. **No budget cap [D10]** (single user).
+- **Cost:** usage (tokens, estimated cost) is recorded for each call and shown in Settings → System → AI usage, for visibility only. **No budget cap [D10]** (single user).
 
 ---
 
@@ -553,7 +554,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | `/reviews`, `/reviews/[id]` | Weekly review | Draft → finalise; history | MVP |
 | `/approvals` | Approvals | §7.16 | MVP |
 | `/chat` | Chat | Sessions, personas, action chips | MVP |
-| `/settings` | Settings | Profile & routine (incl. day templates) · Pillars · Notifications (incl. push per device) · Connections (personal access tokens, planner sync status) · Memory · AI usage · Imports & mappings · Data export/restore · Account | MVP |
+| `/settings` | Settings | Profile & routine (incl. day templates) · Pillars · Notifications (incl. push per device) · Connections (personal access tokens, planner sync status) · Memory · System (`/settings/system`: System health, Success metrics, AI usage and AI model as tabs; their old addresses open it) · Imports & mappings · Data export/restore · Account (V2 Phase 1, 22 Dec 2026) | MVP |
 | `/planning` | Time-block planner | Day view, templates, schedule tasks, AI re-plan review (§7.20) | MVP **[D6]** |
 | `/backlog` | Backlog | Developer use only; not in navigation **[D7]** | Dev only |
 
@@ -771,7 +772,7 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 
 ## 16. Success criteria
 
-Measured over the first 8 weeks after MVP launch, from the day the production account was created. Shown in **Settings → Success metrics** (IMPLEMENTATION-PLAN 14.8): each metric with its target, the current figure and whether it's on target; speed, privacy and quality are measured outside the app.
+Measured over the first 8 weeks after MVP launch, from the day the production account was created. Shown in **Settings → System → Success metrics** (IMPLEMENTATION-PLAN 14.8): each metric with its target, the current figure and whether it's on target; speed, privacy and quality are measured outside the app.
 
 | Area | Metric | Target |
 |---|---|---|

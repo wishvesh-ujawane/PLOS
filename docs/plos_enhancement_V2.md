@@ -190,7 +190,7 @@ Four things made it unsafe as the only system:
 
 **Found again by two independent reviews of the fixes** (all fixed, with tests): text typed while the phone's queue was sending could be dropped; "Try again" could bring back older text; leaving the web journal during a conflict dropped the typed text; a refresh while typing could hide that the same field had changed elsewhere.
 
-**Known and still open:** plain edit forms (tasks, projects, people and so on) send only the fields that were changed. If the *same* field is edited on two devices before either refreshes, the last save wins without asking. Closing it needs a version check on those endpoints: Phase 1.
+**Closed in Phase 1:** plain edit forms (tasks, projects, people and so on) now name the version they were filled from. If the *same* field was changed on another device, PLOS asks which one to keep; other fields are saved without asking. This applies on the phone from the next APK. Quick actions (tick, move, reorder) still save directly, and so do the routine and planning blocks.
 
 **No bug found in:** cross-user access, session handling, planner sync, money arithmetic, IST day boundaries, or private data cached by the browser.
 
@@ -376,10 +376,22 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Field | Detail |
 |---|---|
 | Reuse | Icon rail, command palette, shared rules |
-| Build | A version check on every edit form (§7, still open); tablet two-pane layouts (list and detail) for Tasks, Inbox, Journal, Approvals and People; faster, calmer Board with approvals decided in place; one Settings "System" page; phone app in landscape on tablets |
-| Database / API | None |
+| Build | A version check on every edit form (§7); tablet two-pane layouts (list and detail) for Tasks, Inbox, Journal, Approvals and People; faster, calmer Board with approvals decided in place; one Settings "System" page; phone app in landscape on tablets |
+| Database / API | No server migration. `expectedUpdatedAt` is optional on the edit endpoints (API §3.5) |
 | Tests | Tablet portrait and landscape, 320 px, keyboard, both themes |
 | Done when | Every main journey works at phone, tablet and desktop width without stretched or clipped layouts |
+
+**Owner's checks** (web, on stage)
+- [ ] Open the same task on two devices. Change the title on both and save both: the second one asks which title to keep.
+- [ ] On a tablet or a wide window, open Tasks, Inbox, Approvals and Relations: the list stays beside the open item. Type something, turn the tablet: the text is still there.
+- [ ] With unsaved text, tap another item or press Back: PLOS asks first.
+- [ ] Board: approve and reject a proposal, and undo a rejection. A money, health or people proposal shows Review.
+- [ ] Settings, System: health, metrics, AI usage and AI model are on one page.
+
+**Owner's checks** (phone, with the APK after Phase 6)
+- [ ] Update with changes still waiting: they all arrive.
+- [ ] In flight mode, change a task's title and notes, and change its title on the web; reconnect: the notes are saved and the title is asked about.
+- [ ] Tablet: two panes in Tasks and Approvals, two columns on the Board, in both directions.
 
 ### Phase 2: Capture anything, find everything
 | Field | Detail |

@@ -1049,6 +1049,27 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #59 — Phase 1: version checks on edit forms, two panes, one more shared file (2026-12-22)
+
+**Context.** Phase 1 of `docs/plos_enhancement_V2.md` (approved by the owner on 22 Dec 2026) closes the last "last save wins" gap and makes PLOS work well on tablets.
+
+**Decision.** The scope is the owner's. The choices below were made while building it:
+- **Edit forms name their version.** `expectedUpdatedAt` is optional on the edit endpoints (API §3.5) and is checked inside the `UPDATE`. Leaving it out keeps the old behaviour, so installed apps and quick actions aren't affected. No migration.
+- **A stale edit is merged by field.** Fields changed only here are sent once more on the new version; a field changed on both sides is asked about. The phone's queue follows the same rule (§19.5) and keeps the starting values in a new column of its local database.
+- **List and detail** share one component on the web (`components/layout/SplitView`). The open item is in the URL, and one mounted form moves between the pane and the phone sheet, so resizing keeps typed text.
+- **Money, health and people proposals are never approved from the Board** without opening them (FR-APR-03).
+- **`features/approvals/proposal-facts.ts` joins the §19.3 allow-list** as values, so the phone shows what a proposal sets in the same words. Not decided by the owner; to be confirmed in the Phase 1 report.
+- **Landscape needs no new package on Android 16:** it ignores the portrait lock on screens of 600 dp or more. Older tablets stay in portrait.
+
+**Consequences.**
+- The server must be live before an app that sends versions; the next APK comes after Phase 6.
+- `mobile.yml` also runs when `proposal-facts.ts` changes.
+- Requirement ids: FR-APR-03, FR-BRD, FR-MOB-03..05.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

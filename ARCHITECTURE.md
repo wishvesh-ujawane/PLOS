@@ -524,7 +524,7 @@ After the checklist passes, a security review of the auth module is done before 
 **Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, cost, latency, outcome code). Portkey's answers carry no documented cost field, so `cost_estimate` stays NULL and screens say "Not measured"; prices are never guessed. This is for visibility only; there's no budget cap (D10).
 
 ### 9.2 Model routing
-Every feature uses one model: the owner's choice in Settings → AI model (`users.ai_model`, F1, ADL #49) when set, else `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
+Every feature uses one model: the owner's choice in Settings → System → AI model (`users.ai_model`, F1, ADL #49) when set, else `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
 
 | Size | Features |
 |---|---|
@@ -645,7 +645,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 | `PORTKEY_API_KEY` | server | preview, prod | Portkey key |
 | `PORTKEY_BASE_URL` | server | preview, prod | Portkey gateway URL |
 | `PORTKEY_CONFIG_ID` | server | optional | Portkey routing/fallback config |
-| `AI_MODEL` | server | preview, prod | Default Portkey model id for every AI feature; the owner can override it in Settings → AI model (F1). Still required: without it the AI counts as not set up |
+| `AI_MODEL` | server | preview, prod | Default Portkey model id for every AI feature; the owner can override it in Settings → System → AI model (F1). Still required: without it the AI counts as not set up |
 | `RESEND_API_KEY` | server | preview, prod | Email |
 | `EMAIL_FROM` | server | preview, prod | Sender address |
 | `VAPID_PUBLIC_KEY` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | server / public | preview, prod | Web Push public key |
@@ -738,7 +738,7 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 ---
 
 ## 14. Observability
-- **MVP:** structured JSON logs (one line per request + one per job/external call) in Vercel's logs; the `JobRun`, `ImportBatch`, `NotificationLog` and `AiUsage` tables act as audit trails. A small **Settings → System health** view (owner only, F10) shows one check per part of the system (imports, planner sync, scheduler, backup, AI, email, items waiting for review), each OK, warning or off with a fix hint, then recent failures by code and AI usage. No third-party monitoring.
+- **MVP:** structured JSON logs (one line per request + one per job/external call) in Vercel's logs; the `JobRun`, `ImportBatch`, `NotificationLog` and `AiUsage` tables act as audit trails. A small **Settings → System → System health** view (owner only, F10; the System page also holds Success metrics, AI usage and AI model) shows one check per part of the system (imports, planner sync, scheduler, backup, AI, email, items waiting for review), each OK, warning or off with a fix hint, then recent failures by code and AI usage. No third-party monitoring.
 - **Future:** an error tracker (e.g. Sentry) with the same redaction rules, if Vercel logs prove insufficient.
 
 ---
@@ -817,7 +817,7 @@ After that, one module per pull request.
 - **The tick replies straight away** (`202`) and does its work in `after()` (function `maxDuration` 300 s). `pg_net` doesn't wait for the jobs to finish, and a slow tick never overlaps the next one: jobs claim their `JobRun` keys first.
 - **Side benefit:** the regular call also keeps a free-tier Supabase project from pausing after a week of inactivity.
 - **Stage:** no scheduler by default. Jobs are triggered by hand (`POST /api/cron/tick` with the stage secret) when testing; a stage `pg_cron` job may be added on the stage project if a test needs it.
-- **Monitoring:** Settings → System health shows the last tick time; if no tick has run for 30 minutes (after ticks had been running), the Board shows the alert "Scheduled jobs aren't running".
+- **Monitoring:** Settings → System shows the last tick time; if no tick has run for 30 minutes (after ticks had been running), the Board shows the alert "Scheduled jobs aren't running".
 
 ### 16.5 Backups (AD2)
 | Item | Rule |
@@ -928,6 +928,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Pure rules and constants | `lib/dates`, `money`, `tasks`, `planning`, `habits`, `goals`, `health`, `reviews`, `learning`, `projects`, `businesses`, `relations`, `focus`, `chat`, `tiptap`, `pillars`, `notifications`, `errors` | Values |
 | Response shapes | The DTO interfaces in `features/*/use-*.ts` | Types only |
 | Plain-words Settings text | `features/data/health-text.ts` (System health), `features/metrics/metrics-text.ts` (Success metrics) | Values (ADL #56) |
+| What a proposal sets, in words | `features/approvals/proposal-facts.ts` | Values (V2 Phase 1, ADL #59) |
 
 - **How:** Metro `watchFolders` includes `plos-app/src`; `@/*` resolves to it (tsconfig `paths`). The mobile app's own code uses the `~/*` alias. A package imported by a shared file (`zod`, …) is resolved as if the app's own code had imported it, by a resolver in `metro.config.js` and by `paths` for the type checker, so there is one copy in the bundle and `plos-app/node_modules` is never read. Metro also reads `tsconfig.json`'s `paths`, so mappings to types-only packages (React's types) live in `tsconfig.typecheck.json`, which only `npm run typecheck` uses. `lucide-react` (imported by the shared pillar list) resolves to `lucide-react-native`: an alias in `metro.config.js` and a `paths` entry in `tsconfig.typecheck.json`. CI installs only `plos-mobile`'s packages, so every package a shared file imports needs this mapping: `@tanstack/react-query` (the shared `use-*.ts` hooks) has a `paths` entry too, and the unit tests (`vitest.config.mts`) map `lucide-react` to a small stand-in (`tests/lucide-react.ts`), because React Native components can't load in Node.
 - **Guard:** an ESLint allow-list in `plos-mobile` refuses every other import from `plos-app` (nothing from `server/`, no components, no hooks at run time), and any import that reaches `plos-app` by a relative path. A file on the allow-list may not import `server-only`, Next.js, Prisma, React DOM or browser-only APIs; `mobile.yml` proves it by type-checking and bundling on every change to these paths, without installing `plos-app`'s packages.
@@ -958,7 +959,8 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`; actions declared with `document: true`): the phone's saves of one document follow each other, so each is sent against the version its previous save produced (or a newer one it read), and an unsent save is replaced by the next instead of queued behind it. After a `409` the app first reads the document again. If the server already holds this change (a re-send whose first answer was lost and too large to replay, API §3.6), the change is dropped silently. Otherwise it moves to **Sync issues** with "keep mine" (re-send against the new version; for the journal, blocks only the server has are kept too) or "keep the server's". A document on screen moves to a newer version only together with its text, and only when nothing typed is unsent (`features/journal/base.ts`) |
 | `404 NOT_FOUND` | The item was deleted elsewhere: the change is dropped with a notice |
 | `422 VALIDATION_FAILED` | The change moves to **Sync issues** to fix or discard |
-| Other changes | Last write wins |
+| Edit forms (V2 Phase 1) | A queued edit keeps the values and the version (`updatedAt`) it was made on, in the queue's `base` column (`lib/sync/edit.ts`, `saved-item.ts`). After a `409` without `fields` the app reads the item again: fields changed only on the phone are sent once more on the new version, and only the fields changed on both sides go to **Sync issues**. Two waiting edits of one item follow each other, so they never clash. A `409` with `fields` (a name already in use) is an ordinary field error |
+| Quick actions, and edits queued by app 0.1.11 or older | They name no version: last write wins |
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
 | Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending by the same document rules as the app (`lib/sync/documents.ts`); what was accepted is kept in `meta` and laid over the saved answers until fresh data arrives (`lib/sync/accepted.ts`). Then the reminders are rebuilt (§19.6) and the widget refreshed (§19.6a), then the update check if due; the update answer is saved so the next opening shows it |
