@@ -3,8 +3,11 @@ import { Prisma, type Channel, type NotificationType } from "@/generated/prisma/
 import { env } from "@/lib/env";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { contentFor } from "@/lib/notifications";
 import { deliverEmail } from "./email";
-import { sendPush, type PushOptions } from "./push";
+import { sendFcm } from "./fcm";
+import { sendPush, type PushOptions, type PushOutcome } from "./push";
+import { appIsThere } from "./rules";
 import { emailFor, pushPayload } from "./templates";
 
 /**
@@ -17,6 +20,14 @@ import { emailFor, pushPayload } from "./templates";
 export const MAX_ATTEMPTS = 3;
 const RETRY_PREFIX = "RETRY:";
 const SENDING = "SENDING";
+/** Nothing was sent because the Android app schedules this type itself. */
+const ON_DEVICE = "ON_DEVICE";
+
+/**
+ * The only types the server sends to the Android app. The app schedules the
+ * rest on the phone, so they arrive offline (ARCHITECTURE §19.6).
+ */
+const SENT_TO_APP: ReadonlySet<NotificationType> = new Set(["APPROVALS_WAITING", "TEST"]);
 
 export interface Notification {
   userId: string;
@@ -26,7 +37,7 @@ export interface Notification {
   slot: string;
 }
 
-type Claim = { attempt: number } | { existing: { status: string } };
+type Claim = { attempt: number } | { existing: { status: string; errorCode?: string | null } };
 
 function isUniqueViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
@@ -84,20 +95,62 @@ function pushOptions(type: NotificationType): PushOptions {
   };
 }
 
-/** Pushes to the given (or every active) device; true when at least one accepted it. */
+interface Device {
+  kind: "WEB_PUSH" | "FCM";
+  endpoint: string;
+  p256dh: string | null;
+  auth: string | null;
+}
+
+async function sendToDevice(
+  device: Device,
+  type: NotificationType,
+): Promise<{ outcome: PushOutcome; errorCode?: string }> {
+  if (device.kind === "FCM") return sendFcm(device.endpoint, contentFor(type), pushOptions(type));
+  // The database CHECK guarantees both keys on a Web Push row (DATABASE §10.2).
+  if (!device.p256dh || !device.auth) return { outcome: "FAILED", errorCode: "NO_KEYS" };
+  return sendPush(
+    { endpoint: device.endpoint, p256dh: device.p256dh, auth: device.auth },
+    pushPayload(type),
+    pushOptions(type),
+  );
+}
+
+/**
+ * Pushes to the given (or every active) device; `sent` when at least one
+ * accepted it. `ON_DEVICE` means nothing was sent and nothing needs to be: an
+ * Android app seen lately schedules this type itself. One not seen for a week
+ * may be gone, and its reminders have run out, so it doesn't count.
+ */
 export async function pushTo(
   userId: string,
   type: NotificationType,
-  subscriptionId?: string,
+  options: { subscriptionId?: string | undefined; now?: Date } = {},
 ): Promise<{ sent: boolean; errorCode?: string }> {
+  const { subscriptionId, now = new Date() } = options;
   const subs = await prisma.pushSubscription.findMany({
     where: { userId, active: true, ...(subscriptionId ? { id: subscriptionId } : {}) },
+    select: {
+      id: true,
+      kind: true,
+      endpoint: true,
+      p256dh: true,
+      auth: true,
+      lastSeenAt: true,
+    },
   });
   if (subs.length === 0) return { sent: false, errorCode: "NO_DEVICE" };
   let sent = false;
+  let onDevice = false;
+  let tried = false;
   let errorCode: string | undefined;
   for (const s of subs) {
-    const r = await sendPush(s, pushPayload(type), pushOptions(type));
+    if (s.kind === "FCM" && !SENT_TO_APP.has(type)) {
+      if (appIsThere(s.lastSeenAt, now)) onDevice = true;
+      continue;
+    }
+    tried = true;
+    const r = await sendToDevice(s, type);
     if (r.outcome === "SENT") {
       sent = true;
       await prisma.pushSubscription.update({
@@ -109,11 +162,15 @@ export async function pushTo(
     errorCode ??= r.errorCode;
     await prisma.pushSubscription.update({
       where: { id: s.id },
-      // 404/410: the browser dropped this subscription (API §10.3).
+      // 404/410: the browser dropped this subscription, or the app's token is gone (API §10.3, §10.6).
       data: r.outcome === "GONE" ? { active: false } : { failureCount: { increment: 1 } },
     });
   }
-  return sent ? { sent } : { sent, ...(errorCode ? { errorCode } : {}) };
+  if (sent) return { sent };
+  if (onDevice) return { sent, errorCode: ON_DEVICE };
+  // Only Android apps that may be gone: no device to rely on.
+  if (!tried) return { sent, errorCode: "NO_DEVICE" };
+  return { sent, ...(errorCode ? { errorCode } : {}) };
 }
 
 export async function emailTo(
@@ -135,14 +192,26 @@ export interface Delivery {
   now: boolean;
 }
 
-/** Push once (no retries: email is the fallback). */
-export async function pushLogged(n: Notification, key: string): Promise<Delivery> {
+/**
+ * Push once (no retries: email is the fallback). A type the Android app
+ * schedules itself counts as reached, so it gets no email fallback (FR-NOT-05).
+ */
+export async function pushLogged(
+  n: Notification,
+  key: string,
+  now = new Date(),
+): Promise<Delivery> {
   const c = await claim(n, "PUSH", key);
-  if ("existing" in c) return { reached: c.existing.status === "SENT", now: false };
-  const r = await pushTo(n.userId, n.type);
+  if ("existing" in c) {
+    const { status, errorCode } = c.existing;
+    const reached = status === "SENT" || (status === "SKIPPED" && errorCode === ON_DEVICE);
+    return { reached, now: false };
+  }
+  const r = await pushTo(n.userId, n.type, { now });
   if (r.sent) await finish(key, "SENT");
+  else if (r.errorCode === ON_DEVICE) await finish(key, "SKIPPED", ON_DEVICE);
   else await finish(key, r.errorCode === "NO_DEVICE" ? "SKIPPED" : "FAILED", r.errorCode);
-  return { reached: r.sent, now: r.sent };
+  return { reached: r.sent || r.errorCode === ON_DEVICE, now: r.sent };
 }
 
 export async function emailLogged(n: Notification, key: string, to: string): Promise<Delivery> {

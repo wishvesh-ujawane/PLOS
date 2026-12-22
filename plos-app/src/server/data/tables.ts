@@ -13,6 +13,8 @@ export interface TableSpec {
   /** Prisma client delegate name. */
   model: string;
   json?: readonly string[];
+  /** The migration that added the table, when older exports that restore don't have it. */
+  since?: string;
   refs?: Readonly<Record<string, string>>;
 }
 
@@ -41,7 +43,7 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
   },
   { table: "goal_criteria", model: "goalCriterion", refs: { goalId: "goals" } },
   { table: "projects", model: "project", refs: { pillarId: "pillars", businessId: "businesses" } },
-  { table: "ai_actions", model: "aiAction", json: ["payload", "undoData"] },
+  { table: "ai_actions", model: "aiAction", json: ["payload", "proposedPayload", "undoData"] },
   {
     table: "tasks",
     model: "task",
@@ -127,7 +129,11 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
   { table: "planner_goals", model: "plannerGoal", refs: { snapshotId: "planner_snapshots" } },
   { table: "chat_sessions", model: "chatSession" },
   { table: "chat_messages", model: "chatMessage", refs: { sessionId: "chat_sessions" } },
-  { table: "ai_memories", model: "aiMemory", refs: { pillarId: "pillars" } },
+  {
+    table: "ai_memories",
+    model: "aiMemory",
+    refs: { pillarId: "pillars", supersedesId: "ai_memories" },
+  },
   { table: "ai_usage", model: "aiUsage" },
   { table: "notification_prefs", model: "notificationPref" },
   { table: "notification_logs", model: "notificationLog" },
@@ -163,6 +169,18 @@ export const SETTINGS_FIELDS = [
   "aiModel",
 ] as const;
 
-/** The last migration; an export restores only into the same schema. */
-export const EXPORT_SCHEMA_VERSION = "202612112100_autopilot_r2a";
+/** The last migration, written into every export. */
+export const EXPORT_SCHEMA_VERSION = "202612221930_trust_fixes";
+
+/**
+ * Exports that can be restored: this version's, and earlier ones since which
+ * the schema only gained things (a missing column takes its default). When a
+ * migration renames, removes or tightens something, the older ones go.
+ */
+export const RESTORABLE_VERSIONS: readonly string[] = [
+  "202612112100_autopilot_r2a",
+  "202612172330_session_kind",
+  "202612180130_push_kind",
+  EXPORT_SCHEMA_VERSION,
+];
 export const EXPORT_FORMAT = "plos-export";

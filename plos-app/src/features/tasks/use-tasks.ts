@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PillarKey } from "@/lib/pillars";
-import { apiFetch, apiFetchList, queryKeys } from "@/lib/query";
+import { apiFetch, apiFetchList, queryKeys, refreshAfter } from "@/lib/query";
 import type { Priority, RepeatRule, TaskSource, TaskView } from "@/lib/tasks";
 
 /** Mirrors `TaskDto` / `SubtaskDto` (src/server/tasks/service.ts, API §7.5). */
@@ -21,6 +21,8 @@ export interface Task {
   pillarId: string | null;
   projectId: string | null;
   goalId: string | null;
+  /** Optional until the Android app's answer schema names it (the API always sends it). */
+  businessId?: string | null;
   personId: string | null;
   createdAt: string;
   updatedAt: string;
@@ -84,12 +86,19 @@ export function useTaskList(view: TaskView, filters: TaskFilters = {}) {
   });
 }
 
+const taskQuery = (id: string | null) => ({
+  queryKey: [...TASKS_KEY, "detail", id],
+  queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${id}`),
+});
+
 export function useTask(id: string | null) {
-  return useQuery({
-    queryKey: [...TASKS_KEY, "detail", id],
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${id}`),
-    enabled: id !== null,
-  });
+  return useQuery({ ...taskQuery(id), enabled: id !== null });
+}
+
+/** Fetches this task again, whichever one is on screen by then. */
+export function useReloadTask(id: string) {
+  const client = useQueryClient();
+  return () => client.fetchQuery({ ...taskQuery(id), staleTime: 0 });
 }
 
 export function usePillarOptions() {
@@ -109,7 +118,17 @@ export function useProjectOptions() {
   });
 }
 
+/** Goals a task can be linked to: open ones, plus the one it already has. */
+export function useGoalOptions(enabled: boolean) {
+  return useQuery({
+    queryKey: ["goals", "options"],
+    queryFn: () =>
+      apiFetch<Array<{ id: string; title: string; completedAt: string | null }>>("/api/goals"),
+    enabled,
+  });
+}
+
 export function useRefreshTasks() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: TASKS_KEY });
+  return () => refreshAfter(client, "tasks");
 }

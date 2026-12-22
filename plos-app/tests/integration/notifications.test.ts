@@ -16,6 +16,7 @@ import {
   setEmailResponder,
 } from "@/server/notifications/email";
 import { defaultPrefs } from "@/server/notifications/prefs";
+import { capturedFcm, clearCapturedFcm, setFcmResponder } from "@/server/notifications/fcm";
 import { capturedPushes, clearCapturedPushes, setPushResponder } from "@/server/notifications/push";
 
 /** 12.1–12.4: preferences, devices, test sends and the dispatcher on a fixed clock. */
@@ -66,6 +67,13 @@ const device = (n = 1) => ({
   deviceLabel: "Android · Chrome",
 });
 
+const APP_TOKEN = "fcm-registration-token:APA91b-made-up_0123456789";
+const appDevice = () => ({
+  kind: "FCM",
+  token: APP_TOKEN,
+  deviceLabel: "Android app · Test phone",
+});
+
 const logs = () =>
   prisma.notificationLog.findMany({
     where: { userId },
@@ -85,10 +93,12 @@ beforeEach(async () => {
   otherToken = (await createSession(other.id, "vitest")).token;
   clearCapturedEmails();
   clearCapturedPushes();
+  clearCapturedFcm();
 });
 
 afterEach(() => {
   setPushResponder(null);
+  setFcmResponder(null);
   setEmailResponder(null);
 });
 
@@ -203,6 +213,70 @@ describe("devices and test sends (FR-NOT-05)", () => {
       subject: "Test notification",
     });
   });
+
+  it("registers the Android app by its token, which is never returned (FR-MOB-08)", async () => {
+    const first = await call<{ id: string }>(devicesPost, { method: "POST", body: appDevice() });
+    expect(first.status).toBe(201);
+    const again = await call<{ id: string }>(devicesPost, { method: "POST", body: appDevice() });
+    expect(again.json.data.id).toBe(first.json.data.id);
+
+    const list = await call<Array<Record<string, unknown>>>(devicesGet);
+    expect(list.json.data).toEqual([
+      expect.objectContaining({ kind: "FCM", deviceLabel: "Android app · Test phone" }),
+    ]);
+    expect(JSON.stringify(list.json.data)).not.toContain(APP_TOKEN);
+    expect(await prisma.pushSubscription.findFirstOrThrow({ where: { userId } })).toMatchObject({
+      kind: "FCM",
+      endpoint: APP_TOKEN,
+      p256dh: null,
+      auth: null,
+    });
+
+    const mixed = await call(devicesPost, {
+      method: "POST",
+      body: { ...appDevice(), keys: device().keys },
+    });
+    expect(mixed.status).toBe(422);
+  });
+
+  it("the database refuses a device whose keys don't match its kind", async () => {
+    const insert = (
+      kind: "WEB_PUSH" | "FCM",
+      keys: { p256dh: string | null; auth: string | null },
+    ) =>
+      prisma.pushSubscription.create({
+        data: { userId, kind, endpoint: `check-${kind}`, deviceLabel: "x", ...keys },
+      });
+    await expect(insert("FCM", { p256dh: "k", auth: "a" })).rejects.toThrow();
+    await expect(insert("WEB_PUSH", { p256dh: null, auth: null })).rejects.toThrow();
+    await expect(insert("WEB_PUSH", { p256dh: "k", auth: null })).rejects.toThrow();
+  });
+
+  it("sends the test to the Android app through FCM; a dropped token is deactivated", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const sent = await call<{ status: string }>(testPost, {
+      method: "POST",
+      body: { channel: "PUSH" },
+    });
+    expect(sent.json.data.status).toBe("SENT");
+    expect(capturedPushes()).toHaveLength(0);
+    expect(capturedFcm()).toHaveLength(1);
+    expect(capturedFcm()[0]!.token).toBe(APP_TOKEN);
+    expect(JSON.parse(capturedFcm()[0]!.message)).toMatchObject({
+      notification: { title: "Test notification" },
+      data: { url: "/settings/notifications" },
+    });
+
+    setFcmResponder(() => 404);
+    const gone = await call<{ status: string }>(testPost, {
+      method: "POST",
+      body: { channel: "PUSH" },
+    });
+    expect(gone.json.data.status).toBe("FAILED");
+    expect(await prisma.pushSubscription.findFirst({ where: { userId } })).toMatchObject({
+      active: false,
+    });
+  });
 });
 
 describe("dispatcher (12.4, fixed clock)", () => {
@@ -246,6 +320,7 @@ describe("dispatcher (12.4, fixed clock)", () => {
         timesMin: [22 * 60 + 30],
         daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
         startDate: toDbDate("2026-12-01"),
+        scheduleFrom: new Date("2026-12-01T00:00:00Z"),
       },
     });
     expect(await dispatch(at(21, 5))).toEqual({ due: 0, push: 0, email: 0 }); // checked in
@@ -289,6 +364,115 @@ describe("dispatcher (12.4, fixed clock)", () => {
     });
     expect(await dispatch(at(18, 5))).toEqual({ due: 1, push: 0, email: 1 });
     expect((await logs()).map((l) => l.type)).toContain("APPROVALS_WAITING");
+  });
+
+  it("leaves a timed reminder to the Android app: no push, and no email fallback on any tick", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    expect(await dispatch(at(6, 35))).toEqual({ due: 1, push: 0, email: 0 });
+    expect(await dispatch(at(6, 40))).toMatchObject({ push: 0, email: 0 });
+    expect(capturedFcm()).toHaveLength(0);
+    expect(capturedEmails()).toHaveLength(0);
+    expect(await logs()).toEqual([
+      expect.objectContaining({
+        key: `MORNING_BRIEF:${userId}:${DAY}:PUSH`,
+        status: "SKIPPED",
+        errorCode: "ON_DEVICE",
+      }),
+    ]);
+  });
+
+  it("falls back to email once the Android app hasn't been seen for a week (D-28)", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const seen = (lastSeenAt: Date | null) =>
+      prisma.pushSubscription.updateMany({ where: { userId }, data: { lastSeenAt } });
+    await seen(at(7, 0, "2026-12-02"));
+    expect(await dispatch(at(6, 35))).toEqual({ due: 1, push: 0, email: 0 });
+
+    await seen(at(7, 0, "2026-12-01"));
+    expect(await dispatch(at(21, 5))).toEqual({ due: 1, push: 0, email: 1 });
+    expect(
+      (await logs()).find((l) => l.type === "EVENING_CHECKIN" && l.channel === "PUSH"),
+    ).toMatchObject({ status: "SKIPPED", errorCode: "NO_DEVICE" });
+
+    // Opening the app registers it again.
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const device = await prisma.pushSubscription.findFirstOrThrow({ where: { userId } });
+    expect(Date.now() - device.lastSeenAt!.getTime()).toBeLessThan(60_000);
+  });
+
+  it("sends a reminder set inside quiet hours when they end, once, for its own day (D-29)", async () => {
+    await prisma.notificationPref.createMany({
+      data: defaultPrefs().map((p) => ({
+        userId,
+        ...p,
+        ...(p.type === "EVENING_CHECKIN" ? { timeMin: 23 * 60 } : { enabled: false }),
+      })),
+    });
+    expect(await dispatch(at(23, 5))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(6, 15, "2026-12-10"))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(6, 30, "2026-12-10"))).toMatchObject({ due: 1, email: 1 });
+    expect(await dispatch(at(6, 45, "2026-12-10"))).toMatchObject({ email: 0 });
+    expect((await logs()).map((l) => l.key)).toContain(`EVENING_CHECKIN:${userId}:${DAY}:EMAIL`);
+  });
+
+  it("reminds of a dose just before midnight on the next day's first tick (D-29)", async () => {
+    const med = await prisma.medication.create({
+      data: {
+        userId,
+        name: "Test tablet",
+        dose: "1 tablet",
+        timesMin: [23 * 60 + 50],
+        daysOfWeek: [3],
+        startDate: toDbDate("2026-12-01"),
+        scheduleFrom: at(0, 0, "2026-12-01"),
+      },
+    });
+    expect(await dispatch(at(23, 45))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(0, 0, "2026-12-10"))).toEqual({ due: 1, push: 0, email: 1 });
+    expect(await dispatch(at(0, 15, "2026-12-10"))).toMatchObject({ email: 0 });
+    expect((await logs()).map((l) => l.key)).toContain(
+      `MEDICATION:${med.id}@${23 * 60 + 50}:${DAY}:EMAIL`,
+    );
+    expect(await dispatch(at(1, 0, "2026-12-10"))).toMatchObject({ due: 0 });
+  });
+
+  it("still pushes a timed reminder to a browser when the Android app is registered too", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    await call(devicesPost, { method: "POST", body: device() });
+    expect(await dispatch(at(6, 35))).toEqual({ due: 1, push: 1, email: 0 });
+    expect(capturedPushes()).toHaveLength(1);
+    expect(capturedFcm()).toHaveLength(0);
+  });
+
+  it("sends approvals waiting to the Android app through FCM; a failure falls back to email", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const waiting = (createdAt: Date) =>
+      prisma.aiAction.create({
+        data: {
+          userId,
+          type: "goal.create",
+          tier: 2,
+          payload: { title: "A goal" },
+          sourceType: "CHAT_MESSAGE",
+          status: "PENDING",
+          expiresAt: at(18, 0, "2026-12-16"),
+          createdAt,
+        },
+      });
+    await waiting(at(9, 0, "2026-12-08"));
+    expect(await dispatch(at(18, 5))).toEqual({ due: 1, push: 1, email: 0 });
+    expect(JSON.parse(capturedFcm()[0]!.message)).toMatchObject({
+      notification: { title: "Waiting for you" },
+      data: { url: "/approvals" },
+      android: { collapse_key: "approvals-waiting" },
+    });
+
+    setFcmResponder(() => 503);
+    expect(await dispatch(at(18, 5, "2026-12-10"))).toEqual({ due: 1, push: 0, email: 1 });
+    expect(await prisma.pushSubscription.findFirst({ where: { userId } })).toMatchObject({
+      active: true,
+      failureCount: 1,
+    });
   });
 });
 

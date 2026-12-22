@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isIsoDate } from "@/lib/dates";
 
 /** Finance and import request schemas (API §7.10–§7.11). Unknown fields are rejected. */
 export const FINANCE_CLASS_VALUES = [
@@ -59,6 +60,12 @@ export const mappingsBodySchema = z
   .strict();
 export type MappingsBody = z.infer<typeof mappingsBodySchema>;
 
+/** Optional: without a body, rows that look already imported are skipped. */
+export const importConfirmSchema = z
+  .object({ includeLikelyDuplicates: z.boolean().optional() })
+  .strict();
+export type ImportConfirmInput = z.infer<typeof importConfirmSchema>;
+
 export const categoryCreateSchema = z
   .object({
     name: categoryName,
@@ -86,7 +93,7 @@ const moneyText = z
   .regex(/^\d{1,10}(\.\d{1,2})?$/, "Enter an amount like 25000 or 25000.50.")
   .refine((v) => Number(v) > 0, "Must be more than 0.");
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Use YYYY-MM.");
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD.");
+const isoDate = z.string().refine(isIsoDate, "Enter a real date, like 2026-12-31.");
 
 export const monthQuerySchema = z.object({ month: month.optional() }).strict();
 

@@ -3,26 +3,34 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { SplitRow, SplitView } from "@/components/layout/SplitView";
+import { useSplitSelection } from "@/components/layout/use-split-selection";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListRow } from "@/components/ui/list-row";
 import { EmptyState } from "@/components/ui/states";
-import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
+import { formatDay, formatRelativeDay, relativeDayInText, todayIst } from "@/lib/dates";
 import { KeyDateFormDialog, LogContactDialog, PersonFormDialog } from "./RelationsDialogs";
-import { usePeople, useUpcomingKeyDates, type Person } from "./use-relations";
+import { PersonPane } from "./PersonDetail";
+import { usePeople, usePerson, useUpcomingKeyDates, type Person } from "./use-relations";
 
 export function lastContactText(lastContactOn: string | null, today = todayIst()): string {
   return lastContactOn
-    ? `Last contact ${formatRelativeDay(lastContactOn, today).toLowerCase()}`
+    ? `Last contact ${relativeDayInText(lastContactOn, today)}`
     : "No contact logged";
 }
 
 /**
  * Relations (DESIGN §14.8, PRD §7.12): upcoming key dates (next 30 days), then
- * people with their last contact, a "Due to reach out" chip and Log contact.
+ * people with their last contact, a "Due to reach out" chip and Log contact. From 700 px a
+ * person opens beside the list (§8.30); on a phone they have their own page.
  */
 export function RelationsPage() {
+  const selection = useSplitSelection();
+  const { wide } = selection;
+  const openId = selection.id;
+  const openPerson = usePerson(openId);
   const [archived, setArchived] = React.useState(false);
   const people = usePeople(archived);
   const activePeople = usePeople(false);
@@ -33,8 +41,8 @@ export function RelationsPage() {
   const today = todayIst();
   const names = new Map((activePeople.data ?? []).map((p) => [p.id, p.name]));
 
-  return (
-    <div className="mx-auto max-w-[720px] space-y-6">
+  const page = (
+    <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="min-w-0 animate-rise space-y-2">
@@ -42,7 +50,7 @@ export function RelationsPage() {
               Life
             </p>
             <h1 className="text-page font-semibold desktop:text-hero">Relations</h1>
-            <p className="text-body text-ink-muted">
+            <p className="text-body text-ink-muted tablet:hidden">
               The people who matter, and when to reach out.
             </p>
           </div>
@@ -50,7 +58,7 @@ export function RelationsPage() {
             The people who matter, their key dates and when you were last in touch.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setAddingDate(true)}>
             <Plus aria-hidden="true" />
             Key date
@@ -81,7 +89,13 @@ export function RelationsPage() {
                   <ListRow
                     key={u.keyDate.id}
                     title={u.keyDate.title}
-                    href={u.keyDate.personId ? `/relations/${u.keyDate.personId}` : undefined}
+                    href={
+                      !u.keyDate.personId
+                        ? undefined
+                        : wide
+                          ? `/relations?item=${u.keyDate.personId}`
+                          : `/relations/${u.keyDate.personId}`
+                    }
                     secondary={
                       <>
                         <span>{formatDay(u.nextOccurrence, { weekday: true, today })}</span>
@@ -130,7 +144,11 @@ export function RelationsPage() {
             }
           >
             {(list) => (
-              <ul aria-label={archived ? "Archived people" : "People"}>
+              <ul
+                aria-label={archived ? "Archived people" : "People"}
+                data-split-rows
+                className="split-rows"
+              >
                 {list.map((p) => (
                   <ListRow
                     key={p.id}
@@ -141,15 +159,20 @@ export function RelationsPage() {
                       <>
                         {p.relationship ? <span>{p.relationship}</span> : null}
                         <span>{lastContactText(p.lastContactOn, today)}</span>
+                        {wide && p.dueToReachOut ? (
+                          <StatusChip tone="attention">Due to reach out</StatusChip>
+                        ) : null}
                       </>
                     }
                     meta={
-                      p.dueToReachOut ? (
+                      !wide && p.dueToReachOut ? (
                         <StatusChip tone="attention">Due to reach out</StatusChip>
                       ) : undefined
                     }
                     actions={
-                      archived ? undefined : (
+                      wide ? (
+                        <SplitRow id={p.id} current={p.id === selection.current} />
+                      ) : archived ? undefined : (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -167,6 +190,25 @@ export function RelationsPage() {
           </QueryRegion>
         </CardContent>
       </Card>
+    </div>
+  );
+
+  return (
+    <>
+      <SplitView
+        selection={selection}
+        phone="page"
+        backLabel="Relations"
+        listLabel="Relations list"
+        list={page}
+        title={openPerson.data?.name ?? (openPerson.isError ? "Person" : undefined)}
+        nothing={{
+          title: "No one selected.",
+          description: "Pick a person to see their dates, notes and history.",
+        }}
+      >
+        {openId ? <PersonPane id={openId} onDeleted={() => selection.leave(openId)} /> : null}
+      </SplitView>
 
       <PersonFormDialog open={addingPerson} onOpenChange={setAddingPerson} />
       <KeyDateFormDialog
@@ -175,6 +217,6 @@ export function RelationsPage() {
         people={activePeople.data ?? []}
       />
       <LogContactDialog person={logging} onOpenChange={(open) => !open && setLogging(null)} />
-    </div>
+    </>
   );
 }

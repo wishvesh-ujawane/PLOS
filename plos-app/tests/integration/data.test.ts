@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { NextRequest, type NextResponse } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as deletePost } from "@/app/api/account/delete/route";
@@ -64,9 +65,9 @@ async function exportText(): Promise<string> {
   return res.text();
 }
 
-function restoreForm(text: string, confirmation = "RESTORE") {
+function restoreForm(content: string | Uint8Array<ArrayBuffer>, confirmation = "RESTORE") {
   const form = new FormData();
-  form.set("file", new File([text], "plos-export.json", { type: "application/json" }));
+  form.set("file", new File([content], "plos-export.json", { type: "application/json" }));
   form.set("confirmation", confirmation);
   return form;
 }
@@ -264,6 +265,55 @@ describe("restore (FR-DAT-02)", () => {
     expect(await prisma.session.count({ where: { userId } })).toBe(1);
   });
 
+  it("restores a gzip export from an earlier version into another account", async () => {
+    await seed();
+    await prisma.medication.create({
+      data: {
+        userId,
+        name: "Vitamin D",
+        dose: "1 tablet",
+        timesMin: [480],
+        startDate: toDbDate("2026-12-01"),
+        createdAt: new Date("2026-12-01T04:00:00Z"),
+      },
+    });
+    const file = JSON.parse(await exportText()) as {
+      schemaVersion: string;
+      tables: Record<string, Array<Record<string, unknown>>>;
+    };
+    // As that version wrote it: without the columns added since.
+    file.schemaVersion = "202612112100_autopilot_r2a";
+    for (const row of file.tables.medications!) delete row.scheduleFrom;
+    for (const row of file.tables.tasks!) {
+      delete row.repeatDay;
+      delete row.systemKey;
+    }
+    // Ids are unique across accounts, so the old account goes first.
+    await prisma.user.delete({ where: { id: userId } });
+    userId = (await prisma.user.create({ data: { email: "dr2@example.test", passwordHash: "x" } }))
+      .id;
+    token = (await createSession(userId, "vitest")).token;
+
+    const res = await call<{ restoredCounts: Record<string, number>; picturesLeftOut: number }>(
+      restorePost,
+      {
+        method: "POST",
+        form: restoreForm(new Uint8Array(gzipSync(JSON.stringify(file)))),
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json.data).toMatchObject({
+      restoredCounts: { tasks: 1, visions: 1, medications: 1 },
+      picturesLeftOut: 1,
+    });
+    expect(await prisma.vision.findFirstOrThrow({ where: { userId } })).toMatchObject({
+      title: "A test cabin",
+      imagePath: null,
+    });
+    const medicine = await prisma.medication.findFirstOrThrow({ where: { userId } });
+    expect(medicine.scheduleFrom).toEqual(new Date("2026-12-01T04:00:00Z"));
+  });
+
   it("refuses a wrong confirmation, another version, or a reference outside the file", async () => {
     await seed();
     const text = await exportText();
@@ -294,7 +344,7 @@ describe("restore (FR-DAT-02)", () => {
 });
 
 describe("delete account (FR-DAT-03)", () => {
-  it("needs the password and DELETE; then nothing is left and pictures are removed", async () => {
+  it("needs the password and DELETE; then nothing is left and stored files are removed", async () => {
     await seed();
     const wrong = await call(deletePost, {
       method: "POST",
@@ -308,10 +358,10 @@ describe("delete account (FR-DAT-03)", () => {
     expect(untyped.json.error?.code).toBe("VALIDATION_FAILED");
 
     const removed: string[] = [];
-    await deleteAccount(userId, { password: PASSWORD, confirmation: "DELETE" }, async (p) => {
-      removed.push(...p);
+    await deleteAccount(userId, { password: PASSWORD, confirmation: "DELETE" }, async (folder) => {
+      removed.push(folder);
     });
-    expect(removed).toEqual([`${userId}/vision/cabin.jpg`]);
+    expect(removed).toEqual([userId]);
     const left = await prisma.$queryRawUnsafe<Array<{ n: number }>>(
       [...EXPORT_TABLES.map((t) => t.table), ...NOT_EXPORTED]
         .map((t) => `SELECT count(*)::int AS n FROM "${t}" WHERE user_id = $1`)
@@ -408,6 +458,7 @@ describe("diagnostics and backups (13.4–13.5)", () => {
       tokensIn: 110,
       tokensOut: 55,
       costEstimate: "0.0110",
+      costMeasured: true,
     });
 
     // F10: one row per check; the failure warns, imports never made are Off.

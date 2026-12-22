@@ -6,6 +6,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -15,11 +16,12 @@ import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
 import { LEARNING_STATUSES, LEARNING_TYPES, VOUCHER_CURRENCIES } from "@/lib/learning";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 type LearningType = (typeof LEARNING_TYPES)[number];
@@ -46,6 +48,7 @@ interface LearningItem {
   voucherCurrency: string | null;
   voucherExpiresOn: string | null;
   archivedAt: string | null;
+  updatedAt: string;
   examInDays: number | null;
   voucherExpiresInDays: number | null;
 }
@@ -93,11 +96,6 @@ function countdown(days: number): string {
   return `in ${days} days`;
 }
 
-function errorFields(err: unknown): Record<string, string> {
-  if (err instanceof ApiError) return err.fields ?? { _root: err.message };
-  return { _root: "Couldn't save. Check your connection and try again." };
-}
-
 /** Learning (PRD FR-LRN-01..02, DESIGN §14.9): Active / Certifications / Completed. */
 export function LearningPage() {
   const client = useQueryClient();
@@ -121,7 +119,7 @@ export function LearningPage() {
     try {
       await action();
       notify(message);
-      await client.invalidateQueries({ queryKey: LEARNING_KEY });
+      await refreshAfter(client, "learning");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     }
@@ -352,6 +350,31 @@ function formFrom(i?: LearningItem | null): LearningForm {
   };
 }
 
+const int = (v: string) => (v.trim() === "" ? null : Number(v));
+
+function bodyFrom(form: LearningForm) {
+  const cert = form.type === "CERTIFICATION";
+  const voucher = cert && form.voucherValue.trim() !== "";
+  return {
+    title: form.title,
+    type: form.type,
+    status: form.status,
+    pillarId: form.pillarId || null,
+    provider: form.provider,
+    url: form.url,
+    level: form.level,
+    notes: form.notes,
+    progress: Number(form.progress) || 0,
+    totalUnits: int(form.totalUnits),
+    doneUnits: int(form.doneUnits),
+    startedOn: form.startedOn || null,
+    examDate: cert ? form.examDate || null : null,
+    voucherValue: voucher ? form.voucherValue.trim() : null,
+    voucherCurrency: voucher ? form.voucherCurrency : null,
+    voucherExpiresOn: cert ? form.voucherExpiresOn || null : null,
+  };
+}
+
 function LearningFormDialog({
   open,
   onOpenChange,
@@ -363,71 +386,52 @@ function LearningFormDialog({
 }) {
   const client = useQueryClient();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(item));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, item, formFrom);
+  const { form, patch, dirty } = edit;
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: () => refreshAfter(client, "learning"),
+  });
   const cert = form.type === "CERTIFICATION";
-  const int = (v: string) => (v.trim() === "" ? null : Number(v));
   const pillarOptions = (pillars.data ?? []).filter(
     (p) => p.key === "LEARNING" || p.key === "CAREER",
   );
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const voucher = cert && form.voucherValue.trim() !== "";
-    const body = {
-      title: form.title,
-      type: form.type,
-      status: form.status,
-      pillarId: form.pillarId || null,
-      provider: form.provider,
-      url: form.url,
-      level: form.level,
-      notes: form.notes,
-      progress: Number(form.progress) || 0,
-      totalUnits: int(form.totalUnits),
-      doneUnits: int(form.doneUnits),
-      startedOn: form.startedOn || null,
-      examDate: cert ? form.examDate || null : null,
-      voucherValue: voucher ? form.voucherValue.trim() : null,
-      voucherCurrency: voucher ? form.voucherCurrency : null,
-      voucherExpiresOn: cert ? form.voucherExpiresOn || null : null,
-    };
-    try {
-      if (item) await apiFetch(`/api/learning/${item.id}`, { method: "PATCH", body });
-      else await apiFetch("/api/learning", { method: "POST", body, idempotencyKey: key });
-      await client.invalidateQueries({ queryKey: LEARNING_KEY });
-      notify(item ? "Saved" : `Added '${form.title.trim()}'`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(errorFields(err));
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    const name = form.title.trim();
+    void save(
+      (limit, keyFor) =>
+        item
+          ? edit.save({
+              url: `/api/learning/${item.id}`,
+              toBody: bodyFrom,
+              load: () => loadFromList<LearningItem>("/api/learning?includeArchived=true", item.id),
+              limit,
+            })
+          : apiFetch("/api/learning", {
+              method: "POST",
+              body: bodyFrom(form),
+              idempotencyKey: keyFor(bodyFrom(form)),
+              signal: limit,
+            }),
+      { name, message: item ? "Saved" : `Added '${name}'` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={item ? "Edit learning item" : "New learning item"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(item))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {item ? "Save" : "Add item"}
           </Button>
         </>
@@ -438,10 +442,31 @@ function LearningFormDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<LearningForm>({
+            title: "Title",
+            type: ["Type", (type) => TYPE_LABELS[type]],
+            status: ["Status", (status) => STATUS_LABELS[status]],
+            pillarId: ["Pillar", (id) => (id ? pillarOptions.find((p) => p.id === id)?.name : "")],
+            provider: "Provider",
+            url: "Link",
+            level: "Level",
+            progress: "Progress (%)",
+            totalUnits: "Total units",
+            doneUnits: "Units done",
+            startedOn: ["Started on", sayDay],
+            examDate: ["Exam date", sayDay],
+            voucherValue: "Voucher value",
+            voucherCurrency: "Currency",
+            voucherExpiresOn: ["Voucher expires", sayDay],
+            notes: "Notes",
+          })}
+        />
         <Field label="Title" error={fields.title}>
           {(p) => (
             <Input

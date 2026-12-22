@@ -1,8 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { PageBanner } from "@/components/ui/notice";
+import { SESSION_ENDED_TEXT, SignInAgainLink } from "@/components/ui/session-notice";
+import { isSessionEnded, subscribeSession } from "@/lib/query";
+// Loaded with the providers of every page, so its Back handler comes before the router's.
+import "./leave-guard";
 
 /**
  * Page banners (DESIGN §8.13, §10.3): at most one at a time, by priority
@@ -63,6 +66,12 @@ export function BannerProvider({ children }: { children: React.ReactNode }) {
     };
   }, [show, hide]);
 
+  // The first request that works after signing in again clears the banner.
+  React.useEffect(
+    () => subscribeSession(() => (isSessionEnded() ? show("session") : hide("session"))),
+    [show, hide],
+  );
+
   const kind = PRIORITY.find((k) => banners[k] !== undefined);
   const value = React.useMemo<BannerContextValue>(
     () => ({
@@ -89,27 +98,12 @@ export function PageBanners() {
       return (
         <PageBanner tone="attention">You&apos;re offline. Changes can&apos;t be saved.</PageBanner>
       );
-    case "session": {
-      const back =
-        typeof window === "undefined"
-          ? "/"
-          : `${window.location.pathname}${window.location.search}`;
+    case "session":
       return (
-        <PageBanner
-          tone="attention"
-          action={
-            <Link
-              href={`/login?reason=expired&callbackUrl=${encodeURIComponent(back)}`}
-              className="shrink-0 font-semibold text-ink underline underline-offset-4"
-            >
-              Sign in again
-            </Link>
-          }
-        >
-          Your session ended. Sign in again to save changes.
+        <PageBanner tone="attention" action={<SignInAgainLink />}>
+          {SESSION_ENDED_TEXT}
         </PageBanner>
       );
-    }
     case "ai":
       return (
         <PageBanner onDismiss={() => hide("ai")}>

@@ -92,6 +92,25 @@ describe("daily entries", () => {
     expect(read.json.data).toMatchObject({ oneThingDone: true });
   });
 
+  it("a save without a version fills empty fields but never replaces what's written (D-01)", async () => {
+    await put({ oneThing: "Written first", mood: 4 });
+    const blank = await put({ oneThing: "", did: "From a blank form" });
+    expect(blank.status).toBe(409);
+    expect((await put({ did: "Only a new field" })).status).toBe(200);
+    const read = await call<Entry & { did: string }>(entryGet, "/x", { params: { date: today } });
+    expect(read.json.data).toMatchObject({
+      oneThing: "Written first",
+      mood: 4,
+      did: "Only a new field",
+    });
+  });
+
+  it("a new One Thing starts not done", async () => {
+    const first = await put({ oneThing: "A", oneThingDone: true });
+    const next = await put({ oneThing: "B", expectedUpdatedAt: first.json.data.updatedAt });
+    expect(next.json.data).toMatchObject({ oneThing: "B", oneThingDone: false });
+  });
+
   it("a stale version for a day that doesn't exist yet is a conflict", async () => {
     const res = await put({ oneThing: "x", expectedUpdatedAt: new Date().toISOString() });
     expect(res.status).toBe(409);
@@ -148,6 +167,19 @@ describe("journal", () => {
       params: { date: today },
     });
     expect(read.json.data.contentJson).toEqual(doc("Long walk by the lake"));
+  });
+
+  it("never replaces a written day by a save that names no version (D-01)", async () => {
+    const write = (text: string) =>
+      call(journalPut, "/x", {
+        method: "PUT",
+        body: { contentJson: doc(text) },
+        params: { date: today },
+      });
+    expect((await write("The first device's text")).status).toBe(200);
+    expect((await write("x")).status).toBe(409);
+    const read = await call<{ contentText: string }>(journalGet, "/x", { params: { date: today } });
+    expect(read.json.data.contentText).toBe("The first device's text");
   });
 
   it("rejects HTML and unknown node fields", async () => {

@@ -3,8 +3,15 @@ import type { Goal, GoalCriterion, HealthMetric } from "@/generated/prisma/clien
 import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { goalStatus, valueProgress, type GoalMeasure, type GoalStatus } from "@/lib/goals";
+import {
+  goalStatus,
+  healthProgress,
+  valueProgress,
+  type GoalMeasure,
+  type GoalStatus,
+} from "@/lib/goals";
 import type { GoalCreateInput, GoalUpdateInput } from "@/lib/validations/goal";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { kpiValues } from "@/server/businesses/kpis";
 import { metricValues } from "@/server/health/service";
 import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
@@ -115,11 +122,9 @@ function measuredProgress(g: Goal, m: Measures): number {
   if (g.completedAt) return 100;
   if (g.measure === "MANUAL") return g.progress;
   const v = measuredValues(g, m);
-  // A health goal that goes down (e.g. weight) measures the way from its starting value,
-  // which is kept in `current_value` when the goal is set.
-  const start = g.measure === "HEALTH_METRIC" ? num(g.currentValue) : null;
-  if (start !== null && v.target !== null && v.current !== null && v.target < start) {
-    return Math.max(0, Math.min(100, Math.round(((start - v.current) / (start - v.target)) * 100)));
+  // A health goal's starting value is kept in `current_value` (see ./health-start.ts).
+  if (g.measure === "HEALTH_METRIC") {
+    return healthProgress(v.target, num(g.currentValue), v.current) ?? g.progress;
   }
   return valueProgress(v.target, v.current) ?? g.progress;
 }
@@ -350,6 +355,7 @@ export async function updateGoal(
     targetValue,
     currentValue,
     progress,
+    expectedUpdatedAt,
     ...rest
   } = input;
   const nextMeasure = (measure ?? current.measure) as GoalMeasure;
@@ -358,6 +364,11 @@ export async function updateGoal(
   const restart =
     nextMeasure === "HEALTH_METRIC" &&
     (current.measure !== "HEALTH_METRIC" || nextMetric !== current.healthMetric);
+  // Leaving a linked measure: keep the progress it had reached, not the one stored at the start.
+  const progressNow =
+    nextMeasure === "MANUAL" && current.measure !== "MANUAL" && progress === undefined
+      ? measuredProgress(current, await measures(userId))
+      : current.progress;
   const m = resolveMeasure({
     measure: nextMeasure,
     habitId: habitId !== undefined ? habitId : current.habitId,
@@ -371,11 +382,13 @@ export async function updateGoal(
         ? num(current.currentValue)
         : currentValue !== undefined
           ? currentValue
-          : num(current.currentValue),
-    progress: progress ?? current.progress,
+          : current.measure === "HEALTH_METRIC"
+            ? null // It held the starting value, not a current one.
+            : num(current.currentValue),
+    progress: progress ?? progressNow,
   });
-  const goal = await prisma.goal.update({
-    where: { id },
+  const { count } = await prisma.goal.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       ...m,
@@ -387,9 +400,9 @@ export async function updateGoal(
         ? {}
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
-    include: withCriteria,
   });
-  return toGoalDto(goal, await measures(userId), todayIst());
+  assertSaved(count, expectedUpdatedAt, "goal");
+  return getGoal(userId, id);
 }
 
 /** Deletes the goal; its tasks stay, without a goal. */

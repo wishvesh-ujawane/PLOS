@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, Clock, Ellipsis, Info } from "lucide-react";
+import { Check, Clock, Ellipsis, Info, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { PillarKey } from "@/lib/pillars";
 import { AiBadge, PillarChip, PillarDot, StatusChip } from "./badge";
+import { buttonVariants } from "./button";
 import { celebrate, originOf } from "./confetti";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "./menu";
 import { IconButton } from "./tooltip";
@@ -21,6 +22,7 @@ export function ListRow({
   title,
   secondary,
   meta,
+  metaBelow = false,
   actions,
   onOpen,
   href,
@@ -31,6 +33,8 @@ export function ListRow({
   title: React.ReactNode;
   secondary?: React.ReactNode;
   meta?: React.ReactNode;
+  /** On phones, gives `meta` its own full-width line under the title. */
+  metaBelow?: boolean;
   actions?: React.ReactNode;
   /** Opens details (sheet on mobile, side panel or dialog on desktop). */
   onOpen?: () => void;
@@ -61,6 +65,7 @@ export function ListRow({
     <li
       className={cn(
         "flex min-h-12 animate-rise items-center gap-3 rounded-md border-t border-line transition-colors duration-200 first:border-t-0 hover:bg-surface-sunken/60",
+        metaBelow && "max-tablet:flex-wrap max-tablet:gap-y-0 max-tablet:pb-3",
         className,
       )}
     >
@@ -77,7 +82,14 @@ export function ListRow({
         <div className={mainClass}>{main}</div>
       )}
       {meta ? (
-        <div className="shrink-0 text-right text-small text-ink-muted tabular">{meta}</div>
+        <div
+          className={cn(
+            "shrink-0 text-right text-small text-ink-muted tabular",
+            metaBelow && "max-tablet:order-last max-tablet:w-full",
+          )}
+        >
+          {meta}
+        </div>
       ) : null}
       {actions ? <div className="flex shrink-0 items-center">{actions}</div> : null}
     </li>
@@ -216,12 +228,13 @@ export function TaskRow({
   );
 }
 
-export type SnoozeChoice = "later-today" | "tomorrow" | "next-week" | "pick-date";
+export type SnoozeChoice = "tomorrow" | "next-week" | "pick-date";
 
 /**
  * Action item (DESIGN §8.6): checkbox → optional rank → title → reason line
  * (≤15 words, "Why this?" opens why it is listed) → pillar chip, effort → Snooze and
- * an overflow menu with "Not relevant".
+ * an overflow menu with "Not relevant". An item that can't be ticked off here (a
+ * goal, a key date, a nudge) has its kind's icon and an "Open" link instead.
  */
 export function ActionItem({
   rank,
@@ -229,8 +242,11 @@ export function ActionItem({
   reason,
   pillar,
   effort,
-  done,
+  done = false,
   onToggle,
+  icon: Icon,
+  openHref,
+  onOpen,
   onWhy,
   onSnooze,
   onNotRelevant,
@@ -240,15 +256,29 @@ export function ActionItem({
   reason: string;
   pillar?: PillarKey;
   effort?: string;
-  done: boolean;
-  onToggle: (done: boolean) => void;
+  done?: boolean;
+  /** Only for tasks: ticking completes it. */
+  onToggle?: (done: boolean) => void;
+  /** Shown in place of the tick when there is no `onToggle`. */
+  icon?: LucideIcon;
+  openHref?: string | null;
+  onOpen?: () => void;
   onWhy?: () => void;
   onSnooze: (choice: SnoozeChoice) => void;
   onNotRelevant: () => void;
 }) {
   return (
     <li className="flex animate-rise gap-3 rounded-md border-t border-line py-3 transition-colors duration-200 first:border-t-0 hover:bg-surface-sunken/60">
-      <RoundCheck checked={done} onChange={onToggle} label={`Mark '${title}' done`} />
+      {onToggle ? (
+        <RoundCheck checked={done} onChange={onToggle} label={`Mark '${title}' done`} />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="grid size-11 shrink-0 place-items-center text-ink-muted"
+        >
+          {Icon ? <Icon className="size-5" /> : null}
+        </span>
+      )}
       <div className="min-w-0 flex-1 pt-2.5">
         <p
           className={cn(
@@ -285,6 +315,16 @@ export function ActionItem({
             {effort ? <span>{effort}</span> : null}
           </p>
         ) : null}
+        {openHref ? (
+          <Link
+            href={openHref}
+            onClick={onOpen}
+            aria-label={`Open '${title}'`}
+            className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-2")}
+          >
+            Open
+          </Link>
+        ) : null}
       </div>
       <div className="flex shrink-0 items-start pt-0.5">
         <Menu>
@@ -294,7 +334,6 @@ export function ActionItem({
             </IconButton>
           </MenuTrigger>
           <MenuContent>
-            <MenuItem onSelect={() => onSnooze("later-today")}>Later today</MenuItem>
             <MenuItem onSelect={() => onSnooze("tomorrow")}>Tomorrow</MenuItem>
             <MenuItem onSelect={() => onSnooze("next-week")}>Next week</MenuItem>
             <MenuItem onSelect={() => onSnooze("pick-date")}>Pick a date</MenuItem>

@@ -1,201 +1,103 @@
-> **Note (6 Dec 2026, ADL #40).** The Expo mobile app is release R3 in `PRD.md` §15.2. Where this stub conflicts with the root documents (auth, AI providers, API surface), the root documents win: `ARCHITECTURE.md` §17 and `API.md` §14.
+# PLOS Android app: build plan (R3)
 
-# PLOS Mobile App — Planning Stub
-
-> **Status:** Phase 3, slice 2 — **deferred**. No code, no agent file today.
-> **Authoritative decision:** [ADL #39](AGENT-ARCHITECT.md) (2026-06-22).
-> **Predecessors that must ship first:** Phase 2 AI completion (personas, intent parser, nudge engine, cloud provider chain) + Phase 3 slice 1 (Finance Tracker, [ADL #38](AGENT-ARCHITECT.md)).
-> **This document is the spec that `Agent Builder.agent.md` will use to scaffold `Agent Mobile RN.agent.md` when Phase 3 slice 2 opens. Do not start implementation work from this doc.**
+| | |
+|---|---|
+| **What** | The native Android app in `plos-mobile/` (PRD §7.22, D15; ADL #55) |
+| **Rules** | The root documents win: PRD §7.22, ARCHITECTURE §19, DESIGN §17, API §8.4, DATABASE §5.2 and §10.2, AGENTS.md. This file only orders the work |
+| **Approach** | One phase = one group of commits on `stage`. Every phase from M2 on ends with an APK the owner installs and checks on the phone |
+| **Checks** | AGENTS §14.4. Database-backed tests run in CI; the APK is built in CI; anything on a real phone is checked by the owner |
 
 ---
 
-## 1. What "PLOS on mobile" means today vs. tomorrow
+## Owner setup (needed before the phase shown)
 
-| Layer | Today (shipped) | Tomorrow (this plan) |
+| # | Item | Where | Needed for |
+|---|---|---|---|
+| A1 | Signing keystore, stored as four GitHub secrets, with an offline backup | RUNBOOK §8.2 | M2 (first APK) |
+| A2 | Stage API address as the GitHub Actions variable `MOBILE_API_URL_STAGE` | RUNBOOK §8.2 | M2 |
+| A3 | Read-only GitHub token as `GITHUB_RELEASES_TOKEN` on Vercel stage | RUNBOOK §8.3 | M2 (in-app update) |
+| A4 | Firebase project; `google-services.json` as a GitHub secret; three `FCM_*` variables on Vercel stage | RUNBOOK §8.4 | M6 |
+| A5 | Install the first APK by hand | RUNBOOK §8.5 | M2 |
+
+---
+
+## Phases
+
+### M0: Documents and decisions
+The root documents, ADL #55 and RUNBOOK §8 describe the app. No code.
+
+**Done when:** the documents are on `stage`.
+
+### M1: Server changes (`plos-app`)
+| # | Task | Files | Done when |
+|---|---|---|---|
+| 1.1 | **Session kind and Android sign-in.** Migration adds `sessions.kind`. `POST /api/ext/v1/auth/sign-in` and `sign-out` | `prisma/`, `src/server/auth/`, `src/app/api/ext/v1/auth/` | ARCHITECTURE §7.5 cases 21, 22, 26 pass in CI |
+| 1.2 | **Bearer sessions in the route wrapper.** A session is accepted only the way its kind arrives; the origin check stays for cookies | `src/lib/http.ts`, `src/server/auth/session.ts` | Cases 23, 24, 27 and the auth sweep pass |
+| 1.3 | **Version gate.** `X-PLOS-Client`, the minimum-version constant, `UPGRADE_REQUIRED` | `src/lib/errors.ts`, `src/lib/http.ts` | Case 25 passes |
+| 1.4 | **`Idempotency-Key` on every change** on session routes, except streams and uploads | `src/lib/http.ts`, route options | Replay, body mismatch and reuse on another route are tested |
+| 1.5 | **Shared notification rules.** Move the pure timing rules into `lib/notifications` | `src/lib/notifications.ts`, `src/server/notifications/` | Existing notification tests pass unchanged |
+| 1.6 | **Android push devices and FCM.** `push_subscriptions.kind`; device registration; FCM sender; dispatcher sends only server types to Android devices | `prisma/`, `src/server/notifications/`, `src/app/api/push/` | Captured-send tests cover sent, unregistered, retry, not configured, and the `ON_DEVICE` log row |
+| 1.7 | **App-update endpoints.** `server/app-updates` and the two `app/android` routes | `src/server/app-updates/`, `src/app/api/ext/v1/app/android/` | Tests with GitHub stubbed: newest release, unreachable, expired token, unknown version, cookie session refused |
+| 1.8 | **Security review** of 1.1–1.7 | — | Findings fixed or accepted by the owner |
+
+### M2: App foundation (`plos-mobile`)
+| # | Task | Done when |
 |---|---|---|
-| Layout | Fully responsive web; mobile shell with bottom nav (ADL #27 Phase A) | Native UI tree (React Native) |
-| Install | PWA — Add to Home Screen (ADL #27 Phase B) | Real app: App Store + Play Store |
-| Push | Web Push only (best-effort, iOS-limited) | Native push via Expo Notifications, wired to the existing nudge engine (ADL #22) |
-| Auth | NextAuth cookie session | NextAuth cookie session **+** new bearer-JWT endpoint for mobile (see §6) |
-| Offline | None | Read-only offline cache for Dashboard / Tasks / Planner (v1.1, not v1) |
-| Hardware | None | Biometric unlock, share-sheet, optional homescreen widget |
+| 2.1 | **Scaffold:** Expo, TypeScript strict, Expo Router, lint, format, unit tests, `package-lock.json` | `lint`, `typecheck`, `test` and `expo export` pass locally |
+| 2.2 | **Shared-import bridge:** `@/*` to `plos-app/src`, `~/*` for the app, Metro settings, ESLint allow-list | A validator and a pure rule are imported and bundled; a forbidden import fails lint |
+| 2.3 | **Theme and primitives:** tokens generated from `globals.css`; native DESIGN §8 components | The drift test passes; components cover every state |
+| 2.4 | **Shell, API client, sign-in:** tabs and More sheet; client with bearer, version header, envelope and error handling; sign-in, forgot password, sign-out | Unit tests for the client; owner signs in on the phone |
+| 2.5 | **Local store and sync engine:** encrypted database, saved copy, queue, id mapping, conflicts, offline registry, background task, Sync and Sync issues screens | Unit tests cover order, temporary ids, retries and each conflict outcome |
+| 2.6 | **CI and first APK:** `mobile.yml` builds, signs and publishes a release, then checks that GitHub's recorded SHA-256 of the APK matches its own | The owner installs the APK from the release |
+| 2.7 | **In-app update:** Board notice, Settings → About, download, checksum, installer, "Update required" | The owner updates from one build to the next on the phone |
 
-The web app **does not go away** and **does not change UX**. Mobile is additive.
+### M3: Daily loop
+Board · Today (Plan your day) · Tasks · Inbox and Capture · Planning · Habits · Daily check-in and Journal · Approvals.
 
----
+**Done when:** each screen has loading, empty, error and offline states; its changes are in the offline registry; the owner completes J2, J3 and J4 on the phone, once online and once in flight mode.
 
-## 2. Path chosen and paths rejected
+### M4: Life modules
+Health · Finance (read, budgets, import with the file picker) · Businesses · Relations · Learning · Goals · Projects · Pillar pages · Focus and visions.
 
-**Chosen — React Native + Expo (managed workflow).**
+**Done when:** as M3, for J5, J6, J8 and J9.
 
-Rejected, with reasons:
+### M5: Reflect, AI and settings
+Weekly review · Chat (streamed) · Memory · About me · every Settings section · Onboarding.
 
-- **PWA-only.** Already shipped (ADL #27). Hits a ceiling on iOS push, background sync, and store discoverability. Sufficient as a stopgap; insufficient as the long-term answer.
-- **Capacitor (wrap the Next.js build).** Tempting (~95% code reuse), but locks future native work — animations, gestures, hardware integrations — behind a webview. Also makes per-platform polish painful. The user explicitly wants a real native feel.
-- **Bare React Native.** Same end result as Expo but pays the plumbing tax (push, OTA updates, store-submit) for no gain at single-developer scale.
+**Done when:** as M3, for J1, J7 and J10. AI screens show "Needs a connection" offline.
 
----
+### M6: Notifications
+On-phone reminders for the six timed types; FCM registration and handling; the permission flow; deep links; device status in Settings.
 
-## 3. Repo layout (reserved namespace — do NOT create today)
+**Done when:** unit tests check reminder times against the shared rules; the owner receives a timed reminder in flight mode and the server's test notification online.
 
-```
-C:\PLOS\
-├── plos-app/             # existing Next.js web app (unchanged)
-├── plos-mobile/          # NEW at Phase 3 slice 2 — Expo project root
-│   ├── app/              # Expo Router screens (file-based, mirrors web /app/(app)/* paths)
-│   ├── components/       # RN components (NOT shared with web)
-│   ├── lib/
-│   │   ├── api-client.ts # typed fetch wrapper, talks to https://plos.cloud101.in
-│   │   ├── auth.ts       # bearer-token storage in expo-secure-store
-│   │   └── push.ts       # Expo Notifications registration + token sync
-│   ├── app.json          # Expo config — bundle ids, icons, splash
-│   ├── eas.json          # EAS Build + EAS Submit config
-│   └── package.json
-├── packages/
-│   └── shared/           # NEW workspace package — Zod validators + persona prompts
-│       ├── validations/  # lifted verbatim from plos-app/src/lib/validations/**
-│       ├── personas/     # lifted verbatim from plos-app/src/lib/ai/personas.ts
-│       └── package.json  # name: "@plos/shared"
-└── package.json          # converted to npm workspaces at Phase 3 slice 2 kickoff
-```
+### M7: Native extras
+App lock · share into PLOS · home-screen widget.
 
-The root becomes an npm workspace (`workspaces: ["plos-app", "plos-mobile", "packages/*"]`) **only** at Phase 3 slice 2 kickoff. Do not preemptively restructure today.
+**Done when:** the owner confirms each on the phone. If the widget needs Kotlin, stop and ask first.
+
+### M8: Hardening
+TalkBack and font-size pass · Maestro journeys on a CI emulator · start-up time · final security review · RUNBOOK complete.
+
+**Done when:** CI is green including the journeys, and the owner signs off the release.
 
 ---
 
-## 4. Module coverage in mobile v1
+## V2 Phase 1: One PLOS on every screen (docs/plos_enhancement_V2.md §14)
+| # | Task | Where | Done when |
+|---|---|---|---|
+| V1.1 | **Version check on edit forms.** Tasks, projects, goals, people, learning and businesses (queued), and habits, medicines, checkups and life events (online) send `expectedUpdatedAt`. After a stale `409` the item is read again: fields nobody else changed are sent once more, a field changed elsewhere is asked about. Quick actions send no version. Key dates, KPIs and visions have no edit form in the app | `lib/sync/edit.ts`, `features/shared/use-save-edit.ts`, `ChangedElsewhere.tsx` | Unit tests cover each outcome |
+| V1.2 | **The same rule in the queue.** A queued edit keeps what it was made on (`outbox.base`). Only the clashing fields go to Sync issues; the rest is saved. Two edits of one item follow each other. Edits queued by 0.1.11 are sent as before | `lib/sync/outbox.ts`, `saved-item.ts`, `lib/store/database.ts` | `outbox-edits.test.ts` passes |
+| V1.3 | **Settings keep unsaved edits** on a refresh: notifications, quiet hours, work week | `features/settings/` | Unit test of the form |
+| V1.4 | **Approvals decided on the Board**, with Review for money, health and people (FR-APR-03) | `features/board/ApprovalsCard.tsx`, `features/approvals/use-decisions.ts` | Unit test of the rule; the owner decides one of each on the phone |
+| V1.5 | **Tablets, from 700 dp:** Tasks and Approvals with the open item beside the list; the Board in two columns. The bottom tabs stay (DESIGN §17.1). Below 700 dp nothing changes | `features/shell/SplitView.tsx` | The owner checks portrait, landscape and split screen |
+| V1.6 | **Saving can't touch another form.** An answer counts only for the opening of the form it was sent from; while a save is under way its fields and closing wait, 60 s at most. A proposal is decided once, and never by the second tap of a double tap; its card says what it sets | `features/shared/save-gate.ts`, `features/approvals/decision-guard.ts` | Unit tests of both |
 
-Mobile v1 ships a deliberately small slice — not all 13 modules. The bar is "the things the user opens on their phone, on the go". The web stays the full surface.
+**Turning a tablet:** the app targets Android 16 (`targetSdk` 36), which ignores the portrait lock on screens from 600 dp. The activity handles the turn itself, so nothing typed or open is lost, and phones stay portrait. Tablets on Android 15 or older stay portrait: turning them needs `expo-screen-orientation` (a new package, owner's approval) or Kotlin.
 
-| Module | Mobile v1? | Why |
-|---|---|---|
-| M00 Auth | ✅ | Required |
-| M01 Dashboard | ✅ | The single most-used screen |
-| M02 Tasks | ✅ | Quick-capture is the killer mobile use case |
-| M05 Planning | ✅ (read-only + check-off) | Today's plan at a glance |
-| M10 Ideas | ✅ | Quick-capture, share-sheet target |
-| M12 Chat | ✅ | Voice-to-text + persona chat is mobile-native |
-| M11 Settings | ✅ (minimal — sign out, AI provider) | Required |
-| M03 Projects | ⏳ v1.1 | Heavy on tables — desktop-first |
-| M04 Habits | ⏳ v1.1 | Streak check-off is mobile-fit; deferred for surface area |
-| M06 Goals | ⏳ v1.1 | Long-horizon planning is desktop-fit |
-| M07 Journal | ⏳ v1.1 | Tiptap is web-only; needs native rewrite |
-| M08 Health | ⏳ v1.1 | Quick-log is mobile-fit; deferred |
-| M09 Learning | ⏳ v1.1 | Deferred |
-| Finance (ADL #38) | ⏳ v1.1 | Ships on web first; mobile follow-up |
-
-v1.1 = first iteration after v1 store launch.
+**Deploy order:** the server first, then the APK. An older server refuses an edit that names a version.
 
 ---
 
-## 5. Code-sharing contract
-
-Shared (lifted into `@plos/shared`):
-
-- **Zod validators** under `plos-app/src/lib/validations/**` — the wire contract for every API route. Used by both the web's API handlers and the mobile API client.
-- **Persona prompts** in `plos-app/src/lib/ai/personas.ts` — exact same system prompts on both surfaces; differing prompts would mean different AI behaviour per device, which is a UX bug.
-- **TypeScript types** generated from the above.
-
-NOT shared:
-
-- React components, hooks, Tailwind classes — mobile is RN, web is RSC + DOM.
-- Auth implementation — NextAuth on web, custom JWT verifier on mobile (§6).
-- API route handlers — those stay server-side in `plos-app`.
-- Zustand stores, React Query setup — re-implemented for RN with platform-appropriate persistence.
-
----
-
-## 6. Auth — the one backend change mobile will force
-
-NextAuth cookie sessions do not work in native apps (no cookie jar, no same-origin). Mobile v1 requires a new endpoint:
-
-- **`POST /api/mobile/auth/login`** — accepts `{ email, password }`, calls the same bcrypt-verify path used by NextAuth Credentials provider, returns `{ accessToken, refreshToken, user }`.
-- **`POST /api/mobile/auth/refresh`** — accepts `{ refreshToken }`, returns a new access token.
-- **Access token:** JWT, 15-minute TTL, signed with `NEXTAUTH_SECRET`, claim shape `{ sub: userId, email, exp }`. Server-side verified in `requireUserId()` via a new branch that prefers `Authorization: Bearer …` over cookie.
-- **Refresh token:** opaque, 30-day TTL, stored server-side in a new `MobileRefreshToken` table (rotates on every refresh, revocable per device).
-- **Storage on device:** `expo-secure-store` (Keychain on iOS, encrypted SharedPreferences on Android). Never `AsyncStorage`.
-
-This change requires its own ADL when Phase 3 slice 2 opens — reserved as **ADL #40 (provisional)**.
-
-The web app's auth flow is **untouched** — cookie sessions stay, NextAuth stays.
-
----
-
-## 7. Push notifications — wire into the existing nudge engine
-
-PLOS already has a nudge engine (ADL #22) that runs on the cron schedule defined in `plos-app/scripts/cron/run-nudges.ps1`. Today it surfaces nudges in the Chat panel. Mobile makes those nudges *actually arrive on the phone*.
-
-Wiring:
-
-1. On mobile app launch, register for push via Expo Notifications → get an `ExpoPushToken`.
-2. `POST /api/mobile/push/register` — stores `{ userId, token, platform, lastSeenAt }` in a new `MobilePushToken` table.
-3. The nudge engine, when it would otherwise just write a nudge row, also calls Expo's push API for every active token on the user.
-4. Tapping a push opens the relevant module (deep link → Expo Router).
-
-Quiet hours, frequency caps, per-persona muting — all already in the nudge engine, no mobile-specific changes needed.
-
----
-
-## 8. Build, deploy, and signing — home PC only
-
-Matches the dual-PC contract (office PC = code, home PC = run).
-
-- **Dev:** `npx expo start` on home PC LAN; scan QR with Expo Go on the physical phone. API base URL points at the home PC's LAN IP running `npm run dev` from `plos-app`.
-- **Preview builds:** `eas build --profile preview --platform all` from home PC. Distributed via internal Expo link.
-- **Store builds:** `eas build --profile production --platform all` from home PC. Submitted via `eas submit`. Signing keys live in EAS — never committed.
-- **OTA JS-only updates:** `eas update --branch production` from home PC. Skips store review for non-native changes.
-
-CI/CD on Vercel does **not** touch the mobile app. Vercel's job ends at the web.
-
----
-
-## 9. What `Agent Mobile RN.agent.md` will own (when it exists)
-
-This is the spec for Agent Builder to use at Phase 3 slice 2 kickoff. Do not create the file before then.
-
-**Owns end-to-end:**
-
-- `plos-mobile/**` — all RN source, Expo config, EAS config.
-- Mobile auth flow (consumes the new `/api/mobile/auth/*` routes — does not write the routes).
-- Mobile push registration + handling.
-- Mobile-specific UX: bottom-tab nav, native gestures, biometric unlock, share-sheet target, deep links.
-- Store submission and OTA update releases.
-
-**Dispatches to (does not own):**
-
-- **Backend Agent** — for the new `/api/mobile/auth/*` and `/api/mobile/push/*` routes, the JWT verifier branch in `requireUserId()`, and the `MobileRefreshToken` / `MobilePushToken` Prisma models.
-- **Architect Agent** — for the two new Prisma models, the `@plos/shared` package extraction, the npm-workspaces root conversion, and ADL #40.
-- **AI Agent** — for any mobile-specific persona prompt shaping (e.g. shorter responses on small screens) — none expected for v1.
-- **LocalDB Agent** — for the schema migration that adds the two new models.
-- **Test E2E Agent** — does **not** apply; mobile e2e uses Maestro or Detox, owned by the mobile agent directly.
-
-**Never owns:**
-
-- Web UI, web API routes, web auth, web schema, the `plos-app/` folder. Hard line.
-- Module-level UX decisions — those still belong to M00–M12. The mobile agent reads the module agents' specs and renders them in RN; it does not redefine them.
-
-**Guardrails the agent file must encode:**
-
-- Never put the API base URL or any secret in committed source — read from `app.config.ts` + EAS Secrets.
-- Never use `AsyncStorage` for tokens — `expo-secure-store` only.
-- Never ship a JS-only update via OTA that depends on a native module change — that requires a store build.
-- Never call Ollama from mobile. Cloud providers only, via the existing `/api/ai/*` routes (which already resolve per-user provider preference via ADL #34).
-- All mobile API calls go through `lib/api-client.ts` — never `fetch` directly from components.
-- Runtime verification is the user's responsibility on the home PC + physical device. The agent never claims a mobile change is "verified working" without explicit user confirmation from a real device.
-
----
-
-## 10. Kickoff checklist (when Phase 3 slice 2 opens)
-
-1. Confirm Phase 2 AI is feature-complete (personas + intent parser + nudge engine + cloud provider chain).
-2. Confirm Finance Tracker (ADL #38) is shipped on web.
-3. User says "start mobile".
-4. Orchestrator activates **Agent Builder** to scaffold `Agent Mobile RN.agent.md` from this document.
-5. Orchestrator activates **Agent Architect** to write **ADL #40** (mobile auth tokens + new Prisma models + workspaces root conversion).
-6. Orchestrator activates **LocalDB Agent** for the migration.
-7. Orchestrator activates **Backend Agent** for `/api/mobile/auth/*` + `/api/mobile/push/*` + `requireUserId()` JWT branch.
-8. Orchestrator activates the new **Mobile RN Agent** for `plos-mobile/` scaffold + v1 module screens.
-9. Home PC: install Expo Go, run `npx expo start`, smoke-test on physical device.
-10. EAS build → preview → store submit.
-
-Nothing in this checklist runs today.
+## Not in R3
+iOS · Google Play · Expo account services · on-device AI · an on-phone replica database · product features the web app doesn't have · a production build before the owner asks for it.

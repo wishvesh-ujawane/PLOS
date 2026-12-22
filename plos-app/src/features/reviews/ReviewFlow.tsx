@@ -5,18 +5,36 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApprovalCard } from "@/components/ui/approval-card";
 import { StatusChip } from "@/components/ui/badge";
+import { changedFields, isEmpty } from "@/components/ui/changed-fields";
+import { CHOOSE_FIRST, ClashNotice } from "@/components/ui/clash-notice";
 import { Stepper } from "@/components/ui/flow";
 import { Notice } from "@/components/ui/notice";
 import { Stat } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
-import { APPROVALS_KEY, decisionUrl, eyebrowFor } from "@/features/approvals/use-approvals";
+import { sameValue, useSyncedForm } from "@/components/ui/use-synced-form";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { decisionUrl, eyebrowFor, useRefreshApprovals } from "@/features/approvals/use-approvals";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
 import type { PillarKey } from "@/lib/pillars";
 import { MAX_FOCUS_PILLARS } from "@/lib/reviews";
 import { ApiError, apiFetch } from "@/lib/query";
 import { FocusChips } from "./ReviewParts";
 import { PillarStep, formOf, type PillarForm } from "./PillarStep";
-import { REVIEWS_KEY, type Review } from "./use-reviews";
+import { REVIEWS_KEY, useRefreshReviews, type Review } from "./use-reviews";
+
+/** Every pillar's answers as one form, a key per field, so each field is kept on its own. */
+type Answers = Record<string, string | number | null>;
+const FIELDS = ["score", "nowText", "targetText", "nextText"] as const;
+const keyOf = (pillarId: string, field: keyof PillarForm) => `${pillarId}:${field}`;
+const toAnswers = (pillarId: string, form: Partial<PillarForm>): Answers =>
+  Object.fromEntries(
+    Object.entries(form).map(([field, value]) => [
+      keyOf(pillarId, field as keyof PillarForm),
+      value,
+    ]),
+  );
+const answersOf = (answers: Answers, pillarId: string) =>
+  Object.fromEntries(FIELDS.map((f) => [f, answers[keyOf(pillarId, f)]])) as unknown as PillarForm;
 
 const DECIDED: Record<string, string> = {
   APPROVED: "Added",
@@ -36,9 +54,17 @@ function message(err: unknown): string {
  * next week's focus → proposed tasks → summary. Each pillar is saved when you
  * continue, so leaving midway keeps your answers.
  */
-export function ReviewFlow({ review }: { review: Review }) {
+export function ReviewFlow({
+  review,
+  onDirtyChange,
+}: {
+  review: Review;
+  onDirtyChange: (dirty: boolean) => void;
+}) {
   const router = useRouter();
   const client = useQueryClient();
+  const refreshReviews = useRefreshReviews();
+  const refreshApprovals = useRefreshApprovals();
   const pillars = review.pillars;
   const steps = [
     "Overview",
@@ -52,10 +78,19 @@ export function ReviewFlow({ review }: { review: Review }) {
   const summaryStep = tasksStep + 1;
 
   const [step, setStep] = React.useState(0);
-  const [forms, setForms] = React.useState<Record<string, PillarForm>>(() =>
-    Object.fromEntries(pillars.map((p) => [p.pillarId, formOf(p)])),
+  const answers = useSyncedForm<Answers>(
+    Object.assign({}, ...pillars.map((p) => toAnswers(p.pillarId, formOf(p)))),
   );
-  const [focus, setFocus] = React.useState<PillarKey[]>(review.focusPillars);
+  const clashing = (pillarId: string) =>
+    FIELDS.some((f) => answers.clashes.includes(keyOf(pillarId, f)));
+  const nextFocus = useSyncedForm<{ keys: PillarKey[] }>({ keys: review.focusPillars });
+  const focus = nextFocus.form.keys;
+  const dirty = answers.dirty || nextFocus.dirty;
+  useUnsavedGuard(dirty);
+  React.useEffect(() => {
+    onDirtyChange(dirty);
+    return () => onDirtyChange(false);
+  }, [dirty, onDirtyChange]);
   const [busy, setBusy] = React.useState(false);
   const [retrying, setRetrying] = React.useState(false);
   const [deciding, setDeciding] = React.useState<string | null>(null);
@@ -66,41 +101,61 @@ export function ReviewFlow({ review }: { review: Review }) {
   const draftOf = new Map((review.aiDraft?.pillars ?? []).map((d) => [d.pillarKey, d]));
   const o = review.weekStats.overall;
 
+  /** Saves the changed answers of one pillar, unless another device changed the same ones. */
   async function savePillar(index: number) {
     const row = pillars[index]!;
-    const form = forms[row.pillarId]!;
-    const saved = formOf(row);
+    const base = answersOf(answers.base, row.pillarId);
+    const changes = changedFields(answersOf(answers.form, row.pillarId), base);
     const draftSummary = draftOf.get(row.pillarKey)?.summary ?? null;
-    const changed =
-      JSON.stringify(form) !== JSON.stringify(saved) || (draftSummary && !row.summary);
-    if (!changed) return;
-    await apiFetch(`/api/reviews/${review.id}/pillars/${row.pillarId}`, {
-      method: "PUT",
-      body: {
-        score: form.score,
-        nowText: form.nowText,
-        targetText: form.targetText,
-        nextText: form.nextText,
-        // The AI summary the owner reviewed becomes part of the review's history.
-        ...(draftSummary && !row.summary ? { summary: draftSummary } : {}),
-      },
+    const body = {
+      ...changes,
+      // The AI summary the owner reviewed becomes part of the review's history.
+      ...(draftSummary && !row.summary ? { summary: draftSummary } : {}),
+    };
+    if (isEmpty(body)) return;
+    answers.sending(toAnswers(row.pillarId, changes));
+    const send = (expectedUpdatedAt: string) =>
+      apiFetch(`/api/reviews/${review.id}/pillars/${row.pillarId}`, {
+        method: "PUT",
+        body: { ...body, expectedUpdatedAt },
+      });
+    await send(row.updatedAt).catch(async (err: unknown) => {
+      if (!(err instanceof ApiError && err.status === 409)) throw err;
+      await refresh();
+      const latest = client
+        .getQueryData<Review>([...REVIEWS_KEY, "detail", review.id])
+        ?.pillars.find((p) => p.pillarId === row.pillarId);
+      const now = latest ? formOf(latest) : null;
+      const untouched =
+        now &&
+        (Object.keys(changes) as Array<keyof PillarForm>).every((f) => sameValue(now[f], base[f]));
+      if (!latest || !untouched) throw err;
+      await send(latest.updatedAt);
     });
+    answers.committed(toAnswers(row.pillarId, changes));
   }
 
   async function onContinue() {
+    const undecided =
+      step === focusStep
+        ? nextFocus.clashes.length > 0
+        : step >= 1 && step <= pillars.length && clashing(pillars[step - 1]!.pillarId);
+    if (undecided) return setError(CHOOSE_FIRST);
     setError(null);
     setBusy(true);
     try {
       if (step >= 1 && step <= pillars.length) await savePillar(step - 1);
       if (step === focusStep) {
+        nextFocus.sending({ keys: focus });
         await apiFetch(`/api/reviews/${review.id}`, {
           method: "PATCH",
           body: { focusPillars: focus },
         });
+        nextFocus.committed({ keys: focus });
       }
       if (step === summaryStep) {
         await apiFetch(`/api/reviews/${review.id}/finalise`, { method: "POST" });
-        await Promise.all([refresh(), client.invalidateQueries({ queryKey: ["board"] })]);
+        await refreshReviews();
         notify("Review saved. Your pillars are updated.");
         router.push("/reviews");
         return;
@@ -136,11 +191,7 @@ export function ReviewFlow({ review }: { review: Review }) {
         method: "POST",
         ...(decision === "approve" ? { body: {} } : {}),
       });
-      await Promise.all([
-        refresh(),
-        client.invalidateQueries({ queryKey: APPROVALS_KEY }),
-        client.invalidateQueries({ queryKey: ["tasks"] }),
-      ]);
+      await refreshApprovals();
     } catch (err) {
       setError(message(err));
       void refresh();
@@ -188,12 +239,25 @@ export function ReviewFlow({ review }: { review: Review }) {
             stats={statsOf.get(row.pillarId)}
             draft={draftOf.get(row.pillarKey)}
             draftStatus={review.aiDraftStatus}
-            form={forms[row.pillarId]!}
-            onChange={(f) => setForms((cur) => ({ ...cur, [row.pillarId]: f }))}
+            form={answersOf(answers.form, row.pillarId)}
+            onChange={(f) => answers.patch(toAnswers(row.pillarId, f))}
+            clashNotice={(field, label) => {
+              const key = keyOf(row.pillarId, field);
+              if (!answers.clashes.includes(key)) return null;
+              const other = answers.base[key];
+              return (
+                <ClashNotice
+                  label={label}
+                  other={field === "score" && other !== null ? `${other}/10` : String(other ?? "")}
+                  onKeepMine={() => answers.choose(key, "mine")}
+                  onUseOther={() => answers.choose(key, "other")}
+                />
+              );
+            }}
             onSkip={() => {
               // While Continue is saving, this step is still on screen: a Skip would drop its answers.
               if (busy) return;
-              setForms((cur) => ({ ...cur, [row.pillarId]: formOf(row) }));
+              FIELDS.forEach((f) => answers.choose(keyOf(row.pillarId, f), "other"));
               setStep((s) => s + 1);
             }}
             onRetryDraft={() => void retryDraft()}
@@ -218,11 +282,11 @@ export function ReviewFlow({ review }: { review: Review }) {
                       checked={checked}
                       disabled={!checked && focus.length >= MAX_FOCUS_PILLARS}
                       onChange={(e) =>
-                        setFocus((cur) =>
-                          e.target.checked
-                            ? [...cur, p.pillarKey]
-                            : cur.filter((k) => k !== p.pillarKey),
-                        )
+                        nextFocus.patch({
+                          keys: e.target.checked
+                            ? [...focus, p.pillarKey]
+                            : focus.filter((k) => k !== p.pillarKey),
+                        })
                       }
                     />
                     <label htmlFor={`focus-${p.pillarKey}`} className="flex-1 text-body">
@@ -232,6 +296,17 @@ export function ReviewFlow({ review }: { review: Review }) {
                 );
               })}
             </ul>
+            {nextFocus.clashes.includes("keys") ? (
+              <ClashNotice
+                label="Next week's focus"
+                other={pillars
+                  .filter((p) => nextFocus.base.keys.includes(p.pillarKey))
+                  .map((p) => p.name)
+                  .join(", ")}
+                onKeepMine={() => nextFocus.choose("keys", "mine")}
+                onUseOther={() => nextFocus.choose("keys", "other")}
+              />
+            ) : null}
           </fieldset>
         ) : null}
 
@@ -277,7 +352,7 @@ export function ReviewFlow({ review }: { review: Review }) {
             </p>
             <ul className="divide-y divide-line rounded-md border border-line">
               {pillars.map((p) => {
-                const f = forms[p.pillarId]!;
+                const f = answersOf(answers.form, p.pillarId);
                 return (
                   <li
                     key={p.pillarId}

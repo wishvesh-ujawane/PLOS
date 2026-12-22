@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { ActionChips } from "./ActionChips";
 import { Composer } from "./Composer";
+import type { Drafts } from "./drafts";
 import {
   oldestFirst,
   useChatStream,
@@ -23,9 +24,26 @@ import {
 } from "./use-chat";
 
 /** One chat: history (oldest first), the reply being written, and the composer. */
-export function Conversation({ session }: { session: ChatSession }) {
+export function Conversation({
+  session,
+  drafts,
+}: {
+  session: ChatSession;
+  /** Unsent messages by chat, so looking at another one doesn't lose them. */
+  drafts: Drafts;
+}) {
   const messages = useMessages(session.id);
-  const { live, send, retry, stop } = useChatStream(session.id);
+  const onScreen = React.useRef(false);
+  React.useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
+  const { live, send, retry, stop } = useChatStream(session.id, (text) => {
+    drafts.restore(session.id, text);
+    if (!onScreen.current) notify("Couldn't send your message. It's back in its chat.");
+  });
   const { update } = useSessionMutations();
   const bottom = React.useRef<HTMLDivElement>(null);
   const list = oldestFirst(messages.data);
@@ -123,12 +141,13 @@ export function Conversation({ session }: { session: ChatSession }) {
       </div>
       <div className="mx-auto w-full max-w-[760px] space-y-1">
         <Composer
+          chatId={session.id}
+          drafts={drafts}
           persona={session.persona}
           onPersonaChange={changePersona}
           onSend={(text) => void send(text)}
           onStop={stop}
           streaming={live.streaming}
-          restoreText={live.sendError?.text ?? null}
         />
         <p className="text-center text-small text-ink-muted">Double-check important details.</p>
       </div>

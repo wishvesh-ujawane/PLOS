@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalStatus, valueProgress } from "./goals";
+import { goalStatus, healthProgress, valueProgress } from "./goals";
 
 describe("valueProgress", () => {
   it("is current / target, clamped to 0–100", () => {
@@ -8,6 +8,21 @@ describe("valueProgress", () => {
     expect(valueProgress(0, 5)).toBeNull();
     expect(valueProgress(null, 5)).toBeNull();
     expect(valueProgress(10, null)).toBeNull();
+  });
+});
+
+describe("healthProgress", () => {
+  it("is 0 until there is a starting value, even with a current one", () => {
+    // Without the rule, 80 kg against a 70 kg target read as 100%.
+    expect(healthProgress(70, null, 80)).toBe(0);
+    expect(healthProgress(8, null, null)).toBe(0);
+  });
+
+  it("measures down from the start for a lower target, else current / target", () => {
+    expect(healthProgress(75, 80, 77.5)).toBe(50);
+    expect(healthProgress(75, 80, 82)).toBe(0);
+    expect(healthProgress(8, 6, 7)).toBe(88);
+    expect(healthProgress(8, 6, null)).toBeNull();
   });
 });
 

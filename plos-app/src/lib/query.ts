@@ -1,4 +1,10 @@
-import { MutationCache, QueryCache, QueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  focusManager,
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 
 /**
  * Client data conventions (IMPLEMENTATION-PLAN 4.6, API §3, §13.3).
@@ -23,6 +29,56 @@ export const queryKeys = {
   planningStart: (date: string) => ["planning", "start", date] as const,
 };
 
+/**
+ * What each kind of change can alter on screen, as query-key prefixes. The one
+ * place that knows it: module hooks call `refreshAfter` instead of listing keys.
+ * Only queries on screen refetch at once; the rest are refetched when next opened.
+ */
+export const REFRESHES = {
+  tasks: ["tasks", "board", "planning", "projects", "businesses", "pillars"],
+  planning: ["planning", "board", "tasks", "projects", "businesses", "pillars"],
+  habits: ["habits", "board", "planning", "goals", "pillars"],
+  goals: ["goals", "board", "tasks", "pillars"],
+  projects: ["projects", "board", "tasks", "planning", "businesses", "pillars"],
+  inbox: ["inbox", "board", "tasks", "planning", "projects", "pillars"],
+  relations: ["people", "key-dates", "board", "tasks", "pillars"],
+  learning: ["learning", "board", "pillars"],
+  health: ["health", "board", "goals", "journal", "pillars"],
+  businesses: ["businesses", "board", "goals", "projects", "tasks", "pillars"],
+  dailyEntry: ["board", "journal", "planning"],
+  focus: ["focus", "board"],
+  visions: ["visions", "board"],
+  pillars: ["pillars", "board", "profile", "reviews"],
+  profile: ["profile"],
+  reviews: ["reviews", "board", "pillars", "approvals"],
+  // An approved proposal, or something the chat did, can create any of these
+  // (src/server/ai/actions/registry.ts).
+  approvals: [
+    "approvals",
+    "board",
+    "tasks",
+    "goals",
+    "habits",
+    "planning",
+    "inbox",
+    "projects",
+    "businesses",
+    "health",
+    "people",
+    "key-dates",
+    "memories",
+    "pillars",
+    "reviews",
+  ],
+} as const satisfies Record<string, readonly string[]>;
+
+export type DataChange = keyof typeof REFRESHES;
+
+/** Refreshes everything a change can affect; resolves when what's on screen is up to date. */
+export async function refreshAfter(client: QueryClient, change: DataChange): Promise<void> {
+  await Promise.all(REFRESHES[change].map((key) => client.invalidateQueries({ queryKey: [key] })));
+}
+
 /** An API failure with the server's error code (API §5). Never raw server text. */
 export class ApiError extends Error {
   constructor(
@@ -40,6 +96,45 @@ export class ApiError extends Error {
   static network(): ApiError {
     return new ApiError(0, "NETWORK", "You're offline or PLOS can't be reached. Try again.");
   }
+}
+
+/**
+ * Whether the server has said the session ended (a 401 from any request). Every
+ * request reports here, so a write shows the "Sign in again" banner too; the first
+ * request that works after signing in clears it.
+ */
+let sessionEnded = false;
+const sessionListeners = new Set<() => void>();
+
+export const isSessionEnded = () => sessionEnded;
+
+export function subscribeSession(listener: () => void): () => void {
+  sessionListeners.add(listener);
+  return () => {
+    sessionListeners.delete(listener);
+  };
+}
+
+function reportSession(status: number, endedWhenSent: boolean) {
+  const ended = status === 401;
+  // A request sent before the session ended can still succeed late; it proves nothing.
+  if (ended === sessionEnded || (!ended && (status >= 400 || !endedWhenSent))) return;
+  sessionEnded = ended;
+  sessionListeners.forEach((listener) => listener());
+}
+
+/** `fetch` for the app's API: maps network failures and reports an ended session. */
+async function send(url: string, init: RequestInit): Promise<Response> {
+  const endedWhenSent = sessionEnded;
+  let res: Response;
+  try {
+    res = await fetch(url, { credentials: "same-origin", ...init });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") throw err;
+    throw ApiError.network();
+  }
+  reportSession(res.status, endedWhenSent);
+  return res;
 }
 
 const RETRY_DELAYS_MS = [500, 2000];
@@ -69,6 +164,8 @@ export interface ApiFetchOptions {
   /** For creates (API §3.6): the same key for the first attempt and manual retries. */
   idempotencyKey?: string;
   signal?: AbortSignal;
+  /** Lets the request finish after the page is closed (sent while leaving). */
+  keepalive?: boolean;
 }
 
 /**
@@ -83,24 +180,18 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
   if (options.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (options.idempotencyKey) headers["Idempotency-Key"] = options.idempotencyKey;
 
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: options.method ?? "GET",
-      headers,
-      body:
-        options.body === undefined
-          ? undefined
-          : isForm
-            ? (options.body as FormData)
-            : JSON.stringify(options.body),
-      credentials: "same-origin",
-      signal: options.signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw ApiError.network();
-  }
+  const res = await send(url, {
+    method: options.method ?? "GET",
+    headers,
+    body:
+      options.body === undefined
+        ? undefined
+        : isForm
+          ? (options.body as FormData)
+          : JSON.stringify(options.body),
+    signal: options.signal,
+    keepalive: options.keepalive,
+  });
 
   const requestId = res.headers.get("x-request-id") ?? undefined;
   const json: unknown = res.status === 204 ? null : await res.json().catch(() => null);
@@ -135,13 +226,9 @@ export async function apiFetchList<T>(
   url: string,
   options: Omit<ApiFetchOptions, "method" | "body"> = {},
 ): Promise<{ data: T; meta: Record<string, unknown> }> {
-  const res = await fetch(url, {
+  const res = await send(url, {
     headers: { Accept: "application/json" },
-    credentials: "same-origin",
     signal: options.signal,
-  }).catch((err: unknown) => {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw ApiError.network();
   });
   const json = (await res.json().catch(() => null)) as
     | { ok: true; data: T; meta?: Record<string, unknown> }
@@ -203,19 +290,12 @@ export async function apiStream(
   options: { body?: unknown; signal?: AbortSignal },
   onEvent: (event: SseEvent) => void,
 ): Promise<void> {
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
-      body: JSON.stringify(options.body ?? {}),
-      credentials: "same-origin",
-      signal: options.signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw ApiError.network();
-  }
+  const res = await send(url, {
+    method: "POST",
+    headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+    body: JSON.stringify(options.body ?? {}),
+    signal: options.signal,
+  });
   if (!res.ok || !res.body) {
     const json = (await res.json().catch(() => null)) as {
       ok: false;
@@ -243,30 +323,55 @@ export async function apiStream(
   parseSse(`${buffer}\n\n`).events.forEach(onEvent);
 }
 
+/** Coming back to the window counts as focus even when it was never hidden (two windows side by side). */
+function watchWindowFocus() {
+  focusManager.setEventListener((onFocus) => {
+    const listener = () => onFocus();
+    window.addEventListener("visibilitychange", listener);
+    window.addEventListener("focus", listener);
+    return () => {
+      window.removeEventListener("visibilitychange", listener);
+      window.removeEventListener("focus", listener);
+    };
+  });
+}
+
 /**
  * The app's QueryClient: API §13.3 retry policy (GET: 2 retries at 0.5 s and
- * 2 s on network/5xx; mutations never retry), 30 s freshness, and a single
- * place to react to an ended session.
+ * 2 s on network/5xx; mutations never retry), 30 s freshness, stale data
+ * refetched when the owner comes back to the window (changes made on the phone),
+ * and a single place to react to an ended session. After signing in again in
+ * another tab, coming back refetches everything that failed.
  */
 export function createQueryClient(onUnauthenticated: () => void = () => {}): QueryClient {
   const handle = (error: unknown) => {
     if (error instanceof ApiError && error.status === 401) onUnauthenticated();
   };
-  return new QueryClient({
+  const client = new QueryClient({
     queryCache: new QueryCache({ onError: handle }),
     mutationCache: new MutationCache({ onError: handle }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
-        refetchOnWindowFocus: false,
+        refetchOnWindowFocus: true,
         retry: shouldRetryQuery,
         retryDelay,
       },
       mutations: { retry: false },
     },
   });
+  if (typeof window !== "undefined") {
+    watchWindowFocus();
+    focusManager.subscribe((focused) => {
+      if (focused && sessionEnded) void client.invalidateQueries();
+    });
+    subscribeSession(() => {
+      if (sessionEnded) onUnauthenticated();
+      else void client.invalidateQueries();
+    });
+  }
+  return client;
 }
-
 /**
  * Instant update with rollback (DESIGN §11.1): apply the change to the cache
  * immediately, restore the snapshot if the server fails, then refetch.

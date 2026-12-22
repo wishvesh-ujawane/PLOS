@@ -10,19 +10,39 @@ export const PERSONA_IDS = [
   "business",
   "fitness",
   "finance",
+  "career",
+  "family",
   "builder",
 ] as const;
 export type PersonaId = (typeof PERSONA_IDS)[number];
 
+/** New chats start with the chief of staff (owner decision, 22 Dec 2026). */
+export const DEFAULT_PERSONA: PersonaId = "manager";
+
+/**
+ * Personas added after the first Android release, and the older one that app
+ * shows instead: it rejects a chat list with a persona it doesn't know.
+ */
+const LEGACY_PERSONA: Partial<Record<PersonaId, PersonaId>> = {
+  career: "mentor",
+  family: "coach",
+};
+
+/** The persona every released app can read; `personaId` in the API is the real one. */
+export function legacyPersona(id: PersonaId): PersonaId {
+  return LEGACY_PERSONA[id] ?? id;
+}
+
 export const PERSONA_OPTIONS: Array<{ id: PersonaId; label: string; description: string }> = [
-  { id: "coach", label: "Coach", description: "Habits, routines and accountability." },
-  { id: "mentor", label: "Mentor", description: "Reflective: decisions, goals, values." },
-  { id: "tactician", label: "Tactician", description: "Execution: ordered, dated tasks." },
   {
     id: "manager",
     label: "PLOS manager",
-    description: "Your whole system: priorities across pillars.",
+    description: "Your chief of staff: priorities across pillars.",
   },
+  { id: "coach", label: "Coach", description: "Habits, routines and accountability." },
+  { id: "mentor", label: "Mentor", description: "Reflective: decisions, goals, values." },
+  { id: "tactician", label: "Tactician", description: "Execution: ordered, dated tasks." },
+
   {
     id: "business",
     label: "Business coach",
@@ -37,6 +57,16 @@ export const PERSONA_OPTIONS: Array<{ id: PersonaId; label: string; description:
     id: "finance",
     label: "Finance coach",
     description: "Spending, budgets, goals (no product advice).",
+  },
+  {
+    id: "career",
+    label: "Career coach",
+    description: "Your job, skills, exams and next move.",
+  },
+  {
+    id: "family",
+    label: "Family assistant",
+    description: "Family, key dates and home (never contacts anyone).",
   },
 ];
 
@@ -55,4 +85,7 @@ export const TOOL_LABELS: Record<string, string> = {
   search_memories: "Searching memory…",
   get_business_kpis: "Checking your businesses…",
   get_health_summary: "Checking your health log…",
+  get_projects: "Looking at your projects…",
+  get_people: "Checking your people list…",
+  search_journal: "Searching your journal…",
 };

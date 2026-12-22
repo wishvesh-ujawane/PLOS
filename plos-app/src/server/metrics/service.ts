@@ -169,6 +169,9 @@ export async function getSuccessMetrics(userId: string, now = new Date()): Promi
     storedTotals.map((t) => [t.importBatchId, t._sum.amount?.toString() ?? null]),
   );
 
+  // A memory the owner approved and later replaced was still approved.
+  const approvedMemories = count(memories, "ACTIVE") + count(memories, "SUPERSEDED");
+
   const metrics: Metric[] = [
     everyWeek("board_days", dayWeeks(w, daySet(boardDays)), 6),
     everyWeek("checkins", dayWeeks(w, daySet(checkinDays)), 5),
@@ -184,8 +187,8 @@ export async function getSuccessMetrics(userId: string, now = new Date()): Promi
     ),
     ratioMetric(
       "memories_approved",
-      count(memories, "ACTIVE"),
-      count(memories, "ACTIVE") + count(memories, "REJECTED"),
+      approvedMemories,
+      approvedMemories + count(memories, "REJECTED"),
       { atLeast: 0.7 },
     ),
     pillarCoverageMetric(

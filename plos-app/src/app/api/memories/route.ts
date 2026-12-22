@@ -13,6 +13,6 @@ export const GET = defineRoute(
 
 /** POST /api/memories: the owner adds a memory by hand (MANUAL, ACTIVE). */
 export const POST = defineRoute(
-  { auth: "session", body: memoryCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: memoryCreateSchema, status: 201 },
   async ({ userId, body }) => createMemory(userId!, body),
 );

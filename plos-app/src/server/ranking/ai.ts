@@ -42,7 +42,8 @@ const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 /**
  * Pure: keeps AI wording from the previous ranking for items that are still
- * the same (same key and title), so a re-rank doesn't lose it.
+ * the same, so a re-rank doesn't lose it. The same means the title, the due
+ * date and the rule's reason: "Due today" must not survive a new due date.
  */
 export function carryWording(items: RankedItem[], previous: RankedItem[]): RankedItem[] {
   const before = new Map(
@@ -50,9 +51,21 @@ export function carryWording(items: RankedItem[], previous: RankedItem[]): Ranke
   );
   return items.map((item) => {
     const old = before.get(item.candidateKey);
-    return old && old.title === item.title
-      ? { ...item, reason: old.reason, firstStep: old.firstStep, reasonSource: "AI" }
-      : item;
+    if (
+      !old ||
+      old.title !== item.title ||
+      old.dueDate !== item.dueDate ||
+      old.ruleReason !== item.reason
+    ) {
+      return item;
+    }
+    return {
+      ...item,
+      reason: old.reason,
+      firstStep: old.firstStep,
+      reasonSource: "AI",
+      ruleReason: item.reason,
+    };
   });
 }
 
@@ -68,7 +81,13 @@ export function applyWording(items: RankedItem[], wording: Wording[]): RankedIte
       return item;
     }
     if (guardAny(w.reason).replaced || guardAny(w.firstStep).replaced) return item;
-    return { ...item, reason: w.reason, firstStep: w.firstStep, reasonSource: "AI" };
+    return {
+      ...item,
+      reason: w.reason,
+      firstStep: w.firstStep,
+      reasonSource: "AI",
+      ruleReason: item.ruleReason ?? item.reason,
+    };
   });
 }
 

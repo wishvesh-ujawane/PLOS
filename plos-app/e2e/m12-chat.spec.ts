@@ -18,6 +18,8 @@ test.describe("Chat", () => {
     await page.getByRole("button", { name: "New chat" }).first().click();
     await expect(page).toHaveURL(/\/chat\?s=/);
 
+    // New chats start with the PLOS manager (22 Dec 2026).
+    await expect(page.getByLabel("Persona")).toHaveValue("manager");
     const input = page.getByLabel("Message");
     await input.fill("add task: Renew the passport");
     await input.press("Enter");
@@ -44,9 +46,11 @@ test.describe("Chat", () => {
     await input.press("Enter");
     await expect(page.getByText(/^Here's what I found:/)).toBeVisible();
 
-    await page.getByLabel("Persona").selectOption({ label: "Mentor" });
+    await page.getByLabel("Persona").selectOption({ label: "Career coach" });
+    // The controlled select shows the new persona once it is saved.
+    await expect(page.getByLabel("Persona")).toHaveValue("career");
     await page.reload();
-    await expect(page.getByLabel("Persona")).toHaveValue("mentor");
+    await expect(page.getByLabel("Persona")).toHaveValue("career");
     await expect(page.getByText("Sure, I'll add that.")).toBeVisible();
 
     await pending.click();

@@ -14,10 +14,13 @@ export interface Pref {
 
 export interface Device {
   id: string;
+  kind: "WEB_PUSH" | "FCM";
   deviceLabel: string;
   active: boolean;
   failureCount: number;
   lastSuccessAt: string | null;
+  /** The Android app: when it was last opened or synced. */
+  lastSeenAt?: string | null;
 }
 
 const PREFS_KEY = ["notifications", "prefs"] as const;

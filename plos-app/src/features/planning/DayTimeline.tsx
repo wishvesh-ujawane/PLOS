@@ -4,10 +4,18 @@ import * as React from "react";
 import { Lock } from "lucide-react";
 import { RoundCheck } from "@/components/ui/list-row";
 import { formatMinutes } from "@/lib/dates";
-import { DAY_MINUTES, SLOT_STEP, type BlockKind } from "@/lib/planning";
+import type { BlockKind } from "@/lib/planning";
 import { cn } from "@/lib/utils";
 import { KIND_META } from "./kinds";
-import { TIMELINE_END, TIMELINE_START, assignLanes, rangeLabel } from "./timeline";
+import {
+  LONG_PRESS_MS,
+  TIMELINE_END,
+  TIMELINE_START,
+  assignLanes,
+  dragMinutes,
+  pressMoved,
+  rangeLabel,
+} from "./timeline";
 
 /** What the timeline needs from a day block or a routine (template) block. */
 export interface TimelineBlock {
@@ -41,7 +49,8 @@ const px = (minutes: number) => `calc(var(--min-px) * ${minutes})`;
  * Day timeline (DESIGN §8.26): blocks as tall as their duration (15 min = 16 px
  * desktop, 20 px mobile), overlapping blocks side by side with an "Overlap"
  * chip, task blocks listed inside their focus block, a "Now" line, and
- * drag-to-move in 5-minute steps (every move also has a menu alternative).
+ * drag-to-move in 5-minute steps (every move also has a menu alternative). A
+ * mouse drags at once; on touch a swipe scrolls and a long press picks a block up.
  */
 export function DayTimeline({
   blocks,
@@ -66,6 +75,8 @@ export function DayTimeline({
   const columnRef = React.useRef<HTMLDivElement>(null);
   const [drag, setDrag] = React.useState<{ id: string; deltaMin: number } | null>(null);
   const dragStart = React.useRef<{ y: number; pxPerMin: number } | null>(null);
+  /** A finger resting on a block, not yet a drag. */
+  const press = React.useRef<{ x: number; y: number; timer: number } | null>(null);
 
   const top = blocks.filter((b) => !b.containerId);
   const inside = (id: string) =>
@@ -89,6 +100,25 @@ export function DayTimeline({
     // Only on open and when the day's start moves, not on every edit.
   }, [label, startHour]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Once a block is picked up, the finger moves it instead of scrolling. The browser only
+  // allows that from a non-passive listener, which React can't attach.
+  React.useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const holdScroll = (e: TouchEvent) => {
+      if (dragStart.current && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", holdScroll, { passive: false });
+    return () => {
+      el.removeEventListener("touchmove", holdScroll);
+      if (press.current) window.clearTimeout(press.current.timer);
+    };
+  }, []);
+
+  function cancelPress() {
+    if (press.current) window.clearTimeout(press.current.timer);
+    press.current = null;
+  }
   function startDrag(e: React.PointerEvent, block: TimelineBlock) {
     if (!onMove || block.locked || e.button !== 0) return;
     const target = e.target as HTMLElement;
@@ -97,21 +127,33 @@ export function DayTimeline({
     if (target.closest("button, a, input, label")) return;
     const col = columnRef.current;
     if (!col) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    dragStart.current = { y: e.clientY, pxPerMin: col.offsetHeight / span };
-    setDrag({ id: block.id, deltaMin: 0 });
+    const { currentTarget: item, pointerId, clientX: x, clientY: y } = e;
+    const pickUp = () => {
+      press.current = null;
+      item.setPointerCapture(pointerId);
+      dragStart.current = { y, pxPerMin: col.offsetHeight / span };
+      setDrag({ id: block.id, deltaMin: 0 });
+    };
+    if (e.pointerType === "mouse") return pickUp();
+    cancelPress();
+    press.current = { x, y, timer: window.setTimeout(pickUp, LONG_PRESS_MS) };
   }
   function moveDrag(e: React.PointerEvent, block: TimelineBlock) {
+    if (press.current && pressMoved(press.current, { x: e.clientX, y: e.clientY })) cancelPress();
     if (!dragStart.current || drag?.id !== block.id) return;
-    const raw = (e.clientY - dragStart.current.y) / dragStart.current.pxPerMin;
-    const delta = Math.round(raw / SLOT_STEP) * SLOT_STEP;
-    const clamped = Math.max(-block.startMin, Math.min(DAY_MINUTES - block.endMin, delta));
-    if (clamped !== drag.deltaMin) setDrag({ id: block.id, deltaMin: clamped });
+    const { y, pxPerMin } = dragStart.current;
+    const deltaMin = dragMinutes(e.clientY - y, pxPerMin, block);
+    if (deltaMin !== drag.deltaMin) setDrag({ id: block.id, deltaMin });
+  }
+  /** The browser took the gesture over (a scroll, a system gesture): nothing moves. */
+  function cancelDrag() {
+    cancelPress();
+    dragStart.current = null;
+    setDrag(null);
   }
   function endDrag(block: TimelineBlock) {
     const delta = drag?.id === block.id ? drag.deltaMin : 0;
-    dragStart.current = null;
-    setDrag(null);
+    cancelDrag();
     if (delta !== 0) onMove?.(block, block.startMin + delta, block.endMin + delta);
   }
 
@@ -161,7 +203,12 @@ export function DayTimeline({
                   onPointerDown={(e) => startDrag(e, b)}
                   onPointerMove={(e) => moveDrag(e, b)}
                   onPointerUp={() => endDrag(b)}
-                  onPointerCancel={() => endDrag(b)}
+                  onPointerCancel={cancelDrag}
+                  // A long press picks the block up; it doesn't open the browser's menu.
+                  onContextMenu={(e) => {
+                    const touch = (e.nativeEvent as PointerEvent).pointerType === "touch";
+                    if (touch || press.current || dragStart.current) e.preventDefault();
+                  }}
                   className={cn(
                     "absolute animate-[plos-fade-in_400ms_var(--ease-enter)] overflow-hidden rounded-md border p-1.5 pl-2.5 text-ink transition-[border-color,box-shadow] duration-200 hover:border-accent-line hover:shadow-[var(--shadow-lift)]",
                     meta.focus ? "border-accent-line bg-accent-soft" : "border-line bg-surface",
@@ -169,8 +216,9 @@ export function DayTimeline({
                       "border-accent shadow-[0_0_0_1px_var(--accent),0_0_24px_-10px_var(--accent)]",
                     b.done && !isNow && "opacity-75",
                     overlap && "outline-2 outline-attention",
-                    onMove && !b.locked && "cursor-grab touch-none",
-                    drag?.id === b.id && "z-10 cursor-grabbing opacity-90",
+                    onMove && !b.locked && "cursor-grab touch-manipulation select-none",
+                    drag?.id === b.id &&
+                      "z-10 cursor-grabbing border-accent opacity-90 shadow-[var(--shadow-lift)]",
                   )}
                   style={{
                     top: px(b.startMin + delta - startHour),

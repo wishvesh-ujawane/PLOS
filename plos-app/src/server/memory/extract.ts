@@ -61,7 +61,7 @@ export async function extractMemories(
   const text = input.text.trim().slice(0, MAX_TEXT);
   if (!text) return null;
   const known = await prisma.aiMemory.findMany({
-    where: { userId, status: { not: "PENDING" } },
+    where: { userId, status: { in: ["ACTIVE", "REJECTED"] } },
     orderBy: [{ salience: "desc" }, { updatedAt: "desc" }],
     take: MAX_KNOWN,
     select: { content: true },

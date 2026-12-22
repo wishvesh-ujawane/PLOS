@@ -10,7 +10,14 @@ import { todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
 import { createCategory, createNoteRule, listNoteRules } from "@/server/finance/categories";
-import { getBudgets, getHoldings, getNetWorth } from "@/server/finance/service";
+import {
+  getBudgets,
+  getHoldings,
+  getNetWorth,
+  getOverview,
+  rangeFinance,
+  spendingByCategory,
+} from "@/server/finance/service";
 import { createGoal, getGoal } from "@/server/goals/service";
 import { createCsvPreview } from "@/server/imports/finance-clarity/pipeline";
 import { ingestPlanner } from "@/server/imports/planner/service";
@@ -206,6 +213,43 @@ describe("finance views", () => {
       ["o1", "10000.00", "2000.00", "8000.00"],
       ["o2", "5000.00", "700.00", "4300.00"],
     ]);
+  });
+
+  it("takes refunds off the spending, plan line and goal they belong to (D-09)", async () => {
+    await seed();
+    const refunds = await createCsvPreview(
+      userId,
+      [
+        V2,
+        `"${day(8)}","Groceries","300","Refund","income","","bank"`,
+        `"${day(8)}","Salary","1000","Paid back","expense","","bank"`,
+        `"${day(8)}","Home fund","2000","Withdrawn","income","",""`,
+      ].join("\n"),
+    );
+    await confirmImport(userId, refunds.id);
+
+    const overview = await getOverview(userId, month);
+    expect(overview).toMatchObject({ monthSpend: "2400.00", monthIncome: "89000.00" });
+    expect(overview.goalFunding[0]).toMatchObject({ monthContributions: "3000.00" });
+    expect(overview.budgets.map((l) => [l.planLineKey, l.actual])).toEqual([
+      ["i1", "89000.00"],
+      ["o1", "1700.00"],
+      ["o2", "700.00"],
+    ]);
+    expect(await spendingByCategory(userId, month)).toEqual([
+      { category: "Food", amount: "1700.00" },
+      { category: "Fun", amount: "700.00" },
+    ]);
+    expect(await rangeFinance(userId, day(8), day(8))).toMatchObject({
+      spend: "-300.00",
+      income: "-1000.00",
+      monthSpend: "2400.00",
+    });
+  });
+
+  it("refuses a date that doesn't exist instead of failing", async () => {
+    const res = await call(txGet, "GET", "/api/finance/transactions?from=2026-02-30");
+    expect(res).toMatchObject({ status: 422, json: { error: { code: "VALIDATION_FAILED" } } });
   });
 
   it("re-classifies only category-classed rows when a class changes", async () => {

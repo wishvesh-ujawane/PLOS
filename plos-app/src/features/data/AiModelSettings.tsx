@@ -2,7 +2,6 @@
 
 import * as React from "react";
 
-import { PageHeader } from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -14,7 +13,7 @@ import { ApiError } from "@/lib/query";
 import { useAiModel, useSaveAiModel } from "./use-data";
 
 /**
- * Settings → AI model (IMPLEMENTATION-PLAN F1): change the model without
+ * Settings → System → AI model (IMPLEMENTATION-PLAN F1): change the model without
  * redeploying. A new slug is tried first; if it doesn't answer, nothing changes.
  */
 export function AiModelSettings() {
@@ -40,88 +39,84 @@ export function AiModelSettings() {
   }
 
   return (
-    <div className="mx-auto max-w-[960px] space-y-6">
-      <PageHeader
-        back={{ href: "/settings", label: "All settings" }}
-        title="AI model"
-        description="Which AI model PLOS uses. Changes apply straight away, without redeploying."
-      />
-      <Card as="section" aria-labelledby="model-heading">
-        <CardHeader>
-          <CardTitle as="h2" id="model-heading">
-            Model
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {setting.isError ? (
-            <Notice tone="danger">Couldn&apos;t load the AI setting. Refresh to try again.</Notice>
-          ) : !s ? (
-            <SkeletonRegion label="Loading the AI setting" lines={3} />
-          ) : (
-            <>
-              {!s.configured ? (
-                <Notice tone="attention">
-                  AI isn&apos;t set up on this server, so PLOS uses rule-based suggestions.
-                </Notice>
-              ) : null}
-              <dl className="grid gap-3 tablet:grid-cols-2">
-                <div>
-                  <dt className="text-small text-ink-muted">In use now</dt>
-                  <dd className="break-all text-body font-semibold">{s.activeModel ?? "None"}</dd>
-                </div>
-                <div>
-                  <dt className="text-small text-ink-muted">Server default (AI_MODEL)</dt>
-                  <dd className="break-all text-body">{s.defaultModel ?? "Not set"}</dd>
-                </div>
-              </dl>
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const model = value.trim();
-                  void submit(model ? model : null);
-                }}
+    <Card as="section" aria-labelledby="model-heading">
+      <CardHeader>
+        <CardTitle as="h2" id="model-heading">
+          AI model
+        </CardTitle>
+        <p className="text-small text-ink-muted">
+          Which AI model PLOS uses. Changes apply straight away, without redeploying.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {setting.isError ? (
+          <Notice tone="danger">Couldn&apos;t load the AI setting. Refresh to try again.</Notice>
+        ) : !s ? (
+          <SkeletonRegion label="Loading the AI setting" lines={3} />
+        ) : (
+          <>
+            {!s.configured ? (
+              <Notice tone="attention">
+                AI isn&apos;t set up on this server, so PLOS uses rule-based suggestions.
+              </Notice>
+            ) : null}
+            <dl className="grid gap-3 tablet:grid-cols-2">
+              <div>
+                <dt className="text-small text-ink-muted">In use now</dt>
+                <dd className="break-all text-body font-semibold">{s.activeModel ?? "None"}</dd>
+              </div>
+              <div>
+                <dt className="text-small text-ink-muted">Server default (AI_MODEL)</dt>
+                <dd className="break-all text-body">{s.defaultModel ?? "Not set"}</dd>
+              </div>
+            </dl>
+            <form
+              className="space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const model = value.trim();
+                void submit(model ? model : null);
+              }}
+            >
+              <Field
+                label="Model slug"
+                hint="From Portkey's Model Catalog, e.g. @openai-prod/gpt-4o-mini. PLOS tries it before saving."
+                {...(fieldError ? { error: fieldError } : {})}
               >
-                <Field
-                  label="Model slug"
-                  hint="From Portkey's Model Catalog, e.g. @openai-prod/gpt-4o-mini. PLOS tries it before saving."
-                  {...(fieldError ? { error: fieldError } : {})}
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      value={value}
-                      maxLength={120}
-                      autoComplete="off"
-                      spellCheck={false}
-                      onChange={(e) => setDraft(e.target.value)}
-                    />
-                  )}
-                </Field>
-                {error ? <Notice tone="danger">{error}</Notice> : null}
-                <div className="flex flex-wrap gap-2">
-                  <Button type="submit" loading={save.isPending}>
-                    Check and save
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={value}
+                    maxLength={120}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(e) => setDraft(e.target.value)}
+                  />
+                )}
+              </Field>
+              {error ? <Notice tone="danger">{error}</Notice> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" loading={save.isPending}>
+                  Check and save
+                </Button>
+                {s.model ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={save.isPending}
+                    onClick={() => void submit(null)}
+                  >
+                    Use the default
                   </Button>
-                  {s.model ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      disabled={save.isPending}
-                      onClick={() => void submit(null)}
-                    >
-                      Use the default
-                    </Button>
-                  ) : null}
-                </div>
-              </form>
-              <p className="text-small text-ink-muted">
-                API keys stay in Portkey. AI usage shows which model answered each call.
-              </p>
-            </>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+                ) : null}
+              </div>
+            </form>
+            <p className="text-small text-ink-muted">
+              API keys stay in Portkey. AI usage shows which model answered each call.
+            </p>
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

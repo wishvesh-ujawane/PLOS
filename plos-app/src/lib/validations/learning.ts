@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { LEARNING_STATUSES, LEARNING_TYPES, VOUCHER_CURRENCIES } from "@/lib/learning";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Learning items (API §7.14, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -63,6 +64,7 @@ export const learningUpdateSchema = z
     ...learningFields,
     title: learningFields.title.optional(),
     archived: z.boolean().optional(),
+    expectedUpdatedAt,
   })
   .strict();
 

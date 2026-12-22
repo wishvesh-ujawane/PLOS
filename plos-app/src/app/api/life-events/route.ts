@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listLi
 
 /** POST /api/life-events */
 export const POST = defineRoute(
-  { auth: "session", body: lifeEventCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: lifeEventCreateSchema, status: 201 },
   async ({ userId, body }) => createLifeEvent(userId!, body),
 );

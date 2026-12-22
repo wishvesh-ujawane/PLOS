@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RitualType, WorkMode } from "@/lib/habits";
-import { apiFetch } from "@/lib/query";
+import { apiFetch, refreshAfter } from "@/lib/query";
 
 /** Mirrors `HabitDto` (src/server/habits/service.ts, API §7.6). */
 export interface Habit {
@@ -46,5 +46,5 @@ export function useHabitLogs(from: string, to: string) {
 
 export function useRefreshHabits() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: HABITS_KEY });
+  return () => refreshAfter(client, "habits");
 }

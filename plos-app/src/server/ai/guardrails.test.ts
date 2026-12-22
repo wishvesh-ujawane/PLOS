@@ -50,6 +50,12 @@ describe("health guardrail", () => {
     "These signs suggest you may have diabetes.",
     "A diagnosis of anaemia fits these results.",
     "Take two tablets after dinner.",
+    "Take 5 ml twice a day.",
+    "Try 1000 IU of vitamin D daily.",
+    "Drink 10 ml of cough syrup with 200 ml of water.",
+    "Constant thirst is a symptom of diabetes.",
+    "These are early signs of an iron deficiency.",
+    "Joint pain can be a sign of arthritis.",
   ])("replaces %j", (text) => {
     expect(guardText(text, "health")).toEqual({ text: HEALTH_SAFE_TEXT, replaced: true });
   });
@@ -58,6 +64,11 @@ describe("health guardrail", () => {
     "Try a 20-minute walk after lunch.",
     "Your sleep averaged under 7 hours this week; an earlier wind-down may help.",
     "Book the annual checkup that's due next month.",
+    "Three workouts this week are signs of progress.",
+    "Skipping breaks is often a sign of a full calendar.",
+    "Drink 500 ml of water when you wake up.",
+    "Aim for 250 ml of warm lemon water before breakfast.",
+    "For hydration, 2000 ml over the day is a common target.",
   ])("keeps wellness advice %j", (text) => {
     expect(guardText(text, "health")).toEqual({ text, replaced: false });
   });
@@ -70,6 +81,10 @@ describe("finance guardrail", () => {
     "Sell your shares before the results.",
     "Put your money into bitcoin this month.",
     "Consider NSE: RELIANCE for the long term.",
+    "Buy this policy before March.",
+    "Switch to a term insurance policy from another company.",
+    "Invest in a liquid fund for your emergency fund.",
+    "Move your money to a mutual fund.",
   ])("replaces %j", (text) => {
     expect(guardText(text, "finance")).toEqual({ text: FINANCE_SAFE_TEXT, replaced: true });
   });
@@ -78,6 +93,9 @@ describe("finance guardrail", () => {
     "Your index fund holdings grew about ₹12,000 this quarter.",
     "Dining was ₹3,400 over plan in November.",
     "Prepaying ₹50,000 would end the car loan 8 months sooner.",
+    "Move money to your emergency fund on salary day.",
+    "Put money into the holiday fund you started in June.",
+    "Switch to a no-phone policy after 9 PM.",
   ])("keeps modelling of your own numbers %j", (text) => {
     expect(guardText(text, "finance")).toEqual({ text, replaced: false });
   });

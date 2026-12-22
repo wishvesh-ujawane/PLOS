@@ -2,7 +2,7 @@
 /**
  * Post-deploy smoke check (ARCHITECTURE §16.2): read-only, no credentials, no writes.
  *
- *   node scripts/smoke.mjs https://plos-stage.vercel.app [--region bom1]
+ *   node scripts/smoke.mjs https://plosapp-stage.vercel.app [--region bom1]
  *
  * Behind a corporate proxy, run with NODE_USE_ENV_PROXY=1. Exits 1 if any check fails.
  */

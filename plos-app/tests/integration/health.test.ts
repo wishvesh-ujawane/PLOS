@@ -7,12 +7,13 @@ import { GET as checkInGet, PUT as checkInPut } from "@/app/api/health/check-in/
 import { GET as trendsGet } from "@/app/api/health/trends/route";
 import { PUT as dosePut } from "@/app/api/medications/[id]/doses/route";
 import { GET as dosesGet } from "@/app/api/medications/doses/route";
+import { PATCH as medPatch } from "@/app/api/medications/[id]/route";
 import { POST as medsPost } from "@/app/api/medications/route";
 import { POST as reviewsPost } from "@/app/api/reviews/route";
 import { addDays, istDayRange, todayIst, toDbDate, weekStart } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
-import { markMissedDoses } from "@/server/health/medicines";
+import { dosesOn, markMissedDoses, updateMedication } from "@/server/health/medicines";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import { ensureStarterRoutine } from "@/server/planning/service";
 
@@ -176,7 +177,11 @@ describe("evening check-in (FR-HLT-01)", () => {
 });
 
 describe("medicines and doses (FR-HLT-03)", () => {
-  async function addMedicine(body: Record<string, unknown> = {}) {
+  /** Added two days ago, unless `scheduleFrom` says otherwise. */
+  async function addMedicine(
+    body: Record<string, unknown> = {},
+    scheduleFrom = istDayRange(addDays(today, -2)).start,
+  ) {
     const res = await call<{ id: string }>(medsPost, {
       method: "POST",
       path: "/api/medications",
@@ -189,6 +194,7 @@ describe("medicines and doses (FR-HLT-03)", () => {
       },
     });
     expect(res.status).toBe(201);
+    await prisma.medication.update({ where: { id: res.json.data.id }, data: { scheduleFrom } });
     return res.json.data.id;
   }
 
@@ -241,6 +247,32 @@ describe("medicines and doses (FR-HLT-03)", () => {
     await prisma.medicationDose.deleteMany({ where: { userId } });
     const early = new Date(istDayRange(today).start.getTime() + 570 * 60_000);
     expect(await markMissedDoses(userId, early)).toBe(1);
+  });
+
+  it("never expects or misses doses from before the medicine was added or changed (D-31)", async () => {
+    const at = (minutes: number) => new Date(istDayRange(today).start.getTime() + minutes * 60_000);
+    // Added at 10 AM with an 8 AM and a 9 PM dose: today's 8 AM was never expected.
+    const id = await addMedicine({ startDate: addDays(today, -1) }, at(600));
+    expect(await dosesOn(userId, addDays(today, -1))).toEqual([]);
+    expect((await dosesOn(userId, today)).map((d) => d.timeMin)).toEqual([1260]);
+    expect(await markMissedDoses(userId, at(660))).toBe(0);
+
+    // Saving the form without a change keeps the schedule; new times start one.
+    const same = { name: "Vitamin D3", timesMin: [1260, 480], startDate: addDays(today, -1) };
+    await updateMedication(userId, id, same, at(700));
+    const from = async () =>
+      (await prisma.medication.findUniqueOrThrow({ where: { id } })).scheduleFrom;
+    expect(await from()).toEqual(at(600));
+    await updateMedication(userId, id, { timesMin: [660, 1260] }, at(800));
+    expect(await from()).toEqual(at(800));
+    expect(await markMissedDoses(userId, at(900))).toBe(0);
+
+    // Stopped, then taken up again.
+    await call(medPatch, { method: "PATCH", params: { id }, body: { active: false } });
+    expect(await from()).toEqual(at(800));
+    await updateMedication(userId, id, { active: true }, at(1300));
+    expect(await from()).toEqual(at(1300));
+    expect(await dosesOn(userId, today)).toEqual([]);
   });
 });
 

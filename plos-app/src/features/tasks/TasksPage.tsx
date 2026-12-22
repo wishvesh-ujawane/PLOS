@@ -3,6 +3,9 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { SplitRow, SplitView } from "@/components/layout/SplitView";
+import { useSplitSelection } from "@/components/layout/use-split-selection";
+import { useToday } from "@/components/layout/use-today";
 import { AiBadge, FilterChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,14 +15,15 @@ import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { TabLinks } from "@/components/ui/tabs";
 import { notify, notifyUndo } from "@/components/ui/toast";
-import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { formatRelativeDay } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
 import { DUE_GROUP_LABELS, dueGroup, type DueGroup, type TaskView } from "@/lib/tasks";
-import { TaskDetailSheet } from "./TaskDetailSheet";
+import { TaskDetailContent } from "./TaskDetailSheet";
 import { NewTaskDialog } from "./NewTaskDialog";
 import {
   usePillarOptions,
   useRefreshTasks,
+  useTask,
   useTaskList,
   type PillarOption,
   type Task,
@@ -61,18 +65,20 @@ function errorMessage(err: unknown): string {
     : "Couldn't save. Check your connection and try again.";
 }
 
-/** Tasks (PRD §7.5, DESIGN §14.3). */
+/** Tasks (PRD §7.5, DESIGN §14.3): the list, with the open task beside it from 700 px (§8.30). */
 export function TasksPage({ view }: { view: TaskView }) {
   const refresh = useRefreshTasks();
   const pillars = usePillarOptions();
   const [filters, setFilters] = React.useState<TaskFilters>({});
   const list = useTaskList(view, filters);
   const [creating, setCreating] = React.useState(false);
-  const [openId, setOpenId] = React.useState<string | null>(null);
+  const selection = useSplitSelection();
+  const openId = selection.id;
+  const openTask = useTask(openId);
   const [doneIds, setDoneIds] = React.useState<Set<string>>(new Set());
   const [why, setWhy] = React.useState<{ title: string; reason: string | null } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const today = todayIst();
+  const today = useToday();
   const pillarById = new Map((pillars.data ?? []).map((p) => [p.id, p]));
 
   const markDone = (id: string, on: boolean) =>
@@ -150,7 +156,7 @@ export function TasksPage({ view }: { view: TaskView }) {
         title={task.title}
         done={done}
         onToggle={(on) => void (on ? complete(task) : uncomplete(task.id))}
-        onOpen={() => setOpenId(task.id)}
+        onOpen={() => selection.open(task.id)}
         dueLabel={dueDay ? formatRelativeDay(dueDay, today) : undefined}
         overdue={task.isOverdue}
         pillar={pillar?.key}
@@ -167,21 +173,24 @@ export function TasksPage({ view }: { view: TaskView }) {
         }
         estimate={estimateLabel(task.estimateMin)}
         priority={task.priority}
-        aiCreated={task.source === "AI" || task.source === "REVIEW"}
+        aiCreated={!task.aiBadge && (task.source === "AI" || task.source === "REVIEW")}
         actions={
-          task.aiBadge ? (
-            <Menu>
-              <MenuTrigger asChild>
-                <AiBadge aria-label={`'${task.title}' was created by AI. Why this or undo`} />
-              </MenuTrigger>
-              <MenuContent>
-                <MenuItem onSelect={() => void showWhy(task)}>Why this?</MenuItem>
-                <MenuItem destructive onSelect={() => void undoAi(task)}>
-                  Undo
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          ) : undefined
+          <>
+            <SplitRow id={task.id} current={task.id === selection.current} />
+            {task.aiBadge ? (
+              <Menu>
+                <MenuTrigger asChild>
+                  <AiBadge aria-label={`'${task.title}' was created by AI. Why this or undo`} />
+                </MenuTrigger>
+                <MenuContent>
+                  <MenuItem onSelect={() => void showWhy(task)}>Why this?</MenuItem>
+                  <MenuItem destructive onSelect={() => void undoAi(task)}>
+                    Undo
+                  </MenuItem>
+                </MenuContent>
+              </Menu>
+            ) : null}
+          </>
         }
       />
     );
@@ -197,8 +206,8 @@ export function TasksPage({ view }: { view: TaskView }) {
           items: tasks.filter((t) => dueGroup(t.dueDate, t.plannedFor, today) === g),
         })).filter((g) => g.items.length > 0);
 
-  return (
-    <div className="mx-auto max-w-[720px] space-y-4">
+  const page = (
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0 animate-rise space-y-2">
           <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">Do</p>
@@ -222,7 +231,12 @@ export function TasksPage({ view }: { view: TaskView }) {
         }))}
       />
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filters">
+      {/* Beside a task the list is narrow: the filters scroll on one line, like the views. */}
+      <div
+        className="flex flex-wrap gap-2 tablet:-mx-4 tablet:flex-nowrap tablet:overflow-x-auto tablet:px-4 tablet:py-1 tablet:[scrollbar-width:none] desktop:-mx-6 desktop:px-6 [&>*]:shrink-0"
+        role="group"
+        aria-label="Filters"
+      >
         <FilterChip
           selected={filters.source === "AI"}
           onClick={() =>
@@ -275,7 +289,13 @@ export function TasksPage({ view }: { view: TaskView }) {
                     {g.label}
                   </h2>
                 ) : null}
-                <ul aria-label={g.label ? `${g.label} tasks` : "Done tasks"}>{g.items.map(row)}</ul>
+                <ul
+                  aria-label={g.label ? `${g.label} tasks` : "Done tasks"}
+                  data-split-rows
+                  className="split-rows"
+                >
+                  {g.items.map(row)}
+                </ul>
               </section>
             ))}
             {list.hasNextPage ? (
@@ -290,19 +310,35 @@ export function TasksPage({ view }: { view: TaskView }) {
           </div>
         )}
       </QueryRegion>
+    </div>
+  );
 
+  return (
+    <>
+      <SplitView
+        selection={selection}
+        phone="sheet"
+        listLabel="Task list"
+        list={page}
+        title={openTask.data?.title ?? (openTask.isError ? "Task" : undefined)}
+        nothing={{ title: "No task selected.", description: "Pick one to see and edit it here." }}
+      >
+        {openId ? (
+          <TaskDetailContent
+            taskId={openId}
+            onClose={() => selection.leave(openId)}
+            onComplete={(task) => {
+              selection.leave(task.id);
+              void complete(task);
+            }}
+            onDirtyChange={selection.setDirty}
+          />
+        ) : null}
+      </SplitView>
       <NewTaskDialog
         open={creating}
         onOpenChange={setCreating}
         defaults={{ today: view === "TODAY" }}
-      />
-      <TaskDetailSheet
-        taskId={openId}
-        onClose={() => setOpenId(null)}
-        onComplete={(task) => {
-          setOpenId(null);
-          void complete(task);
-        }}
       />
       <Dialog
         open={why !== null}
@@ -314,6 +350,6 @@ export function TasksPage({ view }: { view: TaskView }) {
           {why?.reason ?? "PLOS created this task from your conversation or check-in."}
         </p>
       </Dialog>
-    </div>
+    </>
   );
 }

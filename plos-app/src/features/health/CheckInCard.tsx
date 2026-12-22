@@ -2,7 +2,9 @@
 
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
+import { changedFields, isEmpty } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, MoodControl, NumberUnitInput } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -10,8 +12,8 @@ import { Notice } from "@/components/ui/notice";
 import { SkeletonText } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { formatDay } from "@/lib/dates";
-import { ApiError, apiFetch } from "@/lib/query";
-import { HEALTH_KEY, useCheckIn, type CheckIn } from "./use-health";
+import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
+import { useCheckIn, type CheckIn } from "./use-health";
 
 interface Form {
   sleepHours: string;
@@ -41,6 +43,17 @@ function formOf(c: CheckIn): Form {
 
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
+const bodyOf = (f: Form) => ({
+  sleepHours: num(f.sleepHours),
+  steps: num(f.steps),
+  workoutMin: num(f.workoutMin),
+  workoutType: f.workoutType,
+  weightKg: num(f.weightKg),
+  waterL: num(f.waterL),
+  mood: f.mood,
+  energy: f.energy,
+});
+
 function Summary({ c }: { c: CheckIn }) {
   const parts = [
     c.sleepHours !== null ? `Sleep ${c.sleepHours} hrs` : null,
@@ -67,15 +80,20 @@ function Summary({ c }: { c: CheckIn }) {
 /**
  * Today's check-in (DESIGN §14.7, FR-HLT-01): a one-screen form, or a summary
  * with Edit once something is logged. Mood and energy are saved on the day's
- * entry in the same request.
+ * entry in the same request. Numbers typed before midnight stay on their own day.
  */
-export function CheckInCard({ date }: { date: string }) {
+export function CheckInCard({ date: today }: { date: string }) {
   const client = useQueryClient();
+  // `start` is what the day held when the edit began; only the difference is saved.
+  const [draft, setDraft] = React.useState<{ date: string; form: Form; start: Form } | null>(null);
+  const date = draft?.date ?? today;
+  const form = draft?.form ?? null;
   const query = useCheckIn(date);
-  const [form, setForm] = React.useState<Form | null>(null);
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const c = query.data;
+  const setForm = (next: Form | null) =>
+    setDraft((d) => (next && c ? { date, form: next, start: d?.start ?? formOf(c) } : null));
   const editing = form !== null || (c !== undefined && !c.logged);
   const current = form ?? (c ? formOf(c) : null);
   const set = (patch: Partial<Form>) => setForm({ ...(current as Form), ...patch });
@@ -85,24 +103,11 @@ export function CheckInCard({ date }: { date: string }) {
     setSaving(true);
     setFields({});
     try {
-      await apiFetch(`/api/health/check-in/${date}`, {
-        method: "PUT",
-        body: {
-          sleepHours: num(current.sleepHours),
-          steps: num(current.steps),
-          workoutMin: num(current.workoutMin),
-          workoutType: current.workoutType,
-          weightKg: num(current.weightKg),
-          waterL: num(current.waterL),
-          mood: current.mood,
-          energy: current.energy,
-        },
-      });
-      await Promise.all([
-        client.invalidateQueries({ queryKey: HEALTH_KEY }),
-        client.invalidateQueries({ queryKey: ["board"] }),
-        client.invalidateQueries({ queryKey: ["journal"] }),
-      ]);
+      const body = changedFields(bodyOf(current), draft ? bodyOf(draft.start) : bodyOf(current));
+      if (!isEmpty(body)) {
+        await apiFetch(`/api/health/check-in/${date}`, { method: "PUT", body });
+      }
+      await refreshAfter(client, "health");
       setForm(null);
       notify("Check-in saved");
     } catch (err) {
@@ -125,7 +130,8 @@ export function CheckInCard({ date }: { date: string }) {
         <p className="text-small text-ink-muted">{formatDay(date, { weekday: true })}</p>
       </CardHeader>
       <CardContent className="space-y-4">
-        {query.isError ? (
+        {c && query.isError ? <StaleNotice query={query} /> : null}
+        {!c && query.isError ? (
           <Notice tone="danger">
             Couldn&apos;t load today&apos;s check-in. Refresh to try again.
           </Notice>

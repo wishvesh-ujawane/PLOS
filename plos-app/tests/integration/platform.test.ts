@@ -1,10 +1,18 @@
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as projectsPost } from "@/app/api/projects/route";
+import { DELETE as taskDelete } from "@/app/api/tasks/[id]/route";
 import { POST as tasksPost } from "@/app/api/tasks/route";
+import { POST as tokensPost } from "@/app/api/tokens/route";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import {
+  claimIdempotent,
+  IDEMPOTENCY_CLAIM_MS,
+  IDEMPOTENCY_TTL_MS,
+  releaseIdempotent,
+  storeIdempotent,
+} from "@/server/auth/idempotency";
 import { consumeRateLimit, rateLimitKey, releaseRateLimit } from "@/server/auth/rate-limit";
 import { createSession } from "@/server/auth/session";
 
@@ -87,33 +95,55 @@ describe("idempotency keys", () => {
   const response = { ok: true, data: { id: "t1" } };
 
   it("replays the stored response for the same key and body", async () => {
-    expect(await replayIdempotent(USER_ID, "k1", body)).toBeNull();
-    await storeIdempotent(USER_ID, "k1", body, 201, response);
-    expect(await replayIdempotent(USER_ID, "k1", body)).toEqual({ status: 201, body: response });
+    expect(await claimIdempotent(USER_ID, "k1", body)).toBeNull();
+    await storeIdempotent(USER_ID, "k1", 201, response);
+    expect(await claimIdempotent(USER_ID, "k1", body)).toEqual({ status: 201, body: response });
+  });
+
+  it("lets only one of two copies sent at once run (D-25)", async () => {
+    const claims = await Promise.allSettled([
+      claimIdempotent(USER_ID, "k-twice", body),
+      claimIdempotent(USER_ID, "k-twice", body),
+    ]);
+    expect(claims.filter((c) => c.status === "fulfilled")).toHaveLength(1);
+    const refused = claims.find((c) => c.status === "rejected");
+    expect((refused as PromiseRejectedResult).reason).toMatchObject({ code: "RATE_LIMITED" });
+  });
+
+  it("runs again after a failed change or a crashed request", async () => {
+    await claimIdempotent(USER_ID, "k-fail", body);
+    await releaseIdempotent(USER_ID, "k-fail");
+    expect(await claimIdempotent(USER_ID, "k-fail", body)).toBeNull();
+    const later = new Date(Date.now() + IDEMPOTENCY_CLAIM_MS + 1000);
+    expect(await claimIdempotent(USER_ID, "k-fail", body, later)).toBeNull();
   });
 
   it("returns CONFLICT for the same key with a different body", async () => {
-    await storeIdempotent(USER_ID, "k2", body, 201, response);
-    const error = await rejection(replayIdempotent(USER_ID, "k2", { title: "Other" }));
+    await claimIdempotent(USER_ID, "k2", body);
+    await storeIdempotent(USER_ID, "k2", 201, response);
+    const error = await rejection(claimIdempotent(USER_ID, "k2", { title: "Other" }));
     expect(error.code).toBe("CONFLICT");
     expect(error.status).toBe(409);
   });
 
-  it("ignores and replaces keys older than 24 hours", async () => {
-    const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
-    await storeIdempotent(USER_ID, "k3", body, 201, response, old);
-    expect(await replayIdempotent(USER_ID, "k3", { title: "New" })).toBeNull();
-    await storeIdempotent(USER_ID, "k3", { title: "New" }, 201, response);
-    expect(await replayIdempotent(USER_ID, "k3", { title: "New" })).not.toBeNull();
+  it("replays for 7 days, then ignores and replaces the key", async () => {
+    const day = 24 * 60 * 60 * 1000;
+    await claimIdempotent(USER_ID, "k3", body, new Date(Date.now() - 6 * day));
+    await storeIdempotent(USER_ID, "k3", 201, response);
+    expect(await claimIdempotent(USER_ID, "k3", body)).not.toBeNull();
+    await prisma.idempotencyKey.update({
+      where: { userId_key: { userId: USER_ID, key: "k3" } },
+      data: { createdAt: new Date(Date.now() - IDEMPOTENCY_TTL_MS - 1000) },
+    });
+    expect(await claimIdempotent(USER_ID, "k3", { title: "New" })).toBeNull();
   });
-
   it("rejects keys longer than 100 characters", async () => {
-    const error = await rejection(replayIdempotent(USER_ID, "x".repeat(101), body));
+    const error = await rejection(claimIdempotent(USER_ID, "x".repeat(101), body));
     expect(error.code).toBe("VALIDATION_FAILED");
   });
 
   it("is deleted with the user", async () => {
-    await storeIdempotent(USER_ID, "k4", body, 201, response);
+    await claimIdempotent(USER_ID, "k4", body);
     const fk = await prisma.$queryRaw<{ n: bigint }[]>`
       SELECT count(*) AS n FROM pg_constraint WHERE conname = 'idempotency_keys_user_id_fkey' AND confdeltype = 'c'`;
     expect(Number(fk[0]?.n)).toBe(1);
@@ -145,5 +175,55 @@ describe("idempotency keys", () => {
     const elsewhere = await post(projectsPost, "/api/projects");
     expect(elsewhere.status).toBe(409);
     expect(await prisma.project.count({ where: { userId: USER_ID } })).toBe(0);
+  });
+
+  it("makes a delete repeat-safe too, and never stores a response that holds a secret", async () => {
+    const token = (await createSession(USER_ID, "vitest")).token;
+    const headers = (key?: string) => ({
+      origin: "http://localhost:3000",
+      cookie: `plos_session=${token}`,
+      "content-type": "application/json",
+      ...(key ? { "idempotency-key": key } : {}),
+    });
+    const created = await tasksPost(
+      new NextRequest("http://localhost:3000/api/tasks", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ title: "Clear the desk" }),
+      }),
+    );
+    const id = ((await created.json()) as { data: { id: string } }).data.id;
+    const remove = (key?: string) =>
+      taskDelete(
+        new NextRequest(`http://localhost:3000/api/tasks/${id}`, {
+          method: "DELETE",
+          headers: headers(key),
+        }),
+        { params: Promise.resolve({ id }) },
+      );
+
+    const first = await remove("delete-key");
+    expect(first.status).toBe(200);
+    // The answer to the first try was lost: the retry gets it again instead of NOT_FOUND.
+    const retry = await remove("delete-key");
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await first.json());
+    expect((await remove()).status).toBe(404);
+
+    const newToken = await tokensPost(
+      new NextRequest("http://localhost:3000/api/tokens", {
+        method: "POST",
+        headers: headers("token-key"),
+        body: JSON.stringify({
+          name: "Planner",
+          scopes: ["IMPORT_PLANNER"],
+          allowedOrigin: "https://planner.example.test",
+        }),
+      }),
+    );
+    expect(newToken.status).toBe(201);
+    expect(
+      await prisma.idempotencyKey.count({ where: { userId: USER_ID, key: "token-key" } }),
+    ).toBe(0);
   });
 });

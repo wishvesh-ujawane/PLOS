@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** About me profile and life events (API §7.3, PRD §7.21). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -51,6 +52,7 @@ export const lifeEventUpdateSchema = z
     date: lifeEventFields.date.optional(),
     title: lifeEventFields.title.optional(),
     kind: lifeEventFields.kind.optional(),
+    expectedUpdatedAt,
   })
   .strict();
 

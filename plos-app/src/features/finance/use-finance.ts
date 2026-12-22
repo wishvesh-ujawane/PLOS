@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiFetchList } from "@/lib/query";
 import type { FinanceClassValue } from "@/lib/validations/finance";
 
@@ -142,6 +142,8 @@ export interface ImportBatchRow {
   formatVersion: string | null;
   status: "PREVIEW" | "APPLIED" | "FAILED" | "EXPIRED";
   counts: { rows: number; new: number; duplicate: number; invalid: number };
+  /** `UNDONE`: the owner took this import back (its status is EXPIRED). */
+  errorCode?: string | null;
   appliedAt: string | null;
   createdAt: string;
 }
@@ -239,4 +241,16 @@ export function useRefreshFinance() {
       client.invalidateQueries({ queryKey: ["board"] }),
       client.invalidateQueries({ queryKey: ["goals"] }),
     ]);
+}
+
+/** Takes an applied Finance Clarity import back: its transactions are deleted (API §7.11). */
+export function useUndoImport() {
+  const refresh = useRefreshFinance();
+  return useMutation({
+    mutationFn: (id: string) =>
+      apiFetch<{ batchId: string; removedCount: number }>(`/api/imports/${id}/undo`, {
+        method: "POST",
+      }),
+    onSettled: () => refresh(),
+  });
 }

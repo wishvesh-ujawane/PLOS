@@ -10,12 +10,15 @@ Step-by-step instructions for running PLOS. Follow the steps in order. Each step
 | 4. Backups | Taking and restoring backups | Ready (stage now; production at go-live) |
 | 5. Moving to the new domain | Go-live on `life.wishveshujawane.in` | Written in Phase 14 |
 | 6. Changing secrets | Replacing passwords and keys | Not written yet |
+| 8. Android app | Signing key, updates, Firebase, installing on your phone, phone journeys in GitHub | Ready (8.2, 8.3 and 8.5 for the first app build; 8.4 before notifications; 8.9 optional) |
+| 9. Before you start using the Android app | One-time setup and the checks on the phone after the app is pushed | Ready (do this once the stage website is back) |
+| 10. Moving to a new Vercel account | Moving production and stage to a new Vercel Hobby account | Done 21 Dec 2026 (websites 20 Dec, phone app 21 Dec) |
 
 **Words used in this guide**
 
 | Word | Meaning |
 |---|---|
-| **Production** | The real website you use every day: `plos.cloud101.in` |
+| **Production** | The real website you use every day: `life.wishveshujawane.in` |
 | **Stage** | A private copy of the website for testing new work. It has its own database, so testing never touches your real data |
 | **Branch** | A line of code in GitHub. `main` feeds production; `stage` feeds the stage website |
 | **Environment variable** | A setting (like a password or address) stored in Vercel, not in the code |
@@ -232,7 +235,7 @@ The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it 
    Click **Create token**.
 3. Copy the token. PLOS shows it **once**.
 4. In the planner, open **Privacy & backup → Sync to PLOS**. Paste:
-   - PLOS address: your stage address, e.g. `https://plos-stage.vercel.app`
+   - PLOS address: your stage address, e.g. `https://plosapp-stage.vercel.app`
    - Access token: the token from step 3
    Then click **Connect**.
 5. Make sure the planner isn't showing its sample data (PLOS refuses sample data), then click **Sync to PLOS**.
@@ -282,6 +285,24 @@ Reminders (morning brief, medicines, key dates…) go by push to your phone or b
 - "Blocked" means the browser stopped accepting pushes (e.g. notifications were turned off). Allow them again and choose **Set up this device**.
 - Changing the VAPID keys means every device has to be set up again.
 
+### 2.10 Turn on AI (stage)
+Without these settings, stage works with rule-based suggestions, and the website and the phone app show "AI is paused". **Settings → System** then says "AI isn't set up".
+
+1. In Portkey, create an API key for stage. Don't reuse production's key, so you can turn off one without the other.
+2. In Vercel (stage Preview variables, as in step 2.4 B) add:
+   - `AI_PROVIDER` = `portkey`
+   - `PORTKEY_API_KEY` = the stage key
+   - `PORTKEY_BASE_URL` = the Portkey gateway address (the same as production's)
+   - `AI_MODEL` = the model's name in Portkey's model catalog
+   - `PORTKEY_CONFIG_ID` only if production uses a Portkey config
+3. Redeploy `stage`.
+
+**Check:** **Settings → System** shows AI as "Working". After the next Board refresh, "AI is paused" is gone; send one chat message to check.
+
+**Good to know:**
+- "The last AI call failed" means the settings are there, but the key or the model is wrong. Open **Settings → System → AI model**.
+- All four of `AI_PROVIDER`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL` and `AI_MODEL` are needed. With any one missing, AI stays off.
+
 ---
 
 ## 3. Scheduler (every 15 minutes)
@@ -330,7 +351,7 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
 ---
 
 ## 4. Backups
-A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, weekly or monthly. PLOS shows the last backup in **Settings → System health**, and the Board reminds you when it's more than 35 days old.
+A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, once a week. When the last one is more than 7 days old, PLOS adds a task **"Take a PLOS backup"** and ticks it once the backup is recorded. **Settings → System** shows the last backup.
 
 ### 4.1 One-time setup
 1. **Your backup key (age).** On a computer where you're allowed to install it, install `age` (https://age-encryption.org), then run `age-keygen -o plos-backup-key.txt`.
@@ -341,14 +362,18 @@ A backup is a copy of the database and the pictures, locked with your own key. O
    - Stage: `DIRECT_URL_STAGING` (already there), `CRON_SECRET_STAGING` (the stage `CRON_SECRET`), and for pictures `SUPABASE_URL_STAGING` and `SUPABASE_SERVICE_ROLE_KEY_STAGING`
    - Only if stage has Vercel Authentication on: `VERCEL_BYPASS_STAGING` (step 2.6)
    - Production (at go-live): `DIRECT_URL_PROD`, `CRON_SECRET_PROD`, `SUPABASE_URL_PROD`, `SUPABASE_SERVICE_ROLE_KEY_PROD`
-3. Under **Variables**, add `STAGE_APP_URL` (e.g. `https://plos-stage.vercel.app`) and, at go-live, `PROD_APP_URL`. Add `STORAGE_BUCKET` only if your bucket isn't called `plos-private`.
+3. Under **Variables**, add `STAGE_APP_URL` (e.g. `https://plosapp-stage.vercel.app`) and, at go-live, `PROD_APP_URL`. Add `STORAGE_BUCKET` only if your bucket isn't called `plos-private`.
 
 ### 4.2 Take a backup
 1. GitHub → **Actions → Backup → Run workflow**. Choose `stage` or `production`. Leave the Postgres version at `17` unless Supabase shows a different major version (**Project Settings → Infrastructure**).
 2. When it finishes, open the run and download the artifact `plos-backup-<target>-<date>.tar.gz.age`. It's kept for 7 days only.
 3. Store it offline, next to (but not in the same place as) your key.
 
-**Check:** Settings → System health shows **Last backup: Today**.
+- If `DIRECT_URL_PROD` is stored in the `production` environment (5.2), a production backup waits for your approval like a migration does.
+- "… is not set for production. Nothing was backed up" means that secret is missing. Before 22 Dec 2026 the run silently backed up **stage** instead, so don't rely on older files named `plos-backup-production-…` until you've checked one.
+- A warning about the Storage secrets means the pictures aren't in the file.
+
+**Check:** Settings → System shows **Last backup: Today**.
 
 ### 4.3 Restore (and the restore drill)
 Practise this once before go-live, and again after big schema changes. Use a **new, empty** Supabase project for the drill (e.g. `plos-restore-drill`), never the live one. You need a computer with `age` and the Postgres 17 client (`pg_restore`), for example a GitHub Codespace.
@@ -376,7 +401,7 @@ You do these steps in the Supabase, Vercel, GitHub and DNS websites. The agent p
 
 **What the code already does for production:**
 - Functions run in Mumbai (`bom1`, `plos-app/vercel.json`), next to the database. Stage got this too: before, every query crossed from the US to Mumbai.
-- The app refuses to start in production without `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, or with `AI_PROVIDER=fake` (`src/lib/env.ts`). Missing optional services (email, push, AI, storage) only turn their feature off; **Settings → System health** shows which.
+- The app refuses to start in production without `APP_URL` (https), `APP_SECRET` and `CRON_SECRET`, or with `AI_PROVIDER=fake` (`src/lib/env.ts`). Missing optional services (email, push, AI, storage) only turn their feature off; **Settings → System** shows which.
 - CI job **Migrate production database** runs on every push to `main`, after all checks pass and after **you approve it**. It first refuses any database whose migration history isn't this repo's (such as the v1 database), then runs `prisma migrate deploy`.
 - `npm run smoke -- <address>` checks a deployment without signing in (§6).
 
@@ -413,7 +438,7 @@ If the job says **"Refusing to migrate"**, `DIRECT_URL_PROD` points at the wrong
 3. Scheduler: section 3 in the production project, with the production address and `CRON_SECRET`.
 4. Reminders: 2.9 with the production values; set up your devices again.
 5. Backups: 4.1 production secrets and the `PROD_APP_URL` variable, then take the first backup (4.2).
-6. **Settings → System health:** every line is OK or explained.
+6. **Settings → System:** every line is OK or explained.
 
 ### 5.6 Domain cutover (`life.wishveshujawane.in`)
 **11 Dec 2026:** done; the owner disconnected `plos.cloud101.in` instead of redirecting it (step 3), so the old address no longer answers.
@@ -455,3 +480,351 @@ Once a day (with the 3 AM clean-up), chats you haven't used for **120 days** are
 - Nothing is deleted automatically; delete a chat yourself from its menu.
 
 **Check:** in Supabase, `job_runs` has a `chat_archive:<date>` row each day; its `counts.archived` says how many were archived.
+
+---
+
+## 8. Android app
+The Android app is built by GitHub, not on your PC. You install the first version by hand; after that the app offers its own updates. It talks to the **stage** website until you decide to make a production version.
+
+### 8.1 What runs where
+| Task | Office PC | GitHub (automatic) | Your phone |
+|---|---|---|---|
+| Code checks and unit tests for the app | Yes | Yes | — |
+| Building and signing the APK (the install file) | No | Yes | — |
+| Publishing a new version | No | Yes, as a GitHub release | — |
+| Installing, updating, notifications, app lock, widget | — | — | Yes, you check these |
+
+**Rules:**
+- Don't install Android Studio or the Android SDK on the office PC.
+- The signing key, its passwords and the Firebase file go only into your password manager and GitHub secrets. Never into the repo, a chat or an email.
+
+### 8.2 Signing key and stage address (one time)
+Android replaces an installed app only with a version signed by the **same key**. Lose the key and the app can't be updated any more, only removed and installed again (which erases what's saved on the phone, though not your data on the server).
+
+**A. Make the key**
+1. Choose a long password and save it in your password manager first.
+2. On your PC, open PowerShell and run (one line):
+   `& "C:\Program Files\Java\jdk-25\bin\keytool.exe" -genkeypair -v -storetype PKCS12 -keystore "$HOME\plos-release.keystore" -alias plos -keyalg RSA -keysize 2048 -validity 10000`
+   - If that path doesn't exist, look for `keytool.exe` under `C:\Program Files\Java\`.
+   - Enter the password when asked. For the name questions, your name is enough; the rest can stay empty. Answer `yes` to confirm.
+3. Copy the file as text to the clipboard:
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\plos-release.keystore")) | Set-Clipboard`
+
+**B. Give it to GitHub**
+1. In GitHub open the repo → **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Add:
+
+| Name | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | Paste the clipboard |
+| `ANDROID_KEYSTORE_PASSWORD` | The password |
+| `ANDROID_KEY_ALIAS` | `plos` |
+| `ANDROID_KEY_PASSWORD` | The same password |
+
+2. On the **Variables** tab add `MOBILE_API_URL_STAGE` = the address of your stage website (starting with `https://`, no `/` at the end).
+
+**C. Keep a backup**
+1. Save `plos-release.keystore` in your password manager or another safe place off this PC.
+2. Delete the copy in your home folder and clear the clipboard (copy any other text).
+
+**Check:** GitHub shows the four secrets and the variable. The next push that touches the app shows a green **Android app** run under **Actions**, with a **Signed APK and release** job, and a new release under **Releases**. Before the secrets exist that job is skipped and the run says "No APK was built". To build again without a commit (for example after fixing a secret), open **Actions → Android app → Run workflow**, branch `stage`. GitHub shows that button only once the app has been merged into `main`. Until then, ask the agent to push a small change to the app (or to `.github/workflows/mobile.yml`), which starts a new build.
+
+### 8.3 Let the app find its updates (one time, renew when it expires)
+The repo is private, so the app asks the PLOS website whether a newer version exists. The website needs a read-only GitHub token for that.
+
+1. In GitHub open **your profile picture → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+2. Name it `PLOS app updates`. Set the longest expiry offered. Under **Repository access** choose **Only select repositories** → `PLOS`.
+3. Under **Permissions → Repository permissions** set **Contents** to **Read-only**. Leave everything else as it is.
+4. Generate it and copy the token (it's shown once).
+5. In Vercel (stage Preview variables, as in step 2.4 B) add `GITHUB_RELEASES_TOKEN` = the token. Redeploy `stage`.
+6. Put a reminder in your calendar a week before the token expires.
+
+**Check:** in the app, **Settings → This phone → About → Check for updates** says "You're up to date" or offers a version. "Couldn't check for updates" means the token is missing or has expired.
+
+**Renewing:** repeat steps 1–5 with a new token, then delete the old one in GitHub. Until you do, the app keeps working; only the update check stops, and you can still download a version by hand (8.5).
+
+### 8.4 Notifications from the server (Firebase, one time)
+Most reminders are set on the phone itself and need none of this. Firebase is needed only for what the server sends: "Approvals waiting" and the test notification.
+
+1. Go to the Firebase console, signed in with your **personal** Google account. **Add project** → name it → Google Analytics **off**.
+2. **Add app → Android.** Package name: the stage app's id shown in `plos-mobile/app.config.ts` (`android.package`). Register it, then **download `google-services.json`**. Skip the remaining steps on that page.
+3. Copy the file as text to the clipboard (adjust the path to where it was saved):
+   `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\Downloads\google-services.json")) | Set-Clipboard`
+   In GitHub add the secret `GOOGLE_SERVICES_JSON_BASE64` with the clipboard as its value. Then delete the downloaded file.
+4. In Firebase: **Project settings → Service accounts → Generate new private key**. A `.json` file downloads. Open it in Notepad.
+5. In Vercel (stage Preview variables) add, from that file:
+
+| Name | Value from the file |
+|---|---|
+| `FCM_PROJECT_ID` | `project_id` |
+| `FCM_CLIENT_EMAIL` | `client_email` |
+| `FCM_PRIVATE_KEY` | `private_key`, the whole value between the quotes, including `-----BEGIN` and `-----END` |
+
+6. Delete the downloaded `.json` file. Redeploy `stage`. Push any change to the app so GitHub builds a version that includes the Firebase file.
+
+**Check:** in the app, turn on a notification type and allow notifications. **Settings → Notifications → Devices** shows "Android app" as **Active**, and **Send test** arrives on the phone.
+
+### 8.5 Install the first version
+1. On the phone, open the repo's **Releases** page in the browser, signed in to GitHub. Open the newest release whose tag starts with `android-stage-v` (its title is the version, like `0.1.12`).
+2. Tap the `.apk` file to download it, then open it.
+3. Android asks once to allow your browser to install apps. Allow it, go back, and tap **Install**.
+4. Open PLOS and sign in with your PLOS email and password.
+
+**Check:** the Board appears. Turn on flight mode, close the app and open it again: the Board still shows, with "You're offline".
+
+### 8.6 Updating
+A new build is made only when it's asked for: the pushed commit's message contains `[apk]`, or you run **Actions → Android app → Run workflow** on `stage`. Other pushes only check the app.
+
+- The Board shows "Version … is available" when there's a newer build. Tap **Update**; Android asks you to confirm.
+- The first time, Android asks to allow PLOS to install apps. Allow it and tap **Update** again.
+- Your sign-in, saved data and waiting changes are kept.
+- By hand instead: download the newer `.apk` as in 8.5 and open it. It installs over the current app.
+
+**Check:** **Settings → This phone → About** shows the new version.
+
+### 8.7 Lost or replaced phone
+- **Lost:** on the website, sign out, then use **Forgot password?** on the sign-in page and set a new password from the email. A reset ends every other session, including the phone's. What's saved on the phone stays encrypted and can't sync any more. Then remove the phone in **Settings → Notifications → Devices**.
+- **New phone:** install the app (8.5) and sign in. Everything comes from the server. Changes that were still waiting on the old phone are not transferred.
+
+### 8.8 Good to know
+- If you also keep the PLOS website installed on the phone (the PWA), reminders arrive twice. In **Settings → Notifications → Devices**, remove the browser entry for that phone.
+- "Update required" means the app is too old for the website. Your saved data is still readable; update to sync again.
+- The stage app and a future production app are separate apps with separate data.
+
+### 8.9 Phone journeys in GitHub (optional, once stage is running)
+GitHub can install each new build on an Android emulator and go through a few journeys with it: sign in and see the Board, capture something offline and watch it sync, open the Settings sections. They use the stage website, so they need it running and an account to sign in with. Until you add the account, this part is skipped and the run says "The phone journeys were skipped".
+
+1. In GitHub: **Settings → Secrets and variables → Actions → Secrets**, add `MAESTRO_EMAIL` and `MAESTRO_PASSWORD`: the email and password you sign in to the **stage** website with (never production's).
+2. Push any change to the app, or run **Actions → Android app → Run workflow** on `stage` (once that button exists, 8.2).
+
+**Check:** the run shows a green **Phone journeys (Maestro)** job. The capture journey adds one made-up Inbox item and deletes it again. If the job fails while stage is paused, that's expected: remove the two secrets until it's back, or run it again later.
+
+## 9. Before you start using the Android app
+Everything in the app is built and its automatic checks pass. What's left can only be done by you, on GitHub, Vercel and your phone, once the stage website is running again. Work through it in order and tick each line. If a check fails, note what you saw (screen, message, time) and stop there.
+
+### 9.1 One-time setup
+- [ ] **Stage website is back.** Open the stage address in a browser: the PLOS sign-in page appears. "This deployment is paused" or a Vercel error page (402) means the free allowance is used up; wait for it to reset or change the plan in Vercel. While it's paused the app says "PLOS isn't answering right now" and keeps your changes waiting.
+- [ ] **Code is on stage.** The latest commits are pushed to `stage` and **Actions** shows green runs for the website checks, the database migrations and **Android app** (with **Signed APK and release**).
+- [ ] **Stage database is up to date.** The migration job of that run applied the app's two changes (`202612172330_session_kind`, `202612180130_push_kind`) and `202612221930_trust_fixes`; its log ends without errors.
+- [ ] **Updates:** `GITHUB_RELEASES_TOKEN` is set on Vercel stage (8.3).
+- [ ] **Notifications from the server** (optional; reminders on the phone work without it): Firebase set up and `GOOGLE_SERVICES_JSON_BASE64` added (8.4), then a new build made.
+- [ ] **Phone journeys in GitHub** (optional): the stage test-account secrets added (8.9) and the **Phone journeys (Maestro)** job green.
+- [ ] **Newest version on the phone.** Install the newest release by hand once (8.5): versions before the in-app update can't update themselves. From then on the app offers updates.
+
+### 9.2 Checks on the phone
+Use made-up test entries and delete them afterwards.
+
+**Sign-in, sync and offline**
+- [ ] Sign in. The Board, Today, Capture, Chat and More open.
+- [ ] Flight mode on: capture something, tick a task, park an Inbox item, write in today's journal. Each shows at once, with the "waiting" chip in the app bar. Close and reopen the app: they're still there.
+- [ ] Flight mode off: the chip clears within a minute, and the website shows the same changes.
+- [ ] A conflict: with the phone offline, edit today's journal on the phone and on the website. Back online, **Settings → This phone → Sync → Sync issues** offers **Keep mine** and **Keep the server's**.
+- [ ] Leave the phone for half an hour with a change waiting (app closed, online): **Sync** shows a later "Last synced" (the background task ran).
+
+**Daily loop and life modules** (each screen loads; one change each works)
+- [ ] Tasks: the views and filters, a new task offline, subtasks, done with Undo, delete.
+- [ ] Board: set and tick the One Thing offline; snooze an item online; a link to a screen the app doesn't have opens the website.
+- [ ] Journal and the evening check-in; Habits (tick today offline); Planning (tick a block offline; schedule a task online); Plan your day.
+- [ ] Approvals (approve, edit, reject with Undo); Projects; Goals; Health (check-in and a dose offline); Finance (overview, a CSV import online); Relations; Businesses; Learning; a pillar page; Focus and visions.
+
+**Reflect, AI and settings**
+- [ ] Chat: a reply streams in; Stop works; an action chip's Undo works.
+- [ ] Weekly review: start, the AI draft, finalise.
+- [ ] Memory, About me (edit My notes), and every section in Settings opens. Offline, each shows what it showed last and its buttons say "Needs a connection".
+- [ ] Setup: if the Board shows "Let's set up your board", **Set up** opens the five steps; **Skip setup** goes back to the Board.
+- [ ] Don't test **Delete my account** on your real account.
+
+**Notifications** (Settings → Notifications)
+- [ ] With a type on for push, the notice asks to allow notifications, then Android's dialog appears. Allow.
+- [ ] Set the morning brief two minutes ahead and save. Turn on flight mode: the reminder still arrives. Tapping it opens Plan your day.
+- [ ] A medicine dose time inside quiet hours still reminds; a dose recorded before its time doesn't.
+- [ ] With Firebase set up: **Devices** lists "Android app · {your phone}" as **Active**, and **Send test** arrives.
+- [ ] Block notifications for PLOS in Android settings: the app shows "Notifications are blocked on this phone…", and the phone disappears from **Devices** after the next sync.
+
+**App lock, sharing, widget**
+- [ ] **Settings → This phone → App lock** on (asks for your fingerprint once). Close and reopen PLOS: it's locked; Unlock works. Away under 5 minutes: still open. Away 5 minutes or more: locked. The app switcher shows the lock screen.
+- [ ] Share a web page from the browser to PLOS: Capture opens with the link; Save works, also offline.
+- [ ] Share a Finance Clarity CSV from the Files app to PLOS: the import opens at its preview (online). Offline it says to share it again later.
+- [ ] Add the **PLOS today** widget (long-press the home screen → Widgets). It shows the One Thing and the block now and next; tapping opens the Board. Sign out: it says "Open PLOS to sign in".
+
+**Updates**
+- [ ] Push any small change to `stage`. After the build, the Board shows "Version … is available". **Later** hides it; **Settings → This phone → About** still offers it. **Update** installs it and keeps your data.
+
+### 9.3 Known differences from the website
+These are done on the website; the app says so where it matters.
+- Goals measured by a linked KPI, habit, health metric or planner goal are set up on the website.
+- Health trends show as a table, not a chart.
+- No bulk approve or reject on the phone.
+- In the journal, italic, quotes and nested lists can't be edited on the phone (they show and are kept).
+- New finance categories, business KPIs, vision pictures, the blocks of each day type, and data export and restore.
+- Name, theme and password aren't changed in the app (the website has no screen for them either).
+- A new access token is copied by selecting its text (there's no Copy button).
+- Reminders can arrive a few minutes late: Android may delay them to save battery.
+- The widget shows what was last synced, refreshed when you open the Board and about every 15 minutes in the background.
+
+### 9.4 If something goes wrong
+| You see | What it means | Do this |
+|---|---|---|
+| "PLOS isn't answering right now" | The stage website is paused or down | Check 9.1, first line. Changes keep waiting |
+| "Update required" | The website needs a newer app | Update from the Board, or install by hand (8.5) |
+| A change under **Sync issues** | The server refused it (deleted elsewhere, or not valid) | Fix and retry, or discard it |
+| "Couldn't check for updates" | `GITHUB_RELEASES_TOKEN` is missing or expired | 8.3 |
+| No reminders | Permission off, or push off for that type | Settings → Notifications |
+| Signed out unexpectedly | The session ended (password reset, or expired) | Sign in again; waiting changes are kept |
+
+---
+
+## 10. Moving to a new Vercel account
+This moves both websites to a new Vercel account on the free **Hobby** plan (ADL #57). You do every step in the Vercel, GitHub, Supabase and DNS websites; the agent never signs in to Vercel.
+
+**What changes and what doesn't:**
+
+| | Production | Stage |
+|---|---|---|
+| Address | Stays `life.wishveshujawane.in` | **Changes** to an address in the new account (step 10.2) |
+| Database (Supabase) | Not touched | Not touched |
+| Scheduler, backups, planner sync | Keep working, nothing to change | Two GitHub variables and the planner change (10.5) |
+| Phone app | Not affected (it talks to stage) | Needs one new build, installed by hand (10.5) |
+| Downtime | A few minutes while the address moves (10.6) | Until the new stage is set up |
+
+**Order:** 10.1 → 10.2 → 10.3 → 10.4 → 10.5 (stage first, as the test) → 10.6 (production) → 10.7 → 10.8.
+
+### 10.1 Before you start
+1. Open your password manager and check that you have the **value** of every setting below. Vercel hides most values, so they can't be copied out of the old account.
+2. In the **old** Vercel project, open **Settings → Environment Variables**. Write down the **name** of every variable and which environment it belongs to (**Production**, or **Preview** for branch `stage`). Never copy values into a file or a chat.
+3. Use the list below as a checklist. Any variable that's in the old project but not here (for example `ENABLE_DESIGN_PAGE` on stage): copy it too.
+
+| Setting | Production | Stage |
+|---|---|---|
+| `DATABASE_URL`, `DIRECT_URL` | Production database (5.1) | Stage database (2.2) |
+| `APP_URL`, `NEXT_PUBLIC_APP_URL` | `https://life.wishveshujawane.in` | The **new** stage address (10.2) |
+| `APP_SECRET`, `CRON_SECRET` | Same values as today | Same values as today |
+| `AI_PROVIDER`, `AI_MODEL`, `PORTKEY_API_KEY`, `PORTKEY_BASE_URL`, `PORTKEY_CONFIG_ID` | If set today | If set today. The stage setup (2.4) never listed them; to turn AI on, see 2.10 |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | If set today | If set today (2.7) |
+| `RESEND_API_KEY`, `EMAIL_FROM` | If set today | If set today (2.9) |
+| `VAPID_PUBLIC_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Same values as today | Same values as today |
+| `GITHUB_RELEASES_TOKEN` | If set today | If set today (8.3) |
+| `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | If set today | If set today (8.4) |
+
+**Why the same values:**
+- **`APP_SECRET`** keeps the planner's access token working.
+- **`CRON_SECRET`** keeps the scheduler working (it's also saved in the Supabase Vault and in GitHub).
+- **The VAPID keys** keep your devices' notifications working.
+
+If you've lost a value, see 10.8.
+
+**Check:** you have every value, and the list of names, ready.
+
+### 10.2 Create the account and the project
+1. Sign up at vercel.com with a personal email and choose **Hobby**.
+2. **Move the GitHub link to the new account.** On Hobby, Vercel builds a push only if the GitHub account that made the commit is linked to the Vercel account. Your commits come from `wishvesh-ujawane`, and a GitHub account can be linked to only one Vercel account.
+   1. In the **old** account, open **Account Settings → Authentication**. Check that you can sign in there with email, so you're not locked out.
+   2. Still in the old account, disconnect **GitHub** on that page.
+   3. Sign in to the **new** account. Open **Account Settings → Authentication → GitHub → Connect** and sign in to GitHub as `wishvesh-ujawane`.
+
+   From now on, the old project no longer builds new pushes. The live website keeps running as it is.
+3. **Add New → Project → Import Git Repository.** If PLOS isn't in the list, click **Adjust GitHub App Permissions** and allow **Only select repositories → PLOS** for `wishvesh-ujawane`.
+4. On the import screen:
+   - **Project Name:** e.g. `plos`.
+   - **Root Directory:** `plos-app`.
+   - **Framework:** Next.js (Vercel finds it itself).
+   - Leave **Environment Variables** empty here. Values entered on this screen would go to every environment, including stage.
+5. Click **Deploy**. The first build may fail because settings are missing. That's expected; you redeploy in 10.5 and 10.6.
+6. **Choose the new stage address.** In the new project, open **Settings → Domains → Add**. Enter a free name ending in `.vercel.app`, e.g. `plos-stage-<something>.vercel.app` (`plos-stage.vercel.app` still belongs to the old account). Set it to **Git Branch** `stage`. Save the full address (starting with `https://`) in your notes. (Chosen on 20 Dec 2026: `https://plosapp-stage.vercel.app`.)
+
+**Check:** the project exists and the stage address shows under **Domains** with branch `stage`.
+
+### 10.3 Add the settings
+In the new project, open **Settings → Environment Variables**.
+1. **Production:** add every Production variable from 10.1, with **only Production** ticked.
+2. **Stage:** add every stage variable from 10.1, with **only Preview** ticked. Choose **"Select a custom Preview branch"** and enter `stage`. `APP_URL` and `NEXT_PUBLIC_APP_URL` are the new stage address from 10.2.
+3. Tick **Sensitive** for every secret (passwords, keys, tokens, database addresses).
+4. Add nothing to **Development** or to Preview for all branches.
+
+**Rules for secrets (as in 2.4):**
+- Never use a production value on stage, or a stage value on production.
+- Never use the same random value for two settings.
+
+**Check:** the Production list and the `stage` list match your notes from 10.1. The only difference from the old project is the stage address.
+
+### 10.4 Project settings
+In the new project, open **Settings**:
+1. **Build and Deployment → Node.js Version:** `24.x`.
+2. **Functions → Function Region:** Mumbai (`bom1`), or no override. `plos-app/vercel.json` already asks for `bom1`.
+3. **Deployment Protection → Vercel Authentication:** off. PLOS has its own sign-in, and the Master Planner can't get past Vercel's login (2.4 E).
+4. **Build and Deployment → Ignored Build Step:** leave it empty. Don't copy the old pre-go-live rule (B2) that skipped production builds.
+
+**Check:** each of the four matches.
+
+### 10.5 Stage first (it's the test)
+**A. Build and check**
+1. **Deployments** → the latest `stage` deployment → **Redeploy**. If there's none, push any commit to `stage`.
+2. When it says **Ready**, run from `C:\PLOS\plos-app` (on the office PC, prefix with `$env:NODE_USE_ENV_PROXY="1";`):
+   `npm run smoke -- https://<new stage address>`
+   Every line must say PASS.
+3. Open the new stage address and sign in with your stage account. Your stage data is there, because the database didn't move.
+
+**B. Point everything at the new stage address**
+1. GitHub → **Settings → Secrets and variables → Actions → Variables**:
+   - change `STAGE_APP_URL` (backups, 4.1) to the new stage address;
+   - change `MOBILE_API_URL_STAGE` (phone app, 8.2) to the new stage address.
+2. Phone app: start a new build: **Actions → Android app → Run workflow**, branch `stage`, or, if that button isn't there yet (8.2), a pushed change to the app. When it's green, install the new release on the phone by hand (8.5). The installed app still asks the old address for updates, so it can't find this version itself.
+   - The app installs over the current one and keeps your saved data and waiting changes.
+   - If it asks you to sign in, sign in again.
+3. Master Planner: only if you connected it to stage (2.8), change the PLOS address there to the new stage address. The token stays the same.
+4. Stage notifications: on each device you use with stage, open **Settings → Notifications → Set up this device** again. Push is tied to the site address.
+
+**Check:**
+- the smoke check passes;
+- stage shows your data;
+- **Settings → System** is OK or explained;
+- the phone app syncs;
+- **Actions** shows a green run on `stage`.
+
+### 10.6 Production (a few minutes of downtime)
+1. In the new project, open **Deployments** and filter by **Production**. The latest deployment (from `main`) must be **Ready**. If the first build failed (10.2), open it and click **Redeploy**.
+2. Run the smoke check on its own address (shown on the deployment, ending in `.vercel.app`):
+   `npm run smoke -- https://<new production .vercel.app address>`
+   Every line must say PASS. Don't continue until it does.
+3. In the **old** project, open **Settings → Domains** and **remove** `life.wishveshujawane.in`. The site stops answering from here on.
+4. In the **new** project, open **Settings → Domains → Add** `life.wishveshujawane.in` (Production).
+   - If Vercel asks for a **TXT** record to prove you own the domain, add it at your domain provider.
+   - If Vercel shows a different **CNAME** or **A** record from the one your domain provider has now, change it to Vercel's.
+5. Wait until the domain shows **Valid Configuration** and the certificate (HTTPS) is issued. This usually takes a few minutes; a DNS change can take longer.
+
+Nothing else changes for production: the Supabase Vault, `PROD_APP_URL` in GitHub, the planner and your devices all keep the same address and secrets.
+
+### 10.7 Checks after the move
+1. Run `npm run smoke -- https://life.wishveshujawane.in`. Every line must say PASS.
+2. Open the Board: it loads with your data. If you're asked to sign in, sign in.
+3. **Settings → System:** every line is OK or explained.
+4. **Scheduler:** after 30 minutes, the Board doesn't show "Scheduled jobs aren't running", and the `job_runs` table in the production Supabase project has new `tick:…` rows.
+5. **Settings → Notifications → Send test:** the notification arrives.
+6. In the planner, press **Sync to PLOS**: "Already up to date" or "Synced".
+7. **Clean up the old project:** open **Settings → Git → Disconnect**, so pushes no longer try to build there.
+
+**If production doesn't work:**
+- **The new build has a problem:** in the new project, open **Deployments**, pick an earlier Ready production deployment and click **Promote to Production**.
+- **A setting is wrong:** fix it in **Settings → Environment Variables**, then **Redeploy**.
+- **Moving back to the old account only works if its team isn't paused.** Remove the domain from the new project and add it back to the old one.
+
+Tell the agent which check failed and what you saw. Never paste secrets into the chat.
+
+### 10.8 Later, and if a value is lost
+**After a week without problems:**
+- Delete the old project (**Settings → Advanced → Delete Project**). Deleting the old account is up to you.
+- Keep other projects (such as the one with the 2-minute job) out of the new account. They would share PLOS's free allowance again (ARCHITECTURE §16.4).
+
+**If you've lost a value, make a new one and update everything that uses it:**
+
+| Lost value | What to do |
+|---|---|
+| `APP_SECRET` | Generate a new one (at least 32 characters). The planner's token stops working: make a new token in **Settings → Connections** and paste it in the planner (2.8) |
+| `CRON_SECRET` | Generate a new one (at least 16 characters). Also update `plos_cron_secret` in that Supabase project's Vault (section 3) and `CRON_SECRET_PROD` or `CRON_SECRET_STAGING` in GitHub (4.1) |
+| VAPID keys | Make a new pair (2.9 B) and set all four values. Set up every device again (2.9 C) |
+| `DATABASE_URL`, `DIRECT_URL` | Copy them again from Supabase **Connect**. If you reset the database password, also update `DIRECT_URL_PROD` or `DIRECT_URL_STAGING` in GitHub |
+| `SUPABASE_SERVICE_ROLE_KEY` | Copy it again from Supabase **Project Settings → API** |
+| `RESEND_API_KEY`, `PORTKEY_API_KEY` | Make a new key in Resend or Portkey and delete the old one there |
+| `GITHUB_RELEASES_TOKEN` | Make a new token (8.3) |
+| `FCM_*` | Generate a new private key in Firebase (8.4 steps 4–5) |
+
+**Good to know:** the Hobby plan is for personal, non-commercial use, which PLOS is. If the new account is ever paused (402 "Payment required"), the free allowance is used up. Wait for it to reset, or change the plan in Vercel.

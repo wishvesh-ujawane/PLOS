@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Small UI store (no library). Device preferences persist in localStorage:
- * the active chat persona, the collapsed sidebar and keyboard shortcuts
- * (DESIGN §7.2, §7.5: single-letter shortcuts can be switched off).
+ * the active chat persona, the collapsed sidebar and its Pillars section, and
+ * keyboard shortcuts (DESIGN §7.2, §7.5: single-letter shortcuts can be switched off).
  */
 interface AppState {
   paletteOpen: boolean;
@@ -20,6 +20,9 @@ interface AppState {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (v: boolean) => void;
 
+  pillarsCollapsed: boolean;
+  setPillarsCollapsed: (v: boolean) => void;
+
   shortcutsEnabled: boolean;
   setShortcutsEnabled: (v: boolean) => void;
 
@@ -27,10 +30,14 @@ interface AppState {
   setActivePersonaId: (id: string | null) => void;
 }
 
-type PersistedState = Pick<AppState, "activePersonaId" | "sidebarCollapsed" | "shortcutsEnabled">;
+type PersistedState = Pick<
+  AppState,
+  "activePersonaId" | "sidebarCollapsed" | "pillarsCollapsed" | "shortcutsEnabled"
+>;
 const PERSISTED_KEYS: Array<keyof PersistedState> = [
   "activePersonaId",
   "sidebarCollapsed",
+  "pillarsCollapsed",
   "shortcutsEnabled",
 ];
 
@@ -51,6 +58,9 @@ let state: AppState = {
 
   sidebarCollapsed: false,
   setSidebarCollapsed: (sidebarCollapsed) => setState({ sidebarCollapsed }),
+
+  pillarsCollapsed: false,
+  setPillarsCollapsed: (pillarsCollapsed) => setState({ pillarsCollapsed }),
 
   shortcutsEnabled: true,
   setShortcutsEnabled: (shortcutsEnabled) => setState({ shortcutsEnabled }),
@@ -79,6 +89,8 @@ function readPersisted(): Partial<PersistedState> {
     }
     if (typeof value.sidebarCollapsed === "boolean")
       result.sidebarCollapsed = value.sidebarCollapsed;
+    if (typeof value.pillarsCollapsed === "boolean")
+      result.pillarsCollapsed = value.pillarsCollapsed;
     if (typeof value.shortcutsEnabled === "boolean")
       result.shortcutsEnabled = value.shortcutsEnabled;
     return result;
@@ -92,6 +104,7 @@ function writePersisted() {
     const persisted: PersistedState = {
       activePersonaId: state.activePersonaId,
       sidebarCollapsed: state.sidebarCollapsed,
+      pillarsCollapsed: state.pillarsCollapsed,
       shortcutsEnabled: state.shortcutsEnabled,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));

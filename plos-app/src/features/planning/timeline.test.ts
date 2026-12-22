@@ -2,12 +2,29 @@ import { describe, expect, it } from "vitest";
 import {
   assignLanes,
   dayRail,
+  dragMinutes,
   durationLabel,
   fromTimeInput,
   nowAndNext,
+  pressMoved,
   rangeLabel,
   toTimeInput,
 } from "./timeline";
+
+describe("dragging a block", () => {
+  it("snaps to 5 minutes and stays inside the day", () => {
+    const block = { startMin: 30, endMin: 90 };
+    expect(dragMinutes(16, 1, block)).toBe(15);
+    expect(dragMinutes(1, 1, block)).toBe(0);
+    expect(dragMinutes(-500, 1, block)).toBe(-30);
+    expect(dragMinutes(5000, 1, block)).toBe(1350);
+  });
+
+  it("treats a finger that moves while holding as a scroll", () => {
+    expect(pressMoved({ x: 100, y: 100 }, { x: 103, y: 104 })).toBe(false);
+    expect(pressMoved({ x: 100, y: 100 }, { x: 100, y: 112 })).toBe(true);
+  });
+});
 
 describe("assignLanes", () => {
   it("gives overlapping blocks their own lanes and others a single lane", () => {

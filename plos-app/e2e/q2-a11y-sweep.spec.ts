@@ -36,10 +36,10 @@ const PAGES = [
   "/settings/notifications",
   "/settings/connections",
   "/settings/memory",
-  "/settings/ai",
-  "/settings/ai-usage",
-  "/settings/diagnostics",
-  "/settings/metrics",
+  "/settings/system",
+  "/settings/system?tab=metrics",
+  "/settings/system?tab=usage",
+  "/settings/system?tab=model",
   "/settings/data",
 ];
 

@@ -20,6 +20,10 @@ export interface Memory {
   lastUsedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** A waiting change to a memory: what it would replace. */
+  replaces?: { id: string; content: string } | null;
+  /** Earlier versions, newest first. */
+  history?: Array<{ id: string; content: string; replacedAt: string }>;
 }
 
 export interface MemoryFilters {

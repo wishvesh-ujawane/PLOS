@@ -1,10 +1,14 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ClipboardCheck, X } from "lucide-react";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { DiscardDialog } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
+import { SessionNotice } from "@/components/ui/session-notice";
 import { Stat } from "@/components/ui/stat";
 import { AiText } from "@/components/ui/AiText";
 import { SkeletonRegion } from "@/components/ui/skeleton";
@@ -15,10 +19,14 @@ import { useReview, weekLabel, type Review } from "./use-reviews";
 
 /**
  * Full-screen review (DESIGN §14.10, §7.3: no app navigation): the stepper for
- * a draft, or the read-only snapshot of a finalised review (FR-REV-04).
+ * a draft, or the read-only snapshot of a finalised review (FR-REV-04). Closing
+ * with answers that aren't saved yet asks first (§8.20).
  */
 export function ReviewScreen({ id }: { id: string }) {
+  const router = useRouter();
   const review = useReview(id);
+  const [dirty, setDirty] = React.useState(false);
+  const [leaving, setLeaving] = React.useState(false);
   const today = todayIst();
   const data = review.data;
   return (
@@ -31,12 +39,18 @@ export function ReviewScreen({ id }: { id: string }) {
           </h1>
           <Link
             href="/reviews"
+            onClick={(e) => {
+              if (!dirty) return;
+              e.preventDefault();
+              setLeaving(true);
+            }}
             className="inline-flex items-center gap-1 text-small font-semibold text-accent hover:underline"
           >
             <X aria-hidden="true" className="size-4" />
             Close
           </Link>
         </header>
+        <SessionNotice />
         {data ? (
           <p className="text-body text-ink-muted">
             Week of {weekLabel(data.weekStart, data.weekEnd, today)}
@@ -55,9 +69,14 @@ export function ReviewScreen({ id }: { id: string }) {
         ) : data.status === "FINAL" ? (
           <ReviewReadOnly review={data} />
         ) : (
-          <ReviewFlow review={data} />
+          <ReviewFlow review={data} onDirtyChange={setDirty} />
         )}
       </div>
+      <DiscardDialog
+        open={leaving}
+        onOpenChange={setLeaving}
+        onDiscard={() => router.push("/reviews")}
+      />
     </main>
   );
 }

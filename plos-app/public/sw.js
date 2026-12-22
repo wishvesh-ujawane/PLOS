@@ -21,14 +21,37 @@ self.addEventListener("push", (event) => {
   );
 });
 
+/** Where a notification leads: only pages of this app, else the Board. */
+function targetOf(notification) {
+  const board = new URL("/board", self.location.origin).href;
+  try {
+    const target = new URL(notification.data?.url ?? "/board", self.location.origin);
+    return target.origin === self.location.origin ? target.href : board;
+  } catch {
+    return board;
+  }
+}
+
+/**
+ * Brings an open PLOS tab to the front and takes it to the page; otherwise opens
+ * one. Only tabs this worker controls can be navigated, and one tap allows one
+ * focus or one new window, so the choice is made before either is used.
+ */
+async function openTarget(target) {
+  const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const controlled = await self.clients.matchAll({ type: "window" });
+  const open = all.find((w) => w.url === target) ?? controlled[0];
+  if (!open) return self.clients.openWindow(target);
+  let tab;
+  try {
+    tab = await open.focus();
+  } catch {
+    return self.clients.openWindow(target);
+  }
+  // Refused when the owner chooses to stay on unsaved changes: the tab is in front, that's enough.
+  if (tab.url !== target) await tab.navigate(target).catch(() => {});
+}
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url ?? "/board", self.location.origin).href;
-  event.waitUntil(
-    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
-      const open = windows.find((w) => w.url.startsWith(self.location.origin));
-      if (open) return open.navigate(target).then((w) => (w ?? open).focus());
-      return self.clients.openWindow(target);
-    }),
-  );
+  event.waitUntil(openTarget(targetOf(event.notification)));
 });

@@ -2,7 +2,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { extractBizTags } from "@/lib/businesses";
-import { autoClassifiedCounts, classTotals, classifyRows, fingerprints } from "./classify";
+import {
+  autoClassifiedCounts,
+  classTotals,
+  classifyRows,
+  fingerprints,
+  likelyDuplicates,
+  type StoredRow,
+} from "./classify";
 import { readFinanceClarityCsv, splitRecords, unguardCell } from "./csv";
 import { parseAmount, parseRow, type ParsedRow } from "./rows";
 
@@ -246,5 +253,49 @@ describe("fingerprints (FR-FIN-05)", () => {
       ]),
     );
     expect(new Set([x, y, z]).size).toBe(3);
+  });
+});
+
+describe("rows that look already imported (D-12)", () => {
+  const classify = (lines: string[]) =>
+    classifyRows(rowsOf([V2, ...lines].join("\n")).parsed, {
+      version: "fc-csv-v2",
+      aliases: new Map(),
+      noteRules: [],
+    });
+  const storedFrom = (lines: string[]): StoredRow[] =>
+    classify(lines).map((r) => ({ ...r, categoryName: `PLOS ${r.sourceCategory}` }));
+  const row = (category: string, note = "", amount = "20", method = "cash", type = "expense") =>
+    `"2026-01-01","${category}","${amount}","${note}","${type}","","${method}"`;
+
+  it("finds the same rows after their category was renamed or deleted at the source", () => {
+    const file = classify([row("Chai"), row("Unknown", "office", "50")]);
+    const found = likelyDuplicates(file, storedFrom([row("Tea"), row("Snacks", "office", "50")]));
+    expect(file.map((r) => found.get(r.fingerprint)?.categoryName)).toEqual([
+      "PLOS Tea",
+      "PLOS Snacks",
+    ]);
+  });
+
+  it("finds rows a newer export repeats with a payment method", () => {
+    const file = classify([row("Tea", "", "20", "bank")]);
+    expect(likelyDuplicates(file, storedFrom([row("Tea", "", "20", "")])).size).toBe(1);
+  });
+
+  it("leaves a second, equal purchase alone while the first is still in the file", () => {
+    const file = classify([row("Tea"), row("Parking")]);
+    expect(likelyDuplicates(file, storedFrom([row("Tea")])).size).toBe(0);
+  });
+
+  it("matches each stored row once, and never on another amount, note or direction", () => {
+    const stored = storedFrom([row("Tea")]);
+    expect(likelyDuplicates(classify([row("Chai"), row("Coffee")]), stored).size).toBe(1);
+    for (const other of [
+      row("Chai", "", "21"),
+      row("Chai", "office"),
+      row("Chai", "", "20", "cash", "income"),
+    ]) {
+      expect(likelyDuplicates(classify([other]), stored).size).toBe(0);
+    }
   });
 });

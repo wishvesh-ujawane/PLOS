@@ -1,6 +1,6 @@
 /**
  * 13.1–13.4 Settings completion (DESIGN §14.13; PRD FR-DAT-01..03): every
- * section is reachable; System health (F10) and AI usage load; the export downloads and
+ * section is reachable; the System page and its old addresses open; the export downloads and
  * restores in the browser; pillars reorder; deleting the account asks for the
  * typed word first (the E2E account itself is never deleted).
  */
@@ -22,9 +22,7 @@ test.describe("Settings: data, diagnostics, pillars", () => {
       "Memory",
       "Profile & routine",
       "Imports & mappings",
-      "AI usage",
-      "System health",
-      "Success metrics",
+      "System",
       "Data & account",
     ]) {
       await expect(page.getByRole("link", { name: link, exact: true })).toBeVisible();
@@ -41,8 +39,11 @@ test.describe("Settings: data, diagnostics, pillars", () => {
     await expect(page.getByRole("switch", { name: "Let AI learn from journal" })).toBeVisible();
     await page.goto("/settings");
 
-    await page.getByRole("link", { name: "System health", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "System health" })).toBeVisible();
+    await page.getByRole("link", { name: "System", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "System" })).toBeVisible();
+    const sections = page.getByRole("navigation", { name: "System sections" });
+    const current = sections.locator('[aria-current="page"]');
+    await expect(current).toHaveText("System health");
     const checks = page.getByRole("list", { name: "Health checks" });
     await expect(checks.getByRole("listitem")).toHaveCount(8);
     // The E2E server has no email key, so that check is Off with its fix hint.
@@ -51,8 +52,25 @@ test.describe("Settings: data, diagnostics, pillars", () => {
     await expect(email).toContainText("RESEND_API_KEY");
     await expect(page.getByText("No failures.")).toBeVisible();
     await page.getByRole("link", { name: "AI usage by feature" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "AI usage" })).toBeVisible();
+    await expect(current).toHaveText("AI usage");
     await expect(page.getByLabel("Month")).toBeVisible();
+    await sections.getByRole("link", { name: "Success metrics" }).click();
+    await expect(page.getByRole("region", { name: "Adoption" })).toBeVisible();
+    await sections.getByRole("link", { name: "AI model" }).click();
+    await expect(page.getByRole("region", { name: "AI model" })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/system\?tab=model$/);
+
+    // The four pages it replaced: bookmarks and the phone app's links still work.
+    for (const [old, tab] of [
+      ["/settings/diagnostics", "System health"],
+      ["/settings/metrics", "Success metrics"],
+      ["/settings/ai-usage", "AI usage"],
+      ["/settings/ai", "AI model"],
+    ] as const) {
+      await page.goto(old);
+      await expect(page).toHaveURL(/\/settings\/system/);
+      await expect(current).toHaveText(tab);
+    }
 
     // Pillar order: move the first pillar down, then back.
     await page.goto("/settings/pillars");

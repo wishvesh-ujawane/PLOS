@@ -7,9 +7,10 @@ import { env } from "@/lib/env";
 import { AppError, DEFAULT_MESSAGES, ERROR_STATUS, type ErrorCode } from "@/lib/errors";
 import { constantTimeEqual, newRequestId } from "@/lib/ids";
 import { logger } from "@/lib/logger";
+import { CLIENT_HEADER, isSupportedClient, mobileBearerToken } from "@/lib/mobile-client";
 import { SAFE_METHODS, isSameOrigin } from "@/lib/origin";
 import { SESSION_COOKIE } from "@/lib/session-cookie";
-import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { claimIdempotent, releaseIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit, type RateLimitRule } from "@/server/auth/rate-limit";
 import { clientInfo, type ClientInfo } from "@/server/auth/require";
 import { requireToken } from "@/server/auth/tokens";
@@ -29,20 +30,28 @@ import {
  * validates input with Zod, calls the handler and returns the API envelope.
  */
 
-export type AuthMode = "session" | "cron" | "token" | "public";
+/**
+ * Who may call a route (ARCHITECTURE §7.2):
+ * - `session`: the owner, by web cookie or by the Android app's bearer session.
+ * - `mobile`: the Android app's bearer session only (sign-out, app updates).
+ * - `mobile-public`: no credential, called by the Android app (its sign-in).
+ * - `token` / `cron`: an access token with a scope / the scheduler secret.
+ * - `public`: no credential, called by the web pages.
+ */
+export type AuthMode = "session" | "mobile" | "mobile-public" | "cron" | "token" | "public";
 
 export interface RouteContext<P, Q, B> {
   req: NextRequest;
   requestId: string;
-  /** Authenticated owner id (`session` routes only; `null` otherwise). */
+  /** Authenticated owner id (`session`, `mobile` and `token` routes; `null` otherwise). */
   userId: string | null;
-  /** The resolved session (`session` routes only). */
+  /** The resolved session (`session` and `mobile` routes). */
   session: ResolvedSession | null;
   /** Caller IP and user agent, for rate limits and device labels. */
   client: ClientInfo;
   /** Whether cookies set on this response must be `Secure` (request came over HTTPS). */
   secure: boolean;
-  /** Sets a cookie on the response (success responses only). */
+  /** Sets a cookie on the response (success responses only; never for the Android app). */
   setCookie: (cookie: SessionCookie) => void;
   params: P;
   query: Q;
@@ -60,8 +69,23 @@ export interface RouteOptions<P, Q, B> {
   status?: number;
   /** Rate limits checked after authentication (API §11). */
   rateLimit?: (ctx: { req: NextRequest; userId: string | null }) => RateLimitRule[];
-  /** Honour `Idempotency-Key` for this create endpoint (session routes only, API §3.6). */
-  idempotent?: boolean;
+  /**
+   * `false` turns off `Idempotency-Key` for this route (API §3.6). Use it where the
+   * request or the response carries a credential, because both are stored for 24 h
+   * (a hash of the body, and the response): passwords, new token secrets, signed URLs.
+   */
+  idempotent?: false;
+}
+
+/**
+ * Every change on a session route may carry an `Idempotency-Key`, so a client
+ * can re-send it safely (API §3.6). Uploads are left out: their body isn't
+ * read here, so two different files couldn't be told apart.
+ */
+function acceptsIdempotencyKey(options: { auth: AuthMode; idempotent?: false }, req: Request) {
+  if (options.auth !== "session" || options.idempotent === false) return false;
+  if (SAFE_METHODS.has(req.method)) return false;
+  return !(req.headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/");
 }
 
 /** Wraps paginated or annotated results: `{ ok, data, meta }`. */
@@ -305,20 +329,41 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
     const errorCookies: SessionCookie[] = [];
     let userId: string | null = null;
     let session: ResolvedSession | null = null;
+    // True when the Android app's bearer session authenticated the request.
+    let viaBearer = false;
+    // The idempotency key this request holds until its answer is stored or it fails.
+    let claimed: { userId: string; key: string } | null = null;
     let status = 500;
     let errorCode: string | undefined;
 
     try {
-      // 1. Authentication (ARCHITECTURE ?7.2)
-      if (options.auth === "session") {
+      // 1. Authentication (ARCHITECTURE §7.2)
+      if (options.auth === "session" || options.auth === "mobile") {
+        const bearer = mobileBearerToken(req);
         const token = req.cookies.get(SESSION_COOKIE)?.value;
-        session = await resolveSession(token, { renew: true });
-        if (!session) {
-          if (token) errorCookies.push(clearedSessionCookie(secure));
+        if (bearer) {
+          // A session arrives one way only: with a bearer present the cookie is never used.
+          if (token) throw new AppError("UNAUTHENTICATED");
+          // The app-only routes stay open to old versions so they can update (API §8.4).
+          if (options.auth === "session" && !isSupportedClient(req.headers.get(CLIENT_HEADER))) {
+            throw new AppError("UPGRADE_REQUIRED");
+          }
+          session = await resolveSession(bearer, { renew: true, kind: "MOBILE" });
+          if (!session) throw new AppError("UNAUTHENTICATED");
+          viaBearer = true;
+        } else if (options.auth === "mobile") {
           throw new AppError("UNAUTHENTICATED");
+        } else {
+          session = await resolveSession(token, { renew: true, kind: "WEB" });
+          if (!session) {
+            if (token) errorCookies.push(clearedSessionCookie(secure));
+            throw new AppError("UNAUTHENTICATED");
+          }
+          if (session.renewed && token) {
+            cookies.push(sessionCookie(token, session.expiresAt, secure));
+          }
         }
         userId = session.user.id;
-        if (session.renewed && token) cookies.push(sessionCookie(token, session.expiresAt, secure));
       } else if (options.auth === "token") {
         if (!options.scope) throw new AppError("INTERNAL");
         userId = (await requireToken(req, options.scope)).userId;
@@ -326,9 +371,11 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         if (!isAuthorizedCron(req, env.CRON_SECRET)) throw new AppError("UNAUTHENTICATED");
       }
 
-      // 2. Same-origin check for cookie-based state changes
-      // Cron and token routes authenticate with a bearer secret, not a cookie.
-      if (options.auth !== "cron" && options.auth !== "token" && !SAFE_METHODS.has(req.method)) {
+      // 2. Same-origin check for cookie-based state changes (§7.4). Cron, token and
+      // Android app requests authenticate with a bearer, which a browser never
+      // attaches by itself, so there is no cookie for another site to ride on.
+      const fromBrowser = options.auth === "public" || (options.auth === "session" && !viaBearer);
+      if (fromBrowser && !SAFE_METHODS.has(req.method)) {
         if (!isSameOrigin(req, env.APP_URL)) {
           throw new AppError("FORBIDDEN", "This request didn't come from PLOS.");
         }
@@ -339,14 +386,15 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         await consumeRateLimit(rule);
       }
 
-      // 4. Repeat-safe creates. The key is fingerprinted with the route, so reusing
+      // 4. Repeat-safe changes. The key is fingerprinted with the route, so reusing
       // it on another endpoint is a CONFLICT rather than a replay of that response.
+      // A streamed reply is never stored, so re-sending one runs it again.
       const idempotencyKey =
-        options.idempotent && userId ? req.headers.get("idempotency-key") : null;
+        userId && acceptsIdempotencyKey(options, req) ? req.headers.get("idempotency-key") : null;
       const rawBody = options.body ? await readJson(req) : undefined;
       const fingerprint = { route: `${req.method} ${req.nextUrl.pathname}`, body: rawBody };
       if (idempotencyKey && userId) {
-        const replay = await replayIdempotent(userId, idempotencyKey, fingerprint);
+        const replay = await claimIdempotent(userId, idempotencyKey, fingerprint);
         if (replay) {
           status = replay.status;
           return finalize(
@@ -355,6 +403,7 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
             cookies,
           );
         }
+        claimed = { userId, key: idempotencyKey };
       }
 
       // 5. Input validation
@@ -375,7 +424,10 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
         session,
         client: clientInfo(req),
         secure,
-        setCookie: (cookie) => cookies.push(cookie),
+        // The Android app has no cookie jar, and its token must never be copied into one.
+        setCookie: (cookie) => {
+          if (!viaBearer && options.auth !== "mobile-public") cookies.push(cookie);
+        },
         params,
         query,
         body,
@@ -383,6 +435,9 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
       status = options.status ?? 200;
       // Streamed responses (sseResponse) pass through with the standard headers.
       if (result instanceof NextResponse) {
+        // Never stored, so the key is given back: re-sending runs the request again.
+        if (claimed) await releaseIdempotent(claimed.userId, claimed.key);
+        claimed = null;
         status = result.status;
         return finalize(result, requestId, cookies);
       }
@@ -391,11 +446,21 @@ export function defineRoute<P = undefined, Q = undefined, B = undefined, R = unk
           ? { ok: true as const, data: result.data, meta: result.meta }
           : { ok: true as const, data: result ?? null };
 
-      if (idempotencyKey && userId) {
-        await storeIdempotent(userId, idempotencyKey, fingerprint, status, envelope);
+      if (claimed) {
+        const { userId: owner, key } = claimed;
+        // The change is saved. A failure to store its answer must not report it as failed.
+        claimed = null;
+        await storeIdempotent(owner, key, status, envelope).catch(() =>
+          logger.error("idempotency_not_stored", { requestId, userId: owner }),
+        );
       }
       return finalize(NextResponse.json(envelope, { status }), requestId, cookies);
     } catch (err) {
+      if (claimed) {
+        // Nothing was saved: let a retry with the same key run. A claim that can't be
+        // released ends by itself (IDEMPOTENCY_CLAIM_MS).
+        await releaseIdempotent(claimed.userId, claimed.key).catch(() => undefined);
+      }
       const mapped = toErrorEnvelope(err, requestId);
       status = mapped.status;
       errorCode = mapped.code;

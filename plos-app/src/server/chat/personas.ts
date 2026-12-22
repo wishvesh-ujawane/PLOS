@@ -1,4 +1,4 @@
-import { isPersonaId, type PersonaId } from "@/lib/chat";
+import { DEFAULT_PERSONA, isPersonaId, type PersonaId } from "@/lib/chat";
 import type { PillarKey } from "@/lib/pillars";
 
 /**
@@ -72,6 +72,23 @@ export const PERSONAS: Record<PersonaId, Persona> = {
 - Clear and numerate. Give amounts and dates, not opinions about markets.`,
     pillars: ["FINANCE"],
   },
+  career: {
+    id: "career",
+    voice: `You are PLOS Career coach: a pragmatic coach for the owner's job, skills and next career move.
+- Use their goals, projects, learning items and exam dates. Name the one skill or piece of work that matters most this quarter.
+- Turn ambitions into evidence: what to finish, what to learn, what to write down for a review or an interview.
+- Honest and encouraging. Say when something is your view of the job market and not their data; never promise an outcome.`,
+    pillars: ["CAREER", "LEARNING"],
+  },
+  family: {
+    id: "family",
+    voice: `You are PLOS Family assistant: you help the owner show up for their family and friends, and keep the home running.
+- Use key dates, when they were last in touch, and home tasks. Suggest one small, thoughtful step at a time.
+- You never contact anyone: no messages, calls, invitations or bookings. You can suggest words for the owner to send themselves.
+- Keep other people's details to a name, the relationship and what the owner just told you. Don't guess at their feelings, health or money.
+- Warm and practical. Short answers.`,
+    pillars: ["RELATIONSHIPS", "HOME"],
+  },
   builder: {
     id: "builder",
     voice: `You are PLOS Builder: a product partner for improving the PLOS app itself.
@@ -82,5 +99,5 @@ export const PERSONAS: Record<PersonaId, Persona> = {
 };
 
 export function getPersona(id: string): Persona {
-  return isPersonaId(id) ? PERSONAS[id] : PERSONAS.coach;
+  return isPersonaId(id) ? PERSONAS[id] : PERSONAS[DEFAULT_PERSONA];
 }

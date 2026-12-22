@@ -5,6 +5,8 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { STREAK_LOOKBACK_DAYS, appliesOn, streakBefore, type WeekdayModes } from "@/lib/habits";
 import type { HabitCreateInput, HabitUpdateInput } from "@/lib/validations/habit";
+import { assertSaved, atVersion } from "@/lib/versions";
+import { unlinkGoals } from "@/server/goals/unlink";
 
 /**
  * Habits and habit logs (PRD FR-HAB-01, API §7.6). A log row means "done"
@@ -49,12 +51,32 @@ export interface HabitStatus {
   dueToday: boolean;
 }
 
-export async function weekdayModes(userId: string): Promise<WeekdayModes> {
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { workModeByWeekday: true },
-  });
-  return (user.workModeByWeekday ?? {}) as WeekdayModes;
+/** Whether a habit applies on a day, given the owner's work modes (`dayRule`). */
+type AppliesOnDay = (habit: Pick<Habit, "workModes" | "daysOfWeek">, day: string) => boolean;
+
+/**
+ * The due rule for `from`..`to`: the weekday's usual work mode, or the one the
+ * owner chose for that day on Planning (`daily_entries.work_mode`, FR-PLN-01).
+ */
+async function dayRule(userId: string, from: string, to: string): Promise<AppliesOnDay> {
+  const [user, chosen] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { workModeByWeekday: true },
+    }),
+    prisma.dailyEntry.findMany({
+      where: {
+        userId,
+        workMode: { not: null },
+        date: { gte: toDbDate(from), lte: toDbDate(to) },
+      },
+      select: { date: true, workMode: true },
+    }),
+  ]);
+  const modes = (user.workModeByWeekday ?? {}) as WeekdayModes;
+  const chosenOn = new Map(chosen.map((e) => [fromDbDate(e.date), e.workMode]));
+  return (habit, day) =>
+    appliesOn(habit.workModes, day, modes, habit.daysOfWeek, chosenOn.get(day) ?? null);
 }
 
 async function doneDaysByHabit(
@@ -78,12 +100,12 @@ async function doneDaysByHabit(
 
 function toStatuses(
   habits: Habit[],
-  modes: WeekdayModes,
+  isDue: AppliesOnDay,
   done: Map<string, string[]>,
   today: string,
 ): HabitStatus[] {
   return habits.map((habit) => {
-    const applies = (day: string) => appliesOn(habit.workModes, day, modes, habit.daysOfWeek);
+    const applies = (day: string) => isDue(habit, day);
     const doneDays = done.get(habit.id) ?? [];
     return {
       habit,
@@ -95,15 +117,15 @@ function toStatuses(
 }
 
 async function statusesFor(userId: string, habits: Habit[], today: string): Promise<HabitStatus[]> {
-  const [modes, done] = await Promise.all([
-    weekdayModes(userId),
+  const [isDue, done] = await Promise.all([
+    dayRule(userId, addDays(today, -STREAK_LOOKBACK_DAYS), today),
     doneDaysByHabit(
       userId,
       habits.map((h) => h.id),
       today,
     ),
   ]);
-  return toStatuses(habits, modes, done, today);
+  return toStatuses(habits, isDue, done, today);
 }
 
 /** Streak inputs for habits (also used by the broken-streak nudge). */
@@ -131,20 +153,18 @@ const WEEK_DAYS = 7;
 /** Habits for the Board's "Today's progress" (FR-BRD-10). */
 export async function habitProgress(userId: string, date: string): Promise<HabitProgress> {
   const habits = await prisma.habit.findMany({ where: { userId, archivedAt: null } });
-  const [modes, done] = await Promise.all([
-    weekdayModes(userId),
+  const [isDue, done] = await Promise.all([
+    dayRule(userId, addDays(date, -STREAK_LOOKBACK_DAYS), date),
     doneDaysByHabit(
       userId,
       habits.map((h) => h.id),
       date,
     ),
   ]);
-  const statuses = toStatuses(habits, modes, done, date);
+  const statuses = toStatuses(habits, isDue, done, date);
   const week = Array.from({ length: WEEK_DAYS }, (_, i) => {
     const day = addDays(date, i - (WEEK_DAYS - 1));
-    const due = habits.filter(
-      (h) => todayIst(h.createdAt) <= day && appliesOn(h.workModes, day, modes, h.daysOfWeek),
-    );
+    const due = habits.filter((h) => todayIst(h.createdAt) <= day && isDue(h, day));
     return {
       date: day,
       done: due.filter((h) => done.get(h.id)?.includes(day)).length,
@@ -178,8 +198,8 @@ export async function habitRangeStats(
 ): Promise<HabitRangeStat[]> {
   const habits = await prisma.habit.findMany({ where: { userId, archivedAt: null } });
   if (habits.length === 0 || to < from) return [];
-  const [modes, logs] = await Promise.all([
-    weekdayModes(userId),
+  const [isDue, logs] = await Promise.all([
+    dayRule(userId, from, to),
     prisma.habitLog.findMany({
       where: {
         userId,
@@ -191,9 +211,7 @@ export async function habitRangeStats(
   ]);
   const days = Array.from({ length: diffDays(from, to) + 1 }, (_, i) => addDays(from, i));
   return habits.map((h) => {
-    const due = days.filter(
-      (d) => todayIst(h.createdAt) <= d && appliesOn(h.workModes, d, modes, h.daysOfWeek),
-    );
+    const due = days.filter((d) => todayIst(h.createdAt) <= d && isDue(h, d));
     const done = new Set(logs.filter((l) => l.habitId === h.id).map((l) => fromDbDate(l.date)));
     return {
       habitId: h.id,
@@ -279,27 +297,32 @@ export async function updateHabit(
 ): Promise<HabitDto> {
   const current = await ownedHabit(userId, id);
   await checkPillar(userId, input.pillarId);
-  const { archived, ...fields } = input;
+  const { archived, expectedUpdatedAt, ...fields } = input;
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
-  const habit = await prisma.habit.update({
-    where: { id },
+  const { count } = await prisma.habit.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
   });
-  return habitDto(userId, habit);
+  assertSaved(count, expectedUpdatedAt, "habit");
+  return habitDto(userId, await ownedHabit(userId, id));
 }
 
 /**
  * Deletes the habit and its history (archiving keeps the history). Goals
- * measured by its streak switch to a manual measure first, keeping their
- * last progress; otherwise the goals CHECK would block the delete.
+ * measured by its streak switch to a manual measure first, keeping the
+ * progress last calculated from it; otherwise the goals CHECK would block the
+ * delete.
  */
 export async function deleteHabit(userId: string, id: string): Promise<null> {
+  const habit = await ownedHabit(userId, id);
+  const [status] = await statusesFor(userId, [habit], todayIst());
+  const streak = status!.before + (status!.doneToday ? 1 : 0);
   const count = await prisma.$transaction(async (tx) => {
-    await tx.goal.updateMany({
-      where: { userId, habitId: id },
-      data: { measure: "MANUAL", habitId: null },
-    });
+    await unlinkGoals(tx, { userId, habitId: id }, (goal) => ({
+      target: goal.targetValue?.toNumber() ?? null,
+      current: streak,
+    }));
     return (await tx.habit.deleteMany({ where: { id, userId } })).count;
   });
   if (count === 0) throw new AppError("NOT_FOUND", HABIT_NOT_FOUND);

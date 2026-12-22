@@ -3,26 +3,30 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { CalendarCheck, Plus } from "lucide-react";
+import { StaleNotice } from "@/components/layout/RegionBoundary";
+import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field, SegmentedControl } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/flow";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { SessionNotice } from "@/components/ui/session-notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { DayTimeline } from "@/features/planning/DayTimeline";
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
 import { ReviewPanel } from "@/features/planning/ReviewPanel";
 import {
-  PLANNING_KEY,
   useDay,
   useNowMinutes,
+  useRefreshPlanning,
   type Proposal,
 } from "@/features/planning/use-planning";
 import type { Task } from "@/features/tasks/use-tasks";
-import { formatDay, formatMinutes, todayIst } from "@/lib/dates";
+import { formatDay, formatMinutes } from "@/lib/dates";
 import { DEFAULT_TASK_MINUTES, WORK_MODES, type WorkMode } from "@/lib/planning";
 import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
 import { AiText } from "@/components/ui/AiText";
@@ -64,16 +68,25 @@ function message(err: unknown): string {
     : "Couldn't save. Check your connection and try again.";
 }
 
-/** "Plan your day" (PRD FR-PLN-10, DESIGN §14.4b): the morning brief, then four steps. */
+/**
+ * "Plan your day" (PRD FR-PLN-10, DESIGN §14.4b): the morning brief, then four steps.
+ * Left open past midnight, it moves on to the new day; once planning has begun it asks.
+ */
 export function PlanYourDay({ date }: { date: string }) {
+  const today = useToday();
+  const [day, setDay] = React.useState(date);
+  return <DayPlan key={day} date={day} today={today} onToday={() => setDay(today)} />;
+}
+
+function DayPlan({ date, today, onToday }: { date: string; today: string; onToday: () => void }) {
   const router = useRouter();
-  const client = useQueryClient();
+  const refresh = useRefreshPlanning();
   const start = useQuery({
     queryKey: queryKeys.planningStart(date),
     queryFn: () => apiFetch<StartData>(`/api/planning/days/${date}/start`),
   });
   const day = useDay(date);
-  const nowMin = useNowMinutes(date === todayIst());
+  const nowMin = useNowMinutes(date === today);
 
   const [step, setStep] = React.useState(0);
   const [mode, setMode] = React.useState<WorkMode | null>(null);
@@ -89,12 +102,30 @@ export function PlanYourDay({ date }: { date: string }) {
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  /** A proposal can be applied once; "Start my day" again after a failure skips it. */
+  const apply = React.useRef<{ id: string; done: boolean } | null>(null);
 
   const data = start.data;
-  const tasks = [...(data?.candidates ?? []), ...added];
+  // A refresh can bring a task added here back as a candidate; it's listed once.
+  const candidateIds = new Set((data?.candidates ?? []).map((t) => t.id));
+  const tasks = [...(data?.candidates ?? []), ...added.filter((t) => !candidateIds.has(t.id))];
   const chosen = picked ?? new Set((data?.candidates ?? []).slice(0, PRESELECT).map((t) => t.id));
   const currentMode = mode ?? data?.workMode ?? "WFH";
   const thing = oneThing ?? data?.oneThing ?? data?.oneThingSuggestion ?? "";
+
+  const begun =
+    step > 0 || oneThing !== null || picked !== null || added.length > 0 || quickAdd.trim() !== "";
+  useUnsavedGuard(
+    oneThing !== null ||
+      picked !== null ||
+      quickAdd.trim() !== "" ||
+      Object.keys(minutes).length > 0,
+  );
+  const newDay = today !== date;
+  const moveOn = React.useEffectEvent(onToday);
+  React.useEffect(() => {
+    if (newDay && !begun) moveOn();
+  }, [newDay, begun]);
 
   async function changeMode(next: WorkMode) {
     setModeNote(null);
@@ -104,7 +135,7 @@ export function PlanYourDay({ date }: { date: string }) {
         body: { workMode: next },
       });
       setMode(next);
-      await client.invalidateQueries({ queryKey: PLANNING_KEY });
+      await refresh();
     } catch (err) {
       setModeNote(
         err instanceof ApiError && err.status === 409
@@ -170,28 +201,42 @@ export function PlanYourDay({ date }: { date: string }) {
     }
   }
 
+  /** Applies the ticked changes once, even when starting the day is retried. */
+  async function applyOnce(id: string) {
+    const retry = apply.current?.id === id;
+    if (retry && apply.current?.done) return;
+    apply.current = { id, done: false };
+    try {
+      await apiFetch(`/api/planning/proposals/${id}/apply`, {
+        method: "POST",
+        body: { changeIds: [...selected] },
+      });
+    } catch (err) {
+      // The first try did reach the server and only its answer was lost.
+      const alreadyApplied = retry && err instanceof ApiError && err.status === 409;
+      if (!alreadyApplied) throw err;
+    }
+    apply.current = { id, done: true };
+  }
+
   async function finish(skip: boolean) {
     setBusy(true);
     setError(null);
     try {
-      if (!skip && proposal?.proposalId) {
-        await apiFetch(`/api/planning/proposals/${proposal.proposalId}/apply`, {
-          method: "POST",
-          body: { changeIds: [...selected] },
-        });
-      }
+      if (!skip && proposal?.proposalId) await applyOnce(proposal.proposalId);
       await apiFetch(`/api/planning/days/${date}/start`, {
         method: "POST",
         body: skip ? { skip: true } : { oneThing: thing },
       });
-      await Promise.all([
-        client.invalidateQueries({ queryKey: PLANNING_KEY }),
-        client.invalidateQueries({ queryKey: ["tasks"] }),
-      ]);
+      await refresh();
       router.push("/board");
       router.refresh();
     } catch (err) {
-      setError(message(err));
+      setError(
+        apply.current?.done
+          ? `Your tasks are in your day, but it isn't started yet. ${message(err)}`
+          : message(err),
+      );
       setBusy(false);
     }
   }
@@ -202,7 +247,7 @@ export function PlanYourDay({ date }: { date: string }) {
     setStep((s) => s + 1);
   }
 
-  if (start.isError) {
+  if (!data && start.isError) {
     return (
       <Shell>
         <Notice tone="danger">
@@ -229,6 +274,19 @@ export function PlanYourDay({ date }: { date: string }) {
 
   return (
     <Shell onSkip={data.started ? undefined : () => void finish(true)} skipping={busy}>
+      {newDay ? (
+        <Notice
+          tone="attention"
+          action={
+            <Button variant="secondary" size="sm" onClick={onToday}>
+              Plan today
+            </Button>
+          }
+        >
+          It&apos;s a new day. This plan is for {formatDay(date, { weekday: true })}.
+        </Notice>
+      ) : null}
+      {start.isError ? <StaleNotice query={start} /> : null}
       <Card as="section" aria-labelledby="brief-heading">
         <CardContent className="space-y-3 p-4">
           <p className="text-small text-ink-muted">{formatDay(date, { weekday: true })}</p>
@@ -384,7 +442,7 @@ export function PlanYourDay({ date }: { date: string }) {
                         placeholder={String(t.estimateMin ?? DEFAULT_TASK_MINUTES)}
                         value={minutes[t.id] ?? ""}
                         onChange={(e) => setMinutes((m) => ({ ...m, [t.id]: e.target.value }))}
-                        className="h-9 w-16 rounded-sm border border-line bg-surface px-2 text-right text-body text-ink"
+                        className="h-11 w-16 rounded-sm border border-line bg-surface px-2 text-right text-subheading text-ink tablet:h-9 tablet:text-body"
                       />
                       min
                     </label>
@@ -496,6 +554,7 @@ function Shell({
             </Button>
           ) : null}
         </header>
+        <SessionNotice />
         {children}
       </div>
     </main>

@@ -2,11 +2,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0];
 
-async function inspectWith(headers: Record<string, string>, status = 206) {
+function configure() {
   vi.resetModules();
   vi.stubEnv("SUPABASE_URL", "https://storage.example.test");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "unit-test-key");
   vi.stubEnv("STORAGE_BUCKET", "plos");
+}
+
+async function inspectWith(headers: Record<string, string>, status = 206) {
+  configure();
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => new Response(new Uint8Array(PNG), { status, headers })),
@@ -30,5 +34,54 @@ describe("inspectImage size check (API §4: images ≤ 5 MB)", () => {
     expect(await inspectWith({ "content-range": `bytes 0-15/${over}` })).toBe("too_large");
     // Storage ignored the range and sent the whole object.
     expect(await inspectWith({ "content-length": String(over) }, 200)).toBe("too_large");
+  });
+});
+
+describe("removeFolder (account deletion)", () => {
+  /** A tiny Storage: lists the direct children of a prefix, deletes by exact path. */
+  function fakeStorage(files: Set<string>, listStatus = 200) {
+    configure();
+    const deleted: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as {
+          prefix: string;
+          prefixes: string[];
+          limit: number;
+          offset: number;
+        };
+        if (init.method === "DELETE") {
+          deleted.push(...body.prefixes);
+          return new Response("[]");
+        }
+        if (listStatus !== 200) return new Response("{}", { status: listStatus });
+        expect(url).toBe("https://storage.example.test/storage/v1/object/list/plos");
+        const children = new Map<string, string | null>();
+        for (const file of files) {
+          if (!file.startsWith(`${body.prefix}/`)) continue;
+          const [name, ...rest] = file.slice(body.prefix.length + 1).split("/");
+          children.set(name!, rest.length > 0 ? null : `id-${file}`);
+        }
+        const page = [...children].slice(body.offset, body.offset + body.limit);
+        return new Response(JSON.stringify(page.map(([name, id]) => ({ name, id }))));
+      }),
+    );
+    return deleted;
+  }
+
+  it("deletes every object under the prefix, across subfolders and pages, and nothing else", async () => {
+    const mine = Array.from({ length: 130 }, (_, i) => `u1/vision/v${i}`).concat("u1/other/x");
+    const deleted = fakeStorage(new Set([...mine, "u10/vision/theirs", "u2/vision/theirs"]));
+    const { removeFolder } = await import("./index");
+    await removeFolder("u1");
+    expect(deleted.sort()).toEqual(mine.sort());
+  });
+
+  it("never throws when Storage fails", async () => {
+    const deleted = fakeStorage(new Set(["u1/vision/a"]), 500);
+    const { removeFolder } = await import("./index");
+    await expect(removeFolder("u1")).resolves.toBeUndefined();
+    expect(deleted).toEqual([]);
   });
 });

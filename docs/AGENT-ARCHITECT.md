@@ -701,6 +701,8 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 **Status.** Deferred. Phase 3 slice 2. Specification frozen. Implementation not started; no agent file created. See [docs/MOBILE-APP-PLAN.md](MOBILE-APP-PLAN.md) for the full plan that Agent Builder will use to scaffold `Agent Mobile RN.agent.md` when Phase 3 slice 2 opens.
 
+> **Update (17 Dec 2026).** Started as release R3 under **ADL #55**, which supersedes this entry's auth contract, `@plos/shared` package, first-slice module list and store/EAS steps. The choice of React Native with Expo and the `plos-mobile/` folder stand.
+
 ### ADL #40 — PLOS v2 rebuild: project source-of-truth documents (2026-12-06)
 
 **Context.** The owner approved a rebuild of PLOS into a single AI-powered life system ("one board, one brain") that absorbs the Life-Board PWA and integrates Finance Clarity and the Master Financial Planner. Six documents were written and approved: `PRD.md`, `DESIGN.md`, `ARCHITECTURE.md`, `DATABASE.md`, `API.md`, `AGENTS.md`, plus `docs/IMPLEMENTATION-PLAN.md`.
@@ -942,6 +944,127 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Habits:** optional days of the week and time of day (both filters apply with work modes); `habit.create` for any pillar, also from chat.
 
 **Consequences.** Migration `202612112100_autopilot_r2a` (export schema version follows). PRD FR-GOL-04, FR-HAB-02, FR-PLN-11, §8.4; API §7.6, §7.8, §11; DATABASE §3, §6.10; DESIGN §14 (goals, approvals, habit form, routine); ARCHITECTURE §9.5. Later releases build on the habit time and goal plans: the morning plan (#8), live "Now" prompts (#9), auto re-plan (#10).
+
+**Status.** Accepted.
+
+---
+
+### ADL #55 — Android app: native, local-first, R3 starts now (2026-12-17)
+
+**Context.** On the phone PLOS was the installed PWA, which works only while the hosted site can be reached. The owner asked for a real mobile app that doesn't depend on that. ADL #39 had already chosen React Native with Expo and reserved `plos-mobile/`, but it predates the v2 rebuild: it assumed NextAuth, JWTs, a `@plos/shared` workspace package, a small first slice and store releases.
+
+**Decision (owner, 17 Dec 2026; PRD D15).**
+- **R3 is built now, ahead of R2,** as a native **Android-only** app in `plos-mobile/` (Expo, TypeScript). The web app and the PWA stay unchanged.
+- **Local-first by saved copy and waiting changes.** Screens read from an encrypted copy of server answers on the phone; changes apply at once, wait in a queue and are sent when online. The server stays the single source of truth. A full on-phone replica database with its own rules was rejected: it needs delete tracking on about 45 tables, a sync protocol and the rules on both sides.
+- **Scope:** every MVP screen except the developer-only Backlog, plus reminders, in-app updates, app lock, share into PLOS and a widget. AI, imports and scheduled jobs stay on the server and need a connection.
+- **Bearer sessions on the existing API.** ARCHITECTURE §17 had the app using `/api/ext/v1`. Mirroring about 160 route files there would duplicate every handler, so only sign-in, sign-out and the update endpoints live under `/api/ext/v1`. `auth: "session"` routes accept a web cookie session or a mobile bearer session; `sessions.kind` binds each token to one transport, and a request with both is refused. The origin check stays for cookies only. Access tokens and the cron secret keep their strict separation.
+- **Version gate.** The internal API is unversioned and an installed APK can be older than the server. The app sends `X-PLOS-Client`; the server keeps a minimum version as a code constant and answers `426 UPGRADE_REQUIRED` below it. API changes stay expand → contract.
+- **`Idempotency-Key` on every change** on session routes (it was creates only), so a waiting change can be re-sent safely.
+- **Code sharing by import, not by package.** `plos-mobile` imports validators, pure rules and type-only response shapes straight from `plos-app/src`, behind an ESLint allow-list. No npm workspace and no root `package.json`, so the web app's install and Vercel build don't change. This replaces ADL #39's `@plos/shared` package.
+- **Notifications.** Timed types are scheduled on the phone with the shared timing rules, so they arrive offline. "Approvals waiting" and the test are sent from the server through Firebase Cloud Messaging, called with `fetch` and Node `crypto` (no Firebase SDK).
+- **Build and install.** The office PC has no Android SDK. A new workflow builds a signed APK in GitHub Actions and publishes it as a GitHub release. No Play Store, no Expo account services (EAS Build, EAS Update, Expo push).
+- **In-app updates through the API.** The repository is private, so the app can't read its releases. `server/app-updates` reads them with a read-only token and hands the app a short-lived signed download link; the app checks the file's SHA-256 and passes it to Android's installer.
+- **Stage first.** The app points at the stage environment; a production build is added only on the owner's instruction.
+
+**Consequences.**
+- New external services: Firebase Cloud Messaging and GitHub Releases (read). New optional server variables: `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`, `GITHUB_RELEASES_TOKEN`. New GitHub Actions secrets for signing and `google-services.json`.
+- Schema: `sessions.kind`, `push_subscriptions.kind` with nullable keys (additive migrations, shipped with their code).
+- New error codes `UPGRADE_REQUIRED` and `UPDATE_UNAVAILABLE`.
+- `plos-mobile` dependencies are listed in ARCHITECTURE §19.2 and approved with this decision. `plos-app` gains none. **Added 18 Dec 2026 (owner approval):** `expo-crypto`, for random ids and the update's SHA-256, which React Native doesn't provide.
+- Files that `plos-mobile` imports from `plos-app/src` must stay free of server-only, Next.js and browser-only code; CI type-checks and bundles the app whenever they change.
+- Documents: PRD §7.22, §9, §10, §13, §15, D15; ARCHITECTURE §1, §4, §5.7, §7, §8, §10, §11, §13, §15, §16.1, §17, §19; DATABASE §3, §5.2, §10.2, §11.2, §15.1, §20; API §1, §2, §3.6, §5, §7.17, §8.4, §10.6, §10.7, §11, §12, §13.3, §14; DESIGN §10.3, §16, §17; AGENTS §2, §3.3, §6, §8, §11, §14; RUNBOOK §8; `docs/MOBILE-APP-PLAN.md` rewritten as the R3 build plan.
+- Supersedes the parts of ADL #39 that conflict: auth contract, `@plos/shared`, first-slice module list, store submission, EAS. ADL #39's choice of React Native with Expo and the `plos-mobile/` folder stand.
+
+**Status.** Accepted.
+
+---
+
+### ADL #56 — Android app: shared Settings text, share-intent and widget packages (2026-12-18)
+
+**Context.** Building M5 and M7 of `docs/MOBILE-APP-PLAN.md` hit three things ADL #55 left open. The web's plain-words text for System health and Success metrics lives in two pure files under `features/`, outside the §19.3 allow-list, and copying them is forbidden. ARCHITECTURE §19.2 named only "a share-intent module" for FR-MOB-11. `expo-widgets` (FR-MOB-12) builds Android widgets only from `@expo/ui`'s Jetpack Compose components, a package §19.2 didn't list.
+
+**Decision (owner, 18 Dec 2026).**
+- `features/data/health-text.ts` and `features/metrics/metrics-text.ts` join the §19.3 allow-list as values. They import only `lib/dates` and type-only response shapes, so the phone shows the same labels, fix hints and targets as the web.
+- The share-intent module is **expo-share-intent** (community package, config plugin, no Kotlin of our own).
+- The widget uses **expo-widgets** with **@expo/ui**, still TypeScript only.
+
+**Consequences.**
+- ARCHITECTURE §19.2 and §19.3 updated; `plos-mobile/eslint.config.mjs` allows the two files; `mobile.yml` re-checks the app when they change.
+- A web change to either file must stay free of server-only, Next.js and browser-only code.
+- Requirement ids: FR-MOB-11, FR-MOB-12, PRD §16 (Success metrics), IMPLEMENTATION-PLAN F10 (System health).
+
+**Status.** Accepted.
+
+---
+
+### ADL #57 — PLOS moves to its own Vercel account (2026-12-20)
+
+**Context.** Production (`life.wishveshujawane.in`) and stage (`plos-stage.vercel.app`) run in one Vercel Hobby team that is shared with another project. On 11 Dec 2026 that project's 2-minute job, together with PLOS's tick, used up the team's monthly CPU allowance. Vercel paused the team, so both PLOS websites answered 402 (ARCHITECTURE §16.4, RUNBOOK §9.1).
+
+**Decision (owner, 20 Dec 2026).**
+- Production and stage move to a **new Vercel account on the Hobby plan**, connected to GitHub `wishvesh-ujawane`, with the same root directory (`plos-app`), branches (`main`, `stage`), region (`bom1`) and settings.
+- Production keeps `life.wishveshujawane.in`, so the scheduler, backups, planner and devices need no change.
+- Stage takes a new `*.vercel.app` address in the new account, not a custom domain.
+- A brief production outage while the domain moves is accepted.
+
+**Consequences.**
+- RUNBOOK §10 holds the owner's steps.
+- No code, schema or API changes.
+- Every Vercel setting keeps its value, so sessions, the planner token, the scheduler and push keep working.
+- The stage address changes once. GitHub `STAGE_APP_URL` and `MOBILE_API_URL_STAGE` are updated, a new APK is installed by hand, and stage devices are set up again for push.
+- Other projects stay out of the new account, so they can't pause PLOS again.
+- Requirement ids: AD1 (scheduler), ADL #45 (branches and environments), PRD D9 (production domain).
+
+**Status.** Done 20 Dec 2026 (owner).
+- Both websites run on the new account and pass the smoke check (9/9, functions in `bom1`).
+- Stage is now `https://plosapp-stage.vercel.app`.
+- Lesson: on Hobby, Vercel builds a push only if the commit's GitHub author is linked to the Vercel account, so the GitHub link had to move to the new account first (RUNBOOK §10.2).
+- New Vercel projects turn on Vercel Authentication for previews by default; it had to be switched off for stage (§10.4).
+- 21 Dec 2026: the GitHub variables point at the new stage address, and the phone app was rebuilt for it and installed by hand (RUNBOOK §10.5).
+
+---
+
+### ADL #58 — Enhancement V2: trust fixes first, one push per phase (2026-12-22)
+
+**Context.** The owner's V2 blueprint was compared with the code. The audit found data-loss bugs (the journal on production), a backup that could silently contain stage, and most of the second brain missing. Findings, decisions and phases are in `docs/plos_enhancement_V2.md`.
+
+**Decision (owner, 22 Dec 2026).**
+- **Phase 0 fixes trust before any feature.** One additive migration, `202612221930_trust_fixes`.
+- **Autosaved documents:** a save that names no version may fill empty fields but never replace text. Clients send only changed fields and move to a newer version only together with its text. The journal combines both texts in a conflict.
+- **Idempotency keys are claimed before the change runs** and kept 7 days. A second copy sent meanwhile gets `429`.
+- **An AI change to an approved memory waits for the owner**; the old text is kept as `SUPERSEDED`.
+- **Refunds are subtracted** from their category's spending.
+- **Backups stay manual (AD2);** a daily job adds a reminder task when the last one is over a week old.
+- **8 stored pillars, 6 display groups** (`lib/pillar-groups.ts`). No data change.
+- **The Chief of Staff (`manager`) is the default chat persona;** Career Coach and Family Assistant are added. All personas share one memory, one set of tools and the approvals.
+- **AI stays on the current gateway;** another provider is a configuration change plus an adapter.
+- **One push per phase. An APK only on request** (`[apk]` in the commit message, or run by hand): one after Phase 0, the next after Phase 6.
+
+**Consequences.**
+- An app version older than this one may get a `409` where a blind save used to pass; it shows as a Sync issue with "Keep mine", so nothing is lost. `MIN_ANDROID_VERSION_CODE` doesn't change.
+- Later phases add Google, health, social and voice services; each gets its own entry when it's built.
+- Requirement ids: FR-JRN-01..02, FR-MOB-03..05, FR-MOB-12, FR-AIM-04, FR-APR-02, FR-FIN-01, FR-OPS-02, D16.
+
+**Status.** Accepted.
+
+---
+
+### ADL #59 — Phase 1: version checks on edit forms, two panes, one more shared file (2026-12-22)
+
+**Context.** Phase 1 of `docs/plos_enhancement_V2.md` (approved by the owner on 22 Dec 2026) closes the last "last save wins" gap and makes PLOS work well on tablets.
+
+**Decision.** The scope is the owner's. The choices below were made while building it:
+- **Edit forms name their version.** `expectedUpdatedAt` is optional on the edit endpoints (API §3.5) and is checked inside the `UPDATE`. Leaving it out keeps the old behaviour, so installed apps and quick actions aren't affected. No migration.
+- **A stale edit is merged by field.** Fields changed only here are sent once more on the new version; a field changed on both sides is asked about. The phone's queue follows the same rule (§19.5) and keeps the starting values in a new column of its local database.
+- **List and detail** share one component on the web (`components/layout/SplitView`). The open item is in the URL, and one mounted form moves between the pane and the phone sheet, so resizing keeps typed text.
+- **Money, health and people proposals are never approved from the Board** without opening them (FR-APR-03).
+- **`features/approvals/proposal-facts.ts` joins the §19.3 allow-list** as values, so the phone shows what a proposal sets in the same words. Not decided by the owner; to be confirmed in the Phase 1 report.
+- **Landscape needs no new package on Android 16:** it ignores the portrait lock on screens of 600 dp or more. Older tablets stay in portrait.
+
+**Consequences.**
+- The server must be live before an app that sends versions; the next APK comes after Phase 6.
+- `mobile.yml` also runs when `proposal-facts.ts` changes.
+- Requirement ids: FR-APR-03, FR-BRD, FR-MOB-03..05.
 
 **Status.** Accepted.
 

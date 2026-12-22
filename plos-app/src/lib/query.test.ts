@@ -5,10 +5,13 @@ import {
   apiFetch,
   createQueryClient,
   instantUpdate,
-  parseSse,
   isRetryable,
+  isSessionEnded,
+  parseSse,
+  refreshAfter,
   retryDelay,
   shouldRetryQuery,
+  subscribeSession,
 } from "./query";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -90,6 +93,63 @@ describe("apiFetch", () => {
       vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
     );
     await expect(apiFetch("/api/x")).rejects.toMatchObject({ code: "NETWORK", status: 0 });
+  });
+});
+
+describe("ended session", () => {
+  it("is reported by any request, and cleared by the next one that works", async () => {
+    const changes: boolean[] = [];
+    const stop = subscribeSession(() => changes.push(isSessionEnded()));
+
+    stubFetch(401, { ok: false, error: { code: "UNAUTHENTICATED", message: "x" } });
+    await apiFetch("/api/tasks", { method: "POST", body: {} }).catch(() => {});
+    await apiFetch("/api/tasks").catch(() => {});
+    stubFetch(500, { error: "x" });
+    await apiFetch("/api/tasks").catch(() => {});
+    expect(changes).toEqual([true]);
+
+    stubFetch(200, { ok: true, data: [] });
+    await apiFetch("/api/tasks");
+    expect(changes).toEqual([true, false]);
+    stop();
+  });
+
+  it("isn't cleared by an older request that succeeds late", async () => {
+    let finish: (res: Response) => void = () => {};
+    vi.stubGlobal("fetch", () => new Promise<Response>((resolve) => (finish = resolve)));
+    const early = apiFetch("/api/board");
+    const answerEarly = finish;
+    stubFetch(401, { ok: false, error: { code: "UNAUTHENTICATED", message: "x" } });
+    await apiFetch("/api/tasks").catch(() => {});
+    answerEarly(new Response('{"ok":true,"data":1}'));
+    await early;
+    expect(isSessionEnded()).toBe(true);
+
+    stubFetch(200, { ok: true, data: [] });
+    await apiFetch("/api/tasks");
+    expect(isSessionEnded()).toBe(false);
+  });
+});
+
+describe("refreshAfter", () => {
+  it("marks the Board stale after a task change, and leaves unrelated data alone", async () => {
+    const client = new QueryClient();
+    const stale = (key: string[]) => client.getQueryState(key)?.isInvalidated;
+    for (const key of [["board", "2026-12-22"], ["tasks", "list"], ["finance"]]) {
+      client.setQueryData(key, 1);
+    }
+    await refreshAfter(client, "tasks");
+    expect(stale(["board", "2026-12-22"])).toBe(true);
+    expect(stale(["tasks", "list"])).toBe(true);
+    expect(stale(["finance"])).toBe(false);
+  });
+
+  it("covers everything an approved proposal can create", async () => {
+    const client = new QueryClient();
+    const keys = ["goals", "habits", "planning", "tasks", "people", "key-dates", "inbox"];
+    keys.forEach((key) => client.setQueryData([key], 1));
+    await refreshAfter(client, "approvals");
+    expect(keys.filter((key) => !client.getQueryState([key])?.isInvalidated)).toEqual([]);
   });
 });
 

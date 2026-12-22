@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: dateParamsSchema,
     body: blockCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => createBlock(userId!, params.date, body),
 );

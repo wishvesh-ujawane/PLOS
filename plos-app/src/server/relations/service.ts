@@ -11,6 +11,7 @@ import type {
   PersonCreateInput,
   PersonUpdateInput,
 } from "@/lib/validations/relations";
+import { assertSaved, atVersion } from "@/lib/versions";
 
 /**
  * People, contact logs and key dates (PRD §7.12, API §7.14). Every id is looked
@@ -203,14 +204,15 @@ export async function updatePerson(
   input: PersonUpdateInput,
 ): Promise<PersonDto> {
   const current = await ownedPerson(userId, id);
-  const { archived, ...fields } = input;
+  const { archived, expectedUpdatedAt, ...fields } = input;
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
-  const person = await prisma.person.update({
-    where: { id: current.id },
+  const { count } = await prisma.person.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
   });
-  return toPersonDto(person, await lastContactOf(userId, id), todayIst());
+  assertSaved(count, expectedUpdatedAt, "person");
+  return toPersonDto(await ownedPerson(userId, id), await lastContactOf(userId, id), todayIst());
 }
 
 /** Deletes the person and their contact history; their key dates stay, unlinked. */
@@ -276,6 +278,12 @@ export async function upcomingKeyDates(
   });
 }
 
+async function ownedKeyDate(userId: string, id: string): Promise<KeyDate> {
+  const keyDate = await prisma.keyDate.findFirst({ where: { id, userId } });
+  if (!keyDate) throw new AppError("NOT_FOUND", KEY_DATE_NOT_FOUND);
+  return keyDate;
+}
+
 async function checkPersonLink(userId: string, personId: string | null | undefined) {
   if (personId) await ownedPerson(userId, personId);
 }
@@ -303,15 +311,15 @@ export async function updateKeyDate(
   id: string,
   input: KeyDateUpdateInput,
 ): Promise<KeyDateDto> {
-  const current = await prisma.keyDate.findFirst({ where: { id, userId }, select: { id: true } });
-  if (!current) throw new AppError("NOT_FOUND", KEY_DATE_NOT_FOUND);
+  await ownedKeyDate(userId, id);
   await checkPersonLink(userId, input.personId);
-  const { date, ...rest } = input;
-  const row = await prisma.keyDate.update({
-    where: { id },
+  const { date, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.keyDate.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...rest, ...(date === undefined ? {} : { date: toDbDate(date) }) },
   });
-  return toKeyDateDto(row, todayIst());
+  assertSaved(count, expectedUpdatedAt, "key date");
+  return toKeyDateDto(await ownedKeyDate(userId, id), todayIst());
 }
 
 export async function deleteKeyDate(userId: string, id: string): Promise<null> {

@@ -56,7 +56,7 @@ export function SessionList({
         empty={<EmptyState title="No chats yet." description="Start one with New chat." />}
       >
         {(data) => (
-          <ul className="space-y-1" aria-label="Chats">
+          <ul className="space-y-1" aria-label="Chats" data-split-rows>
             {data.map((s) => (
               <li key={s.id} className="flex items-center gap-1">
                 <button
@@ -120,6 +120,7 @@ export function SessionList({
         open={renaming !== null}
         onOpenChange={(open) => !open && setRenaming(null)}
         title="Rename chat"
+        dirty={renaming !== null && title !== renaming.title}
         footer={
           <>
             <Button variant="secondary" onClick={() => setRenaming(null)}>

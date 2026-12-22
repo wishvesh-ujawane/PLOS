@@ -1,10 +1,10 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { HttpError } from "@/lib/api";
 import { AppError } from "@/lib/errors";
 import { defineRoute, isAuthorizedCron, toErrorEnvelope, withMeta } from "@/lib/http";
-import { replayIdempotent, storeIdempotent } from "@/server/auth/idempotency";
+import { claimIdempotent, releaseIdempotent, storeIdempotent } from "@/server/auth/idempotency";
 import { consumeRateLimit } from "@/server/auth/rate-limit";
 import { resolveSession } from "@/server/auth/session";
 
@@ -14,8 +14,9 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
 }));
 vi.mock("@/server/auth/rate-limit", () => ({ consumeRateLimit: vi.fn() }));
 vi.mock("@/server/auth/idempotency", () => ({
-  replayIdempotent: vi.fn(async () => null),
-  storeIdempotent: vi.fn(),
+  claimIdempotent: vi.fn(async () => null),
+  releaseIdempotent: vi.fn(async () => undefined),
+  storeIdempotent: vi.fn(async () => undefined),
 }));
 
 const ORIGIN = "http://localhost:3000";
@@ -53,7 +54,6 @@ describe("defineRoute", () => {
       auth: "session",
       body: z.object({ title: z.string().min(1) }),
       status: 201,
-      idempotent: true,
     },
     async ({ body, userId }) => ({ title: body.title, userId }),
   );
@@ -160,9 +160,9 @@ describe("defineRoute", () => {
     expect(consumeRateLimit).toHaveBeenCalledWith({ key: "t:user-1", limit: 1, windowSeconds: 60 });
   });
 
-  it("replays and stores idempotent creates", async () => {
+  it("replays and stores repeat-safe creates", async () => {
     signedIn();
-    vi.mocked(replayIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
+    vi.mocked(claimIdempotent).mockResolvedValueOnce({ status: 201, body: { ok: true, data: 1 } });
     const headers = { "idempotency-key": "key-1" };
     const replayed = await create(request("POST", { body: { title: "x" }, headers }));
     expect(replayed.status).toBe(201);
@@ -172,11 +172,72 @@ describe("defineRoute", () => {
     await create(request("POST", { body: { title: "y" }, headers }));
     // The key is fingerprinted with its route, so it can't replay another endpoint's response.
     const fingerprint = { route: "POST /api/things", body: { title: "y" } };
-    expect(replayIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
-    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", fingerprint, 201, {
+    expect(claimIdempotent).toHaveBeenLastCalledWith("user-1", "key-1", fingerprint);
+    expect(storeIdempotent).toHaveBeenCalledWith("user-1", "key-1", 201, {
       ok: true,
       data: { title: "y", userId: "user-1" },
     });
+  });
+
+  it("honours the key on every kind of change to a session route (API §3.6)", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-2" };
+    const update = defineRoute(
+      { auth: "session", body: z.object({ title: z.string() }) },
+      async () => "updated",
+    );
+    const remove = defineRoute({ auth: "session" }, async () => null);
+
+    await update(request("PATCH", { body: { title: "x" }, headers }));
+    expect(storeIdempotent).toHaveBeenLastCalledWith("user-1", "key-2", 200, {
+      ok: true,
+      data: "updated",
+    });
+
+    await remove(request("DELETE", { headers }));
+    expect(storeIdempotent).toHaveBeenLastCalledWith("user-1", "key-2", 200, {
+      ok: true,
+      data: null,
+    });
+  });
+
+  it("ignores the key on reads, uploads, opted-out and non-session routes, and never stores a streamed reply", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-3" };
+    const read = defineRoute({ auth: "session" }, async () => "read");
+    const secret = defineRoute({ auth: "session", idempotent: false }, async () => "new-secret");
+    const open = defineRoute({ auth: "public" }, async () => "ok");
+    const stream = defineRoute({ auth: "session" }, async () => new NextResponse("event: done"));
+
+    await read(request("GET", { headers }));
+    await secret(request("POST", { headers }));
+    await open(request("POST", { headers }));
+    await read(
+      request("POST", {
+        headers: { ...headers, "content-type": "multipart/form-data; boundary=x" },
+      }),
+    );
+    expect(claimIdempotent).not.toHaveBeenCalled();
+
+    await stream(request("POST", { headers }));
+    expect(storeIdempotent).not.toHaveBeenCalled();
+    expect(releaseIdempotent).toHaveBeenCalledWith("user-1", "key-3");
+  });
+
+  it("gives the key back when the change fails, and never reports a saved change as failed", async () => {
+    signedIn();
+    const headers = { "idempotency-key": "key-4" };
+    const fails = defineRoute({ auth: "session" }, async () => {
+      throw new AppError("NOT_FOUND");
+    });
+    expect((await fails(request("POST", { headers }))).status).toBe(404);
+    expect(releaseIdempotent).toHaveBeenCalledWith("user-1", "key-4");
+
+    vi.mocked(releaseIdempotent).mockClear();
+    vi.mocked(storeIdempotent).mockRejectedValueOnce(new Error("database away"));
+    const saves = defineRoute({ auth: "session" }, async () => "saved");
+    expect((await saves(request("POST", { headers }))).status).toBe(200);
+    expect(releaseIdempotent).not.toHaveBeenCalled();
   });
 
   it("hides unexpected errors behind INTERNAL and logs only the error name", async () => {
@@ -202,6 +263,112 @@ describe("defineRoute", () => {
       headers: { authorization: "Bearer unit-test-cron-secret" },
     });
     expect((await job(allowed)).status).toBe(200);
+  });
+});
+
+describe("Android app sessions (ARCHITECTURE §7.2, API §8.4)", () => {
+  const APP = { authorization: "Bearer plos_ms_app-token", "x-plos-client": "android/1" };
+  const STALE_COOKIE = {
+    name: "plos_session",
+    value: "must-not-be-set",
+    httpOnly: true as const,
+    secure: false,
+    sameSite: "lax" as const,
+    path: "/" as const,
+    expires: new Date(0),
+  };
+
+  /** A request as the app sends it: no Origin header, no cookie jar. */
+  function appRequest(method: string, headers: Record<string, string> = APP) {
+    return new NextRequest(`${ORIGIN}/api/things`, {
+      method,
+      headers: { "content-type": "application/json", ...headers },
+      body: method === "GET" ? undefined : "{}",
+    });
+  }
+
+  const change = defineRoute({ auth: "session" }, async ({ userId, setCookie }) => {
+    setCookie(STALE_COOKIE);
+    return { userId };
+  });
+  const appOnly = defineRoute({ auth: "mobile" }, async ({ userId }) => ({ userId }));
+
+  it("accepts a bearer session without an Origin and never sets a cookie", async () => {
+    signedIn(true);
+    const res = await change(appRequest("POST"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, data: { userId: "user-1" } });
+    expect(resolveSession).toHaveBeenCalledWith("plos_ms_app-token", {
+      renew: true,
+      kind: "MOBILE",
+    });
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("looks the cookie up as a web session, and still needs the Origin", async () => {
+    signedIn();
+    const cookie = { cookie: "plos_session=tok" };
+    expect((await change(request("POST", { headers: cookie }))).status).toBe(200);
+    expect(resolveSession).toHaveBeenCalledWith("tok", { renew: true, kind: "WEB" });
+    expect((await change(appRequest("POST", cookie))).status).toBe(403);
+  });
+
+  it("refuses a bearer and a cookie together without looking either up", async () => {
+    signedIn();
+    const res = await change(appRequest("POST", { ...APP, cookie: "plos_session=tok" }));
+    expect(res.status).toBe(401);
+    expect(resolveSession).not.toHaveBeenCalled();
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("rejects an unknown bearer session", async () => {
+    vi.mocked(resolveSession).mockResolvedValue(null);
+    expect((await change(appRequest("GET"))).status).toBe(401);
+  });
+
+  it("answers UPGRADE_REQUIRED for a missing or malformed client version, before the lookup", async () => {
+    signedIn();
+    const { authorization } = APP;
+    const versions: Record<string, string>[] = [
+      {},
+      { "x-plos-client": "android/0" },
+      { "x-plos-client": "ios/3" },
+    ];
+    for (const version of versions) {
+      const res = await change(appRequest("GET", { authorization, ...version }));
+      expect(res.status).toBe(426);
+      expect((await res.json()).error.code).toBe("UPGRADE_REQUIRED");
+    }
+    expect(resolveSession).not.toHaveBeenCalled();
+  });
+
+  it("app-only routes take the bearer session only and aren't version-gated", async () => {
+    signedIn();
+    expect((await appOnly(request("POST"))).status).toBe(401);
+    expect(
+      (await appOnly(request("POST", { headers: { cookie: "plos_session=tok" } }))).status,
+    ).toBe(401);
+    expect(resolveSession).not.toHaveBeenCalled();
+
+    const res = await appOnly(appRequest("POST", { authorization: APP.authorization }));
+    expect(res.status).toBe(200);
+    expect(resolveSession).toHaveBeenCalledWith("plos_ms_app-token", {
+      renew: true,
+      kind: "MOBILE",
+    });
+  });
+
+  it("the app's public sign-in skips the origin check and can't set a cookie", async () => {
+    const signIn = defineRoute({ auth: "mobile-public" }, async ({ setCookie }) => {
+      setCookie(STALE_COOKIE);
+      return { token: "returned-once" };
+    });
+    const res = await signIn(appRequest("POST", {}));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("set-cookie")).toBeNull();
+
+    const webPublic = defineRoute({ auth: "public" }, async () => "ok");
+    expect((await webPublic(appRequest("POST", {}))).status).toBe(403);
   });
 });
 

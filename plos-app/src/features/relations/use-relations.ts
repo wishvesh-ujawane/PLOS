@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/query";
+import { apiFetch, refreshAfter } from "@/lib/query";
 
 /** Mirrors the DTOs in src/server/relations/service.ts (API §7.14). */
 export interface Person {
@@ -52,15 +52,17 @@ export interface UpcomingKeyDate {
 export const PEOPLE_KEY = ["people"] as const;
 export const KEY_DATES_KEY = ["key-dates"] as const;
 
-export function usePeople(archived = false) {
+export function usePeople(archived = false, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...PEOPLE_KEY, "list", { archived }],
     queryFn: () => apiFetch<Person[]>(`/api/people${archived ? "?archived=true" : ""}`),
   });
 }
 
-export function usePerson(id: string) {
+export function usePerson(id: string | null) {
   return useQuery({
+    enabled: id !== null,
     queryKey: [...PEOPLE_KEY, "detail", id],
     queryFn: () => apiFetch<PersonDetail>(`/api/people/${id}`),
   });
@@ -73,14 +75,9 @@ export function useUpcomingKeyDates(days: 14 | 30 = 30) {
   });
 }
 
-/** Refreshes everything a people/contact/key-date change can affect. */
 export function useRefreshRelations() {
   const client = useQueryClient();
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: PEOPLE_KEY }),
-      client.invalidateQueries({ queryKey: KEY_DATES_KEY }),
-    ]);
+  return () => refreshAfter(client, "relations");
 }
 
 export const LEAD_DAY_OPTIONS = [30, 14, 7, 3, 1] as const;

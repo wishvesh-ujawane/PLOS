@@ -54,11 +54,12 @@ test.describe("M8 — Health", () => {
     const medDialog = page.getByRole("dialog", { name: "Add a medicine" });
     await medDialog.getByLabel("Name").fill("Vitamin D");
     await medDialog.getByLabel("Dose as prescribed").fill("1 tablet");
-    await medDialog.getByLabel("Time 1").fill("08:00");
+    // Late, so it is still ahead: a dose from before the medicine was added is not expected.
+    await medDialog.getByLabel("Time 1").fill("23:59");
     await medDialog.getByRole("button", { name: "Add medicine" }).click();
     await expect(medDialog).toBeHidden();
     const doses = medicines.getByRole("list", { name: "Today's doses" });
-    await doses.getByRole("button", { name: "Mark Vitamin D at 8:00 AM taken" }).click();
+    await doses.getByRole("button", { name: "Mark Vitamin D at 11:59 PM taken" }).click();
     await expect(doses.getByText("Taken", { exact: true })).toBeVisible();
 
     const checkups = page.getByRole("region", { name: "Checkups" });

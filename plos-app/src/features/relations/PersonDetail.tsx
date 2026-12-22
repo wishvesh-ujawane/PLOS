@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Plus } from "lucide-react";
+import { ChevronLeft, Plus, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,8 +27,9 @@ import {
 type Confirm =
   { kind: "person" } | { kind: "keyDate"; item: KeyDate } | { kind: "contact"; id: string };
 
-/** Person detail (DESIGN §14.8): key dates, notes and contact history. */
+/** Person detail (DESIGN §14.8) as a page of its own: key dates, notes and contact history. */
 export function PersonDetail({ id }: { id: string }) {
+  const router = useRouter();
   const person = usePerson(id);
   return (
     <div className="mx-auto max-w-[720px] space-y-6">
@@ -40,14 +41,35 @@ export function PersonDetail({ id }: { id: string }) {
         Relations
       </Link>
       <QueryRegion query={person} loadingLabel="Loading person">
-        {(data) => <PersonView person={data} />}
+        {(data) => <PersonView person={data} onDeleted={() => router.push("/relations")} />}
       </QueryRegion>
     </div>
   );
 }
 
-function PersonView({ person }: { person: PersonDetailData }) {
-  const router = useRouter();
+/** The same detail beside the people list (DESIGN §8.30), where the pane shows the name. */
+export function PersonPane({ id, onDeleted }: { id: string; onDeleted: () => void }) {
+  const person = usePerson(id);
+  return (
+    <QueryRegion query={person} loadingLabel="Loading person">
+      {(data) => (
+        <div className="space-y-6">
+          <PersonView person={data} onDeleted={onDeleted} inPane />
+        </div>
+      )}
+    </QueryRegion>
+  );
+}
+
+function PersonView({
+  person,
+  onDeleted,
+  inPane = false,
+}: {
+  person: PersonDetailData;
+  onDeleted: () => void;
+  inPane?: boolean;
+}) {
   const refresh = useRefreshRelations();
   const people = usePeople(false);
   const [editing, setEditing] = React.useState(false);
@@ -76,12 +98,17 @@ function PersonView({ person }: { person: PersonDetailData }) {
   }
 
   const details = [person.relationship, person.city].filter(Boolean).join(" · ");
+  const section = inPane ? "h3" : "h2";
 
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="animate-rise text-page font-semibold desktop:text-hero">{person.name}</h1>
+          {inPane ? null : (
+            <h1 className="animate-rise text-page font-semibold desktop:text-hero">
+              {person.name}
+            </h1>
+          )}
           <p className="mt-1 flex flex-wrap items-center gap-2 text-body text-ink-muted">
             {details ? <span>{details}</span> : null}
             <span>{lastContactText(person.lastContactOn, today)}</span>
@@ -115,9 +142,11 @@ function PersonView({ person }: { person: PersonDetailData }) {
           >
             {archived ? "Unarchive" : "Archive"}
           </Button>
-          <Button variant="destructive-ghost" onClick={() => setConfirm({ kind: "person" })}>
-            Delete
-          </Button>
+          {inPane ? null : (
+            <Button variant="destructive-ghost" onClick={() => setConfirm({ kind: "person" })}>
+              Delete
+            </Button>
+          )}
         </div>
       </div>
 
@@ -125,7 +154,7 @@ function PersonView({ person }: { person: PersonDetailData }) {
 
       <Card as="section" aria-labelledby="person-dates">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-          <CardTitle as="h2" id="person-dates">
+          <CardTitle as={section} id="person-dates">
             Key dates
           </CardTitle>
           <Button variant="ghost" size="sm" onClick={() => setDateDialog({ keyDate: null })}>
@@ -186,7 +215,7 @@ function PersonView({ person }: { person: PersonDetailData }) {
 
       <Card as="section" aria-labelledby="person-notes">
         <CardHeader>
-          <CardTitle as="h2" id="person-notes">
+          <CardTitle as={section} id="person-notes">
             Notes
           </CardTitle>
         </CardHeader>
@@ -199,7 +228,7 @@ function PersonView({ person }: { person: PersonDetailData }) {
 
       <Card as="section" aria-labelledby="person-contacts">
         <CardHeader>
-          <CardTitle as="h2" id="person-contacts">
+          <CardTitle as={section} id="person-contacts">
             Contact history
           </CardTitle>
         </CardHeader>
@@ -229,6 +258,15 @@ function PersonView({ person }: { person: PersonDetailData }) {
           )}
         </CardContent>
       </Card>
+
+      {inPane ? (
+        <div className="border-t border-line pt-4">
+          <Button variant="destructive-ghost" onClick={() => setConfirm({ kind: "person" })}>
+            <Trash2 aria-hidden="true" />
+            Delete person
+          </Button>
+        </div>
+      ) : null}
 
       <PersonFormDialog open={editing} onOpenChange={setEditing} person={person} />
       <LogContactDialog
@@ -265,7 +303,7 @@ function PersonView({ person }: { person: PersonDetailData }) {
             void run(
               () => apiFetch(`/api/people/${person.id}`, { method: "DELETE" }),
               `Deleted ${person.name}`,
-              () => router.push("/relations"),
+              onDeleted,
             );
           } else if (confirm.kind === "keyDate") {
             void run(

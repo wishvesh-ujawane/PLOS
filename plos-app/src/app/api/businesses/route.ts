@@ -15,6 +15,6 @@ export const GET = defineRoute(
 
 /** POST /api/businesses: starts at Idea with its default checklist; links `#biz-<slug>` rows. */
 export const POST = defineRoute(
-  { auth: "session", body: businessCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: businessCreateSchema, status: 201 },
   async ({ userId, body }) => createBusiness(userId!, body),
 );

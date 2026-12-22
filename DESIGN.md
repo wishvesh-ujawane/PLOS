@@ -250,7 +250,7 @@ Follows PRD §10. Groups and order are fixed:
 | Group | Items |
 |---|---|
 | — | **Board** (home) |
-| Pillars | 8 pillars (icon + name), in the owner's order |
+| Pillars | 8 pillars (icon + the owner's name for each), ordered by 6 display groups: Financial (Finance) · Career & Business (Career, Business) · Health (Health) · Family & Relationships (Relationships, Home) · Learning & Growth (Learning) · Mind & Personal (Mind). Display only: data, scores and pages stay per pillar (owner decision, 22 Dec 2026) |
 | Do | Tasks · Planning · Projects · Habits · Inbox |
 | Life | Finance · Businesses · Health · Relations · Learning |
 | Reflect | Journal · Reviews |
@@ -262,7 +262,8 @@ Follows PRD §10. Groups and order are fixed:
   - 240 px (desktop); collapses to 64 px icons on tablet or when the user collapses it (the choice is remembered).
   - Groups have `eyebrow` labels.
   - Active item: `accent-soft` background + `accent` text + 3 px left rule.
-  - On the Pillars group, each pillar uses its marker dot.
+  - On the Pillars group, each pillar uses its marker dot, also on the icon rail (at the icon's top right), where Finance, Health and Learning share their icon with a page. The group is compact, and its heading is a button that folds it (remembered); folded, only the pillar you are on stays. Links say "Health pillar" to screen readers and in tooltips, because Finance, Health and Learning are also pages. The More sheet shows the pillars in two columns; the command palette lists them after the pages, with their display group (22 Dec 2026).
+  - The list of links scrolls when it is taller than the screen, also as the icon rail.
 - **Top bar** (56 px, sticky):
   - Page title (h1) on the left.
   - On the right: search / command palette trigger ("Search or jump… Ctrl K"), Approvals icon with count, Capture button (secondary, `plus` "Capture").
@@ -362,7 +363,8 @@ Each component lists its parts (anatomy), variants, rules and states. Every comp
 ### 8.6 Action item (Do now / Today)
 - **Anatomy:** checkbox → title → reason line (`small`, max 15 words, `info` icon opens "Why am I seeing this?") → meta: pillar chip, effort ("~20 min") → actions: Done (checkbox), Snooze (`clock`), Not relevant (in the overflow menu).
 - **Do now** items show a 1-based rank number (`eyebrow`) before the title. Today items don't.
-- **Snooze** opens a small menu: "Later today", "Tomorrow", "Next week", "Pick a date".
+- **Snooze** opens a small menu: "Tomorrow", "Next week", "Pick a date". (No "Later today": a snooze hides the item for whole days.)
+- Only a **task** has the tick. A goal, key date or alert has **Open** instead, because opening it completes nothing.
 - **Why am I seeing this?** (F8): the `info` icon (and "Why this?" in the overflow menu) opens a Dialog with the title, the reason ("worded by AI from the facts below" when the AI wrote it) and one line per ranking factor (urgency, importance, pillar neglect, time fit, effort, your feedback). Each line starts with `arrow-up` in `accent` (raised it), `arrow-down` in `attention` (lowered it) or `minus` in `ink-muted` (no effect), with the meaning also given as screen-reader text. Footer: Close (secondary) and a primary button to the source ("Open tasks", "Open goals", "Open the person", "Open it").
 
 ### 8.7 One Thing
@@ -423,11 +425,12 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 |---|---|
 | **Dialog** (desktop/tablet, centred, max 560 px) | Short focused tasks: create/edit an item, confirm a destructive action |
 | **Bottom sheet** (mobile) | The same tasks on mobile; drag handle; can be dragged to full height; closes on swipe down, Esc or backdrop tap (unless there are unsaved changes) |
-| **Side panel** (desktop, right, 420 px) | Viewing/editing item details while keeping the list visible (task, transaction, person) |
+| **Side panel** (desktop, right, 420 px) | Extra content over a page that isn't a list and detail page (e.g. the re-plan review, a history). An item from a list opens in the detail pane instead (§8.30) |
 | **Full-screen flow** | Multi-step: onboarding, import wizard, weekly review |
 
 - **Dialog anatomy:** title (h2) → body → footer (secondary action on the left, primary on the right; on mobile they stack full width with the primary on top).
 - **Unsaved changes:** closing asks "Discard changes?" with "Keep editing" (default focus) / "Discard".
+- **While a save is pending** (V2 Phase 1, 22 Dec 2026): Save shows its spinner, every field and button in the dialog is disabled and it can't be dismissed. It always ends: after 30 s without an answer (2 minutes with a picture) the form can be used again, with a message and everything still in it. A result that arrives when another form is open never touches that form; a toast says how the save ended.
 - **Destructive confirmation:** names the item ("Delete 'Plot loan prepayment'?"); the destructive button text repeats the verb ("Delete").
 
 ### 8.16 Menus and popovers
@@ -501,6 +504,25 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - `Card variant="hero"`: `accent-soft` background, `accent-line` border. At most one per page (One Thing, Day at a glance, the chat welcome).
 - The radar (decorative, hidden from screen readers): rings and dashed axes in `accent`, two orbiting dots (18 s and 30 s), a pinging core and a breathing four-point star.
 
+### 8.30 Two panes: list and detail (V2 Phase 1, 22 Dec 2026)
+`SplitView` (`components/layout`): the list on the left, the open item on the right. **Use it** when people go through a list and work on one item at a time: Tasks, Inbox, Approvals, Relations. `SplitPanes` is the same layout without the open-item rules, for Chat and Journal. Don't use it for pages that are read from top to bottom (Board, Finance, reviews).
+
+- **From 700 px** the panes fill the space under the top bar and scroll on their own; the page itself doesn't scroll. The list is 40% of the width, 280–400 px (280 px in Chat and Journal), on `bg`, and holds the page's header, views and filters. A 1 px `line` divides them. The detail takes the rest, on `surface`, with its content at most 720 px wide and centred.
+- **Detail header:** the item's name (`heading`, h2) and a "Close details" icon button. It stays in place while the detail scrolls.
+- **Under 700 px** the page works as before: a task opens in a bottom sheet, a person has their own page, inbox items and approvals have their actions in the list.
+- **The open row** has `aria-current`, an `accent-soft` background and a 3 px `accent` rule on the left. It isn't marked on a phone.
+- **Nothing open:** the empty state (§8.18) centred in the detail pane, without a button: "No task selected." / "Pick one to see and edit it here."
+- **Loading:** a skeleton line for the name and the detail's own skeleton. An item that doesn't exist says so in the pane; the list keeps working.
+- **The URL holds the open item** (`?item=<id>`). A link, a refresh, Back and Forward all work. Closing goes back to the list's own entry, so Back doesn't step through closed items.
+- **Nothing typed is lost:**
+  - The same mounted form is used in the pane and in the sheet, so turning the tablet or resizing the window keeps the text, the caret and the open item.
+  - With unsaved changes, choosing another item, closing, Back, a link, the command palette and the shortcuts ask "Discard changes?" first (§8.15). Back asks each time it is pressed; only Discard leaves.
+  - An action that finishes late (Mark done, Delete) never closes an item opened since.
+- **A double click decides one item:** for half a second after the next item takes the place of a decided one, another click on the same spot does nothing. The keyboard and other clicks aren't held back. The Board's Approvals follow the same rule.
+- **After an item is done with** (approved, sorted, deleted): in Approvals and Inbox the next one opens in its place. In Tasks and Relations the detail closes.
+- **Keyboard and focus:** ↑ ↓ Home End move between rows, Enter opens, Esc closes. Focus goes to the item's name when it opens, back to its row when it closes, and to the next row (or the page's h1) when the item is gone.
+- **Landmarks:** each pane is a named region ("Task list", then the item's name).
+
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
 - **Before the browser's own permission dialog**, an inline notice explains: "Allow notifications on this device to get reminders. You can turn them off anytime." Then **Allow** (primary) and **Not now** (ghost).
@@ -538,6 +560,7 @@ Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below 
 - **Inline error:** `danger` text with an `x-circle` icon below the field; the field border changes to `danger`. The message says how to fix it ("Enter an amount above ₹0").
 - **On submit with errors:** focus moves to an error summary at the top of the form ("2 fields need attention" with links to each field). For short forms (≤3 fields), focus moves to the first invalid field.
 - **Server errors:** shown as an inline notice at the top of the form. The user's input is never cleared.
+- **The same field changed on another device** (V2 Phase 1, 22 Dec 2026): saving an edit form stops, and a group "Choose which version to keep first." takes the focus at the top of the form, with an attention notice per field: the other version and **Keep mine** / **Use the other version**. Save works again once every field is chosen. When only other fields changed there, both changes are kept without asking.
 
 ### 9.4 Saving patterns
 | Pattern | Where | Feedback |
@@ -589,8 +612,8 @@ Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below 
 | Region / card | Region error state (§8.19); other regions keep working |
 | Page (cannot load at all) | Centred in the content area: message + Try again + "Go to Board" |
 | Not found | "This {item} doesn't exist or was deleted." + link back to the list |
-| Session expired | Redirect to sign-in with a banner explaining why; return to the same page afterwards |
-| Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible |
+| Session expired | Opening a page: sign-in with a banner explaining why, then back to the same page. While working: the page stays with everything typed, and a banner offers **Sign in again** in a new tab |
+| Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible. (Web and PWA. The Android app works offline: §17.2) |
 | AI unavailable | Page banner (once per session; it can be dismissed); AI regions show rule-based content with the label "Rule-based" |
 
 Error text never includes raw server messages, stack traces, money amounts, health values or file contents. The optional "Details" section shows only an error code and a time.
@@ -640,14 +663,15 @@ Owner decision 9 Dec 2026 (ADL #51): **PLOS always animates**, whatever the syst
 |---|---|---|---|
 | Navigation | Bottom tab bar + More sheet | 64 px icon sidebar | 240 px sidebar |
 | Page header | 48 px app bar, title cut off with "…" | 56 px top bar | 56 px top bar + palette trigger |
-| Board | Single column in PRD order | 2 columns (main + side) | 2 columns: main 2/3, side 1/3 |
+| Board | Single column in PRD order | 2 columns: main 3/5, side 2/5, 16 px apart; the One Thing card has no radar (V2 Phase 1, 22 Dec 2026) | 2 columns: main 2/3, side 1/3 |
 | Pillar grid | 1 column (compact cards) or a 2-column mini grid | 2 columns | 4 columns (2 rows of 4) |
 | Lists vs tables | List rows | Tables where defined | Tables where defined |
-| Item details | Bottom sheet (full height for editing) | Side panel | Side panel |
+| Item details | Bottom sheet (full height for editing) or the item's own page | Beside the list (§8.30) (V2 Phase 1, 22 Dec 2026) | Beside the list (§8.30) |
 | Create/edit | Full-height sheet | Dialog | Dialog |
 | Charts | Full width, 200 px tall, fewer labels | 240 px tall | 280 px tall |
 | Capture | Centre tab button → sheet | Top-bar button → popover | Top-bar button / `C` → popover |
-| Chat | Full screen; session list in a sheet | 2 panes | 2 panes (sessions 280 px + conversation) |
+| Chat | Full screen; session list in a sheet | 2 panes (sessions 280 px + conversation) (V2 Phase 1, 22 Dec 2026) | 2 panes (sessions 280 px + conversation) |
+| Journal | One column, recent days at the end | One column at reading width, recent days at the end | 2 panes (recent days 280 px + the day) (V2 Phase 1, 22 Dec 2026) |
 | Planning | Full-width timeline; unscheduled tasks in a sheet | Timeline + side list | Timeline (2/3) + side list (1/3) |
 
 Rules:
@@ -655,6 +679,7 @@ Rules:
 - **MUST:** respect safe-area insets (notches, gesture bar) for fixed bars and sheets.
 - **MUST:** no feature is desktop-only. Bulk actions on mobile use a "Select" mode.
 - Touch targets are at least 44 × 44 px on mobile, and at least 24 × 24 px with spacing on desktop (WCAG 2.5.8).
+- **Tablets are touch devices** (V2 Phase 1, 22 Dec 2026): when the main pointer is a finger (`pointer: coarse`), buttons, fields, chips, tabs, menu items, sidebar links and the day squares (§8.25) are 44 px at every width. The switch and the `AI` badge keep their size and get a 44 px tap area.
 
 ---
 
@@ -694,11 +719,11 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 |---|---|---|---|
 | 1 | Alerts | Alert card (§8.2), max 5 items + "Show all (N)" | Main |
 | 2 | One Thing | §8.7 | Main |
-| 3 | Today's progress | Rings (§8.10) for tasks done / today's tasks, day-plan blocks done / planned and habits done / due (with longest streak), 3 in a row at every width; overdue count (`attention` when > 0, links to Tasks); One Thing done or not; "Habits, last 7 days" strip: 7 columns, each a 64 px `line` track filled `accent` by done ÷ due, "done/due" and the weekday (today in bold), with an accessible "Tue: 1 of 2 done". Shown only when a habit was due that week | Main |
+| 3 (on phones after Today, 22 Dec 2026) | Today's progress | Rings (§8.10) for tasks done / today's tasks, day-plan blocks done / planned and habits done / due (with longest streak), 3 in a row at every width; overdue count (`attention` when > 0, links to Tasks); One Thing done or not; "Habits, last 7 days" strip: 7 columns, each a 64 px `line` track filled `accent` by done ÷ due, "done/due" and the weekday (today in bold), with an accessible "Tue: 1 of 2 done". Shown only when a habit was due that week | Main |
 | 4 | Do now (≤3) | Action items (§8.6) | Main |
 | 5 | Today (≤5) | "Now / Next" time-block line (from Planning) + action items + "All tasks" link | Main |
 | 6 | Your day | Day rail (§8.26): the whole day plan, current time marked | Side (top) |
-| 7 | Approvals | Count + top 3 compact approval rows + "Review all" | Side |
+| 7 | Approvals | Count + top 3 compact approval rows, decided in place, + "Review all" | Side |
 | 8 | Key dates (14 days) | List rows with countdown | Side |
 | 9 | 90-day Focus | Focus card with progress bar and why | Side |
 | 10 | Pillars | Pillar card grid (§8.8) | Full width |
@@ -706,7 +731,10 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 - **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
 - Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
-- On mobile the side column follows the main column, so Your day comes right after Today.
+- **On tablets (700–1023 px)** the side column sits beside the main column, as on desktop, in 3/5 and 2/5 (V2 Phase 1, 22 Dec 2026).
+- **On phones (<700 px)** Do now comes directly after One Thing, and Today's progress after Today: One Thing → Do now → Today → Today's progress → the side column, starting with Your day. Reading and focus order follow it. Tablet and desktop keep the order in the table (22 Dec 2026).
+- **Do now and Today items that aren't tasks** (a goal, a key date, a nudge) show their kind's icon and an "Open" button instead of the tick, because they can't be completed here. Snooze offers Tomorrow, Next week and Pick a date; "Not relevant" confirms with "Shown less for 14 days". Each Approvals row opens Approvals at that proposal (22 Dec 2026).
+- **Approvals are decided in place** (FR-APR-03) (V2 Phase 1, 22 Dec 2026). A row is a compact proposal (§3.5): dashed border, `AI` badge and type eyebrow, the title (a link to it on Approvals), its reason, then **Approve** (secondary, `sm`) and **Reject** (ghost, `sm`). Money, health and people proposals show **Review** (opens it on Approvals) instead of Approve. Deciding works as on Approvals: the row goes at once, a reject waits 10 s behind Undo, and an error shows in the card. The focus moves to the next row, else the one before, else "Review all". After the last one the card stays for this visit and says "Nothing else is waiting for you."
 - When the Board's `aiStatus` is `FALLBACK`, a neutral notice under the header says "AI is paused. Showing rule-based suggestions." (§3.5). Action items always show the stored reasons; AI wording replaces them when it arrives.
 
 ### 14.2 Pillar detail (`/pillars/[slug]`)
@@ -725,7 +753,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Header:** title + primary "New …" button.
 - **Below the header:** segmented view control (Tasks: Today / Week / Overdue / Inbox / All / Done) + filter chips (pillar, source) + sort.
 - **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
-- **Details:** side panel (desktop) / sheet (mobile).
+- **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
+- **Inbox item** (from 700 px): "Captured today" as the heading, the full text, then To task (primary), To project idea, Park, and Delete item below a divider.
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 - **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).
 - **Goal planner** (R2a, FR-GOL-04): the row menu of an open goal has **Plan this goal**. While it runs, a neutral Notice with a spinner says "Planning '<goal>'…"; then a success Notice says how many suggestions are waiting, with a **Review in Approvals** link (or "Nothing new to suggest"). When the AI is paused it adds "AI is paused, so this is a simple starter plan."
@@ -741,6 +770,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **History:** side panel / sheet listing revisions (author, time, reason) with "Restore this version".
 ### 14.4 Journal (`/journal`)
 - **Reading width (720 px).**
+- **From 1024 px** the recent days are a 280 px list beside the day (§8.30), with the open day marked; below that they follow the day. The day is in the URL (`?item=YYYY-MM-DD`; none = the day the page was opened on, so midnight never changes the day being written) (V2 Phase 1, 22 Dec 2026).
 - **Order:** day navigator (§8.25) → Daily entry card (One Thing + done, What I did, What pulled me off track, Mood, Energy; autosave) → Journal card (rich text, autosave) → recent days list.
 
 ### 14.4a Planning (`/planning`)
@@ -794,6 +824,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Top:** Upcoming key dates (next 30 days).
 - **Body:** People list (name, relationship, last contact, "Due to reach out" chip) with "Log contact" as an inline action.
 - **Person detail:** key dates, notes, contact history.
+- **From 700 px** a person opens beside the list (§8.30): the row keeps the name, relationship, last contact and chip; Log contact, Edit, Archive and Delete person are in the detail. `/relations/<id>` stays a page of its own, for phones and links (V2 Phase 1, 22 Dec 2026).
 
 ### 14.9 Learning (`/learning`)
 Segmented: Active / Certifications / Completed. Certification rows show exam date and voucher expiry, and the countdown turns `attention` per the PRD thresholds.
@@ -810,19 +841,21 @@ Segmented: Active / Certifications / Completed. Certification rows show exam dat
 
 ### 14.11 Approvals (`/approvals`)
 Filter chips by type (task, goal, memory, money, health, people) → approval cards (§8.22) sorted by expiry (soonest first) → bulk select bar when items are selected.
+- **From 700 px** (§8.30; V2 Phase 1, 22 Dec 2026): the list has one row per proposal (title, type, expiry; a checkbox while selecting). The detail is headed "Proposal 2 of 5" and shows the approval card, then "What it sets": the date, priority, pillar, days, time, notes and so on that the proposal would save. After a decision the next proposal opens.
 
 ### 14.12 Chat (`/chat`)
 - **Mockup layout (9 Dec 2026, ADL #51):** a "Conversations" column (New chat, the list, Archived chats) separated by a hairline. No chat open: a hero card "Ask PLOS anything." with the radar and New chat. A chat: title with "Your assistant in PLOS" under it; your messages in `accent-soft` bubbles labelled "You"; replies start with the PLOS mark and "PLOS · <persona>"; an empty chat shows "What's on your mind?". The composer is a card with the message on top, the persona select and Send below, and "Double-check important details." under it.
-Two panes on desktop (sessions list + conversation). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On smaller screens a "Chats" button opens the sessions in a sheet. The open chat is kept in the URL (`/chat?s=<id>`).
+Two panes from 700 px (sessions list 280 px + conversation, §8.30; V2 Phase 1, 22 Dec 2026). The conversation is at reading width, centred. The composer is fixed at the bottom. Personas are shown as a select in the composer, not as avatars or characters. On a phone a "Chats" button opens the sessions in a sheet. An unsent message stays with its chat while you look at another one or another page (until a reload), and one that couldn't be sent comes back there; a toast says so when that chat isn't open. The open chat is kept in the URL (`/chat?s=<id>`).
 
 ### 14.13 Settings (`/settings`)
-- **Mockup layout (9 Dec 2026, ADL #51):** eyebrow "WORKSPACE PREFERENCES". Left column: Personal setup (About me, Profile & routine, Pillars), AI & memory (Memory, AI model, AI usage), Workspace (Connections, Imports & mappings, System health, Success metrics), as Settings groups (§8.28). Right column: Account (signed-in email, Sign out, Data & account) and Preferences (Notifications, Single-key shortcuts). Sub-pages use the settings detail template (§7.4a); Memory has a supporting column ("You're in control", related About me).
-- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · AI model · AI usage · System health · Success metrics · Imports & mappings · Data · Account.
+- **Mockup layout (9 Dec 2026, ADL #51):** eyebrow "WORKSPACE PREFERENCES". Left column: Personal setup (About me, Profile & routine, Pillars, Memory), Workspace (Connections, Imports & mappings, System), as Settings groups (§8.28) (V2 Phase 1, 22 Dec 2026). Right column: Account (signed-in email, Sign out, Data & account) and Preferences (Notifications, Single-key shortcuts). Sub-pages use the settings detail template (§7.4a); Memory has a supporting column ("You're in control", related About me).
+- Sections listed on the left (desktop) / as a list that opens sub-pages (mobile): Profile & routine (incl. day templates) · Pillars · Notifications (incl. push devices, §8.27) · Connections · Memory · System · Imports & mappings · Data · Account.
 - Forms at reading width (720 px).
 - **Connections:**
   - List of personal access tokens: name, scopes as chips, allowed origin, last used, Revoke (destructive ghost).
   - "Create token": a dialog (name, scope, allowed origin). The token is shown **once**, with Copy and a notice that it won't be shown again.
   - Planner sync status: last sync time + result chip.
+- **System** (`/settings/system`) (V2 Phase 1, 22 Dec 2026): one page with page-level tabs (§7.6), each with its own URL: **System health** (the default) · **Success metrics** (`?tab=metrics`) · **AI usage** (`?tab=usage`) · **AI model** (`?tab=model`). The addresses of the four pages it replaced (`/settings/diagnostics`, `/metrics`, `/ai-usage`, `/ai`) open their tab.
 - **AI usage:** read-only table of usage by feature and month (no budget controls).
 - **System health** (F10): one Card "Checks" with a row per check (label, what was last seen, and a Status chip: OK = success, Needs attention = attention, Off = neutral). Rows that need attention or are off add a one-line fix hint and, where the fix is in the app, a link to it. Off means "not set up yet", never an error. Below it: job failures in the last 7 days and this month's AI usage with a link to AI usage.
 - **Success metrics** (PRD §16, IMPLEMENTATION-PLAN 14.8): a line with the current week of 8 and the date range (or "final results" once the 8 weeks are over), then one Card per area (Adoption, Reflection, AI value, Coverage, Finance, Business, Health, Relationships, Planning, Measured outside the app). Each row: the metric, its target, the current figure in words, a "By week" strip for weekly metrics, and a Status chip (On target = success, Below target = attention, Not enough data and Outside the app = neutral). A row below target links to the page where it can be fixed, where there is one.
@@ -851,3 +884,101 @@ Two panes on desktop (sessions list + conversation). The conversation is at read
 - New UI needs are solved with existing tokens and components first. A new component or token needs: a rule for when to use it, both themes, all states, and accessibility notes. Add it to this file in the same change.
 - **Not allowed:** colours, sizes, spacing, radii, shadows or durations written directly into a component instead of using a token.
 - Each release is checked against §13 (accessibility) and §10 (states) for every new or changed screen.
+- The Android app (§17) follows the same rules. A token or component is never added for one client only: it's defined here once and built on both.
+
+---
+
+## 17. Android app (R3, PRD §7.22)
+
+The Android app uses this design system unchanged: the same tokens, components, text, states and page layouts (the Mobile column of §12 and the mobile notes in §14; from 700 dp, the tablet layouts in §17.1). This section lists only what differs on a native screen.
+
+### 17.1 Same system, native parts
+| Topic | Rule |
+|---|---|
+| Tokens | Generated from the web app's token file, never retyped. Dark by default (DD1); light when the owner's theme is LIGHT |
+| Typeface | Roboto, the Android system font (§4.1). Tabular figures where numbers are compared |
+| Components | Native versions of §8 with the same names, variants and states. Dialogs, sheets and menus use the platform's modal behaviour, so focus stays inside them and returns to the opener |
+| Navigation | §7.3 as written: bottom tabs **Board · Today · Capture · Chat · More**; More lists the §7.1 groups |
+| Android Back | Closes the top layer first (menu, sheet, dialog), then goes back one screen. From the Board it leaves the app |
+| Search | The app bar's search button opens a full-screen search with the palette's "Go to", "Create" and results (§7.4). Keyboard shortcuts (§7.5) don't apply |
+| Tooltips | Long-press on an icon-only button shows its name |
+| Refresh | Pull down on any screen except Chat; offline it says so |
+| Keyboard | Sheets and screens make room for it: the focused field and the main button stay visible |
+| Large screens | From 700 dp (V2 Phase 1, 22 Dec 2026): Tasks and Approvals show the list and the open item side by side, and the Board has two columns. Other pages stay at most 720 dp wide, and sheets 560 dp, centred. The bottom tabs stay. Turning the tablet or resizing the window keeps typed text and the open item |
+| Touch targets | At least 48 × 48 dp |
+| Motion | §11.2 |
+| Charts | §8.11, including the text summary and "Show as table" |
+
+### 17.2 Saved data and sync
+The app always shows what it has. It never blocks a screen because the phone is offline.
+
+| Situation | Pattern |
+|---|---|
+| Saved data on screen, refreshing | Content stays; a small spinner next to the region title (§10.1) |
+| Offline | Page banner: "You're offline. Showing what was saved {time}." Changes that work offline stay enabled |
+| Online-only action while offline | Disabled, with "Needs a connection" as its hint. Never hidden |
+| A screen never opened online | Empty state: "Connect once to load {items}." |
+| Changes waiting to be sent | A chip in the app bar: sync icon + count ("3 waiting"). It opens **Sync** |
+| A row with a waiting change | A small `ink-muted` clock icon after the title; accessible name "Waiting to sync" |
+| A change the server refused | Page banner: "{n} changes need your attention." + **Review**, which opens **Sync issues** |
+| Everything sent | The chip disappears. No toast |
+| A waiting change whose item was deleted elsewhere | The change is dropped; toast: "Not sent: "{label}" was deleted elsewhere." |
+
+- **Sync** (Settings → This phone → Sync): last synced time, number of changes waiting, **Sync now** (primary), and a link to Sync issues.
+- **Sync issues:** a list. Each row says what the change was ("Journal for 6 Dec", "Task: Renew passport") and why it wasn't accepted ("This changed on another device", "This item was deleted", or the field error). Actions: **Keep mine**, **Keep the server's** (ghost), **Discard** (destructive ghost, with a confirmation dialog because it can't be undone). An edit that clashes only in some fields is saved except for those; the row asks about them alone. Empty state: "Nothing needs your attention."
+- **Page banner priority on Android:** Offline > Session > Sync issues > AI paused > Update available > Stale data. "Update required" (§17.5) is a full screen, not a banner.
+- **Signing out with changes waiting:** a confirmation dialog: "{n} changes haven't been sent yet. Signing out will discard them." **Stay signed in** (primary) and **Sign out anyway** (destructive ghost).
+
+### 17.3 Journal
+- The journal document is shown as written on the web: headings, lists, bold, quotes.
+- The phone edits paragraphs, headings, bullet and numbered lists, and bold.
+- A block the phone can't edit (anything else the web editor produced) is shown read-only with a hairline on its left, and is saved back untouched. Formatting made on the web is never lost by opening the entry on the phone.
+
+### 17.4 Notification permission
+§8.27, with Android's wording:
+- Asked only after a notification type is turned on. First the inline notice ("Allow notifications on this phone to get reminders. You can turn them off anytime."), then Android's own dialog.
+- Denied: "Notifications are blocked on this phone. Reminders will go to your email." + **Open Android settings**.
+- The device list shows the phone as "Android app · {model}" with the same status chip, "Send test" and "Remove".
+
+### 17.5 Updates
+| Where | Pattern |
+|---|---|
+| Board | Inline notice (`accent-soft`) above the first section: "Version {name} is available." **Update** (primary, small) and **Later** (ghost). Later hides it until a newer version exists |
+| Settings → This phone → About | Rows: "Version {name} (build {code})"; "Check for updates" (button, with a spinner while checking); the result ("You're up to date", "Version {name} is available" + **Update**, or "Couldn't check for updates"); "What's new" as plain text |
+| Downloading | The button becomes a progress bar (§8.10) with the percentage and **Cancel**. A failed download shows an inline error and **Try again** |
+| Ready to install | Android's own "Update this app?" dialog follows. The first time, an inline notice explains the one-off Android setting: "Allow PLOS to install updates." + **Open Android settings** |
+| Checksum mismatch | Inline error: "The download didn't match the published file, so it was removed. Try again." |
+| Can't install in the app | "Open download page" (ghost) opens the release in the browser |
+| Update required | Full screen, no tab bar: "Update PLOS to keep syncing." One sentence: "Your saved data is still here, and your changes will be sent after the update." **Update** (primary) and **View saved data** (ghost) |
+
+No celebration after an update. The next launch shows nothing special.
+
+### 17.6 App lock
+- Settings → This phone → App lock: a switch, off by default. Turning it on asks for the fingerprint or face once.
+- Locked: the PLOS mark, "Unlock PLOS", and **Unlock** (primary). No data is visible behind it, and the app switcher shows the lock screen.
+- It locks when the app opens and after 5 minutes in the background.
+- If the phone has no fingerprint or face set up, the switch is disabled with "Set up a screen lock in Android settings first".
+- Turning it off asks for the fingerprint, face or PIN once. If the phone's screen lock was removed while app lock is on, the lock screen says so and offers **Sign out**, so the owner is never locked out.
+
+### 17.7 Share into PLOS
+- Sharing text or a link to PLOS opens the Capture sheet (§14.3) filled in, with **Save to Inbox** (primary). It works offline.
+- Sharing a `.csv` file opens the import wizard at its preview step (§9.5). Offline: "Importing needs a connection. Share the file again when you're online."
+
+### 17.8 Home-screen widget
+- One size (4 × 2 cells). `surface` background, `radius-lg`.
+- Line 1: eyebrow "ONE THING" and its title (2 lines at most), or "Plan your day" when none is set.
+- Line 2: "{start}–{end} · {block}", then "Then {time} · {block}", then "Updated {day}, {time}", in `ink-muted`. It never says "now": Android redraws it only when the app or its background task runs.
+- Tapping anywhere opens the Board. No buttons in the first version.
+- It shows what was last synced; no money amounts, health values or names (FR-NOT-03 applies to anything visible outside the app).
+- **Titles hidden** ("Open PLOS to see your plan") while app lock is on, unless the owner turns on "Show titles on the home-screen widget" (Settings → This phone; owner decision 22 Dec 2026).
+- When the session ends, also remotely, it shows only "Open PLOS to sign in".
+
+### 17.9 Settings on the phone
+Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§17.6), About (§17.5). "Single-key shortcuts" isn't shown.
+
+### 17.10 Accessibility on Android
+- Every control has a TalkBack name, role and state; values are part of the name ("Health score 7 out of 10, up 1").
+- Text follows Android's font size setting up to 200% without clipping; rows grow taller rather than cutting text off.
+- Swipe actions on rows (§11.1) always have a button or menu equivalent.
+- Toasts, sync status changes and "Draft ready" are announced politely.
+- Checked by hand with TalkBack for J1, J2, J4, J5 and J7 before a release (§13).

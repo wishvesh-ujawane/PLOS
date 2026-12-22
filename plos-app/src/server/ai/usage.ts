@@ -5,14 +5,19 @@ import { prisma } from "@/lib/db";
 
 /**
  * AI usage by feature for a month (API §7.2, ARCHITECTURE §14): calls,
- * tokens and the cost estimate in USD as a string (read-only, no budgets).
+ * tokens and the cost in USD as a string (read-only, no budgets). Portkey's
+ * answers carry no cost, so it's usually not measured: `costMeasured` tells a
+ * real zero from an unknown one.
  */
 export interface UsageRow {
   feature: string;
   calls: number;
   tokensIn: number;
   tokensOut: number;
+  /** Adds up only the calls whose cost was reported; "0" when none was. */
   costEstimate: string;
+  /** False when no call in the period has a known cost. */
+  costMeasured: boolean;
 }
 
 /** `YYYY-MM` of the current IST month. */
@@ -27,7 +32,7 @@ export async function usageByFeature(userId: string, month: string): Promise<Usa
   const groups = await prisma.aiUsage.groupBy({
     by: ["feature"],
     where: { userId, createdAt: monthRange(month) },
-    _count: { _all: true },
+    _count: { _all: true, costEstimate: true },
     _sum: { tokensIn: true, tokensOut: true, costEstimate: true },
     orderBy: { feature: "asc" },
   });
@@ -37,6 +42,7 @@ export async function usageByFeature(userId: string, month: string): Promise<Usa
     tokensIn: g._sum.tokensIn ?? 0,
     tokensOut: g._sum.tokensOut ?? 0,
     costEstimate: (g._sum.costEstimate ?? 0).toString(),
+    costMeasured: g._count.costEstimate > 0,
   }));
 }
 
@@ -47,6 +53,7 @@ export function totalUsage(rows: UsageRow[]): Omit<UsageRow, "feature"> {
     tokensIn: rows.reduce((n, r) => n + r.tokensIn, 0),
     tokensOut: rows.reduce((n, r) => n + r.tokensOut, 0),
     costEstimate: cost.toFixed(4),
+    costMeasured: rows.some((r) => r.costMeasured),
   };
 }
 

@@ -25,16 +25,21 @@ test.describe("Inbox", () => {
     await expect(fresh.getByText("Learn the ukulele")).toBeVisible();
     await expect(fresh.getByText("Renew passport")).toBeVisible();
 
-    await page.getByRole("button", { name: "More for 'Learn the ukulele'" }).click();
-    await page.getByRole("menuitem", { name: "Park" }).click();
+    // The item opens beside the list, where it is sorted (DESIGN §8.30).
+    await fresh.getByRole("button", { name: /Learn the ukulele/ }).click();
+    const item = page.getByRole("region", { name: "Captured today" });
+    await item.getByRole("button", { name: "Park", exact: true }).click();
     await expect(fresh.getByText("Learn the ukulele")).toBeHidden();
+    // The next one takes its place.
+    await expect(item.getByText("Renew passport")).toBeVisible();
     await page.getByRole("radio", { name: "Parked" }).check({ force: true });
     await expect(page.getByRole("list", { name: "Parked items" })).toContainText(
       "Learn the ukulele",
     );
     await page.getByRole("radio", { name: "New" }).check({ force: true });
 
-    await fresh.getByRole("button", { name: "To task" }).click();
+    await fresh.getByRole("button", { name: /Renew passport/ }).click();
+    await item.getByRole("button", { name: "To task" }).click();
     await expect(page.getByText("Turned into a task")).toBeVisible();
     await expect(page.getByText("Inbox zero.")).toBeVisible();
 

@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { ClashNotices, wordsFor } from "@/components/ui/clash-notice";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
-import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import {
   WEEKDAY_SHORT,
@@ -16,7 +17,7 @@ import {
   type RitualType,
   type WorkMode,
 } from "@/lib/habits";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { apiFetch } from "@/lib/query";
 import { useRefreshHabits, type Habit } from "./use-habits";
 
 interface HabitForm {
@@ -29,6 +30,12 @@ interface HabitForm {
   /** "HH:MM" or "" for no time. */
   time: string;
 }
+
+const RITUAL_WORDS: Record<RitualType | "", string> = {
+  "": "Not a ritual",
+  MORNING: "Morning ritual",
+  EVENING: "Evening ritual",
+};
 
 const toClock = (min: number) =>
   `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
@@ -45,6 +52,18 @@ function formFrom(h?: Habit | null): HabitForm {
   };
 }
 
+function bodyFrom(form: HabitForm) {
+  return {
+    title: form.title,
+    description: form.description,
+    pillarId: form.pillarId || null,
+    ritualType: form.ritualType || null,
+    workModes: form.workModes,
+    daysOfWeek: form.daysOfWeek,
+    timeMin: form.time ? Number(form.time.slice(0, 2)) * 60 + Number(form.time.slice(3, 5)) : null,
+  };
+}
+
 /** Create or edit a habit (API §7.6, FR-HAB-02). No days and no work modes = every day. */
 export function HabitFormDialog({
   open,
@@ -57,62 +76,45 @@ export function HabitFormDialog({
 }) {
   const refresh = useRefreshHabits();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(habit));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, habit, formFrom);
+  const { form, patch, dirty } = edit;
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const body = {
-      title: form.title,
-      description: form.description,
-      pillarId: form.pillarId || null,
-      ritualType: form.ritualType || null,
-      workModes: form.workModes,
-      daysOfWeek: form.daysOfWeek,
-      timeMin: form.time
-        ? Number(form.time.slice(0, 2)) * 60 + Number(form.time.slice(3, 5))
-        : null,
-    };
-    try {
-      if (habit) await apiFetch(`/api/habits/${habit.id}`, { method: "PATCH", body });
-      else await apiFetch("/api/habits", { method: "POST", body, idempotencyKey: key });
-      await refresh();
-      notify(habit ? "Saved" : `Added '${form.title.trim()}'`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: "Couldn't save. Check your connection and try again." },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    const name = form.title.trim();
+    void save(
+      (limit, keyFor) =>
+        habit
+          ? edit.save({
+              url: `/api/habits/${habit.id}`,
+              toBody: bodyFrom,
+              load: () => loadFromList<Habit>("/api/habits?includeArchived=true", habit.id),
+              limit,
+            })
+          : apiFetch("/api/habits", {
+              method: "POST",
+              body: bodyFrom(form),
+              idempotencyKey: keyFor(bodyFrom(form)),
+              signal: limit,
+            }),
+      { name, message: habit ? "Saved" : `Added '${name}'` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={habit ? "Edit habit" : "New habit"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(habit))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {habit ? "Save" : "Add habit"}
           </Button>
         </>
@@ -123,10 +125,28 @@ export function HabitFormDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<HabitForm>({
+            title: "Title",
+            description: "Description",
+            pillarId: ["Pillar", (id) => (id ? pillars.data?.find((p) => p.id === id)?.name : "")],
+            ritualType: ["Ritual", (type) => RITUAL_WORDS[type]],
+            workModes: [
+              "Work modes",
+              (modes) => modes.map((m) => WORK_MODE_LABELS[m]).join(", ") || "Every day",
+            ],
+            daysOfWeek: [
+              "Days of the week",
+              (days) => days.map((d) => WEEKDAY_SHORT[d - 1]).join(", ") || "Every day",
+            ],
+            time: "Time of day",
+          })}
+        />
         <Field label="Title" error={fields.title}>
           {(p) => (
             <Input
@@ -155,9 +175,11 @@ export function HabitFormDialog({
                 value={form.ritualType}
                 onChange={(e) => patch({ ritualType: e.target.value as RitualType | "" })}
               >
-                <option value="">Not a ritual</option>
-                <option value="MORNING">Morning ritual</option>
-                <option value="EVENING">Evening ritual</option>
+                {(["", "MORNING", "EVENING"] as const).map((type) => (
+                  <option key={type} value={type}>
+                    {RITUAL_WORDS[type]}
+                  </option>
+                ))}
               </Select>
             )}
           </Field>

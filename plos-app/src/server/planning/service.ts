@@ -21,7 +21,7 @@ import type {
   TemplateBlockCreateInput,
   TemplateBlockUpdateInput,
 } from "@/lib/validations/planning";
-import { completeTask, todayTasks, uncompleteTask, type TaskDto } from "@/server/tasks/service";
+import { completeTaskIn, todayTasks, uncompleteTaskIn, type TaskDto } from "@/server/tasks/service";
 import { STARTER_TEMPLATES, blocksFromTemplate } from "./rules";
 
 /**
@@ -478,23 +478,22 @@ async function setBlockDone(
   rest: Omit<BlockUpdateInput, "done" | "locked" | "movable">,
   flags: { locked?: boolean; movable?: boolean },
 ): Promise<BlockDto> {
+  const now = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.timeBlock.update({
       where: { id: current.id },
       data: {
         ...rest,
         ...lockFlags(flags.locked, flags.movable, current),
-        doneAt: done ? (current.doneAt ?? new Date()) : null,
+        doneAt: done ? (current.doneAt ?? now) : null,
       },
     });
     await markEdited(tx, userId, current.date);
+    // Finishing either the block or its task finishes both, or neither (FR-PLN-05).
+    const taskId = rest.taskId !== undefined ? rest.taskId : current.taskId;
+    if (taskId && done) await completeTaskIn(tx, userId, taskId, now);
+    else if (taskId) await uncompleteTaskIn(tx, userId, taskId);
   });
-  // Finishing either the block or its task finishes both (FR-PLN-05).
-  const taskId = rest.taskId !== undefined ? rest.taskId : current.taskId;
-  if (taskId) {
-    if (done) await completeTask(userId, taskId);
-    else await uncompleteTask(userId, taskId);
-  }
   return blockDto(userId, current.id);
 }
 

@@ -5,7 +5,7 @@
 | **Document** | Product Requirements Document, the source of truth for coding agents |
 | **Product** | PLOS v2: a rebuild of `C:\PLOS` that puts the Life Board front and centre |
 | **Owner** | Wishvesh Ujawane |
-| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). No open items |
+| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). D15 (Android app, §7.22) added by the owner on 17 Dec 2026. No open items |
 | **Labels** | **[A#]** = assumption · **[D#]** = decision needing approval · MUST / SHOULD = priority |
 | **Precedence** | PRD (scope) → `docs/AGENT-ARCHITECT.md` ADLs (architecture) → module agent files. If code and this PRD disagree, the PRD wins until it is changed. |
 
@@ -157,7 +157,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.1 Life Board (home, `/board`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days | MUST |
+| FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days. On phones (<700 px), Do now comes directly after One Thing and Today's progress comes after Today (22 Dec 2026). The approvals shown are decided in place (FR-APR-03) (V2 Phase 1, 22 Dec 2026) | MUST |
 | FR-BRD-02 | Pillar card shows: name, icon, latest score (1–10) with change since last week, one headline signal (e.g. "3 overdue", "Budget 92% used", "No workout in 5 days"), and the "Next" step. Tap opens the pillar page | MUST |
 | FR-BRD-03 | **One Thing:** the single must-do for today; editable; tick when done. If it's empty, the AI suggests one from the top Do-now item | MUST |
 | FR-BRD-04 | **Do now / Today** items come from the ranking engine (§8.3). Each shows title, pillar, reason, rough effort, and the actions Done / Snooze (choose a date) / Not relevant | MUST |
@@ -236,13 +236,13 @@ PLOS **does not replace** Finance Clarity or the Master Planner. It imports from
 | FR-FIN-01e | **Savings corrections:**<ul><li>Never counted as income, spending or goal contributions. Savings balances in PLOS come from Master Planner snapshots, so these rows don't change balances either.</li><li>The Finance Overview shows a "Savings corrections" line per month with totals by type.</li><li>Any `spent` correction raises the alert "Savings spent or lost without a record: review and log what it was for in Finance Clarity". It is a real money leak that can't be tied to a category or budget.</li></ul> | MUST |
 | FR-FIN-02 | The preview shows: detected format version, total rows, new rows, duplicate rows (skipped), invalid rows (with row number and reason), rows classified automatically (per rule, FR-FIN-01b), income/spend/transfer/debt-payment totals, categories not yet mapped. Confirm is disabled until every category is mapped and there are no invalid rows | MUST |
 | FR-FIN-03 | **Category mapping** (saved per user, edited inside the preview): each source category maps to a PLOS category **and** a default class: `SPEND`, `INCOME`, `SAVING_TRANSFER`, `DEBT_PAYMENT`, `RECONCILIATION`. The category's class applies only to rows not already classified by FR-FIN-01b. For **v1 files only**, note rules (e.g. a note containing "credit card … paid" → `DEBT_PAYMENT`) take priority over the category mapping, because v1 has no `Payment method` column | MUST |
-| FR-FIN-04 | `SAVING_TRANSFER` and card-bill payments are left out of spending totals. `RECONCILIATION` rows are stored but left out of all analytics | MUST |
-| FR-FIN-05 | Duplicate detection: a fingerprint of date + type + amount + category + note + payment method + which occurrence it is among identical rows in the file. Identical rows can't be told apart, so the order they appear in doesn't matter. Re-importing the same file creates 0 new rows; a later export that overlaps an earlier one imports only the new rows | MUST |
+| FR-FIN-04 | `SAVING_TRANSFER` and card-bill payments are left out of spending totals. `RECONCILIATION` rows are stored but left out of all analytics. **Refunds** (owner decision 22 Dec 2026): an income row in a `SPEND` category is subtracted from that category's spending, and an expense row in an `INCOME` category is subtracted from income. The same net rule applies to every finance total: overview, budgets, spending by category, business profit and loss, goal funding and the weekly review | MUST |
+| FR-FIN-05 | Duplicate detection: a fingerprint of date + type + amount + category + note + payment method + which occurrence it is among identical rows in the file. Identical rows can't be told apart, so the order they appear in doesn't matter. Re-importing the same file creates 0 new rows; a later export that overlaps an earlier one imports only the new rows. A new row that only looks already imported (same date, amount, type and note, e.g. after a category was renamed or deleted in Finance Clarity) is listed in the preview and skipped unless you choose to include it. An applied import can be undone, which deletes its transactions | MUST |
 | FR-FIN-06 | **Master Planner data:** creates a dated snapshot of assets, liabilities, holdings (current value, amount invested, monthly SIP), planned cash-flow lines (income/expense), planner goals, return assumptions. Two ways in: direct sync (FR-FIN-06a, main route) and JSON backup upload (fallback, same validation) | MUST |
 | FR-FIN-06a | **Direct planner sync [A5]:**<ul><li>PLOS provides an ingest endpoint that accepts the planner's backup JSON. Access uses a personal access token with scope `import:planner` (§11).</li><li>The Master Planner (separate repo `master-financial-planner`) gets a "Sync to PLOS" action in *Privacy & backup*. It is opt-in, and the owner pastes the PLOS URL + token once.</li><li>PLOS:<ul><li>accepts requests only from the configured planner origin (`https://finance.wishveshujawane.in`);</li><li>validates the payload against the same schema as file upload;</li><li>ignores repeat syncs of identical content (same content hash = no new snapshot);</li><li>returns a result the planner shows to the user ("Synced. Snapshot saved." / an error with a code).</li></ul></li><li>The planner shows the last sync time.</li></ul> | MUST |
 | FR-FIN-07 | **Net worth:** shown from the latest snapshot, with a trend line across snapshots; liquid vs illiquid split | MUST |
 | FR-FIN-08 | **Budget vs actual:** each planned cash-flow line maps to one or more PLOS categories; the monthly view shows planned, actual and the difference | MUST |
-| FR-FIN-09 | **Goal funding:** each planner goal shows target, saved so far, monthly amount needed vs actual contributions (from `SAVING_TRANSFER` rows mapped to that goal) | MUST |
+| FR-FIN-09 | **Goal funding:** each planner goal shows target, saved so far, monthly amount needed vs actual contributions (from `SAVING_TRANSFER` rows mapped to that goal, less withdrawals; owner decision 22 Dec 2026) | MUST |
 | FR-FIN-10 | **Loan view:** outstanding amount (from the planner), EMI, months left at the current pace; a simple prepayment what-if (one-off amount → new end date and interest saved). The planner stores only the outstanding amount, so **EMI and interest rate are entered once per loan in PLOS** (`liability_terms`, DATABASE §7.7) | SHOULD |
 | FR-FIN-11 | **Data-quality alerts:** a month with no salary, a spike in unattributed categories, an import older than 7 days, a planner snapshot older than 30 days | MUST |
 | FR-FIN-12 | **No manual transaction entry in PLOS [D4].** Spending is entered only in Finance Clarity. The chat's `log_expense` / `log_income` actions are removed. Direct sync from Finance Clarity to PLOS is **later work** (FR-FIN-14) | MUST |
@@ -350,16 +350,17 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 ### 7.15 Chat (`/chat`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-CHT-01 | Keep sessions, history, pinning and personas (coach, mentor, tactician; builder per **[D7]**), plus domain-expert personas: PLOS manager, Business coach, Fitness coach and Finance coach (owner decision 9 Dec 2026). A domain coach always works with its pillar's data; the wellness and no-product-advice rules apply to all personas | MUST |
+| FR-CHT-01 | Keep sessions, history, pinning and personas (coach, mentor, tactician; builder per **[D7]**), plus domain-expert personas: PLOS manager, Business coach, Fitness coach and Finance coach (owner decision 9 Dec 2026), Career coach (Career, Learning) and Family assistant (Relationships, Home; it never contacts anyone and keeps other people's details minimal). **New chats start with PLOS manager, the chief of staff** (owner decision 22 Dec 2026). A domain persona always works with its pillars' data; the wellness and no-product-advice rules apply to all personas | MUST |
 | FR-CHT-02 | The assistant uses: your profile memories, memories relevant to the question, today's Board state, and pillar summaries (§8.1) | MUST |
 | FR-CHT-03 | Actions from chat follow the risk tiers (§8.4); "Saved X" / "Needs approval" chips appear on the message | MUST |
-| FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server | MUST |
+| FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server. Answers link to the PLOS page they come from and tell recorded facts from the AI's own inference. It can search the journal only while "Let AI learn from journal" is on | MUST |
 
 ### 7.16 Approvals (Board panel + `/approvals`)
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-APR-01 | Every Tier-2 AI action (§8.4) and every pending memory appears here: what it is, why it was proposed, where it came from, and Approve / Edit and approve / Reject | MUST |
 | FR-APR-02 | Pending items expire after 7 days if not handled; the expiry is recorded | MUST |
+| FR-APR-03 | **Decide on the Board:** each of the Board's top 3 approvals has Approve and Reject, with the same Undo as the Approvals page. Proposals about money, health or people have Review instead of Approve: they open in full on the Approvals page first (V2 Phase 1, 22 Dec 2026) | MUST |
 
 ### 7.17 Memory (`/settings/memory`)
 | ID | Requirement | Pri |
@@ -372,10 +373,10 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-NOT-01 | Scheduled items: morning brief (default 6:30 AM), evening check-in (default 9 PM), weekly review (Sunday 6 PM), medicine reminders, checkup and key-date reminders, and approvals waiting more than 24 hours | MUST |
-| FR-NOT-02 | Channels: in-app + email + **Web Push** (installed PWA and desktop browsers) **[D8]**. Each type can be turned on or off per channel, and each has a time setting | MUST |
+| FR-NOT-02 | Channels: in-app + email + **Web Push** (installed PWA and desktop browsers) **[D8]**. Each type can be turned on or off per channel, and each has a time setting. The Android app is another push device: it follows the same on/off and time settings (FR-MOB-08) | MUST |
 | FR-NOT-05 | The browser's notification permission is requested only after you turn on a push notification type in Settings or onboarding, never when the page loads. If permission is denied or push fails, the notification falls back to email. You can see the push status for each device in Settings | MUST |
 | FR-NOT-03 | Notification text never includes money amounts, health values, or other people's private details; it links into the app instead | MUST |
-| FR-NOT-04 | Quiet hours (default 10:30 PM – 6:30 AM); nothing except medicine reminders is sent during them | MUST |
+| FR-NOT-04 | Quiet hours (default 10:30 PM – 6:30 AM); nothing except medicine reminders is sent during them. A reminder set for a time inside them is sent when they end | MUST |
 
 ### 7.19 Onboarding and data portability
 | ID | Requirement | Pri |
@@ -385,7 +386,8 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-ONB-03 | **Profile import:** the AI turns the markdown into proposed memories, people, key dates and goals, all shown in Approvals for you to confirm. Routine times it finds pre-fill the wizard's Routine step, which you save yourself (changing settings is never an AI action, §8.4; owner decision 10 Dec 2026) | MUST |
 | FR-DAT-01 | Export all of your data as one JSON file at any time; also import a full PLOS export (restore) | MUST |
 | FR-DAT-02 | Delete account: removes all of your data after a typed confirmation | MUST |
-| FR-OPS-01 | **System health** (Settings, added 9 Dec 2026, owner request F10): one row per part of PLOS (Finance Clarity import, Master Planner sync, scheduled jobs, backup, AI, email, approvals and memories waiting), each OK, needs attention or off, with a hint on how to fix it. A feature that isn't set up shows "Off", not an error | SHOULD |
+| FR-OPS-01 | **System health** (Settings → System, added 9 Dec 2026, owner request F10): one row per part of PLOS (Finance Clarity import, Master Planner sync, scheduled jobs, backup, AI, email, approvals and memories waiting), each OK, needs attention or off, with a hint on how to fix it. A feature that isn't set up shows "Off", not an error | SHOULD |
+| FR-OPS-02 | **Backup reminder** (owner decision 22 Dec 2026): when the last database backup is more than 7 days old, PLOS adds one task "Take a PLOS backup" due today, with the steps. It's ticked when the backup is recorded; there is never more than one open | MUST |
 
 ### 7.20 Planning: time-blocked day (`/planning`) [D6]
 v1 Planning doesn't work. It is refactored, tested thoroughly and rebuilt in the MVP. Existing concepts are kept; the behaviour below is the contract.
@@ -418,6 +420,28 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 | FR-PRF-05 | **Your edits win:** each section has "My notes" that only you write; you can also edit the summary. The AI treats your notes and edits as true and never removes them | MUST |
 | FR-PRF-06 | **Life events:** add dated events (for example "Our second child was born", "Bought a home", "Changed jobs") with a kind and pillar. They appear in the profile at once, trigger an AI refresh of the affected sections, and the AI may propose follow-ups (routine, goals, tasks, key dates) through Approvals | MUST |
 | FR-PRF-07 | **Used everywhere:** chat, ranking wording, the morning brief and the weekly review receive the profile as context (§8.1) | MUST |
+
+### 7.22 Android app (added 17 Dec 2026, owner request) [D15]
+A native Android app that works without a connection. It is a second way to use the same account and data: the web app and the installed PWA stay exactly as they are. The server remains the single source of truth.
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-MOB-01 | **Native Android app**, installed from a signed APK (no app store). Android only | MUST |
+| FR-MOB-02 | **Same screens as the web app:** every MVP screen in §10 except the developer-only Backlog, with the mobile navigation in §10 (Board · Today · Capture · Chat · More) | MUST |
+| FR-MOB-03 | **Opens without a connection.** Every screen shows the copy of your data saved on the phone at the last sync, and says when that was. It refreshes by itself when the phone is online. The first sign-in needs a connection | MUST |
+| FR-MOB-04 | **Changes offline.** These are applied on the phone at once and sent when the phone is next online, in the order you made them: tasks and subtasks, inbox capture and sorting, habit ticks, the daily check-in and journal, plan blocks (done, edit), health check-in, medicine doses, approving or rejecting, and edits to goals, projects, people, learning items and businesses. Sending a change twice never applies it twice | MUST |
+| FR-MOB-05 | **Nothing is lost silently.** A change the server can't accept (the item changed or was deleted elsewhere, or the input is no longer valid) appears in a **Sync issues** list with the reason. You choose: keep mine, keep the server's, or discard. The app shows how many changes are still waiting | MUST |
+| FR-MOB-06 | **Online only:** chat and every other AI feature, imports, data export and restore, account deletion, picture uploads, creating access tokens, and changes to finance settings, reviews, memory, the profile and settings. Offline, these are visible but switched off, with the reason | MUST |
+| FR-MOB-07 | **Sign-in:** email and password. The app keeps its sign-in in Android's protected key storage. Signing out erases everything saved on the phone; if changes are still waiting, it warns first. Changing or resetting the password on the web signs the phone out | MUST |
+| FR-MOB-08 | **Reminders:** the morning brief, evening check-in, weekly review, medicine, checkup and key-date reminders are scheduled on the phone, so they arrive without a connection. "Approvals waiting" and the test notification are sent from the server. FR-NOT-03 (neutral text), FR-NOT-04 (quiet hours) and FR-NOT-05 (ask permission only when a type is turned on; email when the phone can't be reached) all apply | MUST |
+| FR-MOB-09 | **App updates:** when a newer version exists, the Board shows "Version X is available" with **Update** and **Later**; Settings → About shows the installed and latest versions, what's new, and "Check for updates". Update downloads the new version, checks it, and hands it to Android to install over the current one; sign-in, saved data and waiting changes are kept. An app too old for the server shows "Update required": saved data stays readable and changes keep waiting until you update | MUST |
+| FR-MOB-10 | **App lock (optional):** unlock with fingerprint or face when the app opens and after it has been in the background. Off by default; set in Settings | SHOULD |
+| FR-MOB-11 | **Share into PLOS:** text or a link shared from another app is saved to the Inbox (also offline). A shared Finance Clarity CSV opens the import preview (online) | SHOULD |
+| FR-MOB-12 | **Home-screen widget:** the One Thing, the current and next time block with their times, and when it was updated. Titles are hidden while app lock is on, unless the owner chooses to show them. Tapping it opens the app | SHOULD |
+| FR-MOB-13 | **Privacy on the phone:** the saved copy is encrypted; no AI key or other server secret is inside the app; nothing from your data is written to logs; notification text follows FR-NOT-03 | MUST |
+
+---
+
 ## 8. AI requirements
 
 ### 8.1 Context the AI receives
@@ -428,10 +452,10 @@ A living profile so PLOS knows you well. Facts come from your data (Phase 8); th
 ### 8.2 Memory
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-AIM-01 | Memory fields: kind (FACT/PREFERENCE/CONTEXT/GOAL), pillar, salience 1–5, sensitivity (NORMAL / PERSONAL / SENSITIVE), status (ACTIVE / PENDING / REJECTED), source and source reference, pinned, expiry | MUST |
+| FR-AIM-01 | Memory fields: kind (FACT/PREFERENCE/CONTEXT/GOAL), pillar, salience 1–5, sensitivity (NORMAL / PERSONAL / SENSITIVE), status (ACTIVE / PENDING / REJECTED / SUPERSEDED), source and source reference, pinned, expiry | MUST |
 | FR-AIM-02 | Extraction runs after: a chat turn, a weekly review save, a profile import, and journal saves (only if the journal setting is on) | MUST |
 | FR-AIM-03 | NORMAL memories become ACTIVE straight away (Tier 0). PERSONAL and SENSITIVE ones start as PENDING (Tier 2) | MUST |
-| FR-AIM-04 | Duplicates: a proposed memory that matches an existing one updates that memory instead of creating a new one | MUST |
+| FR-AIM-04 | Duplicates: a proposed memory with the same text as an existing one refreshes it instead of creating a new one. One that says something different about an active memory **never overwrites it**: it waits for your approval as its replacement, showing what it replaces; once approved, the old text is kept as an earlier version you can delete | MUST |
 | FR-AIM-05 | CONTEXT memories expire after 90 days unless pinned or confirmed again | SHOULD |
 | FR-AIM-06 | **Lessons from every weekly review** (added 9 Dec 2026, owner request F9): when a review is finalised, the AI proposes up to 3 lessons from it and the recent reviews (what worked, what pulled you off track, patterns across weeks). They're saved as memories (PREFERENCE or CONTEXT, linked to a pillar) that **always wait for your approval**. Approved lessons are used in the next review draft, the wording of Board items and chat. Without AI, no lessons are proposed | SHOULD |
 | — | Semantic search over memories (vector embeddings) is **out of MVP**; ranking by salience, pillar and recency is enough at single-user scale | — |
@@ -483,7 +507,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 - One gateway: **Perficient Portkey** (confirmed allowed by the owner), through an OpenAI-compatible client, following the existing pattern in `InterviewPrep/src/server/ai/portkey.ts`. The existing provider adapters (OpenAI, Anthropic, Gemini, Ollama) stay in the code behind the same interface but are switched off by configuration **[D5]**.
 - **Request settings:** a trace ID and the feature name are sent as metadata; Portkey's do-not-track setting is always on; the client never retries (Portkey handles retries and fallbacks); timeout per request.
 - **Model routing by feature** (set in configuration, not code): small model for extraction, ranking wording and the brief; larger model for chat, the weekly review and the business coach.
-- **Cost:** usage (tokens, estimated cost) is recorded for each call and shown in Settings → AI usage, for visibility only. **No budget cap [D10]** (single user).
+- **Cost:** usage (tokens, estimated cost) is recorded for each call and shown in Settings → System → AI usage, for visibility only. **No budget cap [D10]** (single user).
 
 ---
 
@@ -498,7 +522,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | AI safety | Health guardrail (FR-HLT-07); no financial product recommendations (the AI may model your own numbers but must not recommend specific securities); every AI statement about your data links to its source |
 | Reliability | Imports are all-or-nothing and safe to repeat. Scheduled jobs are safe to re-run. **Database backups are manual:** an encrypted backup through CI, run by the owner weekly or monthly (ARCHITECTURE AD2 §16.5), plus an on-demand JSON export. Data written since the last backup can be lost if the database is lost (accepted risk) |
 | Accessibility | WCAG 2.2 AA: keyboard navigation, visible focus, labelled inputs, contrast ≥4.5:1, no meaning conveyed by colour alone |
-| Responsive / PWA | Mobile-first, built for a 360 px width up to desktop. Installable PWA (manifest, icons). Offline: show a clear offline banner; read-only cached Board is SHOULD; offline editing is out of scope |
+| Responsive / PWA | Mobile-first, built for a 360 px width up to desktop. Installable PWA (manifest, icons). Offline (web and PWA): show a clear offline banner; read-only cached Board is SHOULD; offline editing is out of scope. The Android app works offline (§7.22) |
 | Localisation | English only. Time zone fixed to Asia/Kolkata on server and client (avoids hydration mismatch). Money shown as INR in en-IN grouping (₹1,85,000; lakh/crore abbreviations on charts). Dates shown as 6 Dec 2026 |
 | Maintainability | Validation schemas at every boundary. Server data access by module (service layer); UI only calls APIs or hooks. One ADL per architectural decision |
 | Testing | Unit tests for: import parsing and mapping (v1 and v2, quoting, `""` inside cells, line breaks inside cells, BOM, `\r\n`, formula-guard removal, every FR-FIN-01a validation rule, every FR-FIN-01b class rule), planner sync ingest, duplicate detection, ranking, risk tiering, detectors, Life-Board import, planning (FR-PLN-09). End-to-end tests for J1, J2, J4, J5, J7 and Planning. **Every v1 module that is kept gets a regression suite as part of its bug-fix pass (§4).** CI runs lint, type checking, unit tests, end-to-end tests and a build |
@@ -530,7 +554,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | `/reviews`, `/reviews/[id]` | Weekly review | Draft → finalise; history | MVP |
 | `/approvals` | Approvals | §7.16 | MVP |
 | `/chat` | Chat | Sessions, personas, action chips | MVP |
-| `/settings` | Settings | Profile & routine (incl. day templates) · Pillars · Notifications (incl. push per device) · Connections (personal access tokens, planner sync status) · Memory · AI usage · Imports & mappings · Data export/restore · Account | MVP |
+| `/settings` | Settings | Profile & routine (incl. day templates) · Pillars · Notifications (incl. push per device) · Connections (personal access tokens, planner sync status) · Memory · System (`/settings/system`: System health, Success metrics, AI usage and AI model as tabs; their old addresses open it) · Imports & mappings · Data export/restore · Account (V2 Phase 1, 22 Dec 2026) | MVP |
 | `/planning` | Time-block planner | Day view, templates, schedule tasks, AI re-plan review (§7.20) | MVP **[D6]** |
 | `/backlog` | Backlog | Developer use only; not in navigation **[D7]** | Dev only |
 
@@ -538,6 +562,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 - **Mobile:** bottom bar with Board · Today (tasks) · Capture (+) · Chat · More.
 - **Desktop:** sidebar grouped as Board · Pillars · Do (Tasks, Planning, Projects, Habits, Inbox) · Life (Finance, Businesses, Health, Relations, Learning) · Reflect (Journal, Reviews) · AI (Chat, Approvals) · Settings.
 - The command palette is kept.
+- **Android app (§7.22):** the same screens and the mobile navigation above.
 
 ---
 
@@ -654,7 +679,9 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | GitHub REST API | Business activity (commits/PRs per linked repo) | Inbound | Read-only token | R2 |
 | YouTube Data API | Trailhead Simplified channel stats → KPIs | Inbound | API key | R2 |
 | MCP server | Ask Copilot in VS Code about your PLOS data | Outbound (read) | Integration token, read-only | R2 |
-| Expo mobile app | Native push, quick capture | Both | PLOS API + token | R3 (per ADL #39) |
+| Android app (Expo) | The whole app on the phone, working offline (§7.22) | Both | PLOS API + its own sign-in session | R3, in build from 17 Dec 2026 **[D15]** |
+| Firebase Cloud Messaging | Server-sent notifications to the Android app ("Approvals waiting", test) | Outbound | Service-account key on the server | R3 |
+| GitHub Releases | Where each Android app version is published; the server reads it so the app can offer updates (FR-MOB-09) | Outbound (read) | Read-only token on the server | R3 |
 | Wearables (Health Connect / Google Health API) | Device health data | Inbound | — | Future |
 
 **Failure handling for every integration:**
@@ -683,7 +710,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | Empty | Each empty state explains what the area is for and offers one main action |
 | Error | Plain-language message (what happened, whether data is safe, what to do next) + Retry. Never shows raw server text or data values |
 | Offline | Top banner "You're offline. Changes can't be saved." Save buttons disabled |
-| Session expired | Redirect to `/login?reason=expired` with a banner; return to the original page after signing in |
+| Session expired | Opening a page: `/login?reason=expired` with a banner, then back to the original page. While working: the page and everything typed stay, with "Sign in again" in a new tab |
 | AI unavailable | Banner "AI is paused. Showing rule-based suggestions." Rule-based ranking, detectors, planning fill and reviews keep working |
 
 ### 14.2 Screen-specific states
@@ -725,8 +752,9 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 | Release | Items |
 |---|---|
 | R2 | Lab report extraction **[D13]**, PWA share target, GitHub + YouTube connectors, MCP server (`read:*` token), read-only offline Board |
-| R3 | Expo mobile app (native push, quick capture), per ADL #39 |
-| Later | Finance Clarity direct sync (FR-FIN-14) **[D4]**; wearable sync (Health Connect / Google Health API); Google Calendar sync |
+| R3 | **Android app (§7.22) [D15]:** in build from 17 Dec 2026, ahead of R2 (owner decision). Native, works offline, every MVP screen, reminders, in-app updates, app lock, share into PLOS, widget (ADL #39, #55) |
+| Later | Finance Clarity direct sync (FR-FIN-14) **[D4]** |
+| **V2** | The phases in `docs/plos_enhancement_V2.md` **[D16]:** tablet layouts, universal capture and search, notes and decisions, orchestration, Google Calendar, Gmail and Drive, Health Connect, social accounts, voice. Each phase adds its requirements here when it's built |
 
 ### 15.3 Out of scope
 - Multi-user, sharing, family accounts, teams.
@@ -735,7 +763,8 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 - Re-creating Finance Clarity's entry UI or the Master Planner's planning maths inside PLOS.
 - Multiple currencies; languages other than English; native iOS.
 - Notion integration; Ollama/local models in use; per-user AI provider selection (the adapter code stays, switched off) **[D5]**.
-- Offline editing; real-time collaboration.
+- Offline editing on the web and the PWA (the Android app has it, §7.22); real-time collaboration.
+- App-store distribution (Google Play); an on-phone copy of the whole database with its own rules (the phone keeps saved server answers and waiting changes only).
 - Calculated composite "life score" (scores stay self-rated).
 - Vector or semantic memory search.
 
@@ -743,7 +772,7 @@ Build order: 0 → 7. Each step includes the bug-fix pass (§4) for the v1 modul
 
 ## 16. Success criteria
 
-Measured over the first 8 weeks after MVP launch, from the day the production account was created. Shown in **Settings → Success metrics** (IMPLEMENTATION-PLAN 14.8): each metric with its target, the current figure and whether it's on target; speed, privacy and quality are measured outside the app.
+Measured over the first 8 weeks after MVP launch, from the day the production account was created. Shown in **Settings → System → Success metrics** (IMPLEMENTATION-PLAN 14.8): each metric with its target, the current figure and whether it's on target; speed, privacy and quality are measured outside the app.
 
 | Area | Metric | Target |
 |---|---|---|
@@ -798,3 +827,5 @@ Measured over the first 8 weeks after MVP launch, from the day the production ac
 | D12 | AI risk tiers | **As written** (§8.4) |
 | D13 | Lab report extraction | **R2** |
 | D14 | Retire the old Life-Board page | **After** the MVP matches its features and the import is verified (§13.1) |
+| D15 | Android app (17 Dec 2026) | **Build R3 now** as a native Android app that works offline and syncs with the PLOS API (§7.22). Android only; a signed APK built by CI and installed by hand, with in-app updates; reminders scheduled on the phone plus Firebase for server events; the web app and PWA stay unchanged (ADL #55) |
+| D16 | Enhancement V2 (22 Dec 2026) | **Approved.** Order, scope and owner decisions in `docs/plos_enhancement_V2.md`. It brings text search, calendar, mail, documents, social analytics and voice into scope, one phase at a time. Semantic search only if text search proves too weak; several currencies, family accounts and app stores stay out |

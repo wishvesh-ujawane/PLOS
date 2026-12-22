@@ -1,0 +1,20 @@
+{
+  // Used only by `npm run typecheck`. Metro reads tsconfig.json's `paths` when it
+  // bundles, so a mapping to a types-only package can't live there.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "~/*": ["./*"],
+      "@/*": ["../plos-app/src/*"],
+      "zod": ["./node_modules/zod"],
+      // Files shared from plos-app take React's types from this project, not
+      // from plos-app/node_modules (which CI doesn't install).
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      // The shared pillar list imports lucide-react; the app bundles lucide-react-native (metro.config.js).
+      "lucide-react": ["./node_modules/lucide-react-native"],
+      // The shared use-*.ts hooks the app takes response types from import TanStack Query.
+      "@tanstack/react-query": ["./node_modules/@tanstack/react-query"]
+    }
+  }
+}

@@ -5,6 +5,10 @@ import { POST as resetRoute } from "@/app/api/auth/reset/route";
 import { POST as signInRoute } from "@/app/api/auth/sign-in/route";
 import { POST as signOutRoute } from "@/app/api/auth/sign-out/route";
 import { POST as signUpRoute } from "@/app/api/auth/sign-up/route";
+import { POST as tickRoute } from "@/app/api/cron/tick/route";
+import { POST as appSignInRoute } from "@/app/api/ext/v1/auth/sign-in/route";
+import { POST as appSignOutRoute } from "@/app/api/ext/v1/auth/sign-out/route";
+import { POST as plannerRoute } from "@/app/api/ext/v1/ingest/planner/route";
 import { POST as passwordRoute } from "@/app/api/me/password/route";
 import { GET as meGet, PATCH as mePatch } from "@/app/api/me/route";
 import { GET as statusRoute } from "@/app/api/status/route";
@@ -69,6 +73,51 @@ const signIn = (body: Record<string, unknown> = OWNER) =>
   call(signInRoute as Handler, "/api/auth/sign-in", { body });
 const me = (token?: string, headers?: Record<string, string>) =>
   call(meGet as Handler, "/api/me", { method: "GET", token, headers });
+
+/**
+ * A request as the Android app sends it: a bearer session and its version, no
+ * Origin header and no cookie. `client: null` leaves the version header out.
+ */
+async function appCall(
+  handler: Handler,
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    bearer?: string;
+    client?: string | null;
+    headers?: Record<string, string>;
+  } = {},
+): Promise<Call> {
+  const client = options.client === undefined ? "android/1" : options.client;
+  const res = await handler(
+    new NextRequest(`${ORIGIN}${path}`, {
+      method: options.method ?? "POST",
+      headers: {
+        "x-real-ip": ip,
+        "user-agent": "PLOS-Android/1.0 (test phone)",
+        ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
+        ...(options.bearer ? { authorization: `Bearer ${options.bearer}` } : {}),
+        ...(client ? { "x-plos-client": client } : {}),
+        ...options.headers,
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    }),
+  );
+  const cookie = res.headers.get("set-cookie");
+  return {
+    status: res.status,
+    json: await res.json(),
+    cookie,
+    token: undefined,
+    headers: res.headers,
+  };
+}
+
+const appSignIn = (body: Record<string, unknown> = OWNER) =>
+  appCall(appSignInRoute as Handler, "/api/ext/v1/auth/sign-in", { body });
+const appMe = (bearer: string, client?: string | null) =>
+  appCall(meGet as Handler, "/api/me", { method: "GET", bearer, client });
 
 beforeEach(async () => {
   ip = `10.0.0.${++ipCounter}`;
@@ -382,6 +431,188 @@ describe("password reset and change (#11–#14)", () => {
     expect(ok.status).toBe(200);
     expect((await me(current.token)).status).toBe(200);
     expect((await me(other.token)).status).toBe(401);
+  });
+});
+
+describe("Android app sessions (#21–#27)", () => {
+  beforeEach(async () => {
+    await signUp();
+    ip = `10.3.0.${ipCounter}`;
+  });
+
+  const appToken = async () => (await appSignIn()).json.data?.token as string;
+
+  it("#21 returns the token once, stores a MOBILE session by hash only, and sets no cookie", async () => {
+    const res = await appSignIn();
+    expect(res.status).toBe(200);
+    expect(res.cookie).toBeNull();
+    const token = res.json.data?.token as string;
+    expect(token).toMatch(/^plos_ms_[\w-]{43}$/);
+    expect(res.json.data?.user).not.toHaveProperty("passwordHash");
+    const expiresAt = new Date(res.json.data?.expiresAt as string).getTime();
+    expect(Math.round((expiresAt - Date.now()) / DAY)).toBe(30);
+
+    const row = await prisma.session.findUniqueOrThrow({ where: { tokenHash: sha256Hex(token) } });
+    expect(row.kind).toBe("MOBILE");
+    expect(row.userAgent).toBe("PLOS-Android/1.0 (test phone)");
+    expect(await prisma.session.count({ where: { tokenHash: token } })).toBe(0);
+
+    const read = await appMe(token);
+    expect(read.status).toBe(200);
+    expect(read.cookie).toBeNull();
+    expect((await appSignIn({ ...OWNER, callbackUrl: "/tasks" })).status).toBe(422);
+  });
+
+  it("#22 answers like the web for bad credentials and shares its failure limit", async () => {
+    const wrong = await appSignIn({ ...OWNER, password: "not-the-password" });
+    const unknown = await appSignIn({ ...OWNER, email: "nobody@example.test" });
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(wrong.json.error?.message).toBe("Email or password is incorrect.");
+    expect(unknown.json.error?.message).toBe(wrong.json.error?.message);
+
+    for (let i = 0; i < 2; i++) {
+      expect((await appSignIn({ ...OWNER, password: `wrong-password-${i}` })).status).toBe(401);
+    }
+    for (let i = 0; i < 2; i++) {
+      expect((await signIn({ ...OWNER, password: `wrong-password-${i}` })).status).toBe(401);
+    }
+    expect((await appSignIn()).status).toBe(429);
+    expect((await signIn()).status).toBe(429);
+  });
+
+  it("#23 a session works only the way its kind arrives", async () => {
+    const app = await appToken();
+    const web = (await signIn()).token!;
+
+    expect((await me(app)).status).toBe(401);
+    expect((await appMe(web)).status).toBe(401);
+    expect((await appMe("plos_ms_made-up-token")).status).toBe(401);
+    // A web token dressed up with the app prefix is looked up by its hash and isn't found.
+    expect((await appMe(`plos_ms_${web}`)).status).toBe(401);
+
+    const both = await call(meGet as Handler, "/api/me", {
+      method: "GET",
+      token: web,
+      headers: { authorization: `Bearer ${app}`, "x-plos-client": "android/1" },
+    });
+    expect(both.status).toBe(401);
+
+    expect((await appMe(app)).status).toBe(200);
+    expect((await me(web)).status).toBe(200);
+  });
+
+  it("#24 a bearer change needs no Origin; a cookie change still does", async () => {
+    const app = await appToken();
+    const changed = await appCall(mePatch as Handler, "/api/me", {
+      method: "PATCH",
+      bearer: app,
+      body: { theme: "DARK" },
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.json.data?.user).toMatchObject({ theme: "DARK" });
+
+    const web = (await signIn()).token!;
+    const noOrigin = await appCall(mePatch as Handler, "/api/me", {
+      method: "PATCH",
+      client: null,
+      body: { theme: "LIGHT" },
+      headers: { cookie: `plos_session=${web}` },
+    });
+    expect(noOrigin.status).toBe(403);
+    expect((await me(web)).json.data?.user).toMatchObject({ theme: "DARK" });
+  });
+
+  it("#25 asks an app with no or a malformed version to update, but still signs it out", async () => {
+    const app = await appToken();
+    for (const client of [null, "android/abc", "android/0"]) {
+      const res = await appMe(app, client);
+      expect(res.status).toBe(426);
+      expect(res.json.error?.code).toBe("UPGRADE_REQUIRED");
+    }
+    const out = await appCall(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", {
+      bearer: app,
+      client: null,
+    });
+    expect(out.status).toBe(200);
+  });
+
+  it("#26 sign-out and a password change on the web both end the app's session", async () => {
+    const first = await appToken();
+    const second = await appToken();
+    const out = await appCall(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", {
+      bearer: first,
+    });
+    expect(out.status).toBe(200);
+    expect(out.cookie).toBeNull();
+    expect(await prisma.session.count({ where: { tokenHash: sha256Hex(first) } })).toBe(0);
+    expect((await appMe(first)).status).toBe(401);
+    expect((await appMe(second)).status).toBe(200);
+
+    const web = (await signIn()).token!;
+    const change = await call(passwordRoute as Handler, "/api/me/password", {
+      body: { currentPassword: OWNER.password, newPassword: "another-passphrase" },
+      token: web,
+    });
+    expect(change.status).toBe(200);
+    expect((await appMe(second)).status).toBe(401);
+    expect((await me(web)).status).toBe(200);
+  });
+
+  it("stops counting on the Android app once it's signed out (D-28)", async () => {
+    const { id: userId } = await prisma.user.findFirstOrThrow();
+    const device = (kind: "FCM" | "WEB_PUSH", keys: { p256dh: string; auth: string } | null) =>
+      prisma.pushSubscription.create({
+        data: { userId, kind, endpoint: `made-up-${kind}`, deviceLabel: "Test", ...keys },
+      });
+    await device("FCM", null);
+    await device("WEB_PUSH", { p256dh: "k", auth: "a" });
+    const active = async () =>
+      (await prisma.pushSubscription.findMany({ where: { active: true } })).map((d) => d.kind);
+    const back = () => prisma.pushSubscription.updateMany({ data: { active: true } });
+
+    const web = (await signIn()).token!;
+    await call(signOutRoute as Handler, "/api/auth/sign-out", { token: web });
+    expect((await active()).sort()).toEqual(["FCM", "WEB_PUSH"]);
+
+    await appCall(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", {
+      bearer: await appToken(),
+    });
+    expect(await active()).toEqual(["WEB_PUSH"]);
+
+    await back();
+    await call(passwordRoute as Handler, "/api/me/password", {
+      body: { currentPassword: OWNER.password, newPassword: "another-passphrase" },
+      token: (await signIn()).token!,
+    });
+    expect(await active()).toEqual(["WEB_PUSH"]);
+
+    await back();
+    await call(forgotRoute as Handler, "/api/auth/forgot", { body: { email: OWNER.email } });
+    const link = /https?:\/\/\S+/.exec(capturedEmails().at(-1)?.text ?? "")![0];
+    const reset = await call(resetRoute as Handler, "/api/auth/reset", {
+      body: { token: new URL(link).searchParams.get("token"), password: "a-brand-new-passphrase" },
+    });
+    expect(reset.status).toBe(200);
+    expect(await active()).toEqual(["WEB_PUSH"]);
+  });
+
+  it("#26 the app's sign-out ignores a web cookie", async () => {
+    const web = (await signIn()).token!;
+    const out = await call(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", { token: web });
+    expect(out.status).toBe(401);
+    expect((await me(web)).status).toBe(200);
+  });
+
+  it("#27 access-token and cron routes reject the app's session token", async () => {
+    const app = await appToken();
+    const planner = await appCall(plannerRoute as Handler, "/api/ext/v1/ingest/planner", {
+      bearer: app,
+      body: {},
+    });
+    expect(planner.status).toBe(401);
+    const tick = await appCall(tickRoute as Handler, "/api/cron/tick", { bearer: app });
+    expect(tick.status).toBe(401);
   });
 });
 

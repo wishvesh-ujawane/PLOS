@@ -6,7 +6,9 @@ import { CalendarClock, Check, Clock, MoreHorizontal, Plus, Sparkles } from "luc
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card } from "@/components/ui/card";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
+import { isEmpty } from "@/components/ui/changed-fields";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
 import { DayNavigator } from "@/components/ui/flow";
@@ -15,7 +17,7 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { notify } from "@/components/ui/toast";
 import type { Task } from "@/features/tasks/use-tasks";
-import { formatDay, istMinutes, todayIst } from "@/lib/dates";
+import { formatDay, istMinutes } from "@/lib/dates";
 import {
   DEFAULT_WINDOW,
   WORK_MODES,
@@ -68,7 +70,7 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
   const client = useQueryClient();
   const refresh = useRefreshPlanning();
   const wide = useMediaQuery("(min-width: 700px)");
-  const today = todayIst();
+  const today = useToday();
   const [date, setDateState] = React.useState(initialDate);
   const day = useDay(date);
   const nowMin = useNowMinutes(date === today);
@@ -83,6 +85,13 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
   const [proposal, setProposal] = React.useState<Proposal | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
+
+  // At midnight a page showing today moves on to the new day, unless something is being changed.
+  const [seenToday, setSeenToday] = React.useState(today);
+  if (today !== seenToday) {
+    setSeenToday(today);
+    if (date === seenToday && !editing && !scheduling && !proposal) setDateState(today);
+  }
 
   function setDate(next: string) {
     setDateState(next);
@@ -432,22 +441,25 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
         title={editingBlock ? "Edit block" : "New block"}
         submitLabel={editingBlock ? "Save" : "Add block"}
         initial={blockInitial}
-        onSubmit={async (values) => {
+        refresh={refresh}
+        onSubmit={async (values, changes, send) => {
           if (editingBlock) {
-            await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
-              method: "PATCH",
-              body: values,
-            });
+            if (!isEmpty(changes)) {
+              await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
+                method: "PATCH",
+                body: changes,
+                signal: send.signal,
+              });
+            }
             notify("Saved");
           } else {
             await apiFetch(`/api/planning/days/${date}/blocks`, {
               method: "POST",
               body: values,
-              idempotencyKey: newIdempotencyKey(),
+              ...send,
             });
             notify(`Added '${values.title.trim()}'`);
           }
-          await refresh();
         }}
       />
       {scheduling ? (

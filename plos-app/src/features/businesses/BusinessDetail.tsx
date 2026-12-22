@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ExternalLink, MoreHorizontal, Plus } from "lucide-react";
+import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -174,7 +175,7 @@ export function BusinessDetailPage({ id }: { id: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const b = query.data;
 
-  if (query.isError) {
+  if (!b && query.isError) {
     return (
       <Notice tone="danger">
         Couldn&apos;t load this business.{" "}
@@ -214,6 +215,7 @@ export function BusinessDetailPage({ id }: { id: string }) {
         <ArrowLeft aria-hidden="true" className="size-4" />
         Businesses
       </Link>
+      {query.isError ? <StaleNotice query={query} /> : null}
       <header className="space-y-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">

@@ -11,6 +11,7 @@ import type {
   ChecklistCreateInput,
   ChecklistUpdateInput,
 } from "@/lib/validations/business";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { approvalsForSource, type ApprovalDto } from "@/server/approvals/service";
 import {
   businessMonthly,
@@ -18,7 +19,7 @@ import {
   linkBusinessTag,
   type BusinessMoney,
 } from "@/server/finance/service";
-import { kpisWithEntries, lastKpiUpdates, type KpiDto } from "./kpis";
+import { kpiValues, kpisWithEntries, lastKpiUpdates, unlinkKpiGoals, type KpiDto } from "./kpis";
 
 /**
  * Businesses (PRD §7.10, API §7.12): CRUD, stages with an exit checklist per
@@ -341,27 +342,27 @@ export async function updateBusiness(
 ): Promise<BusinessDto> {
   const current = await ownedBusiness(userId, id);
   await checkNorthStar(id, input.northStarKpiId);
-  const { archived, ...fields } = input;
+  const { archived, expectedUpdatedAt, ...fields } = input;
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
-  const business = await prisma.business
-    .update({
-      where: { id },
+  const { count } = await prisma.business
+    .updateMany({
+      where: { id, userId, ...atVersion(expectedUpdatedAt) },
       data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
     })
     .catch(slugConflict);
+  assertSaved(count, expectedUpdatedAt, "business");
+  const business = await ownedBusiness(userId, id);
   if (business.slug !== current.slug) await linkBusinessTag(userId, id, business.slug);
   return toBusinessDto(business);
 }
 
 /** Deletes the business; its tasks, projects and transactions stay, unlinked. */
 export async function deleteBusiness(userId: string, id: string): Promise<null> {
+  const values = await kpiValues(userId);
   const count = await prisma.$transaction(async (tx) => {
     // Goals measured by its KPIs become manual (the goals CHECK needs a KPI for that measure).
-    await tx.goal.updateMany({
-      where: { userId, businessKpi: { businessId: id } },
-      data: { measure: "MANUAL", businessKpiId: null },
-    });
+    await unlinkKpiGoals(tx, userId, { businessId: id }, values);
     return (await tx.business.deleteMany({ where: { id, userId } })).count;
   });
   if (count === 0) throw new AppError("NOT_FOUND", BUSINESS_NOT_FOUND);

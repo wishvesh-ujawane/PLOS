@@ -5,12 +5,15 @@ import * as RadixDialog from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { focusFirstField, overlayClass, useReturnFocus } from "./dialog";
+import { DiscardDialog, focusFirstField, overlayClass, useReturnFocus } from "./dialog";
+import { SessionNotice } from "./session-notice";
+import { useUnsavedGuard } from "./use-unsaved-guard";
 
 /**
  * Sheet (DESIGN §8.15): `bottom` = mobile bottom sheet (drag handle; a swipe
  * down closes it), `right` = desktop side panel (420 px) for item details while
- * the list stays visible.
+ * the list stays visible. `dirty` asks "Discard changes?" before closing by any
+ * route (swipe, backdrop, Esc, Close), and the browser asks before leaving.
  */
 export function Sheet({
   open,
@@ -20,6 +23,7 @@ export function Sheet({
   side = "bottom",
   children,
   footer,
+  dirty = false,
   className,
 }: {
   open: boolean;
@@ -29,14 +33,23 @@ export function Sheet({
   side?: "bottom" | "right";
   children?: React.ReactNode;
   footer?: React.ReactNode;
+  /** Unsaved changes: closing asks for confirmation. */
+  dirty?: boolean;
   className?: string;
 }) {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const dragStart = React.useRef<number | null>(null);
+  const [confirming, setConfirming] = React.useState(false);
   const returnFocus = useReturnFocus(open);
+  useUnsavedGuard(open && dirty);
+
+  const requestChange = (next: boolean) => {
+    if (!next && dirty) setConfirming(true);
+    else onOpenChange(next);
+  };
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root open={open} onOpenChange={requestChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={overlayClass} />
         <RadixDialog.Content
@@ -61,7 +74,7 @@ export function Sheet({
               }}
               onPointerUp={(e) => {
                 if (dragStart.current !== null && e.clientY - dragStart.current > 80) {
-                  onOpenChange(false);
+                  requestChange(false);
                 }
                 dragStart.current = null;
               }}
@@ -83,7 +96,10 @@ export function Sheet({
               </RadixDialog.Description>
             ) : null}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 desktop:px-6">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 desktop:px-6">
+            <SessionNotice className="mb-4" />
+            {children}
+          </div>
           {footer ? (
             <div className="flex flex-col-reverse gap-2 border-t border-line px-4 py-3 tablet:flex-row tablet:justify-end desktop:px-6">
               {footer}
@@ -101,6 +117,11 @@ export function Sheet({
           </RadixDialog.Close>
         </RadixDialog.Content>
       </RadixDialog.Portal>
+      <DiscardDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        onDiscard={() => onOpenChange(false)}
+      />
     </RadixDialog.Root>
   );
 }

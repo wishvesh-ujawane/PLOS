@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { AiText } from "@/components/ui/AiText";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClashNotice, ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -16,10 +18,17 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import {
+  loadFromList,
+  sameValue,
+  useEditForm,
+  useSyncedForm,
+} from "@/components/ui/use-synced-form";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, formatTime, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { LIFE_EVENT_KINDS } from "@/lib/validations/profile";
 
@@ -43,6 +52,7 @@ interface LifeEvent {
   kind: (typeof LIFE_EVENT_KINDS)[number];
   pillarId: string | null;
   notes: string | null;
+  updatedAt: string;
 }
 interface Revision {
   id: string;
@@ -138,9 +148,10 @@ export function ProfilePage() {
           AI is paused. Your facts are up to date; the summaries update when it&apos;s back.
         </Notice>
       ) : null}
-      {query.isError ? (
+      {query.isError && !data ? (
         <Notice tone="danger">Couldn&apos;t load your profile. Refresh to try again.</Notice>
       ) : null}
+      {query.isError && data ? <StaleNotice query={query} /> : null}
       {!data ? (
         query.isError ? null : (
           <SkeletonRegion label="Loading" lines={3} />
@@ -200,6 +211,12 @@ export function ProfilePage() {
               key={s.id}
               section={s}
               onSaved={() => void refresh()}
+              loadLatest={async () => {
+                await refresh();
+                return client
+                  .getQueryData<{ sections: Section[] }>(PROFILE_KEY)
+                  ?.sections.find((x) => x.id === s.id);
+              }}
               onHistory={() => setHistory(s)}
             />
           ))}
@@ -210,7 +227,7 @@ export function ProfilePage() {
         open={eventEditing !== null}
         onOpenChange={(o) => !o && setEventEditing(null)}
         event={eventEditing === "new" ? null : eventEditing}
-        onSaved={() => void refresh()}
+        onSaved={refresh}
       />
       <ConfirmDialog
         open={eventDeleting !== null}
@@ -242,42 +259,57 @@ export function ProfilePage() {
 function SectionCard({
   section,
   onSaved,
+  loadLatest,
   onHistory,
 }: {
   section: Section;
   onSaved: () => void;
+  /** Refetches and returns the section, after a save found a newer version. */
+  loadLatest: () => Promise<Section | undefined>;
   onHistory: () => void;
 }) {
-  const [notes, setNotes] = React.useState(section.ownerNotes ?? "");
-  const [summary, setSummary] = React.useState(section.summary ?? "");
-  const [seenVersion, setSeenVersion] = React.useState(section.version);
-  // A new version (a save, a restore, an AI update) refreshes the fields.
-  if (section.version !== seenVersion) {
-    setSeenVersion(section.version);
-    setNotes(section.ownerNotes ?? "");
-    setSummary(section.summary ?? "");
-  }
+  // A new version (a save, a restore, an AI update) refreshes the fields that aren't being edited.
+  const { form, base, clashes, dirty, patch, choose, sending, committed } = useSyncedForm({
+    notes: section.ownerNotes ?? "",
+    summary: section.summary ?? "",
+  });
+  const { notes, summary } = form;
+  useUnsavedGuard(dirty);
   const [editingSummary, setEditingSummary] = React.useState(false);
   const [status, setStatus] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const headingId = `section-${section.id}`;
 
-  async function save(body: { ownerNotes?: string; summary?: string }) {
+  /** `chosen`: the owner just picked "Keep mine", so the clash no longer holds it back. */
+  async function save(field: "notes" | "summary", chosen = false): Promise<boolean> {
+    if (clashes.includes(field) && !chosen) return false;
+    const text = form[field];
+    const column = field === "notes" ? "ownerNotes" : "summary";
     setStatus("Saving…");
     setSaving(true);
-    try {
-      await apiFetch(`/api/profile/sections/${section.id}`, {
+    sending({ [field]: text });
+    const send = (expectedVersion: number) =>
+      apiFetch(`/api/profile/sections/${section.id}`, {
         method: "PATCH",
-        body: { ...body, expectedVersion: section.version },
+        body: { [column]: text, expectedVersion },
       });
+    try {
+      await send(section.version).catch(async (err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 409)) throw err;
+        // The section has a newer version. Only a change to this same field is a clash.
+        const latest = await loadLatest();
+        if (!latest || !sameValue(latest[column] ?? "", base[field])) throw err;
+        await send(latest.version);
+      });
+      committed({ [field]: text });
       setStatus("Saved");
       onSaved();
+      return true;
     } catch (err) {
-      setStatus(
-        err instanceof ApiError && err.status === 409
-          ? "This changed somewhere else. Reload to see the latest."
-          : message(err),
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setStatus("Not saved: this changed somewhere else. Your text is kept.");
+      } else setStatus(message(err));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -350,8 +382,8 @@ function SectionCard({
               className="space-y-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                setEditingSummary(false);
-                void save({ summary });
+                // A failed save keeps the field open with what was typed.
+                void save("summary").then((ok) => ok && setEditingSummary(false));
               }}
             >
               <Field label={`Summary of ${section.title}`}>
@@ -360,10 +392,25 @@ function SectionCard({
                     {...p}
                     rows={4}
                     value={summary}
-                    onChange={(e) => setSummary(e.target.value)}
+                    onChange={(e) => patch({ summary: e.target.value })}
                   />
                 )}
               </Field>
+              {clashes.includes("summary") ? (
+                <ClashNotice
+                  label="Summary"
+                  other={base.summary}
+                  onKeepMine={() => {
+                    choose("summary", "mine");
+                    void save("summary", true).then((ok) => ok && setEditingSummary(false));
+                  }}
+                  onUseOther={() => {
+                    choose("summary", "other");
+                    setStatus(null);
+                    setEditingSummary(false);
+                  }}
+                />
+              ) : null}
               <div className="flex gap-2">
                 <Button type="submit" size="sm" loading={saving}>
                   Save summary
@@ -372,7 +419,7 @@ function SectionCard({
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    setSummary(section.summary ?? "");
+                    choose("summary", "other");
                     setEditingSummary(false);
                   }}
                 >
@@ -412,13 +459,27 @@ function SectionCard({
               {...p}
               rows={3}
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => patch({ notes: e.target.value })}
               onBlur={() => {
-                if (notes !== (section.ownerNotes ?? "")) void save({ ownerNotes: notes });
+                if (notes !== base.notes) void save("notes");
               }}
             />
           )}
         </Field>
+        {clashes.includes("notes") ? (
+          <ClashNotice
+            label="My notes"
+            other={base.notes}
+            onKeepMine={() => {
+              choose("notes", "mine");
+              void save("notes", true);
+            }}
+            onUseOther={() => {
+              choose("notes", "other");
+              setStatus(null);
+            }}
+          />
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -511,6 +572,24 @@ function HistoryPanel({
   );
 }
 
+interface LifeEventForm {
+  title: string;
+  date: string;
+  kind: LifeEvent["kind"];
+  pillarId: string;
+  notes: string;
+}
+
+const lifeEventForm = (event: LifeEvent | null): LifeEventForm => ({
+  title: event?.title ?? "",
+  date: event?.date ?? todayIst(),
+  kind: event?.kind ?? "FAMILY",
+  pillarId: event?.pillarId ?? "",
+  notes: event?.notes ?? "",
+});
+
+const lifeEventBody = (form: LifeEventForm) => ({ ...form, pillarId: form.pillarId || null });
+
 function LifeEventDialog({
   open,
   onOpenChange,
@@ -520,54 +599,50 @@ function LifeEventDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
   event: LifeEvent | null;
-  onSaved: () => void;
+  onSaved: () => Promise<unknown>;
 }) {
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => ({
-    title: event?.title ?? "",
-    date: event?.date ?? todayIst(),
-    kind: event?.kind ?? ("FAMILY" as LifeEvent["kind"]),
-    pillarId: event?.pillarId ?? "",
-    notes: event?.notes ?? "",
-  }));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const edit = useEditForm(open, event, lifeEventForm);
+  const { form, patch, dirty } = edit;
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: onSaved,
+  });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const body = { ...form, pillarId: form.pillarId || null };
-    try {
-      if (event) await apiFetch(`/api/life-events/${event.id}`, { method: "PATCH", body });
-      else
-        await apiFetch("/api/life-events", {
-          method: "POST",
-          body,
-          idempotencyKey: newIdempotencyKey(),
-        });
-      notify(event ? "Saved" : "Life event added");
-      onSaved();
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError ? (err.fields ?? { _root: err.message }) : { _root: message(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    void save(
+      (limit, keyFor) =>
+        event
+          ? edit.save({
+              url: `/api/life-events/${event.id}`,
+              toBody: lifeEventBody,
+              load: () => loadFromList<LifeEvent>("/api/life-events", event.id),
+              limit,
+            })
+          : apiFetch("/api/life-events", {
+              method: "POST",
+              body: lifeEventBody(form),
+              idempotencyKey: keyFor(lifeEventBody(form)),
+              signal: limit,
+            }),
+      { name: form.title.trim(), message: event ? "Saved" : "Life event added" },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={event ? "Edit life event" : "Add life event"}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {event ? "Save" : "Add event"}
           </Button>
         </>
@@ -578,10 +653,20 @@ function LifeEventDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<LifeEventForm>({
+            title: "What happened",
+            date: ["Date", sayDay],
+            kind: ["Kind", (kind) => KIND_LABELS[kind]],
+            pillarId: ["Pillar", (id) => (id ? pillars.data?.find((p) => p.id === id)?.name : "")],
+            notes: "Notes",
+          })}
+        />
         <Field label="What happened" error={fields.title}>
           {(p) => (
             <Input

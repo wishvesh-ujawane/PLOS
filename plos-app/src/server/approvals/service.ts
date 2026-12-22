@@ -1,4 +1,5 @@
 import "server-only";
+import { isDeepStrictEqual } from "node:util";
 import type { AiAction, Prisma, SourceType } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -8,6 +9,7 @@ import { getAction, type ApprovalType } from "@/server/ai/actions/registry";
 import { assessTier } from "@/server/ai/actions/risk";
 import { sourceLink } from "@/server/ai/sources";
 import { pendingMemories, type MemoryDto } from "@/server/memory/service";
+import { approvalCursor, afterCursor, memoryReason } from "./rules";
 
 /**
  * AI action log and approvals (PRD §8.4, ARCHITECTURE §9.5, API §7.16).
@@ -175,12 +177,7 @@ function memoryApproval(m: MemoryDto, now: Date): ApprovalDto {
     approvalType: "MEMORY",
     title: m.content,
     proposal: { content: m.content, kind: m.kind, pillarKey: m.pillarKey },
-    reason:
-      m.sensitivity === "SENSITIVE"
-        ? "It's about health or money, so PLOS asks before remembering it."
-        : m.sensitivity === "PERSONAL"
-          ? "It's about your private life or other people, so PLOS asks before remembering it."
-          : "It comes from an imported file, so PLOS asks before remembering it.",
+    reason: memoryReason(m),
     source: m.source,
     expiresAt: m.expiresAt ?? now.toISOString(),
     createdAt: m.createdAt,
@@ -207,9 +204,10 @@ export async function listApprovals(
   const all = [...rows.map(toApprovalDto), ...memories.map((m) => memoryApproval(m, now))]
     .filter((a) => !options.type || a.approvalType === options.type)
     .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt) || a.id.localeCompare(b.id));
-  const start = options.cursor ? all.findIndex((a) => a.id === options.cursor) + 1 : 0;
-  const items = all.slice(start, start + limit);
-  const nextCursor = start + limit < all.length ? (items.at(-1)?.id ?? null) : null;
+  const rest = options.cursor ? afterCursor(all, options.cursor) : all;
+  const items = rest.slice(0, limit);
+  const last = items.at(-1);
+  const nextCursor = last && rest.length > limit ? approvalCursor(last) : null;
   return { items, nextCursor, total: all.length };
 }
 
@@ -246,6 +244,7 @@ export async function approveAction(
     sourceType: action.sourceType,
   });
   if (tier === 3) throw new AppError("FORBIDDEN", "This proposal can't be applied.");
+  const edited = !isDeepStrictEqual(parsed.data, action.payload);
 
   const row = await prisma
     .$transaction(async (tx) => {
@@ -256,6 +255,8 @@ export async function approveAction(
           decidedBy: "OWNER",
           decidedAt: now,
           payload: parsed.data as Prisma.InputJsonValue,
+          // What the AI proposed stays readable next to what the owner approved.
+          ...(edited ? { proposedPayload: action.payload as Prisma.InputJsonValue } : {}),
         },
       });
       if (claimed.count !== 1) throw new AppError("CONFLICT", "This proposal was already decided.");

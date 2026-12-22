@@ -13,7 +13,19 @@ import { Notice } from "@/components/ui/notice";
 import { ApiError } from "@/lib/query";
 import { EXPORT_URL, useDeleteAccount, useRestore } from "./use-data";
 
-const RESTORE_MAX = 4 * 1024 * 1024;
+/** What the server takes; a larger JSON file is compressed here first. */
+const UPLOAD_MAX = 4 * 1024 * 1024;
+const RESTORE_MAX = 40 * 1024 * 1024;
+
+/** The file to upload: as it is when it fits, else gzipped. Null when it's too large even then. */
+async function toUpload(file: File): Promise<File | null> {
+  if (file.size <= UPLOAD_MAX) return file;
+  if (file.name.toLowerCase().endsWith(".gz")) return null;
+  const packed = await new Response(
+    file.stream().pipeThrough(new CompressionStream("gzip")),
+  ).blob();
+  return packed.size <= UPLOAD_MAX ? new File([packed], `${file.name}.gz`) : null;
+}
 
 const message = (err: unknown) =>
   err instanceof ApiError
@@ -46,8 +58,8 @@ function ExportCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-body text-ink-muted">
-          Download everything PLOS holds about you as one JSON file. Passwords, sign-in tokens and
-          device keys aren&apos;t included.
+          Download everything PLOS holds about you as one JSON file (compressed as .json.gz when
+          it&apos;s large). Passwords, sign-in tokens and device keys aren&apos;t included.
         </p>
         <a href={EXPORT_URL} download className={buttonVariants({ variant: "secondary" })}>
           <Download aria-hidden="true" />
@@ -143,14 +155,25 @@ function RestoreCard() {
   const restore = useRestore();
   const [file, setFile] = React.useState<File | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [done, setDone] = React.useState<number | null>(null);
+  const [packing, setPacking] = React.useState(false);
+  const [done, setDone] = React.useState<{ items: number; picturesLeftOut: number } | null>(null);
 
   async function confirm() {
     if (!file) return;
     setError(null);
     try {
-      const res = await restore.mutateAsync(file);
-      setDone(Object.values(res.restoredCounts).reduce((n, c) => n + c, 0));
+      setPacking(true);
+      const upload = await toUpload(file).finally(() => setPacking(false));
+      if (!upload) {
+        setError("This file is too large to restore here, even compressed. The limit is 4 MB.");
+        return;
+      }
+      const res: { restoredCounts: Record<string, number>; picturesLeftOut?: number } =
+        await restore.mutateAsync(upload);
+      setDone({
+        items: Object.values(res.restoredCounts).reduce((n, c) => n + c, 0),
+        picturesLeftOut: res.picturesLeftOut ?? 0,
+      });
       setFile(null);
     } catch (err) {
       setError(message(err));
@@ -166,16 +189,24 @@ function RestoreCard() {
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-body text-ink-muted">
-          Replace everything in PLOS with an export file from this version. It all happens at once,
-          or nothing changes. Your other devices are signed out.
+          Replace everything in PLOS with an export file (.json or .json.gz) from this version or a
+          recent one. It all happens at once, or nothing changes. Your other devices are signed out.
         </p>
         {done !== null ? (
-          <Notice tone="success">Restored {done.toLocaleString("en-IN")} items.</Notice>
+          <Notice tone="success">Restored {done.items.toLocaleString("en-IN")} items.</Notice>
+        ) : null}
+        {done && done.picturesLeftOut > 0 ? (
+          <Notice tone="attention">
+            {done.picturesLeftOut === 1
+              ? "1 vision picture belongs to another account, so it was left out. "
+              : `${done.picturesLeftOut} vision pictures belong to another account, so they were left out. `}
+            Add {done.picturesLeftOut === 1 ? "it" : "them"} again on the Vision board.
+          </Notice>
         ) : null}
         <FileDrop
           label="Export file"
-          accept=".json,application/json"
-          acceptLabel="JSON"
+          accept=".json,.gz,application/json,application/gzip"
+          acceptLabel="JSON or JSON.GZ"
           maxBytes={RESTORE_MAX}
           onFile={(f) => {
             setDone(null);
@@ -190,7 +221,7 @@ function RestoreCard() {
           description="Everything in PLOS now is replaced by this file. This can't be undone."
           word="RESTORE"
           actionLabel="Restore"
-          loading={restore.isPending}
+          loading={packing || restore.isPending}
           error={error}
           onConfirm={() => void confirm()}
         >

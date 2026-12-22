@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Task } from "@/features/tasks/use-tasks";
 import type { BlockKind, WorkMode } from "@/lib/planning";
 import { istMinutes } from "@/lib/dates";
-import { apiFetch, queryKeys } from "@/lib/query";
+import { apiFetch, queryKeys, refreshAfter } from "@/lib/query";
 
 /** Mirrors `BlockDto` (src/server/planning/service.ts, API §7.8). */
 export interface Block {
@@ -90,14 +90,9 @@ export function useTemplates(workMode: WorkMode) {
   });
 }
 
-/** After a planning change: the day, task lists and the dashboard all refresh. */
 export function useRefreshPlanning() {
   const client = useQueryClient();
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: PLANNING_KEY }),
-      client.invalidateQueries({ queryKey: ["tasks"] }),
-    ]);
+  return () => refreshAfter(client, "planning");
 }
 
 /** Minutes since IST midnight, refreshed every minute while shown. */

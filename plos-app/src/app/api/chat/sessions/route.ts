@@ -10,6 +10,6 @@ export const GET = defineRoute(
 
 /** POST /api/chat/sessions */
 export const POST = defineRoute(
-  { auth: "session", body: sessionCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: sessionCreateSchema, status: 201 },
   async ({ userId, body }) => createSession(userId!, body),
 );

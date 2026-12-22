@@ -88,10 +88,11 @@ export function healthText(c: HealthCheck, today: string): HealthText {
                 : "Working · no calls yet",
         fix:
           c.status === "OFF"
-            ? "Set AI_PROVIDER, PORTKEY_API_KEY and AI_MODEL in Vercel, then redeploy."
+            ? "Set AI_PROVIDER, PORTKEY_API_KEY, PORTKEY_BASE_URL and AI_MODEL in Vercel, then redeploy."
             : c.status === "WARN"
-              ? "Check the model in Settings → AI model. PLOS falls back to rules meanwhile."
+              ? "Check the AI model in Settings. PLOS falls back to rules meanwhile."
               : null,
+        // The phone app has its own screen at this path; on the web it opens the System page.
         link: c.status === "WARN" ? { href: "/settings/ai", text: "Open AI model" } : null,
       };
     case "email":

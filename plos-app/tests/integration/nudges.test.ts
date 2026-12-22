@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as actRoute } from "@/app/api/nudges/[id]/act/route";
 import { POST as dismissRoute } from "@/app/api/nudges/[id]/dismiss/route";
 import { GET as nudgesGet } from "@/app/api/nudges/route";
-import { addDays, toDbDate, todayIst } from "@/lib/dates";
+import { addDays, toDbDate, todayIst, weekStart } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
 import { createSession } from "@/server/auth/session";
@@ -62,6 +62,16 @@ beforeEach(async () => {
   });
   userId = user.id;
   token = (await createSession(userId, "vitest")).token;
+  // A review finalised today keeps the weekly-review nudge (FR-REV-01, due on Sundays
+  // before the first review) out of these counts on whichever day the suite runs.
+  await prisma.review.create({
+    data: {
+      userId,
+      weekStart: toDbDate(weekStart(todayIst())),
+      status: "FINAL",
+      finalisedAt: new Date(),
+    },
+  });
 });
 
 afterEach(() => setFakeResponder(null));

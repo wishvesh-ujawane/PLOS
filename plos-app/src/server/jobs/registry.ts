@@ -7,8 +7,10 @@ import { dispatchNotifications } from "@/server/notifications/dispatcher";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { refreshProfileAi } from "@/server/profile/ai";
 import { prepareWeeklyDraft } from "@/server/reviews/service";
+import { remindToBackUp } from "./backup-task";
 import { runMorning } from "./morning";
 import {
+  backupTaskKey,
   chatArchiveKey,
   dosesKey,
   morningKey,
@@ -57,6 +59,15 @@ export const JOBS: readonly JobDefinition[] = [
     scope: "global",
     key: chatArchiveKey,
     run: async (ctx) => ({ archived: await archiveIdleChats(ctx.now) }),
+  },
+  {
+    // Before the morning job, so the ranking already sees the task.
+    name: "backup_task",
+    scope: "user",
+    key: backupTaskKey,
+    run: async (ctx, userId) => ({
+      created: (await remindToBackUp(userId, ctx.today, ctx.now)) ? 1 : 0,
+    }),
   },
   {
     name: "nudges",

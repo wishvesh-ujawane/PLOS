@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { CHECK_IN_METRICS, averageOf, workoutStreak, type CheckInField } from "@/lib/health";
 import type { CheckInInput } from "@/lib/validations/health";
+import { setHealthGoalStart } from "@/server/goals/health-start";
 
 /**
  * Health check-in and trends (PRD FR-HLT-01..02, API §7.13). Values are logged
@@ -62,6 +63,7 @@ export async function getCheckIn(userId: string, date: string): Promise<CheckInD
 /**
  * Saves the check-in in one transaction: health logs plus mood and energy on
  * the daily entry (API §7.13). A field left out stays as it is; `null` clears it.
+ * A goal still waiting for its metric's first value starts from this one.
  */
 export async function saveCheckIn(
   userId: string,
@@ -90,6 +92,7 @@ export async function saveCheckIn(
         create: { userId, date: dbDate, metric, value, ...workoutType },
         update: { value, ...workoutType },
       });
+      await setHealthGoalStart(tx, userId, metric);
     }
     if (input.workoutMin === undefined && input.workoutType !== undefined) {
       await tx.healthLog.updateMany({

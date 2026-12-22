@@ -360,6 +360,26 @@
   }
 }
 
+/*
+ * The list of a two-pane page (DESIGN §8.30). The open row has `aria-current`, an
+ * `accent-soft` fill and a 3 px `accent` rule; rows get room at the sides for them.
+ */
+@utility split-rows {
+  & > li:has(> [aria-current="true"]) {
+    background-color: var(--accent-soft);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+  & > li > div:has(> [data-split-mark]:only-child) {
+    display: none;
+  }
+  @media (width >= 700px) {
+    margin-inline: -8px;
+    & > li {
+      padding-inline: 8px;
+    }
+  }
+}
+
 /* Interactive cards lift on hover and press in on click. */
 @utility lift {
   transition:
@@ -432,6 +452,41 @@
     select,
     textarea {
       font-size: 16px;
+    }
+  }
+}
+
+/*
+ * Touch on tablets (DESIGN §12): controls are denser from 700 px up for a mouse, but a
+ * finger needs 44 px at every width. These are the classes that make them denser.
+ */
+@media (pointer: coarse) and (width >= 700px) {
+  :is(button, a, input, select, label, summary, [role="menuitem"]):is(
+    .tablet\:h-8,
+    .tablet\:h-9,
+    .tablet\:h-10,
+    .tablet\:min-h-8,
+    .tablet\:min-h-9,
+    .tablet\:min-h-10,
+    .tablet\:size-8,
+    .tablet\:size-10,
+    .size-\[34px\]
+  ) {
+    min-height: 44px;
+  }
+  :is(button, a):is(.tablet\:size-8, .tablet\:size-10, .size-\[34px\]) {
+    min-width: 44px;
+  }
+  /* Small by design (the switch, the AI badge): only the area that reacts grows. */
+  button:is([role="switch"], .border-dashed) {
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 44px);
+      height: 44px;
+      transform: translate(-50%, -50%);
     }
   }
 }

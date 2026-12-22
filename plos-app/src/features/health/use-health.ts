@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Approval } from "@/features/approvals/use-approvals";
 import type { HealthMetric } from "@/lib/health";
-import { apiFetch } from "@/lib/query";
+import { apiFetch, refreshAfter } from "@/lib/query";
 
 /** Mirrors the DTOs in src/server/health (API §7.13). */
 export interface CheckIn {
@@ -35,6 +35,8 @@ export interface Medication {
   endDate: string | null;
   active: boolean;
   notes: string | null;
+  /** Missing in what an older phone app has saved. */
+  updatedAt?: string;
 }
 
 export interface Dose {
@@ -53,6 +55,7 @@ export interface Checkup {
   lastDoneOn: string | null;
   nextDueOn: string | null;
   notes: string | null;
+  updatedAt?: string;
 }
 
 export const HEALTH_KEY = ["health"] as const;
@@ -102,5 +105,5 @@ export function useHealthCoach() {
 
 export function useRefreshHealth() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: HEALTH_KEY });
+  return () => refreshAfter(client, "health");
 }

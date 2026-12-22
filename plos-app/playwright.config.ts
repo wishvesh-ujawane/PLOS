@@ -40,6 +40,8 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      // Runs at both tablet sizes and on the phone instead.
+      testIgnore: /v2-two-pane\.spec\.ts/,
     },
     {
       // DESIGN.md §12: every journey also works on a phone. v1 specs are
@@ -48,6 +50,28 @@ export default defineConfig({
       name: "pixel-7",
       use: { ...devices["Pixel 7"] },
       grep: /@mobile/,
+    },
+    {
+      // DESIGN.md §12: the 64 px icon rail between phone and desktop, on touch. Only the
+      // shell, Board and two-pane specs run here, so the pipeline stays quick.
+      name: "tablet",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 820, height: 1180 },
+        hasTouch: true,
+      },
+      testMatch: /(p4-shell|q1-board-states|v2-two-pane)\.spec\.ts/,
+      grepInvert: /@desktop/,
+    },
+    {
+      // The same tablet turned: the full sidebar beside two panes (DESIGN.md §8.30).
+      name: "tablet-landscape",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1180, height: 820 },
+        hasTouch: true,
+      },
+      testMatch: /v2-two-pane\.spec\.ts/,
     },
   ],
 

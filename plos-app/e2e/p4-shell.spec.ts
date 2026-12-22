@@ -46,7 +46,34 @@ test.describe("App shell — desktop", () => {
     await expect(nav.getByRole("link", { name: "Backlog" })).toHaveCount(0);
   });
 
-  test("sidebar collapse is remembered", async ({ page }) => {
+  test("the Pillars group opens each pillar, folds away and is remembered", async ({ page }) => {
+    await page.goto("/_design");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const pillars = nav.getByRole("list", { name: "Pillars" }).getByRole("link");
+    await expect(pillars).toHaveCount(8);
+    await expect(pillars.first()).toHaveAccessibleName("Finance pillar");
+    await nav.getByRole("link", { name: "Home pillar" }).click();
+    await expect(page).toHaveURL(/\/pillars\/home$/);
+    await expect(nav.getByRole("link", { name: "Home pillar" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+
+    // Folded, only the pillar you are on stays.
+    await nav.getByRole("button", { name: "Pillars" }).click();
+    await expect(pillars).toHaveCount(1);
+    await page.reload();
+    await expect(pillars).toHaveCount(1);
+    await expect(nav.getByRole("button", { name: "Pillars" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    // The last destination can be reached at any height.
+    await nav.getByRole("link", { name: /^Approvals/ }).click();
+    await expect(page).toHaveURL(/\/approvals$/);
+  });
+
+  test("sidebar collapse is remembered @desktop", async ({ page }) => {
     await page.goto("/_design");
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     const sidebar = page.getByRole("complementary", { name: "Main" });
@@ -129,7 +156,8 @@ test.describe("App shell — mobile @mobile", () => {
     }
     await tabs.getByRole("button", { name: "More" }).click();
     const sheet = page.getByRole("dialog", { name: "More" });
-    await sheet.getByRole("link", { name: "Finance" }).click();
+    await expect(sheet.getByRole("list", { name: "Pillars" }).getByRole("link")).toHaveCount(8);
+    await sheet.getByRole("link", { name: "Finance", exact: true }).click();
     await expect(page).toHaveURL(/\/finance(\?|$)/);
     await expect(sheet).toBeHidden();
   });

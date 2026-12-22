@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
-  BarChart3,
   Bell,
   Brain,
   CalendarDays,
@@ -12,8 +11,6 @@ import {
   Link2,
   Lock,
   LogOut,
-  Sparkle,
-  Target,
   User,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -72,28 +69,11 @@ export default function SettingsPage() {
               description="Rename the eight pillars and set their order."
               href="/settings/pillars"
             />
-          </SettingsGroup>
-          <SettingsGroup
-            title="AI & memory"
-            description="Review what PLOS remembers and how it uses AI."
-          >
             <SettingsRow
               icon={Brain}
               title="Memory"
               description="What PLOS remembers about you, and what it shouldn't."
               href="/settings/memory"
-            />
-            <SettingsRow
-              icon={Sparkle}
-              title="AI model"
-              description="Which AI model PLOS uses, without redeploying."
-              href="/settings/ai"
-            />
-            <SettingsRow
-              icon={BarChart3}
-              title="AI usage"
-              description="AI calls, tokens and cost by feature and month."
-              href="/settings/ai-usage"
             />
           </SettingsGroup>
           <SettingsGroup
@@ -114,15 +94,9 @@ export default function SettingsPage() {
             />
             <SettingsRow
               icon={Activity}
-              title="System health"
-              description="Check imports, jobs, backups, AI, email and reviews."
-              href="/settings/diagnostics"
-            />
-            <SettingsRow
-              icon={Target}
-              title="Success metrics"
-              description="How PLOS is doing against its 8-week goals."
-              href="/settings/metrics"
+              title="System"
+              description="System health, success metrics, AI usage and the AI model."
+              href="/settings/system"
             />
           </SettingsGroup>
         </div>

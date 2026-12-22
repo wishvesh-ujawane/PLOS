@@ -9,6 +9,7 @@ import type {
   LearningStatus,
   LearningUpdateInput,
 } from "@/lib/validations/learning";
+import { assertSaved, atVersion } from "@/lib/versions";
 
 /**
  * Learning items (PRD FR-LRN-01..02, API §7.14). Certifications may carry an
@@ -217,9 +218,9 @@ export async function updateLearning(
     today,
   );
   const reopened = input.status !== undefined && input.status !== "COMPLETED";
-  const { archived, startedOn, voucherExpiresOn, ...rest } = input;
-  const item = await prisma.learningItem.update({
-    where: { id },
+  const { archived, startedOn, voucherExpiresOn, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.learningItem.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       type: s.type,
@@ -238,7 +239,8 @@ export async function updateLearning(
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
   });
-  return toDto(item, today);
+  assertSaved(count, expectedUpdatedAt, "learning item");
+  return toDto(await owned(userId, id), today);
 }
 
 export async function deleteLearning(userId: string, id: string): Promise<null> {

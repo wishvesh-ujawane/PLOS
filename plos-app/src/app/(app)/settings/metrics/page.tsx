@@ -1,7 +1,7 @@
-import { SuccessMetricsPage } from "@/features/metrics/SuccessMetrics";
+import { redirect } from "next/navigation";
+import { systemHref } from "@/features/settings/system-tabs";
 
-export const metadata = { title: "Success metrics · Settings · PLOS" };
-
+/** Now a tab of Settings → System; bookmarks and links from the phone app still open it here. */
 export default function MetricsPage() {
-  return <SuccessMetricsPage />;
+  redirect(systemHref("metrics"));
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { apiFetchList, queryKeys } from "@/lib/query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetchList, queryKeys, refreshAfter } from "@/lib/query";
 
 export interface Approval {
   id: string;
@@ -27,6 +27,12 @@ export function useApprovals(limit = 50) {
       return { items: data, total: typeof meta.total === "number" ? meta.total : data.length };
     },
   });
+}
+
+/** After a decision: an approved proposal can create a task, goal, habit, plan block or person. */
+export function useRefreshApprovals() {
+  const client = useQueryClient();
+  return () => refreshAfter(client, "approvals");
 }
 
 export function useApprovalCount(): number {
@@ -77,6 +83,11 @@ export function eyebrowFor(a: Approval): string {
       : "Goal task";
   }
   return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
+}
+
+/** Money, health and people: read in full on the Approvals page before approving (FR-APR-03). */
+export function needsReview(a: Pick<Approval, "approvalType">): boolean {
+  return ["MONEY", "HEALTH", "PEOPLE"].includes(a.approvalType);
 }
 
 /** Endpoints for one approval: AI actions and pending memories are decided separately (API §7.16). */

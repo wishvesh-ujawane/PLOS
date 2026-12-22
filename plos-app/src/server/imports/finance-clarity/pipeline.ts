@@ -3,18 +3,22 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { Prisma, type ImportBatch } from "@/generated/prisma/client";
 import { extractBizTags } from "@/lib/businesses";
-import { toDbDate } from "@/lib/dates";
+import { fromDbDate, toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { toMoneyString } from "@/lib/money";
+import type { ImportConfirmInput } from "@/lib/validations/finance";
 import { businessIdsBySlug } from "@/server/businesses/service";
 import {
   autoClassifiedCounts,
   classTotals,
   classifyRows,
+  likelyDuplicates,
   type CategoryTarget,
   type ClassTotals,
   type ClassifiedRow,
   type NoteRuleInput,
+  type StoredRow,
 } from "./classify";
 import { readFinanceClarityCsv, type FormatVersion } from "./csv";
 import { parseRow, type InvalidRow, type ParsedRow } from "./rows";
@@ -28,6 +32,9 @@ import { parseRow, type InvalidRow, type ParsedRow } from "./rows";
 export const CSV_MAX_BYTES = 4 * 1024 * 1024;
 export const PREVIEW_HOURS = 24;
 const MAX_INVALID_LISTED = 200;
+const MAX_LIKELY_LISTED = 100;
+/** `import_batches.error_code` of an applied import the owner took back (its status is EXPIRED). */
+export const UNDONE = "UNDONE";
 const SAMPLE_SIZE = 20;
 const UNKNOWN_CATEGORY = "Unknown";
 const CHUNK = 5_000;
@@ -77,7 +84,25 @@ export interface CsvImportPreview {
   formatVersion: FormatVersion;
   status: ImportBatch["status"];
   expiresAt: string | null;
-  counts: { rows: number; new: number; duplicate: number; invalid: number };
+  /** `new` is what a plain confirm adds; `duplicate` counts the `likelyDuplicate` ones too. */
+  counts: {
+    rows: number;
+    new: number;
+    duplicate: number;
+    likelyDuplicate: number;
+    invalid: number;
+  };
+  /** New rows that look already imported (same date, amount, direction and note), at most 100. */
+  likelyDuplicates: Array<{
+    row: number;
+    occurredOn: string;
+    amount: string;
+    direction: ParsedRow["direction"];
+    note: string | null;
+    sourceCategory: string;
+    /** The PLOS category of the transaction it looks like. */
+    existingCategory: string;
+  }>;
   invalidRows: InvalidRow[];
   autoClassified: Array<{ rule: AutoRule; count: number }>;
   unmappedSources: Array<{ sourceName: string; rowCount: number; isUnknownCategory: boolean }>;
@@ -94,6 +119,7 @@ export interface CsvImportPreview {
     savingsCorrection: ParsedRow["savingsCorrection"];
     class: ClassifiedRow["class"];
     duplicate: boolean;
+    likelyDuplicate: boolean;
   }>;
   notices: string[];
 }
@@ -145,6 +171,51 @@ async function existingFingerprints(
   return found;
 }
 
+/**
+ * Which of the file's rows are already in PLOS (`existing`, by fingerprint)
+ * and which only look like it (`likely`, skipped unless the owner says otherwise).
+ */
+async function findDuplicates(
+  db: Pick<typeof prisma, "financeTransaction">,
+  userId: string,
+  classified: readonly ClassifiedRow[],
+): Promise<{ existing: Set<string>; likely: Map<string, StoredRow> }> {
+  const existing = await existingFingerprints(
+    db,
+    userId,
+    classified.map((r) => r.fingerprint),
+  );
+  const days = classified
+    .filter((r) => !existing.has(r.fingerprint))
+    .map((r) => r.occurredOn)
+    .sort();
+  if (days.length === 0) return { existing, likely: new Map() };
+  const stored = await db.financeTransaction.findMany({
+    where: { userId, occurredOn: { gte: toDbDate(days[0]!), lte: toDbDate(days.at(-1)!) } },
+    select: {
+      fingerprint: true,
+      occurredOn: true,
+      direction: true,
+      amount: true,
+      note: true,
+      category: { select: { name: true } },
+    },
+  });
+  const likely = likelyDuplicates(
+    classified,
+    stored.map(({ category, ...s }) => ({
+      ...s,
+      occurredOn: fromDbDate(s.occurredOn),
+      amount: toMoneyString(s.amount),
+      categoryName: category.name,
+    })),
+  );
+  return { existing, likely };
+}
+
+const likelyNotice = (count: number) =>
+  `${count} row${count === 1 ? " looks" : "s look"} already imported (same date, amount and note, but another category or payment method), so ${count === 1 ? "it's" : "they're"} skipped unless you choose to include ${count === 1 ? "it" : "them"}.`;
+
 function notesFor(rows: readonly ParsedRow[]): string[] {
   const notices: string[] = [];
   const alias = rows.filter((r) => r.usedCardAlias).length;
@@ -171,12 +242,10 @@ export async function buildCsvPreview(
   const stored = readStoredCsv(batch);
   const ctx = await mappingContext(userId);
   const classified = classifyRows(stored.rows, { version: stored.version, ...ctx });
-  const existing = await existingFingerprints(
-    prisma,
-    userId,
-    classified.map((r) => r.fingerprint),
+  const { existing, likely } = await findDuplicates(prisma, userId, classified);
+  const fresh = classified.filter(
+    (r) => !existing.has(r.fingerprint) && !likely.has(r.fingerprint),
   );
-  const fresh = classified.filter((r) => !existing.has(r.fingerprint));
 
   const bySource = new Map<string, ClassifiedRow[]>();
   for (const r of classified) {
@@ -210,8 +279,21 @@ export async function buildCsvPreview(
       rows: stored.rows.length + stored.invalidRowCount,
       new: fresh.length,
       duplicate: classified.length - fresh.length,
+      likelyDuplicate: likely.size,
       invalid: stored.invalidRowCount,
     },
+    likelyDuplicates: classified
+      .filter((r) => likely.has(r.fingerprint))
+      .slice(0, MAX_LIKELY_LISTED)
+      .map((r) => ({
+        row: r.row,
+        occurredOn: r.occurredOn,
+        amount: r.amount,
+        direction: r.direction,
+        note: r.note,
+        sourceCategory: r.sourceCategory,
+        existingCategory: likely.get(r.fingerprint)!.categoryName,
+      })),
     invalidRows: stored.invalidRows.slice(0, MAX_INVALID_LISTED),
     autoClassified: autoClassifiedCounts(stored.rows, stored.version, ctx.noteRules),
     unmappedSources: sources
@@ -234,8 +316,9 @@ export async function buildCsvPreview(
       savingsCorrection: r.savingsCorrection,
       class: r.class,
       duplicate: existing.has(r.fingerprint),
+      likelyDuplicate: likely.has(r.fingerprint),
     })),
-    notices: stored.notices,
+    notices: [...stored.notices, ...(likely.size > 0 ? [likelyNotice(likely.size)] : [])],
   };
 }
 
@@ -298,12 +381,22 @@ export interface ConfirmResult {
   batchId: string;
   status: "APPLIED";
   newCount: number;
+  /** Rows not added because they were already in PLOS, the look-alikes included. */
   duplicateCount: number;
+  /** Look-alikes left out (0 when the owner chose to include them). */
+  likelyDuplicateCount: number;
   totals: ClassTotals;
 }
 
-/** Applies a CSV preview in one transaction; anything wrong → nothing written. */
-export async function confirmCsv(userId: string, batch: ImportBatch): Promise<ConfirmResult> {
+/**
+ * Applies a CSV preview in one transaction; anything wrong → nothing written.
+ * Rows that look already imported are left out unless `includeLikelyDuplicates`.
+ */
+export async function confirmCsv(
+  userId: string,
+  batch: ImportBatch,
+  options: ImportConfirmInput = {},
+): Promise<ConfirmResult> {
   const stored = readStoredCsv(batch);
   if (stored.invalidRowCount > 0) throw new AppError("IMPORT_INVALID_ROWS");
   const ctx = await mappingContext(userId);
@@ -320,12 +413,11 @@ export async function confirmCsv(userId: string, batch: ImportBatch): Promise<Co
 
   return prisma.$transaction(
     async (tx) => {
-      const existing = await existingFingerprints(
-        tx,
-        userId,
-        classified.map((r) => r.fingerprint),
+      const { existing, likely } = await findDuplicates(tx, userId, classified);
+      const skipped = options.includeLikelyDuplicates ? new Map<string, StoredRow>() : likely;
+      const fresh = classified.filter(
+        (r) => !existing.has(r.fingerprint) && !skipped.has(r.fingerprint),
       );
-      const fresh = classified.filter((r) => !existing.has(r.fingerprint));
       let inserted = 0;
       for (let i = 0; i < fresh.length; i += 1_000) {
         const { count } = await tx.financeTransaction.createMany({
@@ -370,8 +462,34 @@ export async function confirmCsv(userId: string, batch: ImportBatch): Promise<Co
         status: "APPLIED" as const,
         newCount: inserted,
         duplicateCount: classified.length - inserted,
+        likelyDuplicateCount: skipped.size,
         totals,
       };
+    },
+    { timeout: 60_000, maxWait: 10_000 },
+  );
+}
+
+/**
+ * Takes an applied import back: its transactions are deleted and the batch
+ * stays in the history as EXPIRED with the code `UNDONE`, in one transaction.
+ * Categories and mappings stay, so importing the file again works as before.
+ */
+export async function undoCsv(
+  userId: string,
+  batchId: string,
+): Promise<{ batchId: string; removedCount: number }> {
+  return prisma.$transaction(
+    async (tx) => {
+      const claimed = await tx.importBatch.updateMany({
+        where: { id: batchId, userId, source: "FINANCE_CLARITY_CSV", status: "APPLIED" },
+        data: { status: "EXPIRED", errorCode: UNDONE },
+      });
+      if (claimed.count !== 1) throw new AppError("CONFLICT", "This import was already undone.");
+      const { count } = await tx.financeTransaction.deleteMany({
+        where: { userId, importBatchId: batchId },
+      });
+      return { batchId, removedCount: count };
     },
     { timeout: 60_000, maxWait: 10_000 },
   );

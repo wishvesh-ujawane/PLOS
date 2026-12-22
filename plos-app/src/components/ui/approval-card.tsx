@@ -12,6 +12,7 @@ import { Button } from "./button";
  * select mode a checkbox allows bulk decisions.
  */
 export function ApprovalCard({
+  id,
   eyebrow,
   title,
   reason,
@@ -26,6 +27,8 @@ export function ApprovalCard({
   onReject,
   busy = false,
 }: {
+  /** Lets a link open the page at this card. */
+  id?: string;
   eyebrow: string;
   title: string;
   reason?: string | null;
@@ -43,8 +46,10 @@ export function ApprovalCard({
   const titleId = React.useId();
   return (
     <article
+      id={id}
+      tabIndex={id ? -1 : undefined}
       aria-labelledby={titleId}
-      className="rounded-lg border border-dashed border-line-strong bg-surface p-4 desktop:p-6"
+      className="rounded-lg border border-dashed border-line-strong bg-surface p-4 focus:outline-2 focus:outline-offset-2 focus:outline-accent desktop:p-6 scroll-mt-20"
     >
       <div className="flex items-start gap-3">
         {onSelectedChange ? (

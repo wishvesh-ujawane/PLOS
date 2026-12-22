@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field, ScoreControl } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
@@ -45,6 +46,7 @@ export function PillarStep({
   onSkip,
   onRetryDraft,
   retrying,
+  clashNotice,
 }: {
   index: number;
   total: number;
@@ -57,6 +59,8 @@ export function PillarStep({
   onSkip: () => void;
   onRetryDraft: () => void;
   retrying: boolean;
+  /** The choice between two versions of a field, when it was also changed elsewhere. */
+  clashNotice: (field: keyof PillarForm, label: string) => React.ReactNode;
 }) {
   return (
     <section aria-labelledby={`pillar-step-${row.pillarId}`} className="space-y-4">
@@ -75,18 +79,22 @@ export function PillarStep({
         value={form.score}
         onChange={(score) => onChange({ ...form, score })}
       />
+      {clashNotice("score", "Score")}
       {TEXT_FIELDS.map((f) => (
-        <Field key={f.key} label={f.label} optional>
-          {(p) => (
-            <Textarea
-              {...p}
-              rows={2}
-              maxLength={500}
-              value={form[f.key]}
-              onChange={(e) => onChange({ ...form, [f.key]: e.target.value })}
-            />
-          )}
-        </Field>
+        <div key={f.key}>
+          <Field label={f.label} optional>
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={2}
+                maxLength={500}
+                value={form[f.key]}
+                onChange={(e) => onChange({ ...form, [f.key]: e.target.value })}
+              />
+            )}
+          </Field>
+          {clashNotice(f.key, f.label)}
+        </div>
       ))}
       {draft?.next && form.nextText !== draft.next ? (
         <Button

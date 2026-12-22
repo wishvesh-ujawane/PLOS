@@ -9,8 +9,11 @@ on:
   pull_request:
     branches: [main]
 
+# A newer push to a pull request replaces the older run. On `stage` and `main` every
+# run finishes: cancelling one half-way could stop a database migration (D-35). Only
+# the migrations wait for each other, so a run waiting for approval blocks no checks.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 permissions:
@@ -106,6 +109,9 @@ jobs:
   migrate-stage:
     name: Migrate stage database
     runs-on: ubuntu-latest
+    concurrency:
+      group: migrate-stage
+      cancel-in-progress: false
     needs: [check, integration]
     if: github.event_name == 'push' && github.ref == 'refs/heads/stage'
     # Production is migrated only after go-live (PD4, RUNBOOK §2). Skipped until
@@ -196,6 +202,9 @@ jobs:
   migrate-production:
     name: Migrate production database
     runs-on: ubuntu-latest
+    concurrency:
+      group: migrate-production
+      cancel-in-progress: false
     needs: [check, integration, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # ARCHITECTURE §16.2. Runs only after every check passes, and only after the owner

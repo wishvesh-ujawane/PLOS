@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
-import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { diffDays, formatRelativeDay, todayIst } from "@/lib/dates";
 import { ApiError } from "@/lib/query";
 import { pushState, subscribeThisDevice, type PushState } from "./push-client";
 import {
@@ -91,8 +91,19 @@ export function PushPrompt({ onDone }: { onDone: () => void }) {
   );
 }
 
-function statusOf(d: Device): { label: string; tone: "ok" | "danger" | "attention" } {
-  if (!d.active) return { label: "Blocked", tone: "danger" };
+/** The app sets its reminders a week ahead; after that without it, they come by email. */
+const APP_SEEN_DAYS = 7;
+
+const appMissing = (d: Device, today: string) =>
+  d.kind === "FCM" &&
+  (!d.lastSeenAt || diffDays(todayIst(new Date(d.lastSeenAt)), today) > APP_SEEN_DAYS);
+
+function statusOf(
+  d: Device,
+  today: string,
+): { label: string; tone: "ok" | "danger" | "attention" } {
+  if (!d.active) return { label: d.kind === "FCM" ? "Not connected" : "Blocked", tone: "danger" };
+  if (appMissing(d, today)) return { label: "Not seen lately", tone: "attention" };
   return d.failureCount > 0
     ? { label: "Failing", tone: "attention" }
     : { label: "Active", tone: "ok" };
@@ -144,7 +155,7 @@ export function DevicesCard() {
         ) : (
           <ul aria-label="Push devices">
             {devices.data.map((d) => {
-              const s = statusOf(d);
+              const s = statusOf(d, today);
               return (
                 <li
                   key={d.id}
@@ -157,6 +168,11 @@ export function DevicesCard() {
                         ? `Last delivered ${formatRelativeDay(todayIst(new Date(d.lastSuccessAt)), today)}`
                         : "Nothing delivered yet"}
                     </p>
+                    {d.active && appMissing(d, today) ? (
+                      <p className="text-small text-ink-muted">
+                        Open the app to get reminders on the phone. Until then they come by email.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-2">
                     <StatusChip tone={s.tone}>{s.label}</StatusChip>

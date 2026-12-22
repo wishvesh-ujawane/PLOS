@@ -2,48 +2,16 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { ClashNotices, sayDay, sayOnOff, wordsFor } from "@/components/ui/clash-notice";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Switch } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
-import { notify } from "@/components/ui/toast";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { apiFetch } from "@/lib/query";
 import { LEAD_DAY_OPTIONS, useRefreshRelations, type KeyDate, type Person } from "./use-relations";
-
-type Fields = Record<string, string>;
-
-function fieldsFrom(err: unknown): Fields {
-  if (err instanceof ApiError) return err.fields ?? { _root: err.message };
-  return { _root: "Couldn't save. Check your connection and try again." };
-}
-
-/** Shared submit flow: one idempotency key per dialog opening, field errors kept inline. */
-function useSave(onDone: () => void) {
-  const refresh = useRefreshRelations();
-  const [fields, setFields] = React.useState<Fields>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const reset = () => {
-    setFields({});
-    setKey(newIdempotencyKey());
-  };
-  async function save(request: (idempotencyKey: string) => Promise<unknown>, message: string) {
-    setSaving(true);
-    setFields({});
-    try {
-      await request(key);
-      await refresh();
-      notify(message);
-      onDone();
-    } catch (err) {
-      setFields(fieldsFrom(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { fields, saving, save, reset };
-}
 
 /** Runs `onOpen` during render when `open` turns true (no effect, no extra render pass). */
 function useOnOpen(open: boolean, onOpen: () => void) {
@@ -74,6 +42,22 @@ function personForm(p?: Person | null): PersonForm {
   };
 }
 
+const personBody = (form: PersonForm) => ({
+  name: form.name,
+  relationship: form.relationship,
+  city: form.city,
+  notes: form.notes,
+  contactEveryDays: form.contactEveryDays.trim() ? Number(form.contactEveryDays) : null,
+});
+
+const PERSON_WORDS = wordsFor<PersonForm>({
+  name: "Name",
+  relationship: "Relationship",
+  city: "City",
+  contactEveryDays: ["Be in touch every (days)", (days) => days],
+  notes: "Notes",
+});
+
 export function PersonFormDialog({
   open,
   onOpenChange,
@@ -83,36 +67,37 @@ export function PersonFormDialog({
   onOpenChange: (open: boolean) => void;
   person?: Person | null;
 }) {
-  const [form, setForm] = React.useState(() => personForm(person));
-  const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
-  useOnOpen(open, () => {
-    setForm(personForm(person));
-    reset();
-  });
-  const set = (patch: Partial<PersonForm>) => setForm((f) => ({ ...f, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(personForm(person));
+  const edit = useEditForm(open, person, personForm);
+  const { form, patch: set, dirty } = edit;
+  const refresh = useRefreshRelations();
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
   function submit() {
-    const every = form.contactEveryDays.trim();
-    const body = {
-      name: form.name,
-      relationship: form.relationship,
-      city: form.city,
-      notes: form.notes,
-      contactEveryDays: every ? Number(every) : null,
-    };
+    const name = form.name.trim();
     void save(
-      (idempotencyKey) =>
+      (limit, keyFor) =>
         person
-          ? apiFetch(`/api/people/${person.id}`, { method: "PATCH", body })
-          : apiFetch("/api/people", { method: "POST", body, idempotencyKey }),
-      person ? "Saved" : `Added ${form.name.trim()}`,
+          ? edit.save({
+              url: `/api/people/${person.id}`,
+              toBody: personBody,
+              load: () => apiFetch<Person>(`/api/people/${person.id}`),
+              limit,
+            })
+          : apiFetch("/api/people", {
+              method: "POST",
+              body: personBody(form),
+              idempotencyKey: keyFor(personBody(form)),
+              signal: limit,
+            }),
+      { name, message: person ? "Saved" : `Added ${name}` },
     );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={person ? "Edit person" : "Add person"}
       dirty={dirty}
@@ -136,6 +121,7 @@ export function PersonFormDialog({
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices edit={edit} describe={PERSON_WORDS} />
         <Field label="Name" error={fields.name}>
           {(p) => (
             <Input
@@ -225,6 +211,14 @@ function keyDateForm(k?: KeyDate | null, personId?: string | null): KeyDateForm 
   };
 }
 
+const keyDateBody = (form: KeyDateForm) => ({
+  title: form.title,
+  date: form.date,
+  repeatsYearly: form.repeatsYearly,
+  personId: form.personId || null,
+  leadDays: [...form.leadDays].sort((a, b) => b - a),
+});
+
 export function KeyDateFormDialog({
   open,
   onOpenChange,
@@ -239,35 +233,36 @@ export function KeyDateFormDialog({
   personId?: string | null;
   people: Pick<Person, "id" | "name">[];
 }) {
-  const [form, setForm] = React.useState(() => keyDateForm(keyDate, personId));
-  const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
-  useOnOpen(open, () => {
-    setForm(keyDateForm(keyDate, personId));
-    reset();
-  });
-  const set = (patch: Partial<KeyDateForm>) => setForm((f) => ({ ...f, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(keyDateForm(keyDate, personId));
+  const edit = useEditForm(open, keyDate, (k: KeyDate | null) => keyDateForm(k, personId));
+  const { form, patch: set, dirty } = edit;
+  const refresh = useRefreshRelations();
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
   function submit() {
-    const body = {
-      title: form.title,
-      date: form.date,
-      repeatsYearly: form.repeatsYearly,
-      personId: form.personId || null,
-      leadDays: [...form.leadDays].sort((a, b) => b - a),
-    };
     void save(
-      (idempotencyKey) =>
+      (limit, keyFor) =>
         keyDate
-          ? apiFetch(`/api/key-dates/${keyDate.id}`, { method: "PATCH", body })
-          : apiFetch("/api/key-dates", { method: "POST", body, idempotencyKey }),
-      keyDate ? "Saved" : "Key date added",
+          ? edit.save({
+              url: `/api/key-dates/${keyDate.id}`,
+              toBody: keyDateBody,
+              load: () => loadFromList<KeyDate>("/api/key-dates", keyDate.id),
+              limit,
+            })
+          : apiFetch("/api/key-dates", {
+              method: "POST",
+              body: keyDateBody(form),
+              idempotencyKey: keyFor(keyDateBody(form)),
+              signal: limit,
+            }),
+      { name: form.title.trim(), message: keyDate ? "Saved" : "Key date added" },
     );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={keyDate ? "Edit key date" : "Add key date"}
       dirty={dirty}
@@ -291,6 +286,16 @@ export function KeyDateFormDialog({
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<KeyDateForm>({
+            title: "Title",
+            date: ["Date", sayDay],
+            repeatsYearly: ["Repeats every year", sayOnOff],
+            personId: ["Person", (id) => (id ? people.find((p) => p.id === id)?.name : "")],
+            leadDays: ["Remind me (days before)", (days) => days.join(", ")],
+          })}
+        />
         <Field label="Title" hint="For example Asha's birthday." error={fields.title}>
           {(p) => (
             <Input
@@ -378,30 +383,33 @@ export function LogContactDialog({
   const today = todayIst();
   const [contactedOn, setContactedOn] = React.useState(today);
   const [note, setNote] = React.useState("");
-  const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
+  const refresh = useRefreshRelations();
   const open = person !== null;
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
   useOnOpen(open, () => {
     setContactedOn(todayIst());
     setNote("");
-    reset();
   });
 
   function submit() {
     if (!person) return;
     void save(
-      (idempotencyKey) =>
+      (limit, keyFor) =>
         apiFetch(`/api/people/${person.id}/contacts`, {
           method: "POST",
           body: { contactedOn, note },
-          idempotencyKey,
+          idempotencyKey: keyFor({ contactedOn, note }),
+          signal: limit,
         }),
-      `Logged contact with ${person.name}`,
+      { name: person.name, message: `Logged contact with ${person.name}` },
     );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={person ? `Log contact with ${person.name}` : "Log contact"}
       dirty={note.trim() !== ""}

@@ -50,6 +50,15 @@ export function niceTicks(
   return { ticks, domain: [lo, hi] };
 }
 
+/**
+ * An actual-vs-plan bar: the part within plan and the part above it. Refunds can
+ * outweigh spending; a negative actual draws no bar (its amount is shown as text).
+ */
+export function splitAtPlan(actual: number, plan: number): { within: number; over: number } {
+  const within = Math.max(0, Math.min(actual, plan));
+  return { within, over: Math.max(0, actual - Math.max(0, plan)) };
+}
+
 /** Index of the category nearest to an x position (for hover and tap). */
 export function nearestIndex(x: number, positions: number[]): number {
   let best = 0;

@@ -115,6 +115,59 @@ export async function inspectImage(
   return sniffImageType(bytes) ?? "other";
 }
 
+const LIST_PAGE = 100;
+
+/** Every object path under a folder, its subfolders included; null when listing fails. */
+async function listFolder(folder: string, c: StorageConfig): Promise<string[] | null> {
+  const paths: string[] = [];
+  for (let offset = 0; ; offset += LIST_PAGE) {
+    const res = await call(
+      `/object/list/${c.bucket}`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          prefix: folder,
+          limit: LIST_PAGE,
+          offset,
+          sortBy: { column: "name", order: "asc" },
+        }),
+      },
+      c,
+    ).catch(() => null);
+    if (!res?.ok) return null;
+    // A subfolder is listed as an entry without an id.
+    const entries = (await res.json()) as Array<{ name: string; id: string | null }>;
+    for (const entry of entries) {
+      const path = `${folder}/${entry.name}`;
+      if (entry.id) {
+        paths.push(path);
+        continue;
+      }
+      const inside = await listFolder(path, c);
+      if (inside === null) return null;
+      paths.push(...inside);
+    }
+    if (entries.length < LIST_PAGE) return paths;
+  }
+}
+
+/**
+ * Removes everything under `{folder}/`, also files no record points at (an
+ * upload that was never saved). Failures are logged, never thrown.
+ */
+export async function removeFolder(folder: string): Promise<void> {
+  if (!folder || !storageConfigured()) return;
+  const paths = await listFolder(folder, config());
+  if (paths === null) {
+    logger.warn("storage_list_failed", { outcome: "remove_folder" });
+    return;
+  }
+  for (let i = 0; i < paths.length; i += LIST_PAGE) {
+    await removeObjects(paths.slice(i, i + LIST_PAGE));
+  }
+}
+
 /** Removes objects; failures are logged, never thrown (the record is already gone). */
 export async function removeObjects(paths: string[]): Promise<void> {
   if (paths.length === 0 || !storageConfigured()) return;

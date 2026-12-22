@@ -8,6 +8,7 @@ import type {
   LifeEventUpdateInput,
   SectionUpdateInput,
 } from "@/lib/validations/profile";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { runAfterResponse } from "@/lib/http";
 import { aiStatusFor, isAiConfigured } from "@/server/ai/gateway";
 import { refreshProfileAi } from "./ai";
@@ -46,6 +47,7 @@ export interface LifeEventDto {
   pillarId: string | null;
   notes: string | null;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProfileRevisionDto {
@@ -66,6 +68,7 @@ const toLifeEventDto = (e: LifeEvent): LifeEventDto => ({
   pillarId: e.pillarId,
   notes: e.notes,
   createdAt: e.createdAt.toISOString(),
+  updatedAt: e.updatedAt.toISOString(),
 });
 
 const toRevisionDto = (r: ProfileRevision): ProfileRevisionDto => ({
@@ -293,20 +296,26 @@ export async function createLifeEvent(
   return toLifeEventDto(row);
 }
 
+async function ownedLifeEvent(userId: string, id: string): Promise<LifeEvent> {
+  const event = await prisma.lifeEvent.findFirst({ where: { id, userId } });
+  if (!event) throw new AppError("NOT_FOUND", "This life event doesn't exist.");
+  return event;
+}
+
 export async function updateLifeEvent(
   userId: string,
   id: string,
   input: LifeEventUpdateInput,
 ): Promise<LifeEventDto> {
-  const current = await prisma.lifeEvent.findFirst({ where: { id, userId } });
-  if (!current) throw new AppError("NOT_FOUND", "This life event doesn't exist.");
+  await ownedLifeEvent(userId, id);
   await checkPillar(userId, input.pillarId);
-  const { date, ...rest } = input;
-  const row = await prisma.lifeEvent.update({
-    where: { id },
+  const { date, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.lifeEvent.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...rest, ...(date ? { date: toDbDate(date) } : {}) },
   });
-  return toLifeEventDto(row);
+  assertSaved(count, expectedUpdatedAt, "life event");
+  return toLifeEventDto(await ownedLifeEvent(userId, id));
 }
 
 export async function deleteLifeEvent(userId: string, id: string): Promise<null> {

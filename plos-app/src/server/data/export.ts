@@ -1,4 +1,6 @@
 import "server-only";
+import { gzip } from "node:zlib";
+import { promisify } from "node:util";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -16,6 +18,32 @@ export interface ExportFile {
   exportedAt: string;
   settings: Record<string, unknown>;
   tables: Record<string, Array<Record<string, unknown>>>;
+}
+
+/** A larger export is sent as gzip: a JSON file has to fit the 4 MB upload to be restored. */
+export const GZIP_FROM_BYTES = 3 * 1024 * 1024;
+const zip = promisify(gzip);
+
+export interface ExportDownload {
+  body: Uint8Array<ArrayBuffer>;
+  contentType: string;
+  extension: "json" | "json.gz";
+}
+
+/** The export as a file to download: plain JSON while it's small, else gzip. */
+export async function exportDownload(
+  file: ExportFile,
+  gzipFrom = GZIP_FROM_BYTES,
+): Promise<ExportDownload> {
+  const json = new TextEncoder().encode(JSON.stringify(file));
+  if (json.byteLength < gzipFrom) {
+    return { body: json, contentType: "application/json; charset=utf-8", extension: "json" };
+  }
+  return {
+    body: new Uint8Array(await zip(json)),
+    contentType: "application/gzip",
+    extension: "json.gz",
+  };
 }
 
 /** The shape every Prisma model delegate shares; the table list is checked against the schema by a test. */

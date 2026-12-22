@@ -2,7 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ProjectStage, ProjectType } from "@/lib/projects";
-import { apiFetch, apiFetchList } from "@/lib/query";
+import { apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import type { Task } from "@/features/tasks/use-tasks";
 
 /** Mirrors `ProjectDto` (src/server/projects/service.ts, API §7.6). */
@@ -45,12 +45,7 @@ export function useProject(id: string) {
   });
 }
 
-/** Projects and tasks show each other's counts, so a change refreshes both. */
 export function useRefreshProjects() {
   const client = useQueryClient();
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: PROJECTS_KEY }),
-      client.invalidateQueries({ queryKey: ["tasks"] }),
-    ]);
+  return () => refreshAfter(client, "projects");
 }

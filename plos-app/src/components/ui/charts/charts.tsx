@@ -3,7 +3,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "../button";
-import { linearScale, nearestIndex, niceTicks } from "./scale";
+import { linearScale, nearestIndex, niceTicks, splitAtPlan } from "./scale";
 
 /**
  * Charts (DESIGN §3.4, §8.11): line, bar, stacked actual-vs-plan bar and
@@ -455,10 +455,14 @@ export function BarChart({
   );
 }
 
+/** Width a category needs for an amount like "−₹12.5K" without touching its neighbours. */
+const MIN_LABEL_SLOT = 56;
+
 /**
  * Actual vs plan by category (the only stacked use, DESIGN §8.11): the plan is
  * a dashed outline; actual fills it in `accent`, and anything over plan is
- * stacked on top in `attention`.
+ * stacked on top in `attention`. A negative actual (refunds above spending) has no
+ * bar; its amount stands on the baseline where there is room, and in the table.
  */
 export function StackedBarChart({
   summary,
@@ -515,7 +519,8 @@ export function StackedBarChart({
             {data.map((d) => {
               const i = categories.indexOf(d.label);
               const x = xFor(i) - barWidth / 2;
-              const within = Math.min(d.actual, d.plan);
+              const { within, over } = splitAtPlan(d.actual, d.plan);
+              const roomy = plotWidth / data.length >= MIN_LABEL_SLOT;
               return (
                 <g key={d.label}>
                   <rect
@@ -534,14 +539,27 @@ export function StackedBarChart({
                     height={y(0) - y(within)}
                     className="fill-accent"
                   />
-                  {d.actual > d.plan ? (
+                  {over > 0 ? (
                     <rect
                       x={x}
                       width={barWidth}
                       y={y(d.actual)}
-                      height={y(d.plan) - y(d.actual)}
+                      height={y(within) - y(d.actual)}
                       className="fill-attention"
                     />
+                  ) : null}
+                  {d.actual < 0 && roomy ? (
+                    <text
+                      x={xFor(i)}
+                      y={y(0) - 6}
+                      textAnchor="middle"
+                      // The outline keeps the amount readable over the dashed plan.
+                      strokeWidth={5}
+                      paintOrder="stroke"
+                      className="fill-ink-muted stroke-surface text-eyebrow tabular"
+                    >
+                      {axisFormat(d.actual)}
+                    </text>
                   ) : null}
                 </g>
               );

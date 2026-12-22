@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listCa
 
 /** POST /api/finance/categories */
 export const POST = defineRoute(
-  { auth: "session", body: categoryCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: categoryCreateSchema, status: 201 },
   async ({ userId, body }) => createCategory(userId!, body),
 );

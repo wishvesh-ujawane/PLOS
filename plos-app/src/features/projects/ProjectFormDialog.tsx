@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { ClashNotices, wordsFor } from "@/components/ui/clash-notice";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
-import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { useEditForm } from "@/components/ui/use-synced-form";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import {
   PROJECT_STAGES,
@@ -17,7 +18,7 @@ import {
   type ProjectStage,
   type ProjectType,
 } from "@/lib/projects";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { apiFetch } from "@/lib/query";
 import { useRefreshProjects, type Project } from "./use-projects";
 
 interface ProjectForm {
@@ -44,6 +45,22 @@ function formFrom(p?: Project | null): ProjectForm {
   };
 }
 
+function bodyFrom(form: ProjectForm) {
+  return {
+    title: form.title,
+    emoji: form.emoji,
+    type: form.type,
+    stage: form.stage,
+    pillarId: form.pillarId || null,
+    description: form.description,
+    notes: form.notes,
+    milestones: form.milestones
+      .split("\n")
+      .map((m) => m.trim())
+      .filter(Boolean),
+  };
+}
+
 /** Create or edit a project (API §7.6). Milestones are one per line. */
 export function ProjectFormDialog({
   open,
@@ -56,67 +73,45 @@ export function ProjectFormDialog({
 }) {
   const refresh = useRefreshProjects();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(project));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, project, formFrom);
+  const { form, patch, dirty } = edit;
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const body = {
-      title: form.title,
-      emoji: form.emoji,
-      type: form.type,
-      stage: form.stage,
-      pillarId: form.pillarId || null,
-      description: form.description,
-      notes: form.notes,
-      milestones: form.milestones
-        .split("\n")
-        .map((m) => m.trim())
-        .filter(Boolean),
-    };
-    try {
-      if (project) {
-        await apiFetch(`/api/projects/${project.id}`, { method: "PATCH", body });
-      } else {
-        await apiFetch("/api/projects", { method: "POST", body, idempotencyKey: key });
-      }
-      await refresh();
-      notify(project ? "Saved" : `Added '${form.title.trim()}'`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: "Couldn't save. Check your connection and try again." },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    const name = form.title.trim();
+    void save(
+      (limit, keyFor) => {
+        if (!project) {
+          const body = bodyFrom(form);
+          return apiFetch("/api/projects", {
+            method: "POST",
+            body,
+            idempotencyKey: keyFor(body),
+            signal: limit,
+          });
+        }
+        const url = `/api/projects/${project.id}`;
+        const load = () => apiFetch<Project>(url);
+        return edit.save({ url, toBody: bodyFrom, load, limit });
+      },
+      { name, message: project ? "Saved" : `Added '${name}'` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={project ? "Edit project" : "New project"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(project))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {project ? "Save" : "Add project"}
           </Button>
         </>
@@ -127,10 +122,23 @@ export function ProjectFormDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<ProjectForm>({
+            title: "Title",
+            emoji: "Emoji",
+            type: ["Type", (type) => TYPE_LABELS[type]],
+            stage: ["Stage", (stage) => STAGE_LABELS[stage]],
+            pillarId: ["Pillar", (id) => (id ? pillars.data?.find((p) => p.id === id)?.name : "")],
+            description: "Description",
+            milestones: "Milestones",
+            notes: "Notes",
+          })}
+        />
         <div className="grid grid-cols-[1fr_5rem] gap-4">
           <Field label="Title" error={fields.title}>
             {(p) => (

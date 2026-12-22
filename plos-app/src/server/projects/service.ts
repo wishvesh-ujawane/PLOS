@@ -8,6 +8,7 @@ import type {
   ProjectUpdateInput,
   ProjectsQuery,
 } from "@/lib/validations/project";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { listTasks, type TaskDto } from "@/server/tasks/service";
 
 /**
@@ -171,8 +172,13 @@ export async function updateProject(
 ): Promise<ProjectDto> {
   await ownedProject(userId, id);
   await checkLinks(userId, input);
-  const project = await prisma.project.update({ where: { id }, data: input });
-  return toProjectDto(project, await taskCounts(userId, [id]));
+  const { expectedUpdatedAt, ...fields } = input;
+  const { count } = await prisma.project.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
+    data: fields,
+  });
+  assertSaved(count, expectedUpdatedAt, "project");
+  return toProjectDto(await ownedProject(userId, id), await taskCounts(userId, [id]));
 }
 
 /** Deletes the project; its tasks stay, without a project. */

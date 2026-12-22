@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listKe
 
 /** POST /api/key-dates */
 export const POST = defineRoute(
-  { auth: "session", body: keyDateCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: keyDateCreateSchema, status: 201 },
   async ({ userId, body }) => createKeyDate(userId!, body),
 );

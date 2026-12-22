@@ -95,9 +95,11 @@ async function storeDraft(reviewId: string, requestedAt: string, draft: ReviewDr
     });
     const current = parseDraft(review?.aiDraft);
     if (!review || review.status !== "DRAFT" || current?.requestedAt !== requestedAt) return false;
+    const { startedFrom } = current;
+    const next: ReviewDraft = { ...draft, ...(startedFrom ? { startedFrom } : {}) };
     await tx.review.update({
       where: { id: reviewId },
-      data: { aiDraft: draft as unknown as Prisma.InputJsonValue },
+      data: { aiDraft: next as unknown as Prisma.InputJsonValue },
     });
     return true;
   });

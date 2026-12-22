@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAV_GROUPS, isActive, parentFor, titleFor, visibleGroups } from "./nav";
+import { NAV_GROUPS, allDestinations, isActive, parentFor, titleFor, withPillarNames } from "./nav";
 
 describe("navigation config (DESIGN §7.1)", () => {
   it("keeps the fixed group order", () => {
@@ -13,12 +13,34 @@ describe("navigation config (DESIGN §7.1)", () => {
     ]);
   });
 
-  it("never shows destinations whose pages don't exist yet", () => {
-    const hrefs = visibleGroups().flatMap((g) => g.items.map((i) => i.href));
-    for (const missing of ["/ideas", "/pillars/health"]) {
-      expect(hrefs).not.toContain(missing);
-    }
-    expect(visibleGroups().map((g) => g.label)).not.toContain("Pillars");
+  it("lists the 8 pillars in their display-group order", () => {
+    expect(NAV_GROUPS[1]!.items.map((i) => i.href)).toEqual([
+      "/pillars/finance",
+      "/pillars/career",
+      "/pillars/business",
+      "/pillars/health",
+      "/pillars/relationships",
+      "/pillars/home",
+      "/pillars/learning",
+      "/pillars/mind",
+    ]);
+  });
+
+  it("gives every destination its own accessible name", () => {
+    const names = allDestinations().map((i) => i.fullLabel ?? i.label);
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it("uses the owner's pillar names", () => {
+    const groups = withPillarNames({ HEALTH: "Body" });
+    const health = groups[1]!.items.find((i) => i.pillar === "HEALTH")!;
+    expect([health.label, health.fullLabel]).toEqual(["Body", "Body pillar"]);
+    expect(titleFor("/pillars/health", groups)).toBe("Body");
+  });
+
+  it("leaves out pages that aren't in the design", () => {
+    const hrefs = allDestinations().map((i) => i.href);
+    expect(hrefs).not.toContain("/ideas");
     expect(hrefs).not.toContain("/backlog");
   });
 
@@ -34,7 +56,7 @@ describe("navigation config (DESIGN §7.1)", () => {
     expect(titleFor("/reviews")).toBe("Reviews");
     expect(titleFor("/projects/p1")).toBe("Projects");
     expect(titleFor("/profile")).toBe("Settings");
-    expect(titleFor("/pillars/health")).toBe("Board");
+    expect(titleFor("/pillars/health")).toBe("Health");
     expect(parentFor("/projects/p1")?.href).toBe("/projects");
     expect(parentFor("/projects")).toBeNull();
   });

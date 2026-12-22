@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { SplitRow, SplitView } from "@/components/layout/SplitView";
+import { useSplitSelection } from "@/components/layout/use-split-selection";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
@@ -13,8 +15,8 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { formatRelativeDay, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, apiFetchList, newIdempotencyKey } from "@/lib/query";
+import { relativeDayInText, todayIst } from "@/lib/dates";
+import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
 
 interface InboxItem {
   id: string;
@@ -24,18 +26,25 @@ interface InboxItem {
 }
 
 type View = "NEW" | "PARKED";
+type Sorting = "TASK" | "PROJECT" | "PARK" | "DELETE";
 export const INBOX_KEY = ["inbox"] as const;
 
-/** Inbox (PRD FR-INB-01..02, DESIGN §14.3): capture, then sort into a task, a project, Parked or delete. */
+/**
+ * Inbox (PRD FR-INB-01..02, DESIGN §14.3): capture, then sort into a task, a project, Parked
+ * or delete. From 700 px the open item is beside the list with these actions (§8.30), and
+ * the next one opens after each; on a phone they are in the row.
+ */
 export function InboxPage() {
   const client = useQueryClient();
+  const selection = useSplitSelection();
   const [view, setView] = React.useState<View>("NEW");
   const [text, setText] = React.useState("");
   const [captureError, setCaptureError] = React.useState<string | undefined>();
   const [saving, setSaving] = React.useState(false);
   const [deleting, setDeleting] = React.useState<InboxItem | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [converting, setConverting] = React.useState<string | null>(null);
+  // What is being done to which item: its other actions wait until it has left the list.
+  const [sorting, setSorting] = React.useState<ReadonlyMap<string, Sorting>>(new Map());
   const today = todayIst();
 
   const list = useInfiniteQuery({
@@ -53,24 +62,32 @@ export function InboxPage() {
     getNextPageParam: (last) => last.nextCursor,
   });
 
-  const refresh = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: INBOX_KEY }),
-      client.invalidateQueries({ queryKey: ["tasks"] }),
-      client.invalidateQueries({ queryKey: ["projects"] }),
-    ]);
+  const refresh = () => refreshAfter(client, "inbox");
 
-  async function run(action: () => Promise<unknown>, message: string, id?: string) {
+  /** Every action takes the item out of this list. */
+  async function run(
+    item: InboxItem,
+    kind: Sorting,
+    action: () => Promise<unknown>,
+    message: string,
+  ) {
     setError(null);
-    if (id) setConverting(id);
+    const next = selection.peek(item.id);
+    setSorting((cur) => new Map(cur).set(item.id, kind));
     try {
       await action();
       notify(message);
+      selection.advance(item.id, next);
       await refresh();
+      selection.moved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     } finally {
-      if (id) setConverting(null);
+      setSorting((cur) => {
+        const left = new Map(cur);
+        left.delete(item.id);
+        return left;
+      });
     }
   }
 
@@ -101,17 +118,37 @@ export function InboxPage() {
   const title = (item: InboxItem) => item.content.slice(0, 200);
   const convert = (item: InboxItem, to: "TASK" | "PROJECT") =>
     run(
+      item,
+      to,
       () =>
         apiFetch(`/api/inbox/${item.id}/convert`, {
           method: "POST",
           body: { to, fields: { title: title(item) } },
         }),
       to === "TASK" ? "Turned into a task" : "Turned into a project idea",
-      item.id,
     );
+  const park = (item: InboxItem) =>
+    run(
+      item,
+      "PARK",
+      () =>
+        apiFetch(`/api/inbox/${item.id}`, {
+          method: "PATCH",
+          body: { state: view === "NEW" ? "PARKED" : "NEW" },
+        }),
+      view === "NEW" ? "Parked" : "Moved back to New",
+    );
+  const parkLabel = view === "NEW" ? "Park" : "Move back to New";
+  const captured = (item: InboxItem) =>
+    `Captured ${relativeDayInText(todayIst(new Date(item.createdAt)), today)}`;
 
-  return (
-    <div className="mx-auto max-w-[720px] space-y-4">
+  const items = list.data?.pages.flatMap((p) => p.items) ?? [];
+  const open = items.find((item) => item.id === selection.id);
+  const now = open && sorting.get(open.id);
+  const busy = (kind: Sorting) => ({ loading: now === kind, disabled: now !== undefined });
+
+  const page = (
+    <div className="space-y-4">
       <div className="min-w-0 animate-rise space-y-2">
         <p className="text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent">Do</p>
         <h1 className="text-page font-semibold desktop:text-hero">Inbox</h1>
@@ -149,7 +186,10 @@ export function InboxPage() {
       <SegmentedControl
         label="Inbox list"
         value={view}
-        onChange={setView}
+        onChange={(next) => {
+          selection.close();
+          setView(next);
+        }}
         options={[
           { value: "NEW", label: "New" },
           { value: "PARKED", label: "Parked" },
@@ -173,27 +213,29 @@ export function InboxPage() {
           />
         }
       >
-        {(data) => (
+        {() => (
           <div className="space-y-3">
-            <ul aria-label={view === "NEW" ? "New items" : "Parked items"}>
-              {data.pages
-                .flatMap((p) => p.items)
-                .map((item) => (
-                  <ListRow
-                    key={item.id}
-                    title={item.content}
-                    secondary={
-                      <span>
-                        Captured{" "}
-                        {formatRelativeDay(todayIst(new Date(item.createdAt)), today).toLowerCase()}
-                      </span>
-                    }
-                    actions={
+            <ul
+              aria-label={view === "NEW" ? "New items" : "Parked items"}
+              data-split-rows
+              className="split-rows"
+            >
+              {items.map((item) => (
+                <ListRow
+                  key={item.id}
+                  title={item.content}
+                  secondary={<span>{captured(item)}</span>}
+                  onOpen={selection.wide ? () => selection.open(item.id) : undefined}
+                  actions={
+                    selection.wide ? (
+                      <SplitRow id={item.id} current={item.id === selection.current} />
+                    ) : (
                       <>
                         <Button
                           variant="secondary"
                           size="sm"
-                          loading={converting === item.id}
+                          loading={sorting.get(item.id) === "TASK"}
+                          disabled={sorting.has(item.id)}
                           onClick={() => void convert(item, "TASK")}
                         >
                           To task
@@ -204,6 +246,8 @@ export function InboxPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`More for '${title(item)}'`}
+                              loading={sorting.has(item.id) && sorting.get(item.id) !== "TASK"}
+                              disabled={sorting.has(item.id)}
                             >
                               <MoreHorizontal aria-hidden="true" />
                             </Button>
@@ -212,20 +256,7 @@ export function InboxPage() {
                             <MenuItem onSelect={() => void convert(item, "PROJECT")}>
                               To project idea
                             </MenuItem>
-                            <MenuItem
-                              onSelect={() =>
-                                void run(
-                                  () =>
-                                    apiFetch(`/api/inbox/${item.id}`, {
-                                      method: "PATCH",
-                                      body: { state: view === "NEW" ? "PARKED" : "NEW" },
-                                    }),
-                                  view === "NEW" ? "Parked" : "Moved back to New",
-                                )
-                              }
-                            >
-                              {view === "NEW" ? "Park" : "Move back to New"}
-                            </MenuItem>
+                            <MenuItem onSelect={() => void park(item)}>{parkLabel}</MenuItem>
                             <MenuSeparator />
                             <MenuItem destructive onSelect={() => setDeleting(item)}>
                               Delete
@@ -233,9 +264,10 @@ export function InboxPage() {
                           </MenuContent>
                         </Menu>
                       </>
-                    }
-                  />
-                ))}
+                    )
+                  }
+                />
+              ))}
             </ul>
             {list.hasNextPage ? (
               <Button
@@ -249,6 +281,55 @@ export function InboxPage() {
           </div>
         )}
       </QueryRegion>
+    </div>
+  );
+
+  return (
+    <>
+      <SplitView
+        selection={selection}
+        phone="list"
+        listLabel="Inbox list"
+        list={page}
+        title={open ? captured(open) : list.data ? "Inbox item" : undefined}
+        nothing={{ title: "No item selected.", description: "Pick one to read and sort it here." }}
+      >
+        {open ? (
+          <div className="space-y-6">
+            <p className="whitespace-pre-wrap break-words text-body">{open.content}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button {...busy("TASK")} onClick={() => void convert(open, "TASK")}>
+                To task
+              </Button>
+              <Button
+                variant="secondary"
+                {...busy("PROJECT")}
+                onClick={() => void convert(open, "PROJECT")}
+              >
+                To project idea
+              </Button>
+              <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
+                {parkLabel}
+              </Button>
+            </div>
+            <div className="border-t border-line pt-4">
+              <Button
+                variant="destructive-ghost"
+                {...busy("DELETE")}
+                onClick={() => setDeleting(open)}
+              >
+                <Trash2 aria-hidden="true" />
+                Delete item
+              </Button>
+            </div>
+          </div>
+        ) : list.data ? (
+          <EmptyState
+            title="This item isn't in this list."
+            description="It may have been sorted already, or it's in the other list."
+          />
+        ) : null}
+      </SplitView>
 
       <ConfirmDialog
         open={deleting !== null}
@@ -260,9 +341,14 @@ export function InboxPage() {
           const item = deleting;
           setDeleting(null);
           if (item)
-            void run(() => apiFetch(`/api/inbox/${item.id}`, { method: "DELETE" }), "Deleted");
+            void run(
+              item,
+              "DELETE",
+              () => apiFetch(`/api/inbox/${item.id}`, { method: "DELETE" }),
+              "Deleted",
+            );
         }}
       />
-    </div>
+    </>
   );
 }

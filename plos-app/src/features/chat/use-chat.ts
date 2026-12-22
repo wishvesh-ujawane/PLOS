@@ -8,14 +8,22 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import type { PersonaId } from "@/lib/chat";
-import { ApiError, apiFetch, apiFetchList, apiStream, newIdempotencyKey } from "@/lib/query";
-import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
+import { isPersonaId, type PersonaId } from "@/lib/chat";
+import {
+  ApiError,
+  apiFetch,
+  apiFetchList,
+  apiStream,
+  newIdempotencyKey,
+  refreshAfter,
+} from "@/lib/query";
 
 export interface ChatSession {
   id: string;
   title: string;
   persona: PersonaId;
+  /** From the API: the real persona when `persona` carries an older name for released apps. */
+  personaId?: string;
   pinned: boolean;
   archived: boolean;
   createdAt: string;
@@ -45,12 +53,19 @@ type MessagePage = { items: ChatMessage[]; nextCursor: string | null };
 
 export const CHAT_KEY = ["chat"] as const;
 const SESSIONS_KEY = [...CHAT_KEY, "sessions"] as const;
+
+const withRealPersona = (s: ChatSession): ChatSession => ({
+  ...s,
+  persona: s.personaId && isPersonaId(s.personaId) ? s.personaId : s.persona,
+});
+const fetchSessions = (url: string) =>
+  apiFetch<ChatSession[]>(url).then((list) => list.map(withRealPersona));
 const messagesKey = (sessionId: string) => [...CHAT_KEY, "messages", sessionId] as const;
 
 export function useSessions() {
   return useQuery({
     queryKey: SESSIONS_KEY,
-    queryFn: () => apiFetch<ChatSession[]>("/api/chat/sessions"),
+    queryFn: () => fetchSessions("/api/chat/sessions"),
   });
 }
 
@@ -58,7 +73,7 @@ export function useSessions() {
 export function useArchivedSessions(enabled: boolean) {
   return useQuery({
     queryKey: [...SESSIONS_KEY, "archived"],
-    queryFn: () => apiFetch<ChatSession[]>("/api/chat/sessions?archived=true"),
+    queryFn: () => fetchSessions("/api/chat/sessions?archived=true"),
     enabled,
   });
 }
@@ -73,7 +88,7 @@ export function useSessionMutations() {
           method: "POST",
           body: input,
           idempotencyKey: newIdempotencyKey(),
-        }),
+        }).then(withRealPersona),
       onSuccess: refresh,
     }),
     update: useMutation({
@@ -83,7 +98,10 @@ export function useSessionMutations() {
       }: {
         id: string;
         input: Partial<Pick<ChatSession, "title" | "persona" | "pinned" | "archived">>;
-      }) => apiFetch<ChatSession>(`/api/chat/sessions/${id}`, { method: "PATCH", body: input }),
+      }) =>
+        apiFetch<ChatSession>(`/api/chat/sessions/${id}`, { method: "PATCH", body: input }).then(
+          withRealPersona,
+        ),
       onSuccess: refresh,
     }),
     remove: useMutation({
@@ -126,8 +144,8 @@ export interface LiveReply {
   text: string;
   tool: string | null;
   streaming: boolean;
-  /** The request failed before the reply started (nothing saved): the text goes back to the composer. */
-  sendError: { code: string; message: string; text: string | null } | null;
+  /** The request failed before the reply started (nothing saved): `onUnsent` gets the text back. */
+  sendError: { code: string; message: string } | null;
 }
 
 const IDLE: LiveReply = {
@@ -145,8 +163,13 @@ const IDLE: LiveReply = {
  * (API §7.15 events). When it ends, the history is reloaded, so saved text,
  * chips and guardrail replacements come from the server.
  */
-export function useChatStream(sessionId: string | null) {
+export function useChatStream(sessionId: string | null, onUnsent: (text: string) => void) {
   const client = useQueryClient();
+  // Read when a send fails, which can be after this chat was closed.
+  const unsent = React.useRef(onUnsent);
+  React.useEffect(() => {
+    unsent.current = onUnsent;
+  });
   const [live, setLive] = React.useState<LiveReply>(IDLE);
   const controller = React.useRef<AbortController | null>(null);
 
@@ -180,12 +203,12 @@ export function useChatStream(sessionId: string | null) {
         });
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
+          if (userText !== null) unsent.current(userText);
           setLive((cur) => ({
             ...cur,
             sendError: {
               code: err instanceof ApiError ? err.code : "INTERNAL",
               message: err instanceof ApiError ? err.message : "Couldn't send. Try again.",
-              text: userText,
             },
           }));
         }
@@ -193,8 +216,8 @@ export function useChatStream(sessionId: string | null) {
         controller.current = null;
         if (sessionId) await client.invalidateQueries({ queryKey: messagesKey(sessionId) });
         await client.invalidateQueries({ queryKey: SESSIONS_KEY });
-        await client.invalidateQueries({ queryKey: APPROVALS_KEY });
-        await client.invalidateQueries({ queryKey: ["tasks"] });
+        // The reply may have added something (a task, an idea) or left a proposal waiting.
+        await refreshAfter(client, "approvals");
         setLive((cur) => (cur.sendError ? { ...IDLE, sendError: cur.sendError } : IDLE));
       }
     },
@@ -219,7 +242,7 @@ export function useUndoAction(sessionId: string | null) {
       apiFetch(`/api/ai-actions/${actionId}/undo`, { method: "POST" }),
     onSuccess: async () => {
       if (sessionId) await client.invalidateQueries({ queryKey: messagesKey(sessionId) });
-      await client.invalidateQueries({ queryKey: ["tasks"] });
+      await refreshAfter(client, "approvals");
     },
   });
 }

@@ -7,6 +7,7 @@ import { POST as csvPost } from "@/app/api/imports/finance-clarity/route";
 import { DELETE as importDelete, GET as importGet } from "@/app/api/imports/[id]/route";
 import { PATCH as mappingsPatch } from "@/app/api/imports/[id]/mappings/route";
 import { POST as confirmPost } from "@/app/api/imports/[id]/confirm/route";
+import { POST as undoPost } from "@/app/api/imports/[id]/undo/route";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
 import { expirePreviews } from "@/server/imports/service";
@@ -63,11 +64,14 @@ const upload = (text: string, as?: "other") =>
     form: fileForm(text),
     ...(as ? { as } : {}),
   });
-const confirm = (id: string, as?: "other") =>
+const confirm = (id: string, as?: "other", body?: unknown) =>
   call(confirmPost, "POST", `/api/imports/${id}/confirm`, {
     params: { id },
     ...(as ? { as } : {}),
+    ...(body ? { body } : {}),
   });
+const undo = (id: string, as?: "other") =>
+  call(undoPost, "POST", `/api/imports/${id}/undo`, { params: { id }, ...(as ? { as } : {}) });
 const mapAll = (id: string, names: Record<string, string>) =>
   call(mappingsPatch, "PATCH", `/api/imports/${id}/mappings`, {
     params: { id },
@@ -179,6 +183,88 @@ describe("CSV import (FR-FIN-01, FR-FIN-02)", () => {
     expect(overlap.json.data.counts).toMatchObject({ rows: 6, new: 1, duplicate: 5 });
     expect((await confirm(overlap.json.data.id)).json.data).toMatchObject({ newCount: 1 });
     expect(await prisma.financeTransaction.count({ where: { userId } })).toBe(6);
+  });
+
+  it("skips rows whose category was renamed at the source, unless told to include them (D-12)", async () => {
+    const first = (await upload(EXAMPLE)).json.data.id;
+    await mapAll(first, EXAMPLE_MAP);
+    await confirm(first);
+
+    const renamed = EXAMPLE.replace("Groceries", "Food & home");
+    const again = await upload(renamed);
+    const id = again.json.data.id;
+    expect(again.json.data).toMatchObject({
+      counts: { rows: 5, new: 0, duplicate: 5, likelyDuplicate: 1 },
+      likelyDuplicates: [{ sourceCategory: "Food & home", existingCategory: "Groceries" }],
+    });
+    await mapAll(id, { "Food & home": "SPEND" });
+    expect((await confirm(id)).json.data).toMatchObject({
+      newCount: 0,
+      duplicateCount: 5,
+      likelyDuplicateCount: 1,
+    });
+    expect(await prisma.financeTransaction.count({ where: { userId } })).toBe(5);
+
+    const third = (await upload(renamed)).json.data.id;
+    expect(
+      (await confirm(third, undefined, { includeLikelyDuplicates: true })).json.data,
+    ).toMatchObject({ newCount: 1, duplicateCount: 4, likelyDuplicateCount: 0 });
+    expect(await prisma.financeTransaction.count({ where: { userId } })).toBe(6);
+  });
+
+  it("undoes an applied import once: only its rows go, and the file imports again (D-12)", async () => {
+    const first = (await upload(EXAMPLE)).json.data.id;
+    await mapAll(first, EXAMPLE_MAP);
+    expect((await undo(first)).status).toBe(409); // Not applied yet.
+    await confirm(first);
+    const later = `${EXAMPLE}"2026-12-07","Groceries","300","","expense","","cash"\n`;
+    const second = (await upload(later)).json.data.id;
+    await confirm(second);
+
+    expect((await undo(first, "other")).status).toBe(404);
+    const undone = await undo(first);
+    expect(undone.json.data).toMatchObject({ batchId: first, removedCount: 5 });
+    expect(await prisma.financeTransaction.findMany({ where: { userId } })).toEqual([
+      expect.objectContaining({ importBatchId: second }),
+    ]);
+    const history = await call(listGet, "GET", "/api/imports");
+    expect(history.json.data).toContainEqual(
+      expect.objectContaining({ id: first, status: "EXPIRED", errorCode: "UNDONE" }),
+    );
+    expect((await undo(first)).json.error?.code).toBe("CONFLICT");
+
+    const again = (await upload(EXAMPLE)).json.data.id;
+    expect((await confirm(again)).json.data).toMatchObject({ newCount: 5, duplicateCount: 0 });
+  });
+
+  it("saves mappings all together, and reuses a category with the same name", async () => {
+    const id = (await upload(EXAMPLE)).json.data.id;
+    const mine = await prisma.financeCategory.create({
+      data: { userId, name: "Food", class: "SPEND", archivedAt: new Date() },
+    });
+    const patch = (mappings: unknown[]) =>
+      call(mappingsPatch, "PATCH", `/api/imports/${id}/mappings`, {
+        params: { id },
+        body: { mappings },
+      });
+    const failed = await patch([
+      { sourceName: "Salary", newCategory: { name: "Salary", class: "INCOME" } },
+      { sourceName: "Groceries", categoryId: "missing" },
+    ]);
+    expect(failed.status).toBe(404);
+    expect(await prisma.financeCategory.count({ where: { userId } })).toBe(1);
+    expect(await prisma.financeCategoryAlias.count({ where: { userId } })).toBe(0);
+
+    const ok = await patch([
+      { sourceName: "Groceries", newCategory: { name: "food", class: "SPEND" } },
+      { sourceName: "Emergency fund", newCategory: { name: "Food", class: "SPEND" } },
+    ]);
+    expect(ok.status).toBe(200);
+    const aliases = await prisma.financeCategoryAlias.findMany({ where: { userId } });
+    expect(aliases.map((a) => a.categoryId)).toEqual([mine.id, mine.id]);
+    expect(
+      (await prisma.financeCategory.findUniqueOrThrow({ where: { id: mine.id } })).archivedAt,
+    ).toBeNull();
   });
 
   it("blocks a file with invalid rows and lists them", async () => {

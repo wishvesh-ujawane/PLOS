@@ -1,0 +1,13 @@
+# J1 (PRD §6): sign in on a fresh install and the Board appears, with the tabs.
+appId: in.wishveshujawane.plos.stage
+name: Sign in and see the Board
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Sign in"
+    timeout: 30000
+- runFlow: common/sign-in.yaml
+- assertVisible: "Today"
+- assertVisible: "Chat"
+- assertVisible: "More"

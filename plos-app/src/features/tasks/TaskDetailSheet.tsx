@@ -3,94 +3,170 @@
 import * as React from "react";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { changedFields, isEmpty } from "@/components/ui/changed-fields";
+import { ClashNotices } from "@/components/ui/clash-notice";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { RoundCheck } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
-import { Sheet } from "@/components/ui/sheet";
 import { SkeletonText } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { runSave, useBusyFocus, type FieldErrors } from "@/components/ui/use-dialog-save";
+import { saveEdit, useSyncedForm } from "@/components/ui/use-synced-form";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
-import { TaskFormFields, bodyFromForm, formFromTask, type TaskFormValues } from "./TaskForm";
-import { useRefreshTasks, useTask, type TaskDetail } from "./use-tasks";
+import { TaskFormFields, bodyFromForm, describeField, formFromTask } from "./TaskForm";
+import { useRefreshTasks, useReloadTask, useTask, type TaskDetail } from "./use-tasks";
 
-function errorFields(err: unknown): Record<string, string> {
+function errorFields(err: unknown): FieldErrors {
   if (err instanceof ApiError) return err.fields ?? { _root: err.message };
   return { _root: "Couldn't save. Check your connection and try again." };
 }
 
-/** Task details (DESIGN §14.3): a side panel on desktop, a sheet on mobile. */
-export function TaskDetailSheet({
+/**
+ * Task details (DESIGN §14.3), shown by `SplitView`: beside the list from 700 px, in a
+ * sheet on a phone. It stays open while the task refreshes; unsaved edits are reported
+ * through `onDirtyChange`, so leaving them asks first.
+ */
+export function TaskDetailContent({
   taskId,
   onClose,
   onComplete,
+  onDirtyChange,
 }: {
-  taskId: string | null;
+  taskId: string;
+  /** The task was deleted. */
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const task = useTask(taskId);
-  const [isDesktop, setIsDesktop] = React.useState(true);
-  React.useEffect(() => {
-    const query = window.matchMedia("(min-width: 768px)");
-    const update = () => setIsDesktop(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-
-  return (
-    <Sheet
-      open={taskId !== null}
-      onOpenChange={(open) => !open && onClose()}
-      title={task.data?.title ?? "Task"}
-      side={isDesktop ? "right" : "bottom"}
-    >
-      {task.isError ? (
-        <Notice tone="danger">This task doesn&apos;t exist or was deleted.</Notice>
-      ) : task.data ? (
-        <TaskEditor
-          key={task.data.updatedAt}
-          task={task.data}
-          onClose={onClose}
-          onComplete={onComplete}
-        />
-      ) : (
-        <SkeletonText lines={6} />
-      )}
-    </Sheet>
-  );
+  if (task.data) {
+    return (
+      <TaskEditor
+        key={task.data.id}
+        task={task.data}
+        onClose={onClose}
+        onComplete={onComplete}
+        onDirtyChange={onDirtyChange}
+      />
+    );
+  }
+  if (task.error instanceof ApiError && task.error.status === 404) {
+    return <Notice tone="danger">This task doesn&apos;t exist or was deleted.</Notice>;
+  }
+  if (task.isError) {
+    return (
+      <ErrorState
+        message="Couldn't load this task. Your data is safe. Try again."
+        onRetry={() => void task.refetch()}
+      />
+    );
+  }
+  return <SkeletonText lines={6} />;
 }
 
 function TaskEditor({
   task,
   onClose,
   onComplete,
+  onDirtyChange,
 }: {
   task: TaskDetail;
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const refresh = useRefreshTasks();
-  const [form, setForm] = React.useState<TaskFormValues>(() => formFromTask(task));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
+  const reload = useReloadTask(task.id);
+  const { state, form, base, clashes, patch, dirty, choose, sending, committed } = useSyncedForm(
+    formFromTask(task),
+  );
+  const [held, setHeld] = React.useState(0);
+  const [subtask, setSubtask] = React.useState("");
+  const [subtaskWaits, setSubtaskWaits] = React.useState(false);
+  // Read after a save, during which more can be typed.
+  const typedSubtask = React.useRef("");
+  const subtaskRef = React.useRef<HTMLInputElement>(null);
+  const changeSubtask = (title: string) => {
+    typedSubtask.current = title;
+    setSubtask(title);
+    setSubtaskWaits(false);
+  };
+  const [fields, setFields] = React.useState<FieldErrors>({});
   const [saving, setSaving] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
-  const dirty = JSON.stringify(form) !== JSON.stringify(formFromTask(task));
   const done = task.completedAt !== null;
+  const formRef = React.useRef<HTMLFormElement>(null);
+  useBusyFocus(saving, formRef);
+  // Another task can be open by the time the server answers: it is never closed for this one.
+  const onScreen = React.useRef(false);
+  React.useEffect(() => {
+    onScreen.current = true;
+    return () => {
+      onScreen.current = false;
+    };
+  }, []);
 
-  async function save() {
+  const unsaved = dirty || subtask.trim() !== "";
+  React.useEffect(() => {
+    onDirtyChange(unsaved);
+    return () => onDirtyChange(false);
+  }, [unsaved, onDirtyChange]);
+
+  /** Sends only the fields edited here; one also changed elsewhere waits for a choice. */
+  async function save(): Promise<boolean> {
+    const edits = changedFields(form, base);
+    for (const key of clashes) delete edits[key];
+    if (isEmpty(edits)) {
+      if (clashes.length > 0) setHeld((n) => n + 1);
+      return clashes.length === 0;
+    }
     setSaving(true);
     setFields({});
+    sending(edits);
+    const outcome = await runSave({
+      request: async (limit) =>
+        (await saveEdit(state, task, {
+          url: `/api/tasks/${task.id}`,
+          toForm: (latest) => formFromTask(latest),
+          toBody: bodyFromForm,
+          load: reload,
+          limit,
+        })) === null,
+      isCurrent: () => onScreen.current,
+      refresh,
+      tell: notify,
+      name: task.title,
+      onSaved: () => committed(edits),
+      onFailed: setFields,
+    });
+    if (outcome === "held") setHeld((n) => n + 1);
+    setSaving(false);
+    return outcome === "saved";
+  }
+
+  /** A subtask that was typed but not added keeps the task open. */
+  function keptForSubtask(): boolean {
+    if (typedSubtask.current.trim() === "") return false;
+    setSubtaskWaits(true);
+    subtaskRef.current?.focus();
+    return true;
+  }
+
+  /** Marking it done closes the sheet, so edits are saved first. */
+  async function complete() {
+    if (clashes.length > 0) return setHeld((n) => n + 1);
+    if (keptForSubtask()) return;
+    if (dirty && !(await save())) return;
+    if (onScreen.current) return keptForSubtask() ? undefined : onComplete(task);
     try {
-      await apiFetch(`/api/tasks/${task.id}`, { method: "PATCH", body: bodyFromForm(form, task) });
+      await apiFetch(`/api/tasks/${task.id}/complete`, { method: "POST" });
+      notify(`Done: '${task.title}'`);
       await refresh();
-      notify("Saved");
-    } catch (err) {
-      setFields(errorFields(err));
-    } finally {
-      setSaving(false);
+    } catch {
+      notify(`Couldn't mark '${task.title}' done. Try again.`);
     }
   }
 
@@ -99,7 +175,7 @@ function TaskEditor({
     try {
       await apiFetch(`/api/tasks/${task.id}`, { method: "DELETE" });
       setConfirmDelete(false);
-      onClose();
+      if (onScreen.current) onClose();
       await refresh();
       notify("Task deleted");
     } catch (err) {
@@ -113,31 +189,46 @@ function TaskEditor({
   return (
     <div className="space-y-6">
       <form
+        ref={formRef}
+        tabIndex={-1}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          void save().then((ok) => ok && onScreen.current && notify("Saved"));
         }}
-        className="space-y-4"
+        className="outline-none"
       >
-        <TaskFormFields
-          form={form}
-          onChange={(p) => setForm((f) => ({ ...f, ...p }))}
-          fields={fields}
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" loading={saving} disabled={!dirty}>
-            Save changes
-          </Button>
-          {done ? null : (
-            <Button type="button" variant="secondary" onClick={() => onComplete(task)}>
-              Mark done
+        <fieldset role="none" disabled={saving} className="min-w-0 space-y-4">
+          <ClashNotices edit={{ base, clashes, choose, held }} describe={describeField} />
+          <TaskFormFields form={form} onChange={patch} fields={fields} />
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" loading={saving} disabled={!dirty}>
+              Save changes
             </Button>
-          )}
-        </div>
+            {done ? null : (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={saving}
+                onClick={() => void complete()}
+              >
+                Mark done
+              </Button>
+            )}
+          </div>
+        </fieldset>
+        <p aria-live="polite" className="sr-only">
+          {saving ? "Saving…" : ""}
+        </p>
       </form>
 
-      <Subtasks task={task} />
+      <Subtasks
+        task={task}
+        title={subtask}
+        setTitle={changeSubtask}
+        inputRef={subtaskRef}
+        waits={subtaskWaits}
+      />
 
       <div className="border-t border-line pt-4">
         <Button variant="destructive-ghost" onClick={() => setConfirmDelete(true)}>
@@ -159,20 +250,34 @@ function TaskEditor({
   );
 }
 
-function Subtasks({ task }: { task: TaskDetail }) {
+function Subtasks({
+  task,
+  title,
+  setTitle,
+  inputRef,
+  waits,
+}: {
+  task: TaskDetail;
+  title: string;
+  setTitle: (title: string) => void;
+  inputRef: React.RefObject<HTMLInputElement | null>;
+  /** "Mark done" was pressed with a subtask typed but not added. */
+  waits: boolean;
+}) {
   const refresh = useRefreshTasks();
-  const [title, setTitle] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
   const [removing, setRemoving] = React.useState<string | null>(null);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setError(null);
     try {
       await action();
       await refresh();
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
+      return false;
     }
   }
 
@@ -188,14 +293,15 @@ function Subtasks({ task }: { task: TaskDetail }) {
       return;
     }
     setAdding(true);
-    await run(() =>
+    const added = await run(() =>
       apiFetch(`/api/tasks/${task.id}/subtasks`, {
         method: "POST",
         body: { title },
         idempotencyKey: newIdempotencyKey(),
       }),
     );
-    setTitle("");
+    // A failed add keeps what was typed (DESIGN §9.3).
+    if (added) setTitle("");
     setAdding(false);
   }
 
@@ -205,6 +311,11 @@ function Subtasks({ task }: { task: TaskDetail }) {
         Subtasks
       </h3>
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      {waits ? (
+        <Notice tone="attention">
+          This subtask isn&apos;t added yet. Add it or clear it, then mark the task done.
+        </Notice>
+      ) : null}
       {task.subtasks.length === 0 ? (
         <p className="text-small text-ink-muted">No subtasks yet.</p>
       ) : (
@@ -254,9 +365,11 @@ function Subtasks({ task }: { task: TaskDetail }) {
         }}
       >
         <Input
+          ref={inputRef}
           aria-label="New subtask"
           placeholder="Add a subtask"
           value={title}
+          readOnly={adding}
           maxLength={200}
           onChange={(e) => setTitle(e.target.value)}
         />

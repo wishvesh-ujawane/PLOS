@@ -3,8 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as tickRoute } from "@/app/api/cron/tick/route";
 import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
+import { completeBackupTasks, remindToBackUp } from "@/server/jobs/backup-task";
 import type { JobDefinition } from "@/server/jobs/registry";
 import { runTick } from "@/server/jobs/runner";
+import { recordBackup } from "@/server/jobs/status";
 
 /** IMPLEMENTATION-PLAN 5.4: jobs framework. */
 const SECRET = process.env.CRON_SECRET as string;
@@ -58,12 +60,42 @@ describe("POST /api/cron/tick", () => {
   });
 });
 
+describe("backup reminder (owner decision 22 Dec 2026)", () => {
+  const reminders = () =>
+    prisma.task.findMany({ where: { userId, systemKey: { startsWith: "backup:" } } });
+  const at = (days: number) => new Date(NOW.getTime() + days * DAY);
+  const day = (days: number) => at(days).toISOString().slice(0, 10);
+
+  beforeEach(async () => {
+    await prisma.jobRun.create({
+      data: { key: "tick:x", job: "tick", status: "SUCCEEDED", startedAt: NOW },
+    });
+  });
+
+  it("adds one task when no backup is recent, and none while it's open", async () => {
+    expect(await remindToBackUp(userId, day(0), at(0))).toBe(true);
+    expect(await remindToBackUp(userId, day(1), at(1))).toBe(false);
+    expect(await remindToBackUp(userId, day(9), at(9))).toBe(false);
+    expect((await reminders()).map((t) => t.title)).toEqual(["Take a PLOS backup"]);
+  });
+
+  it("is ticked by the recorded backup, and comes back a week later", async () => {
+    await remindToBackUp(userId, day(0), at(0));
+    await recordBackup(day(0), 1000, at(0));
+    await completeBackupTasks(at(0));
+    expect((await reminders())[0]?.completedAt).not.toBeNull();
+    expect(await remindToBackUp(userId, day(3), at(3))).toBe(false);
+    expect(await remindToBackUp(userId, day(8), at(8))).toBe(true);
+  });
+});
+
 describe("runTick", () => {
   it("runs each due job once, however many ticks arrive", async () => {
     const first = await runTick(NOW);
-    expect(first).toEqual({ ran: 7, skipped: 0, failed: 0 });
+    expect(first).toEqual({ ran: 8, skipped: 0, failed: 0 });
     const keys = (await prisma.jobRun.findMany({ orderBy: { key: "asc" } })).map((r) => r.key);
     expect(keys).toEqual([
+      `backup_task:${userId}:2026-12-07`,
       "chat_archive:2026-12-07",
       `doses:${userId}:2026-12-07T10`,
       `morning:${userId}:2026-12-07`,
@@ -77,7 +109,7 @@ describe("runTick", () => {
     // Only notification dispatch runs again: it has a key per 5-minute slot.
     expect(await runTick(new Date(NOW.getTime() + 5 * 60_000))).toEqual({
       ran: 1,
-      skipped: 6,
+      skipped: 7,
       failed: 0,
     });
     const overlapping = await Promise.all([runTick(NOW), runTick(NOW)]);
@@ -167,7 +199,7 @@ describe("daily upkeep", () => {
     const idem = { userId, requestHash: "h", responseStatus: 201, responseBody: {} };
     await prisma.idempotencyKey.createMany({
       data: [
-        { ...idem, key: "old", createdAt: ago(DAY + 1000) },
+        { ...idem, key: "old", createdAt: ago(7 * DAY + 1000) },
         { ...idem, key: "new", createdAt: ago(1000) },
       ],
     });

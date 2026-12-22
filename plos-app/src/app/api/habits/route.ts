@@ -11,6 +11,6 @@ export const GET = defineRoute(
 
 /** POST /api/habits */
 export const POST = defineRoute(
-  { auth: "session", body: habitCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: habitCreateSchema, status: 201 },
   async ({ userId, body }) => createHabit(userId!, body),
 );

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { ListRow, RoundCheck } from "@/components/ui/list-row";
@@ -10,7 +11,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { addDays, formatDay, formatMinutes, todayIst } from "@/lib/dates";
+import { addDays, formatDay, formatMinutes } from "@/lib/dates";
 import { WORK_MODE_LABELS, weekdaysLabel } from "@/lib/habits";
 import { ApiError, apiFetch } from "@/lib/query";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,7 @@ function daysText(h: Habit): string {
 
 /** Habits and rituals (PRD FR-HAB-01, DESIGN §14.3). */
 export function HabitsPage() {
-  const today = todayIst();
+  const today = useToday();
   const from = addDays(today, -(STRIP_DAYS - 1));
   const [showArchived, setShowArchived] = React.useState(false);
   const habits = useHabitList(showArchived);
@@ -103,11 +104,16 @@ export function HabitsPage() {
             {!h.dueToday && !archived ? <span>Not planned today</span> : null}
           </>
         }
+        metaBelow
         meta={
           archived ? undefined : (
-            <div className="flex gap-1" role="group" aria-label={`${h.title}, last 7 days`}>
+            <div
+              className="grid grid-cols-7 gap-1 tablet:flex"
+              role="group"
+              aria-label={`${h.title}, last 7 days`}
+            >
               {days.map((day) => {
-                const on = done.has(`${h.id}:${day}`);
+                const on = isDone(h, day);
                 return (
                   <button
                     key={day}
@@ -116,13 +122,15 @@ export function HabitsPage() {
                     aria-label={`${h.title}, ${formatDay(day, { weekday: true, today })}: ${on ? "done" : "not done"}`}
                     onClick={() => void setDone(h, day, !on)}
                     className={cn(
-                      "grid size-6 place-items-center rounded-sm border text-eyebrow",
+                      "grid h-11 place-items-center rounded-sm border text-eyebrow font-semibold transition-colors duration-200 tablet:size-8",
                       on
                         ? "border-accent bg-accent text-on-accent"
-                        : "border-line-strong bg-surface",
+                        : "border-line-strong bg-surface text-ink-muted",
                       day === today && "outline-2 outline-offset-1 outline-line-strong",
                     )}
-                  />
+                  >
+                    {formatDay(day, { weekday: true }).charAt(0)}
+                  </button>
                 );
               })}
             </div>

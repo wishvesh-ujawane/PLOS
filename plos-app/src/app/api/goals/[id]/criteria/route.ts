@@ -9,7 +9,6 @@ export const POST = defineRoute(
     params: goalParamsSchema,
     body: criterionCreateSchema,
     status: 201,
-    idempotent: true,
   },
   async ({ userId, params, body }) => addCriterion(userId!, params.id, body.text),
 );

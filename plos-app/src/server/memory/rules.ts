@@ -3,8 +3,9 @@
  * is unit-tested.
  * - Sensitivity comes from code: health or money → SENSITIVE, other people →
  *   PERSONAL. The model's own label can only make it stricter.
- * - Near-duplicates (same kind and pillar, similar text) update one memory.
- * - Rejected memories block similar proposals ("never remember this").
+ * - The same text again refreshes a memory. A different text about the same
+ *   thing never overwrites an ACTIVE memory: it waits as its replacement.
+ * - Rejected memories block look-alike proposals ("never remember this").
  */
 import { MEDICAL, MONEY } from "@/server/ai/actions/risk";
 
@@ -45,6 +46,14 @@ export function classifySensitivity(
   return stricter(rule, modelLabel);
 }
 
+/**
+ * True when a memory talks about health, whatever pillar it's filed under
+ * (ARCHITECTURE §9.4). "Report" alone is as often a work report as a lab one.
+ */
+export function isHealthText(content: string): boolean {
+  return HEALTH.test(content) || MEDICAL.test(content.replace(/\breports?\b/gi, " "));
+}
+
 export function normalise(text: string): string {
   return text
     .toLowerCase()
@@ -83,15 +92,32 @@ function words(text: string): Set<string> {
   );
 }
 
-/** Same text after normalising, or ≥ 80% word overlap (Jaccard). */
+export function isSameText(a: string, b: string): boolean {
+  return normalise(a) === normalise(b);
+}
+
+/** Words that turn a statement around: "is open to" and "is not open to" aren't the same fact. */
+const NEGATION =
+  /\b(?:not|no|never|none|neither|nor|without|cannot|nothing|nobody|\w+n['’]t|dont|doesnt|didnt|isnt|arent|wasnt|wont|cant|stopped|quit|avoids?|dislikes?|hates?)\b/giu;
+
+function negations(text: string): number {
+  return text.match(NEGATION)?.length ?? 0;
+}
+
+/** About the same thing (≥ 80% word overlap, Jaccard), even when it says the opposite. */
 export function isSimilar(a: string, b: string): boolean {
-  if (normalise(a) === normalise(b)) return true;
+  if (isSameText(a, b)) return true;
   const wa = words(a);
   const wb = words(b);
   if (wa.size === 0 || wb.size === 0) return false;
   let shared = 0;
   for (const w of wa) if (wb.has(w)) shared += 1;
   return shared / (wa.size + wb.size - shared) >= 0.8;
+}
+
+/** Says the same thing: similar, and neither text negates the other. Safe to merge. */
+export function isDuplicate(a: string, b: string): boolean {
+  return isSameText(a, b) || (isSimilar(a, b) && negations(a) === negations(b));
 }
 
 /** When an ACTIVE memory expires: CONTEXT memories after 90 days unless pinned (FR-AIM-05). */
@@ -110,6 +136,8 @@ export interface ExistingMemory {
   pillarKey: string | null;
   content: string;
   status: "ACTIVE" | "PENDING" | "REJECTED";
+  /** PENDING only: the ACTIVE memory it would replace. */
+  supersedesId?: string | null;
 }
 
 export interface Proposal {
@@ -120,25 +148,43 @@ export interface Proposal {
 
 export type ProposalOutcome =
   | { action: "blocked"; matchId: string }
+  /** The same text again. */
+  | { action: "refresh"; matchId: string }
+  /** A better wording of a proposal the owner hasn't decided yet. */
   | { action: "update"; matchId: string }
+  /** A different text about an ACTIVE memory; `openId` is its undecided replacement, if any. */
+  | { action: "replace"; matchId: string; openId: string | null }
   | { action: "create" };
 
 /**
- * What to do with one proposal: a REJECTED look-alike (any kind or pillar)
- * blocks it; a similar ACTIVE or PENDING memory of the same kind and pillar is
- * updated instead of adding a new one (FR-AIM-04, FR-MEM-02).
+ * What to do with one proposal (FR-AIM-04, FR-MEM-02). A REJECTED look-alike of
+ * any kind or pillar blocks it, unless the owner already keeps this exact text.
+ * Otherwise it's matched to an ACTIVE, then a PENDING memory of the same kind
+ * and pillar.
  */
 export function decideProposal(proposal: Proposal, existing: ExistingMemory[]): ProposalOutcome {
-  const blocked = existing.find(
-    (m) => m.status === "REJECTED" && isSimilar(m.content, proposal.content),
-  );
-  if (blocked) return { action: "blocked", matchId: blocked.id };
-  const match = existing.find(
+  const rejected = existing.filter((m) => m.status === "REJECTED");
+  const own = existing.filter(
     (m) =>
-      m.status !== "REJECTED" &&
-      m.kind === proposal.kind &&
-      m.pillarKey === proposal.pillarKey &&
-      isSimilar(m.content, proposal.content),
+      m.status !== "REJECTED" && m.kind === proposal.kind && m.pillarKey === proposal.pillarKey,
   );
-  return match ? { action: "update", matchId: match.id } : { action: "create" };
+  const find = (list: ExistingMemory[], test: (a: string, b: string) => boolean) =>
+    list.find((m) => test(m.content, proposal.content));
+
+  const blockedText = find(rejected, isSameText);
+  if (blockedText) return { action: "blocked", matchId: blockedText.id };
+  const active = own.filter((m) => m.status === "ACTIVE");
+  const pending = own.filter((m) => m.status === "PENDING");
+  const same = find(active, isSameText) ?? find(pending, isSameText);
+  if (same) return { action: "refresh", matchId: same.id };
+  const blocked = find(rejected, isDuplicate);
+  if (blocked) return { action: "blocked", matchId: blocked.id };
+
+  const current = find(active, isSimilar);
+  if (current) {
+    const open = pending.find((m) => m.supersedesId === current.id);
+    return { action: "replace", matchId: current.id, openId: open?.id ?? null };
+  }
+  const waiting = find(pending, isSimilar);
+  return waiting ? { action: "update", matchId: waiting.id } : { action: "create" };
 }

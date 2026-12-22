@@ -14,6 +14,6 @@ export const GET = defineRoute(
 
 /** POST /api/goals */
 export const POST = defineRoute(
-  { auth: "session", body: goalCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: goalCreateSchema, status: 201 },
   async ({ userId, body }) => createGoal(userId!, body),
 );

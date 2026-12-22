@@ -324,6 +324,36 @@ describe("saving steps and finalising", () => {
   });
 });
 
+describe("finalising after the pillar was edited (D-30)", () => {
+  it("keeps the pillar's newer text and writes only what changed in the review", async () => {
+    const health = await pillarOf("HEALTH");
+    await prisma.pillar.update({
+      where: { id: health.id },
+      data: { nowText: "Walking twice", targetText: "Run 5k", score: 4 },
+    });
+    const review = (await start()).json.data;
+    // The AI draft and a retry replace `ai_draft`; the starting text must survive both.
+    await call(draftPost, { method: "POST", params: { id: review.id } });
+
+    await prisma.pillar.update({
+      where: { id: health.id },
+      data: { nowText: "Running daily", score: 7, statusUpdatedAt: new Date() },
+    });
+    await call(pillarPut, {
+      method: "PUT",
+      params: { id: review.id, pillarId: health.id },
+      body: { nextText: "Buy shoes" },
+    });
+    await call(finalisePost, { method: "POST", params: { id: review.id } });
+    expect(await prisma.pillar.findUniqueOrThrow({ where: { id: health.id } })).toMatchObject({
+      nowText: "Running daily",
+      targetText: "Run 5k",
+      nextText: "Buy shoes",
+      score: 7,
+    });
+  });
+});
+
 describe("lessons from reviews (F9, FR-AIM-06)", () => {
   it("proposes lessons that wait for approval; approved ones reach the next draft", async () => {
     const prompts: Record<string, string> = {};

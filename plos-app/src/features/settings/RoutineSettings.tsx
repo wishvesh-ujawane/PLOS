@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { isEmpty } from "@/components/ui/changed-fields";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
@@ -20,7 +21,7 @@ import { DayTimeline, type TimelineBlock } from "@/features/planning/DayTimeline
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
 import { PLANNING_KEY, useTemplates, type TemplateBlock } from "@/features/planning/use-planning";
 import { WORK_MODES, findOverlaps, type WeekdayWorkModes, type WorkMode } from "@/lib/planning";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 
 const WEEKDAYS: Array<{ key: keyof WeekdayWorkModes; label: string }> = [
   { key: "1", label: "Monday" },
@@ -310,22 +311,25 @@ function RoutineCard() {
         submitLabel={editingBlock ? "Save" : "Add block"}
         initial={initial}
         withNotes={false}
-        onSubmit={async (values) => {
+        refresh={refresh}
+        onSubmit={async (values, changes, send) => {
           if (editingBlock) {
-            await apiFetch(`/api/planning/template-blocks/${editingBlock.id}`, {
-              method: "PATCH",
-              body: values,
-            });
+            if (!isEmpty(changes)) {
+              await apiFetch(`/api/planning/template-blocks/${editingBlock.id}`, {
+                method: "PATCH",
+                body: changes,
+                signal: send.signal,
+              });
+            }
             notify("Saved");
           } else {
             await apiFetch(`/api/planning/templates/${mode}/blocks`, {
               method: "POST",
               body: values,
-              idempotencyKey: newIdempotencyKey(),
+              ...send,
             });
             notify(`Added '${values.title.trim()}'`);
           }
-          await refresh();
         }}
       />
       <ConfirmDialog

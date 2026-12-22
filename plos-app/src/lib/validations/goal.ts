@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { AVAILABLE_MEASURES, GOAL_HORIZONS } from "@/lib/goals";
 import { HEALTH_METRICS } from "@/lib/health";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Goals (API §7.6, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -74,6 +75,7 @@ export const goalUpdateSchema = z
     title: goalFields.title.optional(),
     completed: z.boolean().optional(),
     archived: z.boolean().optional(),
+    expectedUpdatedAt,
   })
   .strict();
 

@@ -12,6 +12,7 @@ const rankedItemSchema = z.object({
   firstStep: z.string(),
   effortMin: z.number(),
   reasonSource: z.enum(["RULE", "AI"]),
+  ruleReason: z.string().optional(),
   dueDate: z.string().nullable(),
   linkUrl: z.string().nullable(),
   // Rows stored before F8 have no factors; they're recomputed when data changes.

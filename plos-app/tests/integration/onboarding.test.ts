@@ -177,6 +177,12 @@ describe("Life-Board import (FR-ONB-02)", () => {
   it("importing the same backup again adds nothing", async () => {
     const first = await upload(backup());
     await call(confirmPost, { params: { id: first.json.data.id } });
+    // What the owner has written since is newer than the backup.
+    const health = await prisma.pillar.findFirstOrThrow({ where: { userId, key: "HEALTH" } });
+    await prisma.pillar.update({
+      where: { id: health.id },
+      data: { score: 9, nowText: "Running daily", nextText: null },
+    });
     const again = await upload(backup());
     expect(again.json.data.notices[0]).toContain("imported before");
     expect(again.json.data.notices).toContain(
@@ -186,7 +192,7 @@ describe("Life-Board import (FR-ONB-02)", () => {
       params: { id: again.json.data.id },
     });
     expect(done.json.data.created).toEqual({
-      pillars: 6,
+      pillars: 1, // Health's empty "next" was filled in again.
       focus: 0,
       journalDays: 0,
       visions: 0,
@@ -195,6 +201,11 @@ describe("Life-Board import (FR-ONB-02)", () => {
       reviews: 0,
     });
     expect(await prisma.project.count({ where: { userId } })).toBe(3);
+    expect(await prisma.pillar.findUniqueOrThrow({ where: { id: health.id } })).toMatchObject({
+      score: 9,
+      nowText: "Running daily",
+      nextText: "Walk after dinner",
+    });
   });
 
   it("names the problem with a file that isn't a backup and writes nothing", async () => {

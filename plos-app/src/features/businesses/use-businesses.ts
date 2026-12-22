@@ -3,7 +3,7 @@
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Approval } from "@/features/approvals/use-approvals";
 import type { BusinessStage, BusinessStatus, BusinessType } from "@/lib/businesses";
-import { apiFetch, apiFetchList } from "@/lib/query";
+import { apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 
 /** Mirrors the DTOs in src/server/businesses (API §7.12). */
 export interface Business {
@@ -35,6 +35,8 @@ export interface Kpi {
   target: number | null;
   sortOrder: number;
   archivedAt: string | null;
+  /** Missing in what an older phone app has saved. */
+  updatedAt?: string;
   entries: KpiEntry[];
 }
 
@@ -78,8 +80,9 @@ export interface SecondIncome {
 
 export const BUSINESSES_KEY = ["businesses"] as const;
 
-export function useBusinesses(archived = false) {
+export function useBusinesses(archived = false, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: [...BUSINESSES_KEY, "list", { archived }],
     queryFn: async () => {
       const { data, meta } = await apiFetchList<BusinessSummary[]>(
@@ -112,12 +115,7 @@ export function useKpiOptions(enabled: boolean) {
   );
 }
 
-/** Refreshes everything a business change can affect (lists, detail, Board tile). */
 export function useRefreshBusinesses() {
   const client = useQueryClient();
-  return () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: BUSINESSES_KEY }),
-      client.invalidateQueries({ queryKey: ["board"] }),
-    ]);
+  return () => refreshAfter(client, "businesses");
 }

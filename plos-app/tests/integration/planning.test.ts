@@ -318,6 +318,30 @@ describe("scheduling tasks (FR-PLN-05)", () => {
   });
 });
 
+describe("block and task together (FR-PLN-05)", () => {
+  it("finishes neither when the task can't be completed", async () => {
+    // Its next weekly date is past the year 9999, so working it out fails.
+    const task = await prisma.task.create({
+      data: { userId, title: "Write", dueDate: toDbDate("9999-12-31"), repeatRule: "WEEKLY" },
+    });
+    const block = await call<Block>(scheduleTask, {
+      method: "POST",
+      params: { date: TUE },
+      body: { taskId: task.id, startMin: 540, endMin: 570 },
+    });
+    const res = await call(blockComplete, {
+      method: "POST",
+      params: { id: block.json.data.id },
+    });
+    expect(res.status).toBe(500);
+    const after = await prisma.timeBlock.findUniqueOrThrow({
+      where: { id: block.json.data.id },
+      include: { task: true },
+    });
+    expect([after.doneAt, after.task?.completedAt]).toEqual([null, null]);
+  });
+});
+
 describe("ownership", () => {
   it("hides other users' days, blocks, templates, tasks and links", async () => {
     const day = await getDay(TUE);
@@ -434,6 +458,12 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
       "APPROVED",
     );
     expect((await apply(p.proposalId!, [p.changes[1]!.changeId])).status).toBe(409);
+
+    // The same selection again (its answer got lost) succeeds and places nothing twice.
+    const again = await apply(p.proposalId!, [p.changes[0]!.changeId]);
+    expect(again.status).toBe(200);
+    expect(again.json.data.skipped).toEqual([]);
+    expect(again.json.data.blocks.filter((x) => x.taskId)).toHaveLength(1);
   });
 
   it("skips changes that went stale and rejects an empty selection", async () => {
@@ -448,6 +478,8 @@ describe("fill, re-plan and apply (FR-PLN-06)", () => {
     expect((await fill()).json.data.changes).toEqual([]);
     const res = await apply(first.proposalId!, [first.changes[0]!.changeId]);
     expect(res.json.data.skipped).toEqual([first.changes[0]!.changeId]);
+    const retry = await apply(first.proposalId!, [first.changes[0]!.changeId]);
+    expect(retry.json.data.skipped).toEqual([first.changes[0]!.changeId]);
 
     const b = await plannedTask("Water plants", 10);
     const second = (await fill()).json.data;

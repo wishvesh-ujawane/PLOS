@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { addDays, fromDbDate, istDayRange, toDbDate, todayIst } from "@/lib/dates";
 import { nextOccurrence, reachOutStatus } from "@/lib/relations";
+import { listGoals } from "@/server/goals/service";
 import { habitStatuses } from "@/server/habits/service";
 import { lastContactDays } from "@/server/relations/service";
 import { BUSINESS_DETECTORS } from "./business-detectors";
@@ -49,10 +50,18 @@ const staleGoal: Detector = {
       where: { userId: ctx.userId, archivedAt: null, completedAt: null, updatedAt: { lt: cutoff } },
       orderBy: { updatedAt: "asc" },
       take: STALE_GOAL_LIMIT,
-      select: { id: true, title: true, progress: true, updatedAt: true },
+      select: { id: true, title: true, updatedAt: true },
     });
+    if (goals.length === 0) return [];
+    // Linked measures are calculated; the stored progress can be old.
+    const progressOf = new Map((await listGoals(ctx.userId)).map((g) => [g.id, g.progress]));
     return staleGoalRule(
-      goals.map((g) => ({ ...g, lastChangedOn: todayIst(g.updatedAt) })),
+      goals.map((g) => ({
+        id: g.id,
+        title: g.title,
+        progress: progressOf.get(g.id) ?? 0,
+        lastChangedOn: todayIst(g.updatedAt),
+      })),
       ctx,
     );
   },

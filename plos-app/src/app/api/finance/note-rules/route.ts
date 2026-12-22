@@ -7,6 +7,6 @@ export const GET = defineRoute({ auth: "session" }, async ({ userId }) => listNo
 
 /** POST /api/finance/note-rules */
 export const POST = defineRoute(
-  { auth: "session", body: noteRuleCreateSchema, status: 201, idempotent: true },
+  { auth: "session", body: noteRuleCreateSchema, status: 201 },
   async ({ userId, body }) => createNoteRule(userId!, body),
 );
