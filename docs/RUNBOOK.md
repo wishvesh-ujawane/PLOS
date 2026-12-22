@@ -351,7 +351,7 @@ Do this for **production at go-live** (Phase 14). For stage it's optional: runni
 ---
 
 ## 4. Backups
-A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, weekly or monthly. PLOS shows the last backup in **Settings → System health**, and the Board reminds you when it's more than 35 days old.
+A backup is a copy of the database and the pictures, locked with your own key. Only you can open it. You start it by hand in GitHub, once a week. When the last one is more than 7 days old, PLOS adds a task **"Take a PLOS backup"** and ticks it once the backup is recorded. **Settings → System health** shows the last backup.
 
 ### 4.1 One-time setup
 1. **Your backup key (age).** On a computer where you're allowed to install it, install `age` (https://age-encryption.org), then run `age-keygen -o plos-backup-key.txt`.
@@ -368,6 +368,10 @@ A backup is a copy of the database and the pictures, locked with your own key. O
 1. GitHub → **Actions → Backup → Run workflow**. Choose `stage` or `production`. Leave the Postgres version at `17` unless Supabase shows a different major version (**Project Settings → Infrastructure**).
 2. When it finishes, open the run and download the artifact `plos-backup-<target>-<date>.tar.gz.age`. It's kept for 7 days only.
 3. Store it offline, next to (but not in the same place as) your key.
+
+- If `DIRECT_URL_PROD` is stored in the `production` environment (5.2), a production backup waits for your approval like a migration does.
+- "… is not set for production. Nothing was backed up" means that secret is missing. Before 22 Dec 2026 the run silently backed up **stage** instead, so don't rely on older files named `plos-backup-production-…` until you've checked one.
+- A warning about the Storage secrets means the pictures aren't in the file.
 
 **Check:** Settings → System health shows **Last backup: Today**.
 
@@ -568,6 +572,8 @@ Most reminders are set on the phone itself and need none of this. Firebase is ne
 **Check:** the Board appears. Turn on flight mode, close the app and open it again: the Board still shows, with "You're offline".
 
 ### 8.6 Updating
+A new build is made only when it's asked for: the pushed commit's message contains `[apk]`, or you run **Actions → Android app → Run workflow** on `stage`. Other pushes only check the app.
+
 - The Board shows "Version … is available" when there's a newer build. Tap **Update**; Android asks you to confirm.
 - The first time, Android asks to allow PLOS to install apps. Allow it and tap **Update** again.
 - Your sign-in, saved data and waiting changes are kept.
@@ -598,7 +604,7 @@ Everything in the app is built and its automatic checks pass. What's left can on
 ### 9.1 One-time setup
 - [ ] **Stage website is back.** Open the stage address in a browser: the PLOS sign-in page appears. "This deployment is paused" or a Vercel error page (402) means the free allowance is used up; wait for it to reset or change the plan in Vercel. While it's paused the app says "PLOS isn't answering right now" and keeps your changes waiting.
 - [ ] **Code is on stage.** The latest commits are pushed to `stage` and **Actions** shows green runs for the website checks, the database migrations and **Android app** (with **Signed APK and release**).
-- [ ] **Stage database is up to date.** The migration job of that run applied the app's two changes (`202612172330_session_kind` and `202612180130_push_kind`); its log ends without errors.
+- [ ] **Stage database is up to date.** The migration job of that run applied the app's two changes (`202612172330_session_kind`, `202612180130_push_kind`) and `202612221930_trust_fixes`; its log ends without errors.
 - [ ] **Updates:** `GITHUB_RELEASES_TOKEN` is set on Vercel stage (8.3).
 - [ ] **Notifications from the server** (optional; reminders on the phone work without it): Firebase set up and `GOOGLE_SERVICES_JSON_BASE64` added (8.4), then a new build made.
 - [ ] **Phone journeys in GitHub** (optional): the stage test-account secrets added (8.9) and the **Phone journeys (Maestro)** job green.

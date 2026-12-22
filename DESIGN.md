@@ -250,7 +250,7 @@ Follows PRD §10. Groups and order are fixed:
 | Group | Items |
 |---|---|
 | — | **Board** (home) |
-| Pillars | 8 pillars (icon + name), in the owner's order |
+| Pillars | 8 pillars (icon + the owner's name for each), ordered by 6 display groups: Financial (Finance) · Career & Business (Career, Business) · Health (Health) · Family & Relationships (Relationships, Home) · Learning & Growth (Learning) · Mind & Personal (Mind). Display only: data, scores and pages stay per pillar (owner decision, 22 Dec 2026) |
 | Do | Tasks · Planning · Projects · Habits · Inbox |
 | Life | Finance · Businesses · Health · Relations · Learning |
 | Reflect | Journal · Reviews |
@@ -262,7 +262,8 @@ Follows PRD §10. Groups and order are fixed:
   - 240 px (desktop); collapses to 64 px icons on tablet or when the user collapses it (the choice is remembered).
   - Groups have `eyebrow` labels.
   - Active item: `accent-soft` background + `accent` text + 3 px left rule.
-  - On the Pillars group, each pillar uses its marker dot.
+  - On the Pillars group, each pillar uses its marker dot. The group is compact, and its heading is a button that folds it (remembered); folded, only the pillar you are on stays. Links say "Health pillar" to screen readers and in tooltips, because Finance, Health and Learning are also pages. The More sheet shows the pillars in two columns; the command palette lists them after the pages, with their display group (22 Dec 2026).
+  - The list of links scrolls when it is taller than the screen, also as the icon rail.
 - **Top bar** (56 px, sticky):
   - Page title (h1) on the left.
   - On the right: search / command palette trigger ("Search or jump… Ctrl K"), Approvals icon with count, Capture button (secondary, `plus` "Capture").
@@ -362,7 +363,8 @@ Each component lists its parts (anatomy), variants, rules and states. Every comp
 ### 8.6 Action item (Do now / Today)
 - **Anatomy:** checkbox → title → reason line (`small`, max 15 words, `info` icon opens "Why am I seeing this?") → meta: pillar chip, effort ("~20 min") → actions: Done (checkbox), Snooze (`clock`), Not relevant (in the overflow menu).
 - **Do now** items show a 1-based rank number (`eyebrow`) before the title. Today items don't.
-- **Snooze** opens a small menu: "Later today", "Tomorrow", "Next week", "Pick a date".
+- **Snooze** opens a small menu: "Tomorrow", "Next week", "Pick a date". (No "Later today": a snooze hides the item for whole days.)
+- Only a **task** has the tick. A goal, key date or alert has **Open** instead, because opening it completes nothing.
 - **Why am I seeing this?** (F8): the `info` icon (and "Why this?" in the overflow menu) opens a Dialog with the title, the reason ("worded by AI from the facts below" when the AI wrote it) and one line per ranking factor (urgency, importance, pillar neglect, time fit, effort, your feedback). Each line starts with `arrow-up` in `accent` (raised it), `arrow-down` in `attention` (lowered it) or `minus` in `ink-muted` (no effect), with the meaning also given as screen-reader text. Footer: Close (secondary) and a primary button to the source ("Open tasks", "Open goals", "Open the person", "Open it").
 
 ### 8.7 One Thing
@@ -589,7 +591,7 @@ Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below 
 | Region / card | Region error state (§8.19); other regions keep working |
 | Page (cannot load at all) | Centred in the content area: message + Try again + "Go to Board" |
 | Not found | "This {item} doesn't exist or was deleted." + link back to the list |
-| Session expired | Redirect to sign-in with a banner explaining why; return to the same page afterwards |
+| Session expired | Opening a page: sign-in with a banner explaining why, then back to the same page. While working: the page stays with everything typed, and a banner offers **Sign in again** in a new tab |
 | Offline | Page banner "You're offline. Changes can't be saved." Save actions disabled with that reason; read-only content stays visible. (Web and PWA. The Android app works offline: §17.2) |
 | AI unavailable | Page banner (once per session; it can be dismissed); AI regions show rule-based content with the label "Rule-based" |
 
@@ -694,7 +696,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 |---|---|---|---|
 | 1 | Alerts | Alert card (§8.2), max 5 items + "Show all (N)" | Main |
 | 2 | One Thing | §8.7 | Main |
-| 3 | Today's progress | Rings (§8.10) for tasks done / today's tasks, day-plan blocks done / planned and habits done / due (with longest streak), 3 in a row at every width; overdue count (`attention` when > 0, links to Tasks); One Thing done or not; "Habits, last 7 days" strip: 7 columns, each a 64 px `line` track filled `accent` by done ÷ due, "done/due" and the weekday (today in bold), with an accessible "Tue: 1 of 2 done". Shown only when a habit was due that week | Main |
+| 3 (on phones after Today, 22 Dec 2026) | Today's progress | Rings (§8.10) for tasks done / today's tasks, day-plan blocks done / planned and habits done / due (with longest streak), 3 in a row at every width; overdue count (`attention` when > 0, links to Tasks); One Thing done or not; "Habits, last 7 days" strip: 7 columns, each a 64 px `line` track filled `accent` by done ÷ due, "done/due" and the weekday (today in bold), with an accessible "Tue: 1 of 2 done". Shown only when a habit was due that week | Main |
 | 4 | Do now (≤3) | Action items (§8.6) | Main |
 | 5 | Today (≤5) | "Now / Next" time-block line (from Planning) + action items + "All tasks" link | Main |
 | 6 | Your day | Day rail (§8.26): the whole day plan, current time marked | Side (top) |
@@ -706,7 +708,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 - **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
 - Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
-- On mobile the side column follows the main column, so Your day comes right after Today.
+- **On phones (<700 px)** Do now comes directly after One Thing, and Today's progress after Today: One Thing → Do now → Today → Today's progress → the side column, starting with Your day. Reading and focus order follow it. Tablet and desktop keep the order in the table (22 Dec 2026).
+- **Do now and Today items that aren't tasks** (a goal, a key date, a nudge) show their kind's icon and an "Open" button instead of the tick, because they can't be completed here. Snooze offers Tomorrow, Next week and Pick a date; "Not relevant" confirms with "Shown less for 14 days". Each Approvals row opens Approvals at that proposal (22 Dec 2026).
 - When the Board's `aiStatus` is `FALLBACK`, a neutral notice under the header says "AI is paused. Showing rule-based suggestions." (§3.5). Action items always show the stored reasons; AI wording replaces them when it arrives.
 
 ### 14.2 Pillar detail (`/pillars/[slug]`)
@@ -869,6 +872,9 @@ The Android app uses this design system unchanged: the same tokens, components, 
 | Android Back | Closes the top layer first (menu, sheet, dialog), then goes back one screen. From the Board it leaves the app |
 | Search | The app bar's search button opens a full-screen search with the palette's "Go to", "Create" and results (§7.4). Keyboard shortcuts (§7.5) don't apply |
 | Tooltips | Long-press on an icon-only button shows its name |
+| Refresh | Pull down on any screen except Chat; offline it says so |
+| Keyboard | Sheets and screens make room for it: the focused field and the main button stay visible |
+| Large screens | Content is at most 720 dp wide and sheets 560 dp, centred |
 | Touch targets | At least 48 × 48 dp |
 | Motion | §11.2 |
 | Charts | §8.11, including the text summary and "Show as table" |
@@ -922,6 +928,7 @@ No celebration after an update. The next launch shows nothing special.
 - Locked: the PLOS mark, "Unlock PLOS", and **Unlock** (primary). No data is visible behind it, and the app switcher shows the lock screen.
 - It locks when the app opens and after 5 minutes in the background.
 - If the phone has no fingerprint or face set up, the switch is disabled with "Set up a screen lock in Android settings first".
+- Turning it off asks for the fingerprint, face or PIN once. If the phone's screen lock was removed while app lock is on, the lock screen says so and offers **Sign out**, so the owner is never locked out.
 
 ### 17.7 Share into PLOS
 - Sharing text or a link to PLOS opens the Capture sheet (§14.3) filled in, with **Save to Inbox** (primary). It works offline.
@@ -930,9 +937,11 @@ No celebration after an update. The next launch shows nothing special.
 ### 17.8 Home-screen widget
 - One size (4 × 2 cells). `surface` background, `radius-lg`.
 - Line 1: eyebrow "ONE THING" and its title (2 lines at most), or "Plan your day" when none is set.
-- Line 2: "Now: {block} · until {time}", then "Next: {block} · {time}" in `ink-muted`.
+- Line 2: "{start}–{end} · {block}", then "Then {time} · {block}", then "Updated {day}, {time}", in `ink-muted`. It never says "now": Android redraws it only when the app or its background task runs.
 - Tapping anywhere opens the Board. No buttons in the first version.
 - It shows what was last synced; no money amounts, health values or names (FR-NOT-03 applies to anything visible outside the app).
+- **Titles hidden** ("Open PLOS to see your plan") while app lock is on, unless the owner turns on "Show titles on the home-screen widget" (Settings → This phone; owner decision 22 Dec 2026).
+- When the session ends, also remotely, it shows only "Open PLOS to sign in".
 
 ### 17.9 Settings on the phone
 Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§17.6), About (§17.5). "Single-key shortcuts" isn't shown.

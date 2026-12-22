@@ -1024,6 +1024,31 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #58 — Enhancement V2: trust fixes first, one push per phase (2026-12-22)
+
+**Context.** The owner's V2 blueprint was compared with the code. The audit found data-loss bugs (the journal on production), a backup that could silently contain stage, and most of the second brain missing. Findings, decisions and phases are in `docs/plos_enhancement_V2.md`.
+
+**Decision (owner, 22 Dec 2026).**
+- **Phase 0 fixes trust before any feature.** One additive migration, `202612221930_trust_fixes`.
+- **Autosaved documents:** a save that names no version may fill empty fields but never replace text. Clients send only changed fields and move to a newer version only together with its text. The journal combines both texts in a conflict.
+- **Idempotency keys are claimed before the change runs** and kept 7 days. A second copy sent meanwhile gets `429`.
+- **An AI change to an approved memory waits for the owner**; the old text is kept as `SUPERSEDED`.
+- **Refunds are subtracted** from their category's spending.
+- **Backups stay manual (AD2);** a daily job adds a reminder task when the last one is over a week old.
+- **8 stored pillars, 6 display groups** (`lib/pillar-groups.ts`). No data change.
+- **The Chief of Staff (`manager`) is the default chat persona;** Career Coach and Family Assistant are added. All personas share one memory, one set of tools and the approvals.
+- **AI stays on the current gateway;** another provider is a configuration change plus an adapter.
+- **One push per phase. An APK only on request** (`[apk]` in the commit message, or run by hand): one after Phase 0, the next after Phase 6.
+
+**Consequences.**
+- An app version older than this one may get a `409` where a blind save used to pass; it shows as a Sync issue with "Keep mine", so nothing is lost. `MIN_ANDROID_VERSION_CODE` doesn't change.
+- Later phases add Google, health, social and voice services; each gets its own entry when it's built.
+- Requirement ids: FR-JRN-01..02, FR-MOB-03..05, FR-MOB-12, FR-AIM-04, FR-APR-02, FR-FIN-01, FR-OPS-02, D16.
+
+**Status.** Accepted.
+
+---
+
 ---
 
 | File | Status |

@@ -279,7 +279,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 ### 5.7 Notification delivery
 1. The dispatcher builds the due notifications and inserts a `NotificationLog` row per channel with a unique key (`type:refId:slot:channel`).
 2. **Push:** `web-push` sends to each active `PushSubscription`. A 404/410 response deactivates that subscription; other failures are counted.
-   - **Android app devices** (`kind = FCM`, R3): the server sends only `APPROVALS_WAITING` and `TEST`, through Firebase Cloud Messaging. The other six types are scheduled on the phone itself (§19.6), so nothing is sent for them and an active Android device counts as reached.
+   - **Android app devices** (`kind = FCM`, R3): the server sends only `APPROVALS_WAITING` and `TEST`, through Firebase Cloud Messaging. The other six types are scheduled on the phone itself (§19.6), so nothing is sent for them and an active Android device seen in the last 7 days (`last_seen_at`, set each time the app registers) counts as reached; after that email takes over.
 3. **Email:** via Resend when email is on for the type, or as the fallback when push is on but reached no device (none active, 404/410, or another failure). Email failures that may pass later (timeout, 429, 5xx) are retried by later ticks, 3 attempts in all; push isn't retried. Quiet hours are respected (medicine reminders are exempt).
 4. Payloads contain no money amounts, health values or other people's details. They carry a title, a short neutral line and a deep link (PRD FR-NOT-03).
 
@@ -457,7 +457,7 @@ After the checklist passes, a security review of the auth module is done before 
   - IDs are opaque strings.
 - **Pagination:** cursor-based, `?cursor=&limit=` (default 50, max 100).
 - **Repeat safety:**
-  - Creating items from the client accepts an optional `Idempotency-Key` header (stored for 24 h), so a retried tap doesn't create two tasks. From R3 every change on a session route accepts it, so the Android app can safely re-send a waiting change (API §3.6).
+  - Creating items from the client accepts an optional `Idempotency-Key` header (stored for 7 days), so a retried tap doesn't create two tasks. From R3 every change on a session route accepts it, so the Android app can safely re-send a waiting change (API §3.6).
   - Imports and syncs are repeat-safe through content hashes and fingerprints.
   - Jobs are repeat-safe through `JobRun` keys.
 - **Size limits:** JSON bodies ≤1 MB; CSV uploads ≤4 MB (AD4). Images and lab files never pass through the API: they're uploaded straight to Storage with signed URLs.
@@ -521,7 +521,7 @@ After the checklist passes, a security review of the auth module is done before 
 - OpenAI SDK with `baseURL = PORTKEY_BASE_URL` and the SDK's own retries turned off (`maxRetries: 0`); Portkey handles retries and fallbacks.
 - Headers: `x-portkey-api-key`, `x-portkey-trace-id` (= requestId), `x-portkey-metadata` (`{ feature }`, no personal data), `x-portkey-config` (optional `PORTKEY_CONFIG_ID`), and the do-not-track setting on every call.
 
-**Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, estimated cost, latency, outcome code). This is for visibility only; there's no budget cap (D10).
+**Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, cost, latency, outcome code). Portkey's answers carry no documented cost field, so `cost_estimate` stays NULL and screens say "Not measured"; prices are never guessed. This is for visibility only; there's no budget cap (D10).
 
 ### 9.2 Model routing
 Every feature uses one model: the owner's choice in Settings → AI model (`users.ai_model`, F1, ADL #49) when set, else `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
@@ -541,15 +541,15 @@ Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is
 ### 9.4 Context builder and data minimisation
 **Always included:** pinned + profile memories, today's date/time (IST), routine summary, 90-day focus, pillar names with their latest scores.
 
-**Included per feature:** memories most relevant to the current pillar(s) (by pillar + salience + recency, top N); module summaries produced by services (never raw table dumps).
+**Included per feature:** memories most relevant to the current pillar(s) (by pillar + salience + recency, top N) plus the top ones without a pillar; module summaries produced by services (never raw table dumps).
 
 **Minimisation:**
 - Money is rounded (to the nearest ₹100, or lakhs for large values) unless the feature needs exact figures.
-- Health values are included only for health features (the About me Health section too; the profile refresh is a health feature, FR-PRF-03).
+- Health values are included only for health features (memories without a pillar are checked by their text; the About me Health section too; the profile refresh is a health feature, FR-PRF-03).
 - Other people's details are limited to name + relationship.
 - Lab files are never sent once their values have been extracted (R2).
 
-**Token budget:** a fixed limit per feature. When it's exceeded, the lowest-salience memories are dropped first.
+**Token budget:** a fixed limit per feature (`fitToBudget`, pure). Room goes to, in order: the essentials and the feature's required sections; pinned memories; the most salient other memories, up to 35%; optional sections (the last is dropped first); then the About me profile. The profile is trimmed: the feature's pillars and Basics, How I work best and Goals share the room first, the other sections follow while there's space, and long text is cut at a sentence. Only memories that were really sent are marked as used.
 
 ### 9.5 Action pipeline (risk tiers)
 ```
@@ -570,12 +570,12 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - The small model proposes `{ kind, pillar, content, salience, sensitivity, evidence }[]` (at most 5), given the most salient known memories so it doesn't repeat them.
 - **Server-side handling:**
   1. Blocked patterns are dropped.
-  2. Near-duplicates (normalised text or ≥80% word overlap, same kind and pillar) update the existing memory.
-  3. `NORMAL` → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval for 7 days. Pending memories live in `ai_memories` (not `ai_actions`) and are decided through the memory endpoints (API §7.16).
+  2. The same normalised text again only refreshes the memory (salience, CONTEXT expiry). A different text about the same thing (≥80% word overlap, same kind and pillar) rewords a proposal that's still waiting, but **never overwrites an ACTIVE memory**: it becomes a PENDING replacement (`supersedes_id`), whatever its sensitivity, one per memory at a time. Approving it makes the old one `SUPERSEDED`: history only, never in context, search, extraction or merging. Texts that differ by a negation are never duplicates.
+  3. New `NORMAL` ones → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval for 7 days. Pending memories live in `ai_memories` (not `ai_actions`) and are decided through the memory endpoints (API §7.16).
 - **Sensitivity is assigned by code rules** (health, money, other people's details → at least PERSONAL/SENSITIVE), and the model's own label can only make it stricter, never looser.
 - **Lessons from reviews (F9, FR-AIM-06):** after a review is finalised, a second small-model call (`review_lessons`) gets that review, the 3 previous final reviews and the known lessons, and proposes at most 3 lessons (PREFERENCE or CONTEXT). They go through the same handling but **always start as PENDING**, whatever their sensitivity (owner decision). Approved lessons (ACTIVE, source REVIEW) are added as a "Lessons from past weekly reviews" context section for `review_draft` and `ranking_wording`, and reach chat through normal retrieval. No AI, no lessons.
 - **Retrieval:** structured query (pinned, pillar, salience, recency). Vector search is Future (pgvector), added only if memory volume makes structured retrieval inadequate.
-- **Upkeep (daily):** expired CONTEXT memories and unanswered proposals are deleted; near-duplicate ACTIVE memories are merged.
+- **Upkeep (daily):** expired CONTEXT memories and unanswered proposals are deleted (their count is logged); near-duplicate ACTIVE memories are merged, and history whose memory is gone is deleted.
 
 ### 9.7 Ranking (next best action)
 - `server/ranking` is **deterministic code** (PRD §8.3 formula). Inputs: candidates from the modules, the routine/time blocks, pillar neglect signals, feedback.
@@ -584,15 +584,15 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - If the AI call fails, the reasons generated by the rules stay. The Board reads only stored results.
 
 ### 9.8 Guardrails
-- **Health features:** system prompt rules (general wellness only, no diagnosis or dosing, see a doctor for anything out of range) + a post-check (`guardrails.ts`) that rejects outputs mentioning dosing, diagnosis or medication changes and replaces them with the safe fallback text. The disclaimer is shown in the UI (DESIGN §14.7).
-- **Finance features:** no specific product recommendations (post-check for fund/stock names and "buy/sell" wording → reworded via the safe fallback).
+- **Health features:** system prompt rules (general wellness only, no diagnosis or dosing, see a doctor for anything out of range) + a post-check (`guardrails.ts`) that rejects outputs mentioning dosing, diagnosis or medication changes (a volume of water, or "signs of" something that isn't a medical condition, is fine) and replaces them with the safe fallback text. The disclaimer is shown in the UI (DESIGN §14.7).
+- **Finance features:** no specific product recommendations (post-check for fund/stock names and "buy/sell" wording → reworded via the safe fallback; the owner's own goal funds, such as an emergency fund, aren't products).
 - **Untrusted content:** journal text, transaction notes, imported files, lab text and chat history are placed in clearly marked data sections, with instructions that they are data, not commands.
   - **The real defence is structural:** the model can't do Tier-3 actions; Tier-2 needs approval; read tools are scoped to the user; nothing the model writes is shown as HTML.
 - **Rendering:** AI text is rendered as plain text with a small whitelist formatter (paragraphs, lists, bold, links that only go to PLOS's own pages). No raw HTML, no external links that open automatically.
 
 ### 9.9 Chat data tools (read-only)
-- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `search_memories({query})`. `get_health_summary` is offered only when the conversation is about health (it is refused otherwise).
-- Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4).
+- **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `get_projects({stage?})`, `get_people({query?})` (name, relationship and contact days; never notes), `search_memories({query})` and `search_journal({query})` (ranked by matching words; the journal gives at most 5 short excerpts, and only while "Let AI learn from journal" is on). `get_health_summary` is offered only when the conversation is about health (it is refused otherwise).
+- Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4). Every item has the `link` of its PLOS page: the prompt asks the model to cite with those links and to tell recorded facts from its own inference.
 - At most 3 tool calls per turn; each tool has a 5 s time limit.
 
 ### 9.10 About me profile (AI)
@@ -780,7 +780,9 @@ On every push to `stage`, every pull request (the owner opens them from `stage` 
 
 Merging requires every step to pass.
 
-**Android app (`mobile.yml`, R3):** runs on pushes to `stage` that touch `plos-mobile/**` or the files it shares from `plos-app/src` (§19.3). Lint, type check, unit tests and `expo export`; then the signed APK and its GitHub release (§19.9).
+**Android app (`mobile.yml`, R3):** runs on pushes to `stage` that touch `plos-mobile/**` or the files it shares from `plos-app/src` (§19.3). Lint, type check, unit tests and `expo export`. The signed APK and its GitHub release (§19.9) are built only when asked: the pushed commit's message contains `[apk]`, or the workflow is run by hand (owner decision 22 Dec 2026). The release stays a draft until the phone journeys pass or are skipped.
+
+**Runs on `stage` and `main` always finish.** Only a pull request's older run is cancelled, so a new push can't stop a database migration half-way.
 
 ### 16.2 Release flow
 | Step | Mechanism |
@@ -820,13 +822,13 @@ After that, one module per pull request.
 ### 16.5 Backups (AD2)
 | Item | Rule |
 |---|---|
-| Mechanism | GitHub Actions workflow `backup.yml`, triggered by hand only (`workflow_dispatch`, target `stage` or `production`). The owner runs it weekly or monthly (RUNBOOK §4) |
+| Mechanism | GitHub Actions workflow `backup.yml`, triggered by hand only (`workflow_dispatch`, target `stage` or `production`). The owner runs it weekly (RUNBOOK §4). Each target reads only its own secrets, and a missing one stops the run |
 | Steps | 1. Run `pg_dump` (custom format) against `DIRECT_URL_PROD`, using a Postgres client image that matches the server's major version.<br>2. Encrypt the dump with **age** using the owner's public key (`BACKUP_AGE_RECIPIENT` secret). **The unencrypted dump never leaves the runner.**<br>3. Upload the encrypted file (a tar of `database.dump` and the bucket's files) as a workflow artifact with 7-day retention, named `plos-backup-<target>-<YYYY-MM-DD>.tar.gz.age`.<br>4. The owner downloads it and keeps it offline (their own storage) |
 | What's included | The database. Storage files (vision images) are exported by the same workflow from the private bucket into the same encrypted archive |
 | Keys | The private age key stays only with the owner (never in GitHub, Vercel or the repo). Losing it means losing the backups |
 | Restore | Documented in `docs/RUNBOOK.md`: decrypt with the private key → `pg_restore` into a new Supabase project or a local Postgres → point `DATABASE_URL`/`DIRECT_URL` at it → smoke check. **Practise a restore once before go-live**, then after major schema changes |
 | Second layer | The in-app JSON export (PRD FR-DAT-01) remains available any time |
-| Risk accepted | Data written since the last backup can be lost if the database is lost. The Board alerts when the last backup is more than 35 days old (the workflow records its run by calling `POST /api/cron/backup-recorded` with the cron secret) |
+| Risk accepted | Data written since the last backup can be lost if the database is lost. **Reminder (owner decision 22 Dec 2026):** when the last backup is over 7 days old, the daily `backup_task` job adds one "Take a PLOS backup" task; recording a backup ticks it. The Board alerts when the last backup is more than 35 days old (the workflow records its run by calling `POST /api/cron/backup-recorded` with the cron secret) |
 
 ---
 
@@ -952,16 +954,16 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 | Changing | The change is added to `outbox` with a new `Idempotency-Key` and shows at once: each module lays the waiting changes over its saved answers with a pure function (`features/<module>/waiting.ts`), so they survive a restart and a refresh, and rows with a waiting change show the clock icon. When the server accepts changes, saved answers are refreshed |
 | Sending | In the order made: on opening the app, on reconnecting, after each change, and from the background task (about every 15 minutes at best; Android decides) |
 | Items created offline | Get a temporary id. When the create succeeds, `id_map` rewrites the later waiting changes to the real id |
-| Retries | Network errors, `429` and `5xx`: retried with backoff; the queue waits behind the failing change so order is kept. The same `Idempotency-Key` is re-sent, so a change is never applied twice |
-| `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`; actions declared with `document: true`): the phone's saves of one document follow each other, so each is sent against the version its previous save produced (or a newer one it read), and an unsent save is replaced by the next instead of queued behind it. After a `409` the app first reads the document again. If the server already holds this change (a re-send whose first answer was lost and too large to replay, API §3.6), the change is dropped silently. Otherwise it moves to **Sync issues** with "keep mine" (re-send against the new version) or "keep the server's" |
+| Retries | Network errors, `429` and `5xx`: retried with backoff; the queue waits behind the failing change so order is kept. A change PLOS itself fails on 5 times (`500`) becomes a Sync issue, so it can't block the rest. A request without an answer in 45 s has failed. The same `Idempotency-Key` is re-sent, so a change is never applied twice |
+| `409 CONFLICT` | Autosaved documents (`expectedUpdatedAt`; actions declared with `document: true`): the phone's saves of one document follow each other, so each is sent against the version its previous save produced (or a newer one it read), and an unsent save is replaced by the next instead of queued behind it. After a `409` the app first reads the document again. If the server already holds this change (a re-send whose first answer was lost and too large to replay, API §3.6), the change is dropped silently. Otherwise it moves to **Sync issues** with "keep mine" (re-send against the new version; for the journal, blocks only the server has are kept too) or "keep the server's". A document on screen moves to a newer version only together with its text, and only when nothing typed is unsent (`features/journal/base.ts`) |
 | `404 NOT_FOUND` | The item was deleted elsewhere: the change is dropped with a notice |
 | `422 VALIDATION_FAILED` | The change moves to **Sync issues** to fix or discard |
 | Other changes | Last write wins |
 | Offline registry | `features/<module>/offline.ts` lists each change as `queue` or `online-only`. Anything not listed is `online-only` (PRD FR-MOB-04, FR-MOB-06) |
 | Server-computed views | Rankings, the Board and finance totals are as fresh as the last sync; the app patches them for its own waiting changes (a ticked task leaves the list) and refreshes them on reconnect |
-| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending, then the reminders are rebuilt (§19.6) and the widget refreshed (§19.6a), then the update check if due; the update answer is saved so the next opening shows it |
+| Background task | `lib/sync/background.ts`: skipped while the app is on screen (the app sends for itself), when signed out, offline, or when the database holds another account (never erased in the background). Otherwise one pass of sending by the same document rules as the app (`lib/sync/documents.ts`); what was accepted is kept in `meta` and laid over the saved answers until fresh data arrives (`lib/sync/accepted.ts`). Then the reminders are rebuilt (§19.6) and the widget refreshed (§19.6a), then the update check if due; the update answer is saved so the next opening shows it |
 | Sign-out | Erases the local database and the token. With changes still waiting it warns first |
-| Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again |
+| Another account | The database records whose data it holds. If a different account signs in, it's erased first. An ended session (401) keeps it, so the same account finds its waiting changes after signing in again; the widget and the reminders are cleared at once |
 | Rules in code | `lib/sync/outbox.ts` (queue), `temp-ids.ts`, `registry.ts`, `runner.ts` (when to send), `query-client.ts` (saved answers); `lib/store/database.ts` (tables) and `open.ts` (SQLCipher, key in the Keystore). The queue and tables are unit-tested against Node's built-in SQLite. Temporary ids are `tmp_<uuid>` and are replaced only as whole path segments or whole string values. A change that names an item whose create is a sync issue waits with it. Resolving an issue sends it with a new `Idempotency-Key`. Retry backoff: 30 s doubling to 15 min, or longer if the server sends `Retry-After`. Saved answers are kept 7 days and discarded when the app version changes |
 
 ### 19.6 Notifications
@@ -973,7 +975,7 @@ Exact versions are pinned at scaffold time against the official Expo documentati
 - The app registers its FCM token as a push device (`kind = FCM`) only once Android's notification permission is granted, and removes it when permission is withdrawn. Without a device, FR-NOT-05's email fallback applies as usual.
 - Permission is asked only after a type is turned on, never at launch.
 - If the PWA is also installed on the same phone, both will notify; remove the PWA device in Settings.
-- **In code:** `lib/notifications/plan.ts` (the pure plan: 7 days ahead, only types with push on, a time inside quiet hours waits for them to end within the send window, nothing already past), `sources.ts` (reads its inputs: preferences, quiet hours, today's check-in, the latest review, checkups, key dates, medicines and today's doses) and `phone.ts` (expo-notifications: the "Reminders" and "Medicine reminders" channels, scheduling, the FCM device). A rebuild replaces every reminder; offline it fails and the reminders already set stay.
+- **In code:** `lib/notifications/plan.ts` (the pure plan: 7 days ahead, only types with push on, a time inside quiet hours moves to when they end (`effectiveTimeMin`), nothing already past), `sources.ts` (reads its inputs: preferences, quiet hours, today's check-in, the latest review, checkups, key dates, medicines and today's doses) and `phone.ts` (expo-notifications: the "Reminders" and "Medicine reminders" channels, scheduling, the FCM device). A rebuild changes only what differs: a reminder that is due but not delivered yet stays, because Android may deliver late. Offline it fails and the reminders already set stay.
 - **When:** after syncs while the app is open (at most once a minute), after Notifications settings are saved, and in the background task. Signing out cancels the reminders and removes this phone's push device first.
 - Exact alarms aren't requested (DESIGN has no screen for that Android setting), so Android may deliver a reminder a few minutes late.
 - The APK includes Firebase only when CI has `GOOGLE_SERVICES_JSON_BASE64` (RUNBOOK §8.4). Without it the build succeeds and the phone's reminders work; only the server's notifications don't reach the phone.
