@@ -83,5 +83,21 @@ TalkBack and font-size pass · Maestro journeys on a CI emulator · start-up tim
 
 ---
 
+## V2 Phase 1: One PLOS on every screen (docs/plos_enhancement_V2.md §14)
+| # | Task | Where | Done when |
+|---|---|---|---|
+| V1.1 | **Version check on edit forms.** Tasks, projects, goals, people, learning and businesses (queued), and habits, medicines, checkups and life events (online) send `expectedUpdatedAt`. After a stale `409` the item is read again: fields nobody else changed are sent once more, a field changed elsewhere is asked about. Quick actions send no version. Key dates, KPIs and visions have no edit form in the app | `lib/sync/edit.ts`, `features/shared/use-save-edit.ts`, `ChangedElsewhere.tsx` | Unit tests cover each outcome |
+| V1.2 | **The same rule in the queue.** A queued edit keeps what it was made on (`outbox.base`). Only the clashing fields go to Sync issues; the rest is saved. Two edits of one item follow each other. Edits queued by 0.1.11 are sent as before | `lib/sync/outbox.ts`, `saved-item.ts`, `lib/store/database.ts` | `outbox-edits.test.ts` passes |
+| V1.3 | **Settings keep unsaved edits** on a refresh: notifications, quiet hours, work week | `features/settings/` | Unit test of the form |
+| V1.4 | **Approvals decided on the Board**, with Review for money, health and people (FR-APR-03) | `features/board/ApprovalsCard.tsx`, `features/approvals/use-decisions.ts` | Unit test of the rule; the owner decides one of each on the phone |
+| V1.5 | **Tablets, from 700 dp:** Tasks and Approvals with the open item beside the list; the Board in two columns. The bottom tabs stay (DESIGN §17.1). Below 700 dp nothing changes | `features/shell/SplitView.tsx` | The owner checks portrait, landscape and split screen |
+| V1.6 | **Saving can't touch another form.** An answer counts only for the opening of the form it was sent from; while a save is under way its fields and closing wait, 60 s at most. A proposal is decided once, and never by the second tap of a double tap; its card says what it sets | `features/shared/save-gate.ts`, `features/approvals/decision-guard.ts` | Unit tests of both |
+
+**Turning a tablet:** the app targets Android 16 (`targetSdk` 36), which ignores the portrait lock on screens from 600 dp. The activity handles the turn itself, so nothing typed or open is lost, and phones stay portrait. Tablets on Android 15 or older stay portrait: turning them needs `expo-screen-orientation` (a new package, owner's approval) or Kotlin.
+
+**Deploy order:** the server first, then the APK. An older server refuses an edit that names a version.
+
+---
+
 ## Not in R3
 iOS · Google Play · Expo account services · on-device AI · an on-phone replica database · product features the web app doesn't have · a production build before the owner asks for it.

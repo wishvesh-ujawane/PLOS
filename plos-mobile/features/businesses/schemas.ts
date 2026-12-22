@@ -10,7 +10,7 @@ import { businessUpdateSchema, type BusinessUpdateInput } from "@/lib/validation
 import { z } from "zod";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
 
 /** Businesses (API §7.12), checked on arrival and typed against the web's DTOs. */
 const entry = z.object({ weekStart: z.string(), value: z.number() });
@@ -72,6 +72,7 @@ export const businessDetailSchema: z.ZodType<BusinessDetail> = z.object({
       target: z.number().nullable(),
       sortOrder: z.number(),
       archivedAt: z.string().nullable(),
+      updatedAt: z.string().optional(),
       entries: z.array(entry),
     }),
   ),
@@ -90,17 +91,21 @@ export type { Business, BusinessDetail, BusinessSummary, SecondIncome };
  * ticking a checklist item and a KPI's weekly value. Adding a business, a KPI
  * or a checklist item, moving the stage and the AI coach are online-only.
  */
-export const editBusiness = queueAction<{ id: string; name: string; patch: BusinessUpdateInput }>(
-  "business.update",
-  {
-    build: ({ id, name, patch }) => ({
-      method: "PATCH",
-      path: `/api/businesses/${id}`,
-      body: patch,
-      label: `Business: ${name}`,
-    }),
-  },
-);
+export const editBusiness = queueAction<{
+  id: string;
+  name: string;
+  patch: BusinessUpdateInput;
+  /** The business as the form showed it; left out by quick actions. */
+  from?: Business;
+}>("business.update", {
+  build: ({ id, name, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/businesses/${id}`,
+    body: patch,
+    label: `Business: ${name}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const setChecklistDone = queueAction<{ id: string; text: string; done: boolean }>(
   "business.checklist",

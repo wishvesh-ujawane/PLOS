@@ -18,6 +18,7 @@ import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { choiceFrom } from "~/features/shell/links";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
@@ -341,6 +342,7 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
   const [emi, setEmi] = useState("");
   const [rate, setRate] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const saving = useSaving(loan?.liabilityKey ?? null);
   const [shownFor, setShownFor] = useState<Loan | null>(null);
   if (loan !== shownFor) {
     setShownFor(loan);
@@ -353,11 +355,12 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
       open={loan !== null}
       title={`Loan terms: ${loan?.name ?? ""}`}
       onClose={onClose}
+      busy={saving.pending}
       footer={
         <Button
           label="Save terms"
           fill
-          loading={save.isPending}
+          loading={saving.pending}
           onPress={() => {
             if (!loan) return;
             const r = rate.trim() ? Number(rate) : null;
@@ -365,14 +368,15 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
             if (!amount || (r !== null && Number.isNaN(r))) {
               return setError("Enter the EMI, and the rate as a number.");
             }
-            save.mutate(
-              { key: loan.liabilityKey, emi: amount, annualRatePct: r },
+            setError(null);
+            saving.run(
+              () => save.mutateAsync({ key: loan.liabilityKey, emi: amount, annualRatePct: r }),
               {
-                onSuccess: () => {
+                saved: () => {
                   toast("Loan terms saved");
                   onClose();
                 },
-                onError: (err) =>
+                failed: (err) =>
                   setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
               },
             );

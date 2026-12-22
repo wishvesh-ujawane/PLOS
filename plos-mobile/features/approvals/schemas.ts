@@ -68,6 +68,20 @@ export function eyebrowFor(a: Approval): string {
   return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
 }
 
+/**
+ * Money, health and people: read in full on the Approvals screen before approving
+ * (PRD FR-APR-03). The web's rule of the same name. Pure.
+ */
+export function needsReview(a: Pick<Approval, "approvalType">): boolean {
+  return ["MONEY", "HEALTH", "PEOPLE"].includes(a.approvalType);
+}
+
+/** The proposal to open when `id` leaves the list: the next one, else the one before. Pure. */
+export function nextAfter(items: readonly { id: string }[], id: string): string | null {
+  const at = items.findIndex((a) => a.id === id);
+  return at < 0 ? null : ((items[at + 1] ?? items[at - 1])?.id ?? null);
+}
+
 /** "Expires today", "Expires in 3 days"; soon when 2 days or fewer remain. */
 export function expiry(
   expiresAt: string,

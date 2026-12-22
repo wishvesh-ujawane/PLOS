@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { z } from "zod";
 import { documentWithWaiting } from "~/features/journal/waiting";
 import { useCreateRequest } from "~/features/shared/use-create-request";
+import { useSaveEdit, type EditOutcome } from "~/features/shared/use-save-edit";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
   checkInSchema,
@@ -13,6 +14,8 @@ import {
   trendSchema,
   withWaitingDoses,
   type CheckIn,
+  type Checkup,
+  type Medication,
 } from "./schemas";
 
 export const HEALTH_KEY = ["health"] as const;
@@ -93,28 +96,41 @@ export function useCheckups() {
 export function useHealthChanges() {
   const api = useApi();
   const create = useCreateRequest();
+  const saveEdit = useSaveEdit();
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: HEALTH_KEY });
-  const send = (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
-    api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: HEALTH_KEY });
+  };
+  /** `from`: the item as the form showed it, or null to add one. */
+  const save = async (path: string, from: { id: string } | null, body: object) => {
+    if (from) return saveEdit(`${path}/${from.id}`, from, body);
+    await create(path, body, z.unknown());
+    return "saved";
+  };
   return {
     saveMedication: useMutation({
-      mutationFn: ({ id, body }: { id: string | null; body: unknown }) =>
-        id
-          ? send("PATCH", `/api/medications/${id}`, body)
-          : create("/api/medications", body, z.unknown()),
+      mutationFn: ({
+        from,
+        body,
+      }: {
+        from: Medication | null;
+        body: object;
+      }): Promise<EditOutcome> => save("/api/medications", from, body),
       onSettled: refresh,
     }),
     saveCheckup: useMutation({
-      mutationFn: ({ id, body }: { id: string | null; body: unknown }) =>
-        id
-          ? send("PATCH", `/api/checkups/${id}`, body)
-          : create("/api/checkups", body, z.unknown()),
+      mutationFn: ({ from, body }: { from: Checkup | null; body: object }): Promise<EditOutcome> =>
+        save("/api/checkups", from, body),
       onSettled: refresh,
     }),
     checkupDone: useMutation({
       mutationFn: ({ id, doneOn }: { id: string; doneOn: string }) =>
-        send("POST", `/api/checkups/${id}/done`, { doneOn }),
+        api.request(`/api/checkups/${id}/done`, {
+          method: "POST",
+          body: { doneOn },
+          schema: z.unknown(),
+        }),
       onSettled: refresh,
     }),
   };

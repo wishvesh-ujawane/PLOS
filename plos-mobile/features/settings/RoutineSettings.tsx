@@ -8,6 +8,8 @@ import { ChoiceField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { useToast } from "~/components/ui/Toast";
 import { WORK_MODE_NAMES } from "~/features/planning/schemas";
+import { EditClashes, type FieldWords } from "~/features/shared/ChangedElsewhere";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { errorText, useMe, useOnline, useSettingsChanges, type Me } from "./hooks";
 
@@ -20,6 +22,12 @@ const WEEKDAYS = [
   ["6", "Saturday"],
   ["7", "Sunday"],
 ] as const;
+const DAY_WORDS: FieldWords<Me["workModeByWeekday"]> = Object.fromEntries(
+  WEEKDAYS.map(([key, label]) => [
+    key,
+    [`type of ${label}`, (mode: WorkMode) => WORK_MODE_NAMES[mode]] as const,
+  ]),
+);
 const CHOICES = WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_NAMES[m] }));
 
 /**
@@ -31,12 +39,7 @@ export function RoutineSection() {
   return (
     <>
       <QueryRegion query={me} what="your work week" isEmpty={() => false} empty={null}>
-        {(m) => (
-          <WorkWeekCard
-            key={JSON.stringify(m.user.workModeByWeekday)}
-            saved={m.user.workModeByWeekday}
-          />
-        )}
+        {(m) => <WorkWeekCard saved={m.user.workModeByWeekday} />}
       </QueryRegion>
       <SuggestionsCard />
       <Card>
@@ -52,9 +55,10 @@ function WorkWeekCard({ saved }: { saved: Me["workModeByWeekday"] }) {
   const { online, hint } = useOnline();
   const changes = useSettingsChanges();
   const toast = useToast();
-  const [draft, setDraft] = useState<Me["workModeByWeekday"] | null>(null);
+  // Only the changed days are kept, so a refresh never drops them (edits.ts).
+  const edits = useEdits(saved, "work-week");
+  const modes = edits.form;
   const [error, setError] = useState<string | null>(null);
-  const modes = draft ?? saved;
   return (
     <Card>
       <AppText variant="heading" strong accessibilityRole="header">
@@ -63,30 +67,40 @@ function WorkWeekCard({ saved }: { saved: Me["workModeByWeekday"] }) {
       <AppText variant="small" tone="inkMuted">
         Each day starts with this type. You can still change a single day on the Planning page.
       </AppText>
+      <EditClashes
+        edits={edits}
+        about="Work week"
+        disabled={changes.me.isPending}
+        words={DAY_WORDS}
+      />
       {WEEKDAYS.map(([key, label]) => (
         <ChoiceField<WorkMode>
           key={key}
           label={label}
           value={modes[key] ?? "WFH"}
           choices={CHOICES}
-          onChange={(mode) => setDraft({ ...modes, [key]: mode })}
+          onChange={(mode) => edits.patch({ [key]: mode })}
         />
       ))}
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Button
         label="Save work week"
-        disabled={!online || draft === null}
+        disabled={!online || edits.changed.length === 0 || edits.changedElsewhere.length > 0}
         accessibilityHint={hint}
         loading={changes.me.isPending}
-        onPress={() =>
+        onPress={() => {
+          setError(null);
           changes.me.mutate(
             { workModeByWeekday: modes },
             {
-              onSuccess: () => toast("Work week saved"),
+              onSuccess: () => {
+                edits.saved(modes, modes);
+                toast("Work week saved");
+              },
               onError: (e) => setError(errorText(e)),
             },
-          )
-        }
+          );
+        }}
       />
     </Card>
   );

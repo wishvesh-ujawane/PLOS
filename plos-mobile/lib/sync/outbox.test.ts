@@ -552,7 +552,7 @@ describe("local database", () => {
     await migrate(db);
     expect(
       (await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version", []))?.user_version,
-    ).toBe(1);
+    ).toBe(2);
     const meta = keyValue(db, "meta");
     await meta.set("lastSyncedAt", "2026-12-18T10:00:00.000Z");
     await meta.set("lastSyncedAt", "2026-12-18T11:00:00.000Z");

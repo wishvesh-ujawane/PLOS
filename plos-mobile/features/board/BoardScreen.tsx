@@ -18,18 +18,13 @@ import { useDailyEntry } from "~/features/journal/hooks";
 import { saveDailyEntry } from "~/features/journal/offline";
 import { useMe } from "~/features/settings/hooks";
 import { openLink } from "~/features/shell/links";
+import { useTwoPanes } from "~/features/shell/SplitView";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { showOnWidget } from "~/lib/widget/refresh";
-import {
-  ApprovalsCard,
-  DayCard,
-  KeyDatesCard,
-  PillarsCard,
-  ProgressCard,
-  RankedLists,
-} from "./BoardSections";
+import { ApprovalsCard } from "./ApprovalsCard";
+import { DayCard, KeyDatesCard, PillarsCard, ProgressCard, RankedLists } from "./BoardSections";
 import { useBoard, useBoardActions } from "./hooks";
 import type { Board } from "./schemas";
 const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
@@ -54,14 +49,16 @@ function SetUpNotice() {
 }
 
 /**
- * The Life Board (PRD §7.1, DESIGN §14.1) on a phone: one request, shown from
- * the saved copy offline. Ticking a task and the One Thing work offline;
- * dismissing, snoozing and hiding need a connection.
+ * The Life Board (PRD §7.1, DESIGN §14.1): one request, shown from the saved copy
+ * offline. Ticking a task, the One Thing and approvals work offline; dismissing,
+ * snoozing and hiding need a connection. Two columns on a tablet, in DESIGN's order
+ * for each width; the tree stays the same, so turning it keeps what's being typed.
  */
 export function BoardScreen({ top }: { top: ReactNode }) {
   const today = todayIst();
   const board = useBoard(today);
   const b = board.data;
+  const wide = useTwoPanes();
   // The home-screen widget shows what the Board shows now (DESIGN §17.8).
   useEffect(() => {
     if (b) showOnWidget({ oneThing: b.dailyEntry?.oneThing ?? null, blocks: b.dayBlocks });
@@ -90,6 +87,8 @@ export function BoardScreen({ top }: { top: ReactNode }) {
       </>
     );
   }
+  const ranked = <RankedLists key="ranked" board={b} today={today} />;
+  const progress = <ProgressCard key="progress" board={b} />;
   return (
     <>
       <BoardHeader board={b} today={today} />
@@ -116,16 +115,27 @@ export function BoardScreen({ top }: { top: ReactNode }) {
       {b.aiStatus === "FALLBACK" ? (
         <Notice>AI is paused. Showing rule-based suggestions.</Notice>
       ) : null}
-      {b.alerts.length > 0 ? <AlertsCard board={b} /> : null}
-      <OneThingCard date={b.date} suggestion={b.oneThingSuggestion} />
-      <RankedLists board={b} today={today} />
-      <ProgressCard board={b} />
-      <DayCard board={b} isToday={b.date === today} />
-      {b.approvals.count > 0 ? <ApprovalsCard board={b} /> : null}
-      <KeyDatesCard board={b} />
-      <PillarsCard board={b} />
-      <FocusCard />
-      <VisionsCard />
+      <View style={wide ? styles.columns : styles.stack}>
+        <View style={wide ? styles.main : styles.stack}>
+          {b.alerts.length > 0 ? <AlertsCard board={b} /> : null}
+          <OneThingCard date={b.date} suggestion={b.oneThingSuggestion} />
+          {wide ? [progress, ranked] : [ranked, progress]}
+        </View>
+        <View style={wide ? styles.side : styles.stack}>
+          <DayCard board={b} isToday={b.date === today} />
+          <ApprovalsCard board={b} />
+          <KeyDatesCard board={b} />
+        </View>
+      </View>
+      <PillarsCard board={b} columns={wide ? 2 : 1} />
+      <View style={wide ? styles.columns : styles.stack}>
+        <View style={wide ? styles.half : styles.stack}>
+          <FocusCard />
+        </View>
+        <View style={wide ? styles.half : styles.stack}>
+          <VisionsCard />
+        </View>
+      </View>
     </>
   );
 }
@@ -270,6 +280,11 @@ function OneThingCard({ date, suggestion }: { date: string; suggestion: string |
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: space[5] },
+  columns: { flexDirection: "row", alignItems: "flex-start", gap: space[4] },
+  main: { flex: 3, gap: space[4] },
+  side: { flex: 2, gap: space[4] },
+  half: { flex: 1 },
   header: { gap: space[2] },
   alert: { flexDirection: "row", alignItems: "flex-start", gap: space[2] },
   grow: { flex: 1 },

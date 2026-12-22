@@ -15,8 +15,10 @@ import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { ChooseFirst, EditClashes } from "~/features/shared/ChangedElsewhere";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -208,7 +210,7 @@ function PersonSheet({
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const { form, changed, patch, reopened } = useEdits(
+  const edits = useEdits(
     {
       name: person.name,
       relationship: person.relationship ?? "",
@@ -218,9 +220,11 @@ function PersonSheet({
     },
     open ? person.id : null,
   );
+  const { form, changed, patch, reopened } = edits;
+  const saving = useSaving(open ? person.id : null);
   const [fields, setFields] = useState<Record<string, string>>({});
   if (reopened) setFields({});
-  async function save() {
+  function save() {
     const every = form.every.trim();
     if (every && !/^\d+$/.test(every)) return setFields({ contactEveryDays: "Use whole days." });
     const parsed = personUpdateSchema.safeParse({
@@ -231,35 +235,56 @@ function PersonSheet({
       contactEveryDays: every ? Number(every) : null,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-    try {
-      await queueChange(editPerson, {
-        id: person.id,
-        name: form.name.trim(),
-        patch: pick(
-          parsed.data,
-          changed.map((key) => (key === "every" ? "contactEveryDays" : key)),
-        ),
-      });
-      toast("Saved");
-      onClose();
-    } catch {
-      setFields({ name: SAVE_FAILED });
-    }
+    saving.run(
+      () =>
+        queueChange(editPerson, {
+          id: person.id,
+          name: form.name.trim(),
+          patch: pick(
+            parsed.data,
+            changed.map((key) => (key === "every" ? "contactEveryDays" : key)),
+          ),
+          from: person,
+        }),
+      {
+        saved: () => {
+          toast("Saved");
+          onClose();
+        },
+        failed: () => setFields({ name: SAVE_FAILED }),
+      },
+    );
   }
   return (
     <Sheet
       open={open}
       title="Edit person"
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label="Save changes"
-          fill
-          disabled={changed.length === 0}
-          onPress={() => void save()}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label="Save changes"
+            fill
+            disabled={changed.length === 0 || edits.changedElsewhere.length > 0}
+            loading={saving.pending}
+            onPress={save}
+          />
+        </>
       }
     >
+      <EditClashes
+        edits={edits}
+        about={form.name}
+        words={{
+          name: "name",
+          relationship: "relationship",
+          city: "city",
+          notes: "notes",
+          every: ["contact reminder", (days) => days && `every ${days} days`],
+        }}
+      />
       <Field
         label="Name"
         value={form.name}
@@ -310,6 +335,7 @@ function LogContactSheet({
   const today = todayIst();
   const { queueChange } = useSyncActions();
   const toast = useToast();
+  const saving = useSaving(open ? person.id : null);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -322,30 +348,36 @@ function LogContactSheet({
       setFields({});
     }
   }
-  async function save() {
+  function save() {
     const parsed = contactCreateSchema.safeParse({ contactedOn: date, note });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
     if (parsed.data.contactedOn > today)
       return setFields({ contactedOn: "Pick today or an earlier day." });
-    try {
-      await queueChange(logContact, {
-        personId: person.id,
-        name: person.name,
-        contactedOn: parsed.data.contactedOn,
-        note: parsed.data.note ?? null,
-      });
-      toast("Contact logged");
-      onClose();
-    } catch {
-      setFields({ note: SAVE_FAILED });
-    }
+    const { contactedOn, note: text } = parsed.data;
+    saving.run(
+      () =>
+        queueChange(logContact, {
+          personId: person.id,
+          name: person.name,
+          contactedOn,
+          note: text ?? null,
+        }),
+      {
+        saved: () => {
+          toast("Contact logged");
+          onClose();
+        },
+        failed: () => setFields({ note: SAVE_FAILED }),
+      },
+    );
   }
   return (
     <Sheet
       open={open}
       title={`Log contact with ${person.name}`}
       onClose={onClose}
-      footer={<Button label="Log contact" fill onPress={() => void save()} />}
+      busy={saving.pending}
+      footer={<Button label="Log contact" fill loading={saving.pending} onPress={save} />}
     >
       <DateField
         label="When"

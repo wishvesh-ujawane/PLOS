@@ -4,7 +4,7 @@ import { goalUpdateSchema, type GoalUpdateInput } from "@/lib/validations/goal";
 import { z } from "zod";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
 
 /** Goals (API §7.6). The web declares the shape in its page, so it follows API.md here. */
 export const goalSchema = z.object({
@@ -26,6 +26,7 @@ export const goalSchema = z.object({
   completedAt: z.string().nullable(),
   archivedAt: z.string().nullable(),
   status: z.enum(["ON_TRACK", "AT_RISK", "OFF_TRACK"]).nullable(),
+  updatedAt: z.string().optional(),
 });
 export const goalListSchema = z.array(goalSchema);
 export type Goal = z.infer<typeof goalSchema>;
@@ -36,17 +37,21 @@ export type { GoalStatus };
  * archive, and ticking a "done when" criterion. Creating, deleting, adding or
  * removing a criterion and the AI planner are online-only.
  */
-export const editGoal = queueAction<{ id: string; title: string; patch: GoalUpdateInput }>(
-  "goal.update",
-  {
-    build: ({ id, title, patch }) => ({
-      method: "PATCH",
-      path: `/api/goals/${id}`,
-      body: patch,
-      label: `Goal: ${title}`,
-    }),
-  },
-);
+export const editGoal = queueAction<{
+  id: string;
+  title: string;
+  patch: GoalUpdateInput;
+  /** The goal as the form showed it; left out by quick actions. */
+  from?: Goal;
+}>("goal.update", {
+  build: ({ id, title, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/goals/${id}`,
+    body: patch,
+    label: `Goal: ${title}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const setCriterionMet = queueAction<{ id: string; text: string; met: boolean }>(
   "goalCriterion.met",

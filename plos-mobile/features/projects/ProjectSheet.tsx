@@ -7,8 +7,10 @@ import { ChoiceField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { ChooseFirst, EditClashes } from "~/features/shared/ChangedElsewhere";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -36,10 +38,10 @@ export function ProjectSheet({
   const changes = useProjectChanges();
   const toast = useToast();
   const project = target?.project ?? null;
-  const { form, changed, patch, reopened } = useEdits(
-    formFromProject(project),
-    target ? (project?.id ?? "new") : null,
-  );
+  const openKey = target ? (project?.id ?? "new") : null;
+  const edits = useEdits(formFromProject(project), openKey);
+  const saving = useSaving(openKey);
+  const { form, changed, patch, reopened } = edits;
   const [fields, setFields] = useState<Partial<Record<keyof ProjectFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
   if (reopened) {
@@ -47,32 +49,37 @@ export function ProjectSheet({
     setError(null);
   }
 
-  async function save() {
+  function save() {
     const checked = checkProjectForm(form);
     if (!checked.ok) return setFields(checked.fields);
     setFields({});
     setError(null);
     if (project) {
-      try {
-        await queueChange(editProject, {
-          id: project.id,
-          title: checked.body.title,
-          // Only what was changed, so a newer edit to another field stays.
-          patch: pick(checked.body, changed),
-        });
-        toast("Saved");
-        onClose();
-      } catch {
-        setError("Couldn't save that on this phone. Try again.");
-      }
+      saving.run(
+        () =>
+          queueChange(editProject, {
+            id: project.id,
+            title: checked.body.title,
+            // Only what was changed, so a newer edit to another field stays.
+            patch: pick(checked.body, changed),
+            from: project,
+          }),
+        {
+          saved: () => {
+            toast("Saved");
+            onClose();
+          },
+          failed: () => setError("Couldn't save that on this phone. Try again."),
+        },
+      );
       return;
     }
-    changes.create.mutate(checked.body, {
-      onSuccess: () => {
+    saving.run(() => changes.create.mutateAsync(checked.body), {
+      saved: () => {
         toast("Project added");
         onClose();
       },
-      onError: (err) =>
+      failed: (err) =>
         setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
     });
   }
@@ -82,18 +89,36 @@ export function ProjectSheet({
       open={target !== null}
       title={project ? "Edit project" : "New project"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label={project ? "Save changes" : "Add project"}
-          fill
-          loading={changes.create.isPending}
-          disabled={project ? changed.length === 0 : !online}
-          accessibilityHint={!project && !online ? "Needs a connection" : undefined}
-          onPress={() => void save()}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label={project ? "Save changes" : "Add project"}
+            fill
+            loading={saving.pending}
+            disabled={project ? changed.length === 0 || edits.changedElsewhere.length > 0 : !online}
+            accessibilityHint={!project && !online ? "Needs a connection" : undefined}
+            onPress={save}
+          />
+        </>
       }
     >
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <EditClashes
+        edits={edits}
+        about={form.title}
+        words={{
+          title: "title",
+          description: "description",
+          notes: "notes",
+          type: ["type", (type) => TYPE_LABELS[type]],
+          stage: ["stage", (stage) => STAGE_LABELS[stage]],
+          pillarId: ["pillar", (id) => pillars.data?.find((p) => p.id === id)?.name ?? ""],
+          emoji: "emoji",
+          milestones: "milestones",
+        }}
+      />
       <View style={styles.row}>
         <View style={styles.emoji}>
           <Field

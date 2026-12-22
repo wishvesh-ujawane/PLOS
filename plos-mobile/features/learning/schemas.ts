@@ -2,7 +2,7 @@ import { LEARNING_STATUSES, LEARNING_TYPES } from "@/lib/learning";
 import { learningUpdateSchema, type LearningUpdateInput } from "@/lib/validations/learning";
 import { z } from "zod";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
 
 /** Learning items (API §7.14). The web declares the shape in its page, so it follows API.md here. */
 export const learningItemSchema = z.object({
@@ -27,6 +27,7 @@ export const learningItemSchema = z.object({
   archivedAt: z.string().nullable(),
   examInDays: z.number().nullable(),
   voucherExpiresInDays: z.number().nullable(),
+  updatedAt: z.string().optional(),
 });
 export const learningListSchema = z.array(learningItemSchema);
 export type LearningItem = z.infer<typeof learningItemSchema>;
@@ -45,17 +46,21 @@ export const STATUS_LABELS: Record<LearningItem["status"], string> = {
 };
 
 /** Edits to learning items work offline (PRD FR-MOB-04); adding and deleting are online-only. */
-export const editLearning = queueAction<{ id: string; title: string; patch: LearningUpdateInput }>(
-  "learning.update",
-  {
-    build: ({ id, title, patch }) => ({
-      method: "PATCH",
-      path: `/api/learning/${id}`,
-      body: patch,
-      label: `Learning: ${title}`,
-    }),
-  },
-);
+export const editLearning = queueAction<{
+  id: string;
+  title: string;
+  patch: LearningUpdateInput;
+  /** The item as the form showed it; left out by quick actions. */
+  from?: LearningItem;
+}>("learning.update", {
+  build: ({ id, title, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/learning/${id}`,
+    body: patch,
+    label: `Learning: ${title}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const learningEdits: EditRule<LearningItem> = {
   action: editLearning.name,

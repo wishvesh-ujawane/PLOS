@@ -45,11 +45,13 @@ export function useMemoryChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const onSettled = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const onSettled = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: MEMORIES_KEY }),
       client.invalidateQueries({ queryKey: APPROVALS_KEY }),
     ]);
+  };
   return {
     create: useMutation({
       mutationFn: async (input: MemoryInput) =>

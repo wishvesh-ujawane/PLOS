@@ -5,7 +5,6 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
-import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
 import { PillarChip } from "~/components/ui/Chip";
 import { MenuSheet } from "~/components/ui/MenuSheet";
@@ -211,29 +210,6 @@ export function DayCard({ board, isToday }: { board: Board; isToday: boolean }) 
   );
 }
 
-export function ApprovalsCard({ board }: { board: Board }) {
-  return (
-    <Card>
-      <View style={styles.row}>
-        <AppText variant="heading" strong accessibilityRole="header" style={styles.grow}>
-          {`Approvals (${board.approvals.count})`}
-        </AppText>
-        <Button label="Review all" variant="ghost" onPress={() => router.push("/approvals")} />
-      </View>
-      {board.approvals.top.map((a) => (
-        <View key={a.id}>
-          <AppText strong>{a.title}</AppText>
-          {a.reason ? (
-            <AppText variant="small" tone="inkMuted">
-              {a.reason}
-            </AppText>
-          ) : null}
-        </View>
-      ))}
-    </Card>
-  );
-}
-
 export function KeyDatesCard({ board }: { board: Board }) {
   const soon = board.keyDates.filter((k) => k.daysAway <= KEY_DATE_DAYS);
   if (soon.length === 0) return null;
@@ -261,43 +237,46 @@ export function KeyDatesCard({ board }: { board: Board }) {
 }
 
 /** Life pillars (FR-BRD-02, DESIGN §8.8): score or "Not rated", the headline and "Next". */
-export function PillarsCard({ board }: { board: Board }) {
+export function PillarsCard({ board, columns }: { board: Board; columns: 1 | 2 }) {
   const { colors } = useTheme();
   return (
     <Card>
       <AppText variant="heading" strong accessibilityRole="header">
         Life pillars
       </AppText>
-      {board.pillars.map((p, index) => (
-        <Pressable
-          key={p.id}
-          accessibilityRole="button"
-          accessibilityHint="Opens the pillar"
-          onPress={() => router.push(`/pillars/${PILLARS[p.key].slug}`)}
-          accessibilityLabel={`${p.name}: ${p.score === null ? "not rated" : `score ${p.score} out of 10`}${p.scoreDelta ? `, ${p.scoreDelta > 0 ? "up" : "down"} ${Math.abs(p.scoreDelta)}` : ""}. ${p.headlineSignal ?? ""} ${p.nextText ? `Next: ${p.nextText}` : ""}`}
-          style={[
-            styles.pillar,
-            index > 0 && { borderTopWidth: size.border, borderTopColor: colors.line },
-          ]}
-        >
-          <View style={styles.row}>
-            <View style={styles.grow}>
-              <PillarChip name={p.name} colour={pillarColour(colors, p.key)} />
+      <View style={columns === 2 ? styles.twoColumns : styles.oneColumn}>
+        {board.pillars.map((p, index) => (
+          <Pressable
+            key={p.id}
+            accessibilityRole="button"
+            accessibilityHint="Opens the pillar"
+            onPress={() => router.push(`/pillars/${PILLARS[p.key].slug}`)}
+            accessibilityLabel={`${p.name}: ${p.score === null ? "not rated" : `score ${p.score} out of 10`}${p.scoreDelta ? `, ${p.scoreDelta > 0 ? "up" : "down"} ${Math.abs(p.scoreDelta)}` : ""}. ${p.headlineSignal ?? ""} ${p.nextText ? `Next: ${p.nextText}` : ""}`}
+            style={[
+              styles.pillar,
+              columns === 2 && styles.inColumn,
+              index >= columns && { borderTopWidth: size.border, borderTopColor: colors.line },
+            ]}
+          >
+            <View style={styles.row}>
+              <View style={styles.grow}>
+                <PillarChip name={p.name} colour={pillarColour(colors, p.key)} />
+              </View>
+              <AppText strong>
+                {p.score === null
+                  ? "Not rated"
+                  : `${p.score}/10${p.scoreDelta ? ` (${p.scoreDelta > 0 ? "+" : ""}${p.scoreDelta})` : ""}`}
+              </AppText>
             </View>
-            <AppText strong>
-              {p.score === null
-                ? "Not rated"
-                : `${p.score}/10${p.scoreDelta ? ` (${p.scoreDelta > 0 ? "+" : ""}${p.scoreDelta})` : ""}`}
-            </AppText>
-          </View>
-          {p.headlineSignal ? <AppText variant="small">{p.headlineSignal}</AppText> : null}
-          {p.nextText ? (
-            <AppText variant="small" tone="inkMuted">
-              {`Next: ${p.nextText}`}
-            </AppText>
-          ) : null}
-        </Pressable>
-      ))}
+            {p.headlineSignal ? <AppText variant="small">{p.headlineSignal}</AppText> : null}
+            {p.nextText ? (
+              <AppText variant="small" tone="inkMuted">
+                {`Next: ${p.nextText}`}
+              </AppText>
+            ) : null}
+          </Pressable>
+        ))}
+      </View>
     </Card>
   );
 }
@@ -308,5 +287,9 @@ const styles = StyleSheet.create({
   struck: { textDecorationLine: "line-through" },
   block: { flexDirection: "row", gap: space[3], minHeight: size.touch, alignItems: "center" },
   time: { width: space[7] + space[4] },
+  oneColumn: { gap: space[4] },
+  // Two a row: each takes nearly half, and the gap between them is what is left.
+  twoColumns: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" },
+  inColumn: { width: "48%" },
   pillar: { gap: space[1], paddingVertical: space[2] },
 });

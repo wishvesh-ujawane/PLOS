@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useCreateRequest } from "~/features/shared/use-create-request";
+import { useSaveEdit } from "~/features/shared/use-save-edit";
 import { useApi } from "~/lib/sync/provider";
-import { habitListSchema, habitLogsSchema } from "./schemas";
+import { habitListSchema, habitLogsSchema, type Habit } from "./schemas";
 
 export const HABITS_KEY = ["habits"] as const;
 
@@ -47,8 +48,12 @@ export function useHabitLogs(from: string, to: string) {
 export function useHabitChanges() {
   const api = useApi();
   const create = useCreateRequest();
+  const saveEdit = useSaveEdit();
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: HABITS_KEY });
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: HABITS_KEY });
+  };
   const send = (method: "PATCH" | "DELETE", path: string, body?: unknown) =>
     api.request(path, { method, ...(body ? { body } : {}), schema: z.unknown() });
   return {
@@ -56,6 +61,13 @@ export function useHabitChanges() {
       mutationFn: (body: unknown) => create("/api/habits", body, z.unknown()),
       onSettled: refresh,
     }),
+    /** Saves the edit form; `from` is the habit as the form showed it. */
+    edit: useMutation({
+      mutationFn: ({ from, body }: { from: Habit; body: object }) =>
+        saveEdit(`/api/habits/${from.id}`, from, body),
+      onSettled: refresh,
+    }),
+    /** Archives or restores: a quick action, applied to whatever is there. */
     update: useMutation({
       mutationFn: ({ id, body }: { id: string; body: unknown }) =>
         send("PATCH", `/api/habits/${id}`, body),

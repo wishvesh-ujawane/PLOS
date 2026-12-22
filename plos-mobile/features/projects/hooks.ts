@@ -53,11 +53,13 @@ export function useProjectChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: PROJECTS_KEY }),
       client.invalidateQueries({ queryKey: ["tasks"] }),
     ]);
+  };
   return {
     create: useMutation({
       mutationFn: (body: unknown) =>

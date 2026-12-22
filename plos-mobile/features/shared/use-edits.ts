@@ -30,6 +30,8 @@ export function useEdits<F extends object>(saved: F, openKey: string | null) {
   }
   return {
     form: { ...saved, ...open } as F,
+    /** The saved values now, for the fields to ask about. */
+    latest: saved,
     changed: changedKeys(open),
     /** Edited fields that also changed on the server: ask before saving them. */
     changedElsewhere: reopened ? [] : changedElsewhere(saved, draft),

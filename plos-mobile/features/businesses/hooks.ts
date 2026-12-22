@@ -62,11 +62,13 @@ export function useBusinessChanges(id: string | null) {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: BUSINESSES_KEY }),
       client.invalidateQueries({ queryKey: ["approvals"] }),
     ]);
+  };
   const send = (method: "POST" | "DELETE", path: string, body?: unknown) =>
     api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
   return {

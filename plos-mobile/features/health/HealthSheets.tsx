@@ -1,5 +1,5 @@
 import { addDays, formatDay } from "@/lib/dates";
-import { WEEKDAY_SHORT } from "@/lib/habits";
+import { WEEKDAY_SHORT, weekdaysLabel } from "@/lib/habits";
 import { checkupCreateSchema, medicationCreateSchema } from "@/lib/validations/health";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -11,8 +11,10 @@ import { DateField, SwitchField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { ChooseFirst, EditClashes, sayDay, sayOnOff } from "~/features/shared/ChangedElsewhere";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { parseTime, timeText } from "~/features/shell/time";
 import { ApiError } from "~/lib/api/client";
 import { space } from "~/lib/theme";
@@ -40,7 +42,7 @@ export function MedicineSheet({
   const changes = useHealthChanges();
   const toast = useToast();
   const m = target?.medication ?? null;
-  const { form, changed, patch, reopened } = useEdits(
+  const edits = useEdits(
     {
       name: m?.name ?? "",
       dose: m?.dose ?? "",
@@ -53,6 +55,8 @@ export function MedicineSheet({
     },
     target ? (m?.id ?? "new") : null,
   );
+  const { form, changed, patch, reopened } = edits;
+  const saving = useSaving(target ? (m?.id ?? "new") : null);
   const [fields, setFields] = useState<Record<string, string>>({});
   if (reopened) setFields({});
 
@@ -84,15 +88,26 @@ export function MedicineSheet({
             ? ["startDate", "endDate"]
             : [key],
     );
-    changes.saveMedication.mutate(
-      { id: m?.id ?? null, body: m ? pick(parsed.data, keys) : parsed.data },
+    setFields({});
+    saving.run(
+      () =>
+        changes.saveMedication.mutateAsync({
+          from: m,
+          body: m ? pick(parsed.data, keys) : parsed.data,
+        }),
       {
-        onSuccess: () => {
+        saved: (outcome) => {
+          // The form stays open and asks which version to keep.
+          if (outcome === "clash") return;
           toast("Saved");
           onClose();
         },
-        onError: (err) =>
-          setFields({ name: err instanceof ApiError ? err.message : "Couldn't save. Try again." }),
+        failed: (err) =>
+          setFields(
+            err instanceof ApiError
+              ? (err.fields ?? { name: err.message })
+              : { name: "Couldn't save. Try again." },
+          ),
       },
     );
   }
@@ -102,16 +117,34 @@ export function MedicineSheet({
       open={target !== null}
       title={m ? "Edit medicine" : "Add a medicine"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label="Save medicine"
-          fill
-          disabled={m !== null && changed.length === 0}
-          loading={changes.saveMedication.isPending}
-          onPress={save}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label="Save medicine"
+            fill
+            disabled={m !== null && (changed.length === 0 || edits.changedElsewhere.length > 0)}
+            loading={saving.pending}
+            onPress={save}
+          />
+        </>
       }
     >
+      <EditClashes
+        edits={edits}
+        about={form.name}
+        words={{
+          name: "name",
+          dose: "dose",
+          times: "times of day",
+          days: ["days", (days) => weekdaysLabel(days) || "every day"],
+          startDate: ["start date", sayDay],
+          endDate: ["end date", sayDay],
+          active: ["“Active” switch", sayOnOff],
+          notes: "notes",
+        }}
+      />
       <Field
         label="Name"
         value={form.name}
@@ -202,7 +235,7 @@ export function CheckupSheet({
   const changes = useHealthChanges();
   const toast = useToast();
   const c = target?.checkup ?? null;
-  const { form, changed, patch, reopened } = useEdits(
+  const edits = useEdits(
     {
       type: c?.type ?? "",
       interval: c?.intervalMonths ? String(c.intervalMonths) : "",
@@ -212,6 +245,8 @@ export function CheckupSheet({
     },
     target ? (c?.id ?? "new") : null,
   );
+  const { form, changed, patch, reopened } = edits;
+  const saving = useSaving(target ? (c?.id ?? "new") : null);
   const [fields, setFields] = useState<Record<string, string>>({});
   if (reopened) setFields({});
 
@@ -228,15 +263,26 @@ export function CheckupSheet({
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
     const keys = changed.map((key) => (key === "interval" ? "intervalMonths" : key));
-    changes.saveCheckup.mutate(
-      { id: c?.id ?? null, body: c ? pick(parsed.data, keys) : parsed.data },
+    setFields({});
+    saving.run(
+      () =>
+        changes.saveCheckup.mutateAsync({
+          from: c,
+          body: c ? pick(parsed.data, keys) : parsed.data,
+        }),
       {
-        onSuccess: () => {
+        saved: (outcome) => {
+          // The form stays open and asks which version to keep.
+          if (outcome === "clash") return;
           toast("Saved");
           onClose();
         },
-        onError: (err) =>
-          setFields({ type: err instanceof ApiError ? err.message : "Couldn't save. Try again." }),
+        failed: (err) =>
+          setFields(
+            err instanceof ApiError
+              ? (err.fields ?? { type: err.message })
+              : { type: "Couldn't save. Try again." },
+          ),
       },
     );
   }
@@ -246,16 +292,31 @@ export function CheckupSheet({
       open={target !== null}
       title={c ? "Edit checkup" : "Add a checkup"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label="Save checkup"
-          fill
-          disabled={c !== null && changed.length === 0}
-          loading={changes.saveCheckup.isPending}
-          onPress={save}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label="Save checkup"
+            fill
+            disabled={c !== null && (changed.length === 0 || edits.changedElsewhere.length > 0)}
+            loading={saving.pending}
+            onPress={save}
+          />
+        </>
       }
     >
+      <EditClashes
+        edits={edits}
+        about={form.type}
+        words={{
+          type: "name",
+          interval: ["interval", (months) => months && `every ${months} months`],
+          lastDoneOn: ["last date", sayDay],
+          nextDueOn: ["next due date", sayDay],
+          notes: "notes",
+        }}
+      />
       <Field
         label="Checkup"
         hint="For example: Dental, Eye test"

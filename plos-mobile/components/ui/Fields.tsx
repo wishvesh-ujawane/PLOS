@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import { radius, size, space, useTheme } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { useBusy } from "./busy";
 import { Field } from "./Field";
 import { Sheet } from "./Sheet";
 
@@ -11,7 +12,7 @@ export function SwitchField({
   description,
   value,
   onChange,
-  disabled = false,
+  disabled: off = false,
   accessibilityLabel = label,
 }: {
   label: string;
@@ -23,6 +24,7 @@ export function SwitchField({
   accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
+  const disabled = useBusy() || off;
   return (
     <Pressable
       accessibilityRole="switch"
@@ -76,6 +78,7 @@ export function ChoiceField<V extends string>({
   error?: string | undefined;
 }) {
   const { colors } = useTheme();
+  const busy = useBusy();
   const [open, setOpen] = useState(false);
   const current = choices.find((c) => c.value === value)?.label ?? "";
   return (
@@ -87,6 +90,8 @@ export function ChoiceField<V extends string>({
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current}`}
         accessibilityHint={error ? `${error} Opens the choices.` : "Opens the choices."}
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
         style={[
           styles.control,
           {
@@ -150,6 +155,7 @@ export function DateField({
   hint?: string | undefined;
 }) {
   const { colors } = useTheme();
+  const busy = useBusy();
   return (
     <View style={styles.field}>
       <Field
@@ -169,6 +175,8 @@ export function DateField({
             key={s.label}
             accessibilityRole="button"
             accessibilityLabel={`${label}: ${s.label}`}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
             hitSlop={space[2]}
             style={[styles.shortcut, { borderColor: colors.line }]}
             onPress={() => onChange(s.value)}

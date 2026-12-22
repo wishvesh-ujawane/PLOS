@@ -33,7 +33,10 @@ export function useGoalChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: GOALS_KEY });
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: GOALS_KEY });
+  };
   const remove = (path: string) => api.request(path, { method: "DELETE", schema: z.unknown() });
   return {
     create: useMutation({

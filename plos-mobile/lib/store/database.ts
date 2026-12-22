@@ -1,3 +1,4 @@
+import type { EditBase } from "~/lib/sync/edit";
 import type { NewChange, OutboxStore, QueuedChange, SyncIssue } from "~/lib/sync/outbox";
 
 /**
@@ -34,15 +35,23 @@ const STEPS: readonly string[] = [
      next_attempt_at TEXT,
      issue TEXT
    );`,
+  // What a form's edit was made on (lib/sync/edit.ts). Changes queued before have none.
+  "ALTER TABLE outbox ADD COLUMN base TEXT;",
 ];
 
 export async function migrate(db: SqlDb): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>("PRAGMA user_version", []);
   const current = row?.user_version ?? 0;
   for (let step = current; step < STEPS.length; step++) {
-    await db.execAsync(STEPS[step] as string);
-    // PRAGMA takes no bound parameters; `step + 1` is a number from this file.
-    await db.execAsync(`PRAGMA user_version = ${step + 1}`);
+    try {
+      // In one transaction: a step cut short must be able to run again.
+      // PRAGMA takes no bound parameters; `step + 1` is a number from this file.
+      await db.execAsync(`BEGIN; ${STEPS[step]} PRAGMA user_version = ${step + 1}; COMMIT;`);
+    } catch (error) {
+      // Fails when the transaction never began; the step's own error is the one to report.
+      await db.execAsync("ROLLBACK").catch(() => undefined);
+      throw error;
+    }
   }
 }
 
@@ -88,6 +97,7 @@ interface OutboxRow {
   attempts: number;
   next_attempt_at: string | null;
   issue: string | null;
+  base: string | null;
 }
 
 function toChange(row: OutboxRow): QueuedChange {
@@ -104,6 +114,8 @@ function toChange(row: OutboxRow): QueuedChange {
     attempts: row.attempts,
     nextAttemptAt: row.next_attempt_at,
     issue: row.issue === null ? null : (JSON.parse(row.issue) as SyncIssue),
+    // Written only by `add` and `update` below.
+    base: row.base === null ? null : (JSON.parse(row.base) as EditBase),
   };
 }
 
@@ -113,6 +125,7 @@ const COLUMNS: Record<string, string> = {
   issue: "issue",
   body: "body",
   idempotencyKey: "idempotency_key",
+  base: "base",
 };
 
 export function outboxStore(db: SqlDb): OutboxStore {
@@ -124,8 +137,8 @@ export function outboxStore(db: SqlDb): OutboxStore {
 
     async add(change: NewChange & { idempotencyKey: string; createdAt: string }) {
       const { lastInsertRowId } = await db.runAsync(
-        `INSERT INTO outbox (action, method, path, body, label, creates_id, idempotency_key, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO outbox (action, method, path, body, label, creates_id, idempotency_key, created_at, base)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           change.action,
           change.method,
@@ -135,6 +148,7 @@ export function outboxStore(db: SqlDb): OutboxStore {
           change.createsId,
           change.idempotencyKey,
           change.createdAt,
+          change.base ? JSON.stringify(change.base) : null,
         ],
       );
       return { ...change, id: lastInsertRowId, attempts: 0, nextAttemptAt: null, issue: null };
@@ -147,7 +161,7 @@ export function outboxStore(db: SqlDb): OutboxStore {
         const column = COLUMNS[key];
         if (!column || value === undefined) continue;
         sets.push(`${column} = ?`);
-        if (key === "issue" || key === "body") {
+        if (key === "issue" || key === "body" || key === "base") {
           values.push(value === null ? null : JSON.stringify(value));
         } else {
           values.push(value as SqlValue);

@@ -20,7 +20,9 @@ import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { firstErrors } from "~/features/relations/RelationsScreen";
 import { useCreateRequest } from "~/features/shared/use-create-request";
+import { EditClashes } from "~/features/shared/ChangedElsewhere";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { withWaitingEdits } from "~/lib/sync/overlay";
@@ -70,7 +72,10 @@ function useLearningChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: KEY });
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: KEY });
+  };
   return {
     create: useMutation({
       mutationFn: (body: unknown) => create("/api/learning", body, z.unknown()),
@@ -186,14 +191,16 @@ function LearningSheet({
   const changes = useLearningChanges();
   const toast = useToast();
   // Until it's typed in, the field follows the saved progress, so an old value is never saved back.
+  const edits = useEdits(
+    { value: String((item?.totalUnits ? item.doneUnits : item?.progress) ?? 0) },
+    item?.id ?? null,
+  );
   const {
     form: { value },
     patch,
     reopened,
-  } = useEdits(
-    { value: String((item?.totalUnits ? item.doneUnits : item?.progress) ?? 0) },
-    item?.id ?? null,
-  );
+  } = edits;
+  const saving = useSaving(item?.id ?? null);
   const [error, setError] = useState<string | null>(null);
   if (reopened) setError(null);
   if (!item)
@@ -203,18 +210,33 @@ function LearningSheet({
       </Sheet>
     );
   const byUnits = Boolean(item.totalUnits);
-  const edit = async (change: Parameters<typeof editLearning.build>[0]["patch"], done: string) => {
+  /** `from` is given by the progress field; the buttons apply to the item as it is. */
+  const edit = async (
+    change: Parameters<typeof editLearning.build>[0]["patch"],
+    done: string,
+    from?: LearningItem,
+  ): Promise<boolean> => {
     setError(null);
     try {
-      await queueChange(editLearning, { id: item.id, title: item.title, patch: change });
+      await queueChange(editLearning, { id: item.id, title: item.title, patch: change, from });
       toast(done);
+      return true;
     } catch {
       setError("Couldn't save that on this phone. Try again.");
+      return false;
     }
   };
+  const saveProgress = async () => {
+    const n = Number(value);
+    if (!/^\d+$/.test(value.trim()) || (!byUnits && n > 100))
+      return setError(byUnits ? "Use a whole number." : "Use 0 to 100.");
+    if (await edit(byUnits ? { doneUnits: n } : { progress: n }, "Progress saved", item))
+      edits.saved(edits.form, { value: String(n) });
+  };
   return (
-    <Sheet open title={item.title} onClose={onClose}>
+    <Sheet open title={item.title} onClose={onClose} busy={saving.pending}>
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <EditClashes edits={edits} about={item.title} words={{ value: "progress" }} />
       <AppText tone="inkMuted">
         {[TYPE_LABELS[item.type], item.provider, item.level, STATUS_LABELS[item.status]]
           .filter(Boolean)
@@ -235,12 +257,8 @@ function LearningSheet({
         <Button
           label="Save"
           variant="secondary"
-          onPress={() => {
-            const n = Number(value);
-            if (!/^\d+$/.test(value.trim()) || (!byUnits && n > 100))
-              return setError(byUnits ? "Use a whole number." : "Use 0 to 100.");
-            void edit(byUnits ? { doneUnits: n } : { progress: n }, "Progress saved");
-          }}
+          disabled={edits.changedElsewhere.length > 0}
+          onPress={() => void saveProgress()}
         />
       </View>
       <View style={styles.actions}>
@@ -291,12 +309,12 @@ function LearningSheet({
                 text: "Delete",
                 style: "destructive",
                 onPress: () =>
-                  changes.remove.mutate(item.id, {
-                    onSuccess: () => {
+                  saving.run(() => changes.remove.mutateAsync(item.id), {
+                    saved: () => {
                       toast("Deleted");
                       onClose();
                     },
-                    onError: (err) =>
+                    failed: (err) =>
                       setError(
                         err instanceof ApiError ? err.message : "Couldn't delete. Try again.",
                       ),
@@ -328,6 +346,7 @@ function AddLearningSheet({
     total: "",
     examDate: "",
   };
+  const saving = useSaving(open ? "new" : null);
   const [form, setForm] = useState(blank);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [wasOpen, setWasOpen] = useState(open);
@@ -351,12 +370,13 @@ function AddLearningSheet({
       startedOn: today,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-    changes.create.mutate(parsed.data, {
-      onSuccess: () => {
+    setFields({});
+    saving.run(() => changes.create.mutateAsync(parsed.data), {
+      saved: () => {
         toast("Added");
         onClose();
       },
-      onError: (err) =>
+      failed: (err) =>
         setFields({ title: err instanceof ApiError ? err.message : "Couldn't save. Try again." }),
     });
   }
@@ -365,7 +385,8 @@ function AddLearningSheet({
       open={open}
       title="Add to learning"
       onClose={onClose}
-      footer={<Button label="Add" fill loading={changes.create.isPending} onPress={save} />}
+      busy={saving.pending}
+      footer={<Button label="Add" fill loading={saving.pending} onPress={save} />}
     >
       <Field
         label="Title"

@@ -2,6 +2,7 @@ import { Check } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
 import { radius, size, space, useTheme, type Palette } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { useBusy } from "./busy";
 
 /** Filter chip (DESIGN §8.5): outline; selected = `accent-soft`, `accent` text and a check. */
 export function FilterChip({
@@ -14,10 +15,12 @@ export function FilterChip({
   onPress: () => void;
 }) {
   const { colors } = useTheme();
+  const busy = useBusy();
   return (
     <Pressable
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: selected }}
+      accessibilityState={{ checked: selected, disabled: busy }}
+      disabled={busy}
       hitSlop={space[2]}
       style={[
         styles.chip,

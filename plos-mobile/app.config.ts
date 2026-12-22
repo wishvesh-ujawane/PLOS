@@ -48,6 +48,9 @@ const config: ExpoConfig = {
   scheme: "plos",
   // Every build has its own name, shown in Settings → About and on its release.
   version: `0.1.${versionCode}`,
+  // Phones only. The app targets Android 16 (React Native 0.88: targetSdk 36), which ignores
+  // this on screens from 600 dp, so tablets on it turn. The activity handles the turn itself
+  // (Expo's `configChanges`), so nothing typed or open is lost.
   orientation: "portrait",
   // The app follows the owner's PLOS theme (dark by default, DESIGN DD1), not the phone's.
   userInterfaceStyle: "dark",

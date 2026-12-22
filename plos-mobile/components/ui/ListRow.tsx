@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { size, space, useTheme } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { OpenMark } from "./OpenMark";
 
 /**
  * List row (DESIGN §8.3): leading icon → title + secondary line → trailing
@@ -18,6 +19,7 @@ export function ListRow({
   accessibilityLabel = secondary ? `${title}, ${secondary}` : title,
   accessibilityHint,
   first = false,
+  selected,
 }: {
   title: string;
   secondary?: string | undefined;
@@ -29,10 +31,13 @@ export function ListRow({
   accessibilityHint?: string | undefined;
   /** The first row of a list has no top hairline. */
   first?: boolean;
+  /** Its item is open beside the list (tablets); left out where a row never is. */
+  selected?: boolean;
 }) {
   const { colors } = useTheme();
   const content = (
     <>
+      {selected ? <OpenMark /> : null}
       {Icon ? <Icon size={size.iconLg} color={colors.inkMuted} /> : null}
       <View style={styles.main}>
         <AppText strong numberOfLines={2}>
@@ -58,6 +63,7 @@ export function ListRow({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
+      accessibilityState={selected === undefined ? undefined : { selected }}
       android_ripple={{ color: colors.surfaceSunken }}
       style={rowStyle}
       onPress={onPress}

@@ -1,5 +1,6 @@
 import type { TaskCreateInput, TaskUpdateInput } from "@/lib/validations/task";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
+import type { Task } from "./schemas";
 
 /**
  * Task changes that work offline (ARCHITECTURE §19.5, PRD FR-MOB-04). Each one
@@ -16,17 +17,21 @@ export const createTask = queueAction<TaskCreateInput>("task.create", {
   }),
 });
 
-export const updateTask = queueAction<{ id: string; title: string; patch: TaskUpdateInput }>(
-  "task.update",
-  {
-    build: ({ id, title, patch }) => ({
-      method: "PATCH",
-      path: `/api/tasks/${id}`,
-      body: patch,
-      label: `Task: ${title}`,
-    }),
-  },
-);
+export const updateTask = queueAction<{
+  id: string;
+  title: string;
+  patch: TaskUpdateInput;
+  /** The task as the form showed it. */
+  from?: Task;
+}>("task.update", {
+  build: ({ id, title, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/tasks/${id}`,
+    body: patch,
+    label: `Task: ${title}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const deleteTask = queueAction<{ id: string; title: string }>("task.delete", {
   build: ({ id, title }) => ({

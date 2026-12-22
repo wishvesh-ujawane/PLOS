@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Pressable, StyleSheet } from "react-native";
 import { feedback, radius, size, useTheme } from "~/lib/theme";
+import { useBusy } from "./busy";
 
 /**
  * Icon button (DESIGN §8.1): ghost, square, `control-h`, icon 20, always with
@@ -10,7 +11,7 @@ export function IconButton({
   icon: Icon,
   label,
   onPress,
-  disabled = false,
+  disabled: off = false,
 }: {
   icon: LucideIcon;
   label: string;
@@ -18,6 +19,7 @@ export function IconButton({
   disabled?: boolean;
 }) {
   const { colors } = useTheme();
+  const disabled = useBusy() || off;
   return (
     <Pressable
       accessibilityRole="button"

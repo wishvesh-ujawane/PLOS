@@ -20,6 +20,8 @@ export const size = {
   /** Smallest touch target on Android; smaller controls extend theirs with `hitSlop`. */
   touch: 48,
   border: 1,
+  /** The rule on the left of the open or active item (DESIGN §7.2). */
+  activeRule: 3,
   /** Focus ring width (DESIGN §13). */
   focusRing: 2,
   icon: 16,
@@ -38,6 +40,20 @@ export const size = {
   handleH: 4,
   /** Forms and auth cards don't grow past this (DESIGN §14.14). */
   authCardMax: 400,
+} as const;
+
+/** Widths of the layout (DESIGN §6.3), in dp. */
+export const layout = {
+  /** From here the window counts as a tablet. */
+  tablet: 700,
+  /** Reading and writing screens. */
+  readingMax: 720,
+  /** Screens that use the whole width, such as the Board. */
+  contentMax: 1120,
+  /** The list beside an open item: 40% of the window within these. */
+  listShare: 0.4,
+  listMin: 280,
+  listMax: 400,
 } as const;
 
 /** `elevation-1` (DESIGN §6.2): floating layers such as sheets and toasts. */

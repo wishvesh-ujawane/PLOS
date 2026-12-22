@@ -13,7 +13,7 @@ import {
 import { z } from "zod";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
 
 /** People and key dates (API §7.14), checked on arrival and typed against the web's DTOs. */
 const personShape = {
@@ -62,17 +62,21 @@ export type { ContactLog, KeyDate, Person, PersonDetail, UpcomingKeyDate };
  * Editing a person and logging contact work offline (PRD FR-MOB-04). Adding
  * or deleting people and key dates is online-only.
  */
-export const editPerson = queueAction<{ id: string; name: string; patch: PersonUpdateInput }>(
-  "person.update",
-  {
-    build: ({ id, name, patch }) => ({
-      method: "PATCH",
-      path: `/api/people/${id}`,
-      body: patch,
-      label: `Person: ${name}`,
-    }),
-  },
-);
+export const editPerson = queueAction<{
+  id: string;
+  name: string;
+  patch: PersonUpdateInput;
+  /** The person as the form showed them; left out by quick actions. */
+  from?: Person;
+}>("person.update", {
+  build: ({ id, name, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/people/${id}`,
+    body: patch,
+    label: `Person: ${name}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const logContact = queueAction<{
   personId: string;
@@ -97,7 +101,7 @@ export const personEdits: EditRule<Person> = {
     if (!parsed.success) return null;
     const { archived, ...fields } = parsed.data;
     return {
-      ...definedOnly(fields),
+      ...definedOnly({ ...fields, expectedUpdatedAt: undefined }),
       // Only whether it's archived is shown; the server sets the real time.
       ...(archived !== undefined ? { archivedAt: archived ? "waiting" : null } : {}),
     };

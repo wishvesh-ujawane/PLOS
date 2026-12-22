@@ -11,6 +11,7 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
@@ -46,10 +47,9 @@ export function BlockSheet({
   const block = target?.block ?? null;
   // A new block starts at the time the sheet was opened.
   const [openedAt, setOpenedAt] = useState(() => istMinutes());
-  const { form, changed, patch, reopened } = useEdits(
-    formFromBlock(block, openedAt),
-    target ? (block?.id ?? "new") : null,
-  );
+  const openKey = target ? (block?.id ?? "new") : null;
+  const { form, changed, patch, reopened } = useEdits(formFromBlock(block, openedAt), openKey);
+  const saving = useSaving(openKey);
   const [fields, setFields] = useState<Partial<Record<keyof BlockFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
   if (reopened) {
@@ -58,31 +58,35 @@ export function BlockSheet({
     setError(null);
   }
 
-  async function save() {
+  function save() {
     const checked = checkBlockForm(form);
     if (!checked.ok) return setFields(checked.fields);
     setFields({});
     setError(null);
     if (block) {
-      try {
-        await queueChange(editBlock, {
-          id: block.id,
-          title: checked.body.title,
-          patch: changedBlock(checked.body, changed),
-        });
-        toast("Saved");
-        onClose();
-      } catch {
-        setError("Couldn't save that on this phone. Try again.");
-      }
+      saving.run(
+        () =>
+          queueChange(editBlock, {
+            id: block.id,
+            title: checked.body.title,
+            patch: changedBlock(checked.body, changed),
+          }),
+        {
+          saved: () => {
+            toast("Saved");
+            onClose();
+          },
+          failed: () => setError("Couldn't save that on this phone. Try again."),
+        },
+      );
       return;
     }
-    changes.addBlock.mutate(checked.body, {
-      onSuccess: () => {
+    saving.run(() => changes.addBlock.mutateAsync(checked.body), {
+      saved: () => {
         toast("Block added");
         onClose();
       },
-      onError: (err) => setError(errorText(err)),
+      failed: (err) => setError(errorText(err)),
     });
   }
 
@@ -91,14 +95,15 @@ export function BlockSheet({
       open={target !== null}
       title={block ? "Edit block" : "New block"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
         <Button
           label={block ? "Save changes" : "Add block"}
           fill
-          loading={changes.addBlock.isPending}
+          loading={saving.pending && !changes.removeBlock.isPending}
           disabled={block ? changed.length === 0 : !online}
           accessibilityHint={!block && !online ? NEEDS_CONNECTION : undefined}
-          onPress={() => void save()}
+          onPress={save}
         />
       }
     >
@@ -148,12 +153,12 @@ export function BlockSheet({
           accessibilityHint={online ? undefined : NEEDS_CONNECTION}
           loading={changes.removeBlock.isPending}
           onPress={() =>
-            changes.removeBlock.mutate(block.id, {
-              onSuccess: () => {
+            saving.run(() => changes.removeBlock.mutateAsync(block.id), {
+              saved: () => {
                 toast("Block deleted");
                 onClose();
               },
-              onError: (err) => setError(errorText(err)),
+              failed: (err) => setError(errorText(err)),
             })
           }
         />
@@ -177,6 +182,7 @@ export function ScheduleSheet({
   const [form, setForm] = useState<BlockFormValues>(() => formFromBlock(null, istMinutes()));
   const [fields, setFields] = useState<Partial<Record<keyof BlockFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
+  const saving = useSaving(task?.id ?? null);
   const [shownFor, setShownFor] = useState<typeof task>(null);
   if (task !== shownFor) {
     setShownFor(task);
@@ -191,19 +197,22 @@ export function ScheduleSheet({
     if (!task) return;
     const checked = checkBlockForm(form);
     if (!checked.ok) return setFields(checked.fields);
-    changes.schedule.mutate(
-      { taskId: task.id, startMin: checked.body.startMin, endMin: checked.body.endMin },
-      {
-        onSuccess: () => {
-          toast(`Scheduled at ${formatMinutes(checked.body.startMin)}`);
-          onClose();
-        },
-        onError: (err) => setError(errorText(err)),
+    const { startMin, endMin } = checked.body;
+    saving.run(() => changes.schedule.mutateAsync({ taskId: task.id, startMin, endMin }), {
+      saved: () => {
+        toast(`Scheduled at ${formatMinutes(startMin)}`);
+        onClose();
       },
-    );
+      failed: (err) => setError(errorText(err)),
+    });
   }
   return (
-    <Sheet open={task !== null} title={`Schedule '${task?.title ?? ""}'`} onClose={onClose}>
+    <Sheet
+      open={task !== null}
+      title={`Schedule '${task?.title ?? ""}'`}
+      onClose={onClose}
+      busy={saving.pending}
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <View style={styles.times}>
         <View style={styles.grow}>
@@ -227,7 +236,7 @@ export function ScheduleSheet({
           />
         </View>
       </View>
-      <Button label="Schedule" fill loading={changes.schedule.isPending} onPress={save} />
+      <Button label="Schedule" fill loading={saving.pending} onPress={save} />
     </Sheet>
   );
 }
@@ -248,6 +257,7 @@ export function ReviewSheet({
   const changes = usePlanningChanges(date);
   const toast = useToast();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const saving = useSaving(proposal ? (proposal.proposalId ?? "empty") : null);
   const [shownFor, setShownFor] = useState<Proposal | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (proposal !== shownFor) {
@@ -256,20 +266,23 @@ export function ReviewSheet({
     setError(null);
   }
   function apply(ids: string[]) {
-    if (!proposal?.proposalId) return onClose();
-    changes.apply.mutate(
-      { proposalId: proposal.proposalId, changeIds: ids },
-      {
-        onSuccess: () => {
-          toast(ids.length > 0 ? "Plan updated" : "Discarded");
-          onClose();
-        },
-        onError: (err) => setError(errorText(err)),
+    const proposalId = proposal?.proposalId;
+    if (!proposalId) return onClose();
+    saving.run(() => changes.apply.mutateAsync({ proposalId, changeIds: ids }), {
+      saved: () => {
+        toast(ids.length > 0 ? "Plan updated" : "Discarded");
+        onClose();
       },
-    );
+      failed: (err) => setError(errorText(err)),
+    });
   }
   return (
-    <Sheet open={proposal !== null} title="Review the new plan" onClose={onClose}>
+    <Sheet
+      open={proposal !== null}
+      title="Review the new plan"
+      onClose={onClose}
+      busy={saving.pending}
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       {proposal?.aiStatus === "FALLBACK" ? (
         <Notice>AI is paused, so this fills free time with today&apos;s tasks.</Notice>
@@ -312,7 +325,7 @@ export function ReviewSheet({
       <Button
         label="Apply selected"
         fill
-        loading={changes.apply.isPending}
+        loading={saving.pending}
         onPress={() => apply([...picked])}
       />
       <Button label="Discard" variant="ghost" onPress={() => apply([])} />

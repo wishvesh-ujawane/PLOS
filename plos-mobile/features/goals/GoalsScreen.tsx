@@ -19,7 +19,9 @@ import { Progress } from "~/components/ui/Progress";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { EditClashes } from "~/features/shared/ChangedElsewhere";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
@@ -132,14 +134,16 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
   const changes = useGoalChanges();
   const toast = useToast();
   // Fields not typed in follow the saved goal, so an old value is never saved back.
+  const edits = useEdits(
+    { current: String(goal?.currentValue ?? goal?.progress ?? ""), title: goal?.title ?? "" },
+    goal?.id ?? null,
+  );
   const {
     form: { current, title },
     patch: patchForm,
     reopened,
-  } = useEdits(
-    { current: String(goal?.currentValue ?? goal?.progress ?? ""), title: goal?.title ?? "" },
-    goal?.id ?? null,
-  );
+  } = edits;
+  const saving = useSaving(goal?.id ?? null);
   const [criterion, setCriterion] = useState("");
   const [error, setError] = useState<string | null>(null);
   if (reopened) {
@@ -155,29 +159,50 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
   const manual = goal.measure === "MANUAL";
   const byValue = goal.targetValue !== null;
 
-  async function edit(patch: Parameters<typeof editGoal.build>[0]["patch"], done: string) {
-    if (!goal) return;
+  /** `from` is given by the two fields below; the buttons apply to the goal as it is. */
+  async function edit(
+    patch: Parameters<typeof editGoal.build>[0]["patch"],
+    done: string,
+    from?: Goal,
+  ): Promise<boolean> {
+    if (!goal) return false;
     setError(null);
     try {
-      await queueChange(editGoal, { id: goal.id, title: goal.title, patch });
+      await queueChange(editGoal, { id: goal.id, title: goal.title, patch, from });
       toast(done);
+      return true;
     } catch {
       setError(SAVE_FAILED);
+      return false;
     }
   }
 
-  function saveProgress() {
+  async function saveTitle() {
+    if (!goal) return;
+    const stored = title.trim();
+    if (await edit({ title: stored }, "Saved", goal))
+      edits.saved(edits.form, { ...edits.form, title: stored }, ["title"]);
+  }
+
+  async function saveProgress() {
+    if (!goal) return;
     const n = Number(current);
     if (!current.trim() || !Number.isFinite(n) || n < 0)
       return setError(byValue ? "Use 0 or more." : "Use 0 to 100.");
     if (!byValue && (n > 100 || !Number.isInteger(n))) return setError("Use 0 to 100.");
-    void edit(byValue ? { currentValue: n } : { progress: n }, "Progress saved");
+    if (await edit(byValue ? { currentValue: n } : { progress: n }, "Progress saved", goal))
+      edits.saved(edits.form, { ...edits.form, current: String(n) }, ["current"]);
   }
 
   const allMet = goal.criteria.length > 0 && goal.criteria.every((c) => c.metAt);
   return (
-    <Sheet open title={goal.title} onClose={onClose}>
+    <Sheet open title={goal.title} onClose={onClose} busy={saving.pending}>
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <EditClashes
+        edits={edits}
+        about={goal.title}
+        words={{ current: "progress", title: "title" }}
+      />
       <Progress
         label="Progress"
         value={goal.progress / 100}
@@ -198,7 +223,12 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
               onChangeText={(next) => patchForm({ current: next })}
             />
           </View>
-          <Button label="Save" variant="secondary" onPress={saveProgress} />
+          <Button
+            label="Save"
+            variant="secondary"
+            disabled={edits.changedElsewhere.includes("current")}
+            onPress={() => void saveProgress()}
+          />
         </View>
       ) : (
         <AppText variant="small" tone="inkMuted">
@@ -266,7 +296,11 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
           onPress={() =>
             changes.addCriterion.mutate(
               { goalId: goal.id, text: criterion.trim() },
-              { onSuccess: () => setCriterion(""), onError: (err) => setError(errorText(err)) },
+              {
+                // Kept when it was typed on, or another goal was opened, in the meantime.
+                onSuccess: () => setCriterion((now) => (now === criterion ? "" : now)),
+                onError: (err) => setError(errorText(err)),
+              },
             )
           }
         />
@@ -283,8 +317,10 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
         <Button
           label="Rename"
           variant="secondary"
-          disabled={!title.trim() || title.trim() === goal.title}
-          onPress={() => void edit({ title: title.trim() }, "Saved")}
+          disabled={
+            !title.trim() || title.trim() === goal.title || edits.changedElsewhere.includes("title")
+          }
+          onPress={() => void saveTitle()}
         />
       </View>
       <View style={styles.actions}>
@@ -344,12 +380,12 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
                 text: "Delete",
                 style: "destructive",
                 onPress: () =>
-                  changes.remove.mutate(goal.id, {
-                    onSuccess: () => {
+                  saving.run(() => changes.remove.mutateAsync(goal.id), {
+                    saved: () => {
                       toast("Goal deleted");
                       onClose();
                     },
-                    onError: (err) => setError(errorText(err)),
+                    failed: (err) => setError(errorText(err)),
                   }),
               },
             ])
@@ -374,6 +410,7 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
     unit: "",
     criteria: "",
   };
+  const saving = useSaving(open ? "new" : null);
   const [form, setForm] = useState(blank);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [wasOpen, setWasOpen] = useState(open);
@@ -406,12 +443,13 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
       for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
       return setFields(next);
     }
-    changes.create.mutate(parsed.data, {
-      onSuccess: () => {
+    setFields({});
+    saving.run(() => changes.create.mutateAsync(parsed.data), {
+      saved: () => {
         toast("Goal added");
         onClose();
       },
-      onError: (err) => setFields({ title: errorText(err) }),
+      failed: (err) => setFields({ title: errorText(err) }),
     });
   }
 
@@ -420,7 +458,8 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
       open={open}
       title="New goal"
       onClose={onClose}
-      footer={<Button label="Add goal" fill loading={changes.create.isPending} onPress={save} />}
+      busy={saving.pending}
+      footer={<Button label="Add goal" fill loading={saving.pending} onPress={save} />}
     >
       <Field
         label="Title"

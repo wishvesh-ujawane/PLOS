@@ -1,6 +1,6 @@
 import { todayIst } from "@/lib/dates";
 import { Trash2 } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -12,7 +12,10 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { useToast } from "~/components/ui/Toast";
+import { ChooseFirst, EditClashes, sayDay } from "~/features/shared/ChangedElsewhere";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
+import { SplitDetail } from "~/features/shell/SplitView";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions } from "~/lib/sync/provider";
 import { isTempId } from "~/lib/sync/temp-ids";
@@ -21,10 +24,11 @@ import {
   checkTaskEdit,
   checkTaskForm,
   formFromTask,
+  REPEAT_LABELS,
   storedTaskForm,
   type TaskFormValues,
 } from "./form";
-import { useTask } from "./hooks";
+import { usePillarOptions, useProjectOptions, useTask } from "./hooks";
 import {
   addSubtask,
   createTask,
@@ -55,7 +59,7 @@ function confirm(title: string, message: string, verb: string): Promise<boolean>
 }
 
 /** DESIGN §8.15: closing with unsaved changes asks first. */
-async function closeIfAllowed(dirty: boolean, close: () => void) {
+export async function closeIfAllowed(dirty: boolean, close: () => void) {
   if (!dirty || (await confirm("Discard changes?", "Your changes won't be saved.", "Discard"))) {
     close();
   }
@@ -77,6 +81,7 @@ export function NewTaskSheet({
   const [fields, setFields] = useState<FieldErrors>({});
   const [failed, setFailed] = useState(false);
   const [wasOpen, setWasOpen] = useState(open);
+  const saving = useSaving(open ? "new" : null);
   const { queueChange } = useSyncActions();
   const toast = useToast();
   // A fresh form each time the sheet opens (the web's useFormOnOpen).
@@ -90,18 +95,18 @@ export function NewTaskSheet({
   }
   const dirty = JSON.stringify(form) !== JSON.stringify(blank());
 
-  async function save() {
+  function save() {
     const checked = checkTaskForm(form, null, today);
     if (!checked.ok) return setFields(checked.fields);
     setFields({});
     setFailed(false);
-    try {
-      await queueChange(createTask, checked.body);
-      toast("Task added");
-      onClose();
-    } catch {
-      setFailed(true);
-    }
+    saving.run(() => queueChange(createTask, checked.body), {
+      saved: () => {
+        toast("Task added");
+        onClose();
+      },
+      failed: () => setFailed(true),
+    });
   }
 
   return (
@@ -109,7 +114,8 @@ export function NewTaskSheet({
       open={open}
       title="New task"
       onClose={() => void closeIfAllowed(dirty, onClose)}
-      footer={<Button label="Add task" fill onPress={() => void save()} />}
+      busy={saving.pending}
+      footer={<Button label="Add task" fill loading={saving.pending} onPress={save} />}
     >
       {failed ? <Notice tone="danger">{SAVE_FAILED}</Notice> : null}
       <TaskFields
@@ -123,18 +129,21 @@ export function NewTaskSheet({
 }
 
 /**
- * Task details (DESIGN §14.3): a sheet on a phone. The form keeps only what the
- * owner changed: a refreshed task reaches every other field, and Save sends the
- * changed ones only.
+ * Task details (DESIGN §14.3): a sheet on a phone, beside the list on a tablet. The
+ * form keeps only what the owner changed: a refreshed task reaches every other field,
+ * and Save sends the changed ones only.
  */
-export function TaskDetailSheet({
+export function TaskDetailView({
   taskId,
   onClose,
   onComplete,
+  onUnsaved,
 }: {
   taskId: string | null;
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
+  /** Whether something typed isn't saved, so opening another task can ask first. */
+  onUnsaved: (unsaved: boolean) => void;
 }) {
   const { colors } = useTheme();
   const today = todayIst();
@@ -153,11 +162,18 @@ export function TaskDetailSheet({
   const edits = useEdits(formFromTask(task, today), taskId);
   const [fields, setFields] = useState<FieldErrors>({});
   const [failed, setFailed] = useState(false);
+  const [subtask, setSubtask] = useState("");
   if (edits.reopened) {
     setFields({});
     setFailed(false);
+    setSubtask("");
   }
+  const pillars = usePillarOptions();
+  const projects = useProjectOptions();
   const dirty = edits.changed.length > 0;
+  const asking = edits.changedElsewhere.length > 0;
+  const unsaved = dirty || subtask.trim() !== "";
+  useEffect(() => onUnsaved(unsaved), [onUnsaved, unsaved]);
 
   async function run(change: () => Promise<unknown>, done?: string): Promise<boolean> {
     setFailed(false);
@@ -179,7 +195,10 @@ export function TaskDetailSheet({
     }
     setFields({});
     const { title, patch } = checked;
-    const ok = await run(() => queueChange(updateTask, { id: of.id, title, patch }), "Saved");
+    const ok = await run(
+      () => queueChange(updateTask, { id: of.id, title, patch, from: of }),
+      "Saved",
+    );
     if (ok) edits.saved(edits.form, storedTaskForm(edits.form));
     return ok;
   }
@@ -202,18 +221,32 @@ export function TaskDetailSheet({
   }
 
   return (
-    <Sheet
-      open={taskId !== null}
+    <SplitDetail
+      itemId={taskId}
       title={task?.title ?? "Task"}
-      onClose={() => void closeIfAllowed(dirty, onClose)}
+      nothing={{ title: "No task selected.", explanation: "Pick one to see and edit it here." }}
+      onClose={() => void closeIfAllowed(unsaved, onClose)}
       footer={
         task ? (
-          <View style={styles.actions}>
-            <Button label="Save changes" disabled={!dirty} onPress={() => void save(task)} />
-            {task.completedAt === null ? (
-              <Button label="Mark done" variant="secondary" onPress={() => void complete(task)} />
-            ) : null}
-          </View>
+          <>
+            <ChooseFirst edits={edits} />
+            <View style={styles.actions}>
+              <Button
+                label="Save changes"
+                disabled={!dirty || asking}
+                onPress={() => void save(task)}
+              />
+              {task.completedAt === null ? (
+                <Button
+                  label="Mark done"
+                  variant="secondary"
+                  // It saves what was typed first.
+                  disabled={asking}
+                  onPress={() => void complete(task)}
+                />
+              ) : null}
+            </View>
+          </>
         ) : null
       }
     >
@@ -221,8 +254,23 @@ export function TaskDetailSheet({
         <View key={taskId} style={styles.editor}>
           {task.waiting ? <Notice>Changes to this task are waiting to sync.</Notice> : null}
           {failed ? <Notice tone="danger">{SAVE_FAILED}</Notice> : null}
+          <EditClashes
+            edits={edits}
+            about={task.title}
+            words={{
+              title: "title",
+              notes: "notes",
+              priority: "priority",
+              dueDate: ["due date", sayDay],
+              today: ["plan for today", (on) => (on ? "in Today" : "not in Today")],
+              estimateMin: ["estimate", (minutes) => minutes && `${minutes} minutes`],
+              repeatRule: ["repeat", (rule) => REPEAT_LABELS[rule]],
+              pillarId: ["pillar", (id) => pillars.data?.find((p) => p.id === id)?.name ?? ""],
+              projectId: ["project", (id) => projects.data?.find((p) => p.id === id)?.title ?? ""],
+            }}
+          />
           <TaskFields form={edits.form} today={today} fields={fields} onChange={edits.patch} />
-          <Subtasks task={task} run={run} />
+          <Subtasks task={task} title={subtask} onTitle={setSubtask} run={run} />
           <View style={[styles.danger, { borderTopColor: colors.line }]}>
             <Button
               label="Delete task"
@@ -243,27 +291,31 @@ export function TaskDetailSheet({
       ) : (
         <Notice tone="danger">This task doesn&apos;t exist or was deleted.</Notice>
       )}
-    </Sheet>
+    </SplitDetail>
   );
 }
 
 function Subtasks({
   task,
+  title,
+  onTitle,
   run,
 }: {
   task: TaskDetail;
+  /** The new subtask as typed. */
+  title: string;
+  onTitle: (title: string) => void;
   run: (change: () => Promise<unknown>) => Promise<boolean>;
 }) {
   const { colors } = useTheme();
   const { queueChange } = useSyncActions();
-  const [title, setTitle] = useState("");
   const [error, setError] = useState<string | undefined>();
 
   async function add() {
     if (!title.trim()) return setError("Enter a subtask.");
     setError(undefined);
     if (await run(() => queueChange(addSubtask, { taskId: task.id, title: title.trim() }))) {
-      setTitle("");
+      onTitle("");
     }
   }
 
@@ -316,7 +368,7 @@ function Subtasks({
         returnKeyType="done"
         onSubmitEditing={() => void add()}
         onChangeText={(next) => {
-          setTitle(next);
+          onTitle(next);
           if (error) setError(undefined);
         }}
       />

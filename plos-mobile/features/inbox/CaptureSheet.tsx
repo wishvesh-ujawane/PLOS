@@ -75,6 +75,7 @@ export function CaptureSheet({
       open={open}
       title="Capture"
       onClose={requestClose}
+      busy={busy}
       footer={<Button label="Capture" fill loading={busy} onPress={() => void submit()} />}
     >
       {failed ? <Notice tone="danger">Couldn&apos;t save the capture. Try again.</Notice> : null}

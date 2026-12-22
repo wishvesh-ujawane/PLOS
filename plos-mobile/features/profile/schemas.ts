@@ -25,6 +25,7 @@ export const lifeEventSchema = z.object({
   kind: z.enum(LIFE_EVENT_KINDS),
   pillarId: z.string().nullable(),
   notes: z.string().nullable(),
+  updatedAt: z.string().optional(),
 });
 export type LifeEvent = z.infer<typeof lifeEventSchema>;
 

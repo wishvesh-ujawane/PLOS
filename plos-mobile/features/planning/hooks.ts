@@ -29,12 +29,14 @@ export function usePlanningChanges(date: string) {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: PLANNING_KEY }),
       client.invalidateQueries({ queryKey: ["board"] }),
       client.invalidateQueries({ queryKey: ["tasks"] }),
     ]);
+  };
   const send = <T>(
     method: "POST" | "PUT" | "DELETE",
     path: string,

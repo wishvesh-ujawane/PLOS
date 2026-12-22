@@ -1,10 +1,12 @@
 import { formatRelativeDay } from "@/lib/dates";
 import { Clock } from "lucide-react-native";
 import { Pressable, StyleSheet, View } from "react-native";
+import { AiBadge } from "~/components/ui/AiBadge";
 import { AppText } from "~/components/ui/AppText";
 import { PillarChip, StatusChip } from "~/components/ui/Chip";
+import { OpenMark } from "~/components/ui/OpenMark";
 import { RoundCheck } from "~/components/ui/RoundCheck";
-import { pillarColour, radius, size, space, useTheme } from "~/lib/theme";
+import { pillarColour, size, space, useTheme } from "~/lib/theme";
 import { estimateLabel } from "./form";
 import type { PillarOption } from "./schemas";
 import type { TaskRowData } from "./waiting";
@@ -19,6 +21,7 @@ export function TaskRow({
   today,
   pillar,
   first,
+  selected,
   onToggle,
   onOpen,
   onAiBadge,
@@ -27,6 +30,8 @@ export function TaskRow({
   today: string;
   pillar: PillarOption | undefined;
   first: boolean;
+  /** Open beside the list (tablets). */
+  selected?: boolean;
   onToggle: (done: boolean) => void;
   onOpen: () => void;
   onAiBadge: () => void;
@@ -51,6 +56,7 @@ export function TaskRow({
     <View
       style={[styles.row, !first && { borderTopWidth: size.border, borderTopColor: colors.line }]}
     >
+      {selected ? <OpenMark /> : null}
       <RoundCheck
         checked={done}
         label={`Mark '${task.title}' ${done ? "not done" : "done"}`}
@@ -59,6 +65,7 @@ export function TaskRow({
       <Pressable
         accessibilityRole="button"
         accessibilityHint="Opens the task"
+        accessibilityState={selected === undefined ? undefined : { selected }}
         style={styles.main}
         onPress={onOpen}
       >
@@ -69,12 +76,9 @@ export function TaskRow({
               accessibilityLabel={`'${task.title}' was made by AI. Why this or undo`}
               hitSlop={space[2]}
               disabled={!task.aiBadge}
-              style={[styles.ai, { borderColor: colors.lineStrong }]}
               onPress={onAiBadge}
             >
-              <AppText variant="eyebrow" tone="inkMuted">
-                AI
-              </AppText>
+              <AiBadge />
             </Pressable>
           ) : null}
           <AppText
@@ -130,10 +134,4 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1 },
   struck: { textDecorationLine: "line-through" },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
-  ai: {
-    borderWidth: size.border,
-    borderStyle: "dashed",
-    borderRadius: radius.sm,
-    paddingHorizontal: space[1],
-  },
 });

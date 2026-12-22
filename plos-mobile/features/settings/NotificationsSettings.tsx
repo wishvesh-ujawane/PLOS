@@ -1,10 +1,5 @@
 import { formatDay, todayIst } from "@/lib/dates";
-import {
-  NOTIFICATION_INFO,
-  NOTIFICATION_TYPES,
-  isScheduledType,
-  type NotificationType,
-} from "@/lib/notifications";
+import { NOTIFICATION_INFO, NOTIFICATION_TYPES, isScheduledType } from "@/lib/notifications";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
@@ -18,6 +13,13 @@ import { Notice } from "~/components/ui/Notice";
 import { useToast } from "~/components/ui/Toast";
 import { PhoneCard } from "~/features/notifications/PhoneCard";
 import { useRefreshPhoneNotifications } from "~/features/notifications/PhoneNotifications";
+import {
+  ChangedElsewhere,
+  ChooseFirst,
+  EditClashes,
+  sayOnOff,
+} from "~/features/shared/ChangedElsewhere";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { parseTime, timeText } from "~/features/shell/time";
 import { space } from "~/lib/theme";
@@ -31,6 +33,7 @@ import {
   type Me,
   type Pref,
 } from "./hooks";
+import { formFromPrefs, prefsFromForm, type SwitchKey, type TimeKey } from "./prefs-form";
 
 const validTime = (minutes: number | null): minutes is number =>
   minutes !== null && !Number.isNaN(minutes);
@@ -53,61 +56,55 @@ export function NotificationsSection() {
         isEmpty={() => false}
         empty={null}
       >
-        {(p) => <PrefsForm key={JSON.stringify(p)} prefs={p} />}
+        {(p) => <PrefsCard prefs={p} />}
       </QueryRegion>
       <QueryRegion query={me} what="your quiet hours" isEmpty={() => false} empty={null}>
-        {(m) => (
-          <QuietHoursCard key={`${m.user.quietStartMin}-${m.user.quietEndMin}`} me={m.user} />
-        )}
+        {(m) => <QuietHoursCard me={m.user} />}
       </QueryRegion>
       <DevicesCard />
     </>
   );
 }
-function PrefsForm({ prefs }: { prefs: Pref[] }) {
+
+function PrefsCard({ prefs }: { prefs: Pref[] }) {
   const { online, hint } = useOnline();
   const refreshPhone = useRefreshPhoneNotifications();
   const changes = useSettingsChanges();
   const toast = useToast();
-  const [rows, setRows] = useState(prefs);
-  // Times as typed; checked on save, so "7:" can be typed on the way to "7:30".
-  const [times, setTimes] = useState<Partial<Record<NotificationType, string>>>({});
+  // Only what was changed is kept, so a refresh never drops it (edits.ts).
+  const edits = useEdits(formFromPrefs(prefs), "prefs");
+  const { form } = edits;
   const [error, setError] = useState<string | null>(null);
-  const find = (type: NotificationType, channel: Pref["channel"]) =>
-    rows.find((r) => r.type === type && r.channel === channel);
-  const toggle = (type: NotificationType, channel: Pref["channel"], enabled: boolean) =>
-    setRows((cur) =>
-      cur.map((r) => (r.type === type && r.channel === channel ? { ...r, enabled } : r)),
-    );
-  const shownTime = (type: NotificationType) =>
-    times[type] ??
-    timeText(
-      find(type, "PUSH")?.timeMin ??
-        find(type, "EMAIL")?.timeMin ??
-        NOTIFICATION_INFO[type].defaultTimeMin,
-    );
 
   function save() {
-    const next: Pref[] = [];
-    for (const row of rows) {
-      if (!isScheduledType(row.type)) {
-        next.push(row);
-        continue;
-      }
-      const minutes = parseTime(shownTime(row.type));
-      if (!validTime(minutes))
-        return setError(`Use a time like 6:30 for ${NOTIFICATION_INFO[row.type].label}.`);
-      next.push({ ...row, timeMin: minutes });
-    }
+    const checked = prefsFromForm(form, prefs);
+    if (!checked.ok) return setError(checked.error);
     setError(null);
-    changes.prefs.mutate(next, {
+    changes.prefs.mutate(checked.prefs, {
       onSuccess: () => {
+        edits.saved(form, checked.stored);
         toast("Notifications saved");
         refreshPhone().catch(() => undefined);
       },
       onError: (e) => setError(errorText(e)),
     });
   }
+
+  /** The choice under a field that was also changed on another device. */
+  const ask = (key: SwitchKey | TimeKey, what: string, about: string) => {
+    if (!edits.changedElsewhere.includes(key)) return null;
+    const latest = edits.latest[key];
+    return (
+      <ChangedElsewhere
+        what={what}
+        about={about}
+        latest={typeof latest === "boolean" ? sayOnOff(latest) : latest}
+        disabled={changes.prefs.isPending}
+        onKeepMine={() => edits.keepMine(key)}
+        onUseLatest={() => edits.drop(key)}
+      />
+    );
+  };
 
   return (
     <Card>
@@ -122,32 +119,38 @@ function PrefsForm({ prefs }: { prefs: Pref[] }) {
             <SwitchField
               label="Push"
               accessibilityLabel={`${info.label}: push`}
-              value={find(type, "PUSH")?.enabled ?? false}
-              onChange={(enabled) => toggle(type, "PUSH", enabled)}
+              value={form[`${type}:PUSH`]}
+              onChange={(enabled) => edits.patch({ [`${type}:PUSH`]: enabled })}
             />
+            {ask(`${type}:PUSH`, "push setting", info.label)}
             <SwitchField
               label="Email"
               accessibilityLabel={`${info.label}: email`}
-              value={find(type, "EMAIL")?.enabled ?? false}
-              onChange={(enabled) => toggle(type, "EMAIL", enabled)}
+              value={form[`${type}:EMAIL`]}
+              onChange={(enabled) => edits.patch({ [`${type}:EMAIL`]: enabled })}
             />
+            {ask(`${type}:EMAIL`, "email setting", info.label)}
             {isScheduledType(type) ? (
-              <Field
-                label="Time"
-                accessibilityLabel={`${info.label}: time`}
-                value={shownTime(type)}
-                maxLength={5}
-                keyboardType="numbers-and-punctuation"
-                onChangeText={(v) => setTimes((cur) => ({ ...cur, [type]: v }))}
-              />
+              <>
+                <Field
+                  label="Time"
+                  accessibilityLabel={`${info.label}: time`}
+                  value={form[`${type}:TIME`]}
+                  maxLength={5}
+                  keyboardType="numbers-and-punctuation"
+                  onChangeText={(time) => edits.patch({ [`${type}:TIME`]: time })}
+                />
+                {ask(`${type}:TIME`, "time", info.label)}
+              </>
             ) : null}
           </View>
         );
       })}
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <ChooseFirst edits={edits} where="It's under the setting." />
       <Button
         label="Save notifications"
-        disabled={!online}
+        disabled={!online || edits.changedElsewhere.length > 0}
         accessibilityHint={hint}
         loading={changes.prefs.isPending}
         onPress={save}
@@ -161,14 +164,16 @@ function QuietHoursCard({ me }: { me: Me }) {
   const refreshPhone = useRefreshPhoneNotifications();
   const changes = useSettingsChanges();
   const toast = useToast();
-  const [start, setStart] = useState(timeText(me.quietStartMin));
-  const [end, setEnd] = useState(timeText(me.quietEndMin));
+  const edits = useEdits(
+    { start: timeText(me.quietStartMin), end: timeText(me.quietEndMin) },
+    "quiet-hours",
+  );
+  const { form } = edits;
   const [error, setError] = useState<string | null>(null);
-  const changed = start !== timeText(me.quietStartMin) || end !== timeText(me.quietEndMin);
 
   function save() {
-    const quietStartMin = parseTime(start);
-    const quietEndMin = parseTime(end);
+    const quietStartMin = parseTime(form.start);
+    const quietEndMin = parseTime(form.end);
     if (!validTime(quietStartMin) || !validTime(quietEndMin))
       return setError("Enter both times, like 22:00 and 6:30.");
     setError(null);
@@ -176,6 +181,7 @@ function QuietHoursCard({ me }: { me: Me }) {
       { quietStartMin, quietEndMin },
       {
         onSuccess: () => {
+          edits.saved(form, { start: timeText(quietStartMin), end: timeText(quietEndMin) });
           toast("Quiet hours saved");
           refreshPhone().catch(() => undefined);
         },
@@ -193,31 +199,37 @@ function QuietHoursCard({ me }: { me: Me }) {
         Nothing is sent in this time except medicine reminders. A reminder due now is sent when
         quiet hours end.
       </AppText>
+      <EditClashes
+        edits={edits}
+        about="Quiet hours"
+        disabled={changes.me.isPending}
+        words={{ start: "start time", end: "end time" }}
+      />
       <View style={styles.row}>
         <View style={styles.grow}>
           <Field
             label="From"
-            value={start}
+            value={form.start}
             maxLength={5}
             keyboardType="numbers-and-punctuation"
-            onChangeText={setStart}
+            onChangeText={(start) => edits.patch({ start })}
           />
         </View>
         <View style={styles.grow}>
           <Field
             label="To"
-            value={end}
+            value={form.end}
             maxLength={5}
             keyboardType="numbers-and-punctuation"
-            onChangeText={setEnd}
+            onChangeText={(end) => edits.patch({ end })}
           />
         </View>
       </View>
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {changed ? (
+      {edits.changed.length > 0 ? (
         <Button
           label="Save quiet hours"
-          disabled={!online}
+          disabled={!online || edits.changedElsewhere.length > 0}
           accessibilityHint={hint}
           loading={changes.me.isPending}
           onPress={save}
@@ -226,7 +238,6 @@ function QuietHoursCard({ me }: { me: Me }) {
     </Card>
   );
 }
-
 function DevicesCard() {
   const devices = useDevices();
   const { online, hint } = useOnline();

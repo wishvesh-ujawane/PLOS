@@ -14,6 +14,7 @@ import { ListRow } from "~/components/ui/ListRow";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
@@ -151,6 +152,7 @@ export function RelationsScreen() {
 function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const changes = useRelationsChanges();
   const toast = useToast();
+  const saving = useSaving(open ? "new" : null);
   const blank = { name: "", relationship: "", city: "", every: "" };
   const [form, setForm] = useState(blank);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -173,12 +175,13 @@ function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void 
       contactEveryDays: every ? Number(every) : null,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-    changes.addPerson.mutate(parsed.data, {
-      onSuccess: () => {
+    setFields({});
+    saving.run(() => changes.addPerson.mutateAsync(parsed.data), {
+      saved: () => {
         toast("Person added");
         onClose();
       },
-      onError: (err) =>
+      failed: (err) =>
         setFields({ name: err instanceof ApiError ? err.message : "Couldn't save. Try again." }),
     });
   }
@@ -187,9 +190,8 @@ function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void 
       open={open}
       title="Add a person"
       onClose={onClose}
-      footer={
-        <Button label="Add person" fill loading={changes.addPerson.isPending} onPress={save} />
-      }
+      busy={saving.pending}
+      footer={<Button label="Add person" fill loading={saving.pending} onPress={save} />}
     >
       <Field
         label="Name"
@@ -235,6 +237,7 @@ export function AddKeyDateSheet({
   const changes = useRelationsChanges();
   const people = usePeople(false);
   const toast = useToast();
+  const saving = useSaving(open ? "new" : null);
   const blank = { title: "", date: "", yearly: true, person: personId ?? "" };
   const [form, setForm] = useState(blank);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -255,12 +258,13 @@ export function AddKeyDateSheet({
       personId: form.person || null,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-    changes.addKeyDate.mutate(parsed.data, {
-      onSuccess: () => {
+    setFields({});
+    saving.run(() => changes.addKeyDate.mutateAsync(parsed.data), {
+      saved: () => {
         toast("Key date added");
         onClose();
       },
-      onError: (err) =>
+      failed: (err) =>
         setFields({ title: err instanceof ApiError ? err.message : "Couldn't save. Try again." }),
     });
   }
@@ -269,9 +273,8 @@ export function AddKeyDateSheet({
       open={open}
       title="Add a key date"
       onClose={onClose}
-      footer={
-        <Button label="Add key date" fill loading={changes.addKeyDate.isPending} onPress={save} />
-      }
+      busy={saving.pending}
+      footer={<Button label="Add key date" fill loading={saving.pending} onPress={save} />}
     >
       <Field
         label="Title"

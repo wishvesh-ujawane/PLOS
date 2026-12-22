@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor } from "~/lib/sync/registry";
+import { proposalFacts } from "@/features/approvals/proposal-facts";
+import { createDecisionGuard, SETTLE_MS } from "./decision-guard";
 import { decideApproval, withWaitingApprovals } from "./offline";
-import { expiry } from "./schemas";
+import { expiry, needsReview, nextAfter, type Approval } from "./schemas";
 
 const queued = (input: Parameters<typeof decideApproval.build>[0], id: number): QueuedChange => ({
   ...changeFor(decideApproval, input, () => "00000000-0000-4000-8000-000000000001").change,
@@ -33,6 +35,29 @@ describe("approvals offline (PRD FR-MOB-04)", () => {
     expect(withWaitingApprovals([{ id: "a1" }, { id: "a2" }], waiting)).toEqual([{ id: "a2" }]);
   });
 
+  it("reads money, health and people proposals in full before approving (FR-APR-03)", () => {
+    const types: Approval["approvalType"][] = [
+      "TASK",
+      "GOAL",
+      "MEMORY",
+      "MONEY",
+      "HEALTH",
+      "PEOPLE",
+      "PLANNING",
+    ];
+    expect(types.filter((approvalType) => needsReview({ approvalType }))).toEqual([
+      "MONEY",
+      "HEALTH",
+      "PEOPLE",
+    ]);
+  });
+
+  it("goes on to the next proposal, or the one before the last", () => {
+    const items = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(["a", "c", "gone"].map((id) => nextAfter(items, id))).toEqual(["b", "b", null]);
+    expect(nextAfter([{ id: "a" }], "a")).toBeNull();
+  });
+
   it("says when an approval expires", () => {
     const now = new Date("2026-12-18T06:00:00.000Z");
     expect(expiry("2026-12-18T18:00:00.000Z", now)).toEqual({ label: "Expires today", soon: true });
@@ -41,4 +66,42 @@ describe("approvals offline (PRD FR-MOB-04)", () => {
       soon: false,
     });
   });
+});
+
+describe("deciding one proposal at a time", () => {
+  function setup() {
+    let now = 10_000;
+    return {
+      guard: createDecisionGuard(() => now),
+      wait: (ms: number) => {
+        now += ms;
+      },
+    };
+  }
+
+  it("ignores the second tap of a double tap, on the same proposal and on the next one", () => {
+    const { guard, wait } = setup();
+    expect(guard.begin("a")).toBe(true);
+    wait(200);
+    expect([guard.begin("a"), guard.begin("b")]).toEqual([false, false]);
+    // "b" took the place of "a" on screen a little later.
+    guard.moved();
+    wait(SETTLE_MS - 1);
+    expect(guard.begin("b")).toBe(false);
+    wait(1);
+    expect([guard.begin("a"), guard.begin("b")]).toEqual([false, true]);
+  });
+
+  it("lets a proposal be decided again after Undo or a failure", () => {
+    const { guard, wait } = setup();
+    guard.begin("a");
+    guard.release("a");
+    wait(SETTLE_MS);
+    expect(guard.begin("a")).toBe(true);
+  });
+});
+
+it("says what a sensitive proposal sets", () => {
+  const proposal = { title: "Birthday", date: "2026-12-30", personName: "Made-up Asha" };
+  expect(proposalFacts({ proposal }, "2026-12-22").map((f) => f.label)).toEqual(["Date", "Person"]);
 });

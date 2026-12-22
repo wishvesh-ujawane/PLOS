@@ -33,6 +33,7 @@ export const medicationListSchema: z.ZodType<Medication[]> = z.array(
     endDate: z.string().nullable(),
     active: z.boolean(),
     notes: z.string().nullable(),
+    updatedAt: z.string().optional(),
   }),
 );
 export const doseListSchema: z.ZodType<Dose[]> = z.array(
@@ -53,6 +54,7 @@ export const checkupListSchema: z.ZodType<Checkup[]> = z.array(
     lastDoneOn: z.string().nullable(),
     nextDueOn: z.string().nullable(),
     notes: z.string().nullable(),
+    updatedAt: z.string().optional(),
   }),
 );
 export type { CheckIn, Checkup, Dose, Medication, Trend };

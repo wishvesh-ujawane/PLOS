@@ -14,6 +14,7 @@ import { Progress } from "~/components/ui/Progress";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useCreateRequest } from "~/features/shared/use-create-request";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useApi, useSyncStatus } from "~/lib/sync/provider";
@@ -55,12 +56,14 @@ function useFocusChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: ["focus"] }),
       client.invalidateQueries({ queryKey: ["visions"] }),
       client.invalidateQueries({ queryKey: ["board"] }),
     ]);
+  };
   const send = (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
     api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
   return {
@@ -183,6 +186,7 @@ function StartFocusSheet({ open, onClose }: { open: boolean; onClose: () => void
   const today = todayIst();
   const changes = useFocusChanges();
   const toast = useToast();
+  const saving = useSaving(open ? "new" : null);
   const [text, setText] = useState("");
   const [why, setWhy] = useState("");
   const [startDate, setStartDate] = useState(today);
@@ -192,21 +196,27 @@ function StartFocusSheet({ open, onClose }: { open: boolean; onClose: () => void
       open={open}
       title="Start a 90-day focus"
       onClose={onClose}
+      busy={saving.pending}
       footer={
         <Button
           label="Start"
           fill
-          loading={changes.start.isPending}
+          loading={saving.pending}
           onPress={() => {
             if (!text.trim()) return setError("Write what you'll focus on.");
-            changes.start.mutate(
-              { text: text.trim(), ...(why.trim() ? { why: why.trim() } : {}), startDate },
+            saving.run(
+              () =>
+                changes.start.mutateAsync({
+                  text: text.trim(),
+                  ...(why.trim() ? { why: why.trim() } : {}),
+                  startDate,
+                }),
               {
-                onSuccess: () => {
+                saved: () => {
                   toast("Focus started");
                   onClose();
                 },
-                onError: (e) => setError(errorText(e)),
+                failed: (e) => setError(errorText(e)),
               },
             );
           }}
@@ -246,6 +256,7 @@ export function VisionsCard() {
       (await api.request("/api/visions", { schema: visionsSchema, signal })).data,
   });
   const [adding, setAdding] = useState(false);
+  const saving = useSaving(adding ? "new" : null);
   const [title, setTitle] = useState("");
   const [icon, setIcon] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -321,7 +332,12 @@ export function VisionsCard() {
         accessibilityHint={online ? undefined : NEEDS_CONNECTION}
         onPress={() => setAdding(true)}
       />
-      <Sheet open={adding} title="Add a vision" onClose={() => setAdding(false)}>
+      <Sheet
+        open={adding}
+        title="Add a vision"
+        onClose={() => setAdding(false)}
+        busy={saving.pending}
+      >
         <Field label="Title" value={title} maxLength={120} onChangeText={setTitle} />
         <Field
           label="Emoji (optional)"
@@ -333,19 +349,23 @@ export function VisionsCard() {
         <Button
           label="Add vision"
           fill
-          loading={changes.addVision.isPending}
+          loading={saving.pending}
           onPress={() => {
             if (!title.trim()) return setError("Enter a title.");
-            changes.addVision.mutate(
-              { title: title.trim(), ...(icon.trim() ? { icon: icon.trim() } : {}) },
+            saving.run(
+              () =>
+                changes.addVision.mutateAsync({
+                  title: title.trim(),
+                  ...(icon.trim() ? { icon: icon.trim() } : {}),
+                }),
               {
-                onSuccess: () => {
+                saved: () => {
                   toast("Vision added");
                   setTitle("");
                   setIcon("");
                   setAdding(false);
                 },
-                onError: (e) => setError(errorText(e)),
+                failed: (e) => setError(errorText(e)),
               },
             );
           }}

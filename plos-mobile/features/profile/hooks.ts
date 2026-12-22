@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { useCreateRequest } from "~/features/shared/use-create-request";
+import { useSaveEdit, type EditOutcome } from "~/features/shared/use-save-edit";
 import { useApi } from "~/lib/sync/provider";
 import {
   lifeEventSchema,
@@ -37,11 +38,12 @@ export function useRevisions(sectionId: string) {
   });
 }
 
-export type LifeEventInput = Omit<LifeEvent, "id">;
+export type LifeEventInput = Omit<LifeEvent, "id" | "updatedAt">;
 
 export function useProfileChanges() {
   const api = useApi();
   const create = useCreateRequest();
+  const saveEdit = useSaveEdit();
   const client = useQueryClient();
   const onSettled = () => client.invalidateQueries({ queryKey: PROFILE_KEY });
   return {
@@ -81,18 +83,21 @@ export function useProfileChanges() {
         (await api.request("/api/profile/refresh", { method: "POST", schema: refreshSchema })).data,
       onSettled,
     }),
+    /** `from`: the event as the form showed it, or null to add one. */
     saveEvent: useMutation({
-      mutationFn: async ({ id, input }: { id: string | null; input: Partial<LifeEventInput> }) =>
-        (
-          await (id
-            ? api.request(`/api/life-events/${id}`, {
-                method: "PATCH",
-                body: input,
-                schema: lifeEventSchema,
-              })
-            : create("/api/life-events", input, lifeEventSchema))
-        ).data,
-      onSettled,
+      mutationFn: async ({
+        from,
+        input,
+      }: {
+        from: LifeEvent | null;
+        input: Partial<LifeEventInput>;
+      }): Promise<EditOutcome> => {
+        if (from) return saveEdit(`/api/life-events/${from.id}`, from, input);
+        await create("/api/life-events", input, lifeEventSchema);
+        return "saved";
+      },
+      // Not waited for: a form is done when the server has answered.
+      onSettled: () => void onSettled(),
     }),
     removeEvent: useMutation({
       mutationFn: async (id: string) =>

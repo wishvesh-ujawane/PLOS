@@ -110,7 +110,8 @@ export function useLoanTerms() {
         body: { emi, ...(annualRatePct !== null ? { annualRatePct } : {}) },
         schema: z.unknown(),
       }),
-    onSettled: () => client.invalidateQueries({ queryKey: FINANCE_KEY }),
+    // Not waited for: a form is done when the server has answered.
+    onSettled: () => void client.invalidateQueries({ queryKey: FINANCE_KEY }),
   });
 }
 

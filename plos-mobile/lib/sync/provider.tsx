@@ -31,6 +31,7 @@ import { registerBackgroundWork } from "./background-task";
 import { isOnline } from "./network";
 import { changeFor, type QueueAction } from "./registry";
 import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
+import { showItem } from "./saved-item";
 import { createAcceptedTracker, createWaitingList, type WaitingList } from "./waiting";
 
 /**
@@ -184,7 +185,8 @@ export function SignedInProviders({
       // Leaving a day and coming back must show what was just saved, also offline.
       onAccepted: async (change, data) => {
         const key = documentCacheKey(change.path);
-        if (!key || !data) return;
+        if (!data) return;
+        if (!key) return change.method === "PATCH" ? showItem(queryClient, data) : undefined;
         // An answer read before this save would put the older text back.
         await queryClient.cancelQueries({ queryKey: key });
         queryClient.setQueryData(key, data);
@@ -203,20 +205,23 @@ export function SignedInProviders({
       onUpgradeRequired,
     });
     const accepted = acceptedLog(meta);
+    const waiting = createWaitingList(async () => [
+      ...(await accepted.read()).map((a) => a.change),
+      ...(await engine.waiting()),
+    ]);
     return {
       runner,
       engine,
       accepted,
       refresh: () => queryClient.invalidateQueries(),
-      waiting: createWaitingList(async () => [
-        ...(await accepted.read()).map((a) => a.change),
-        ...(await engine.waiting()),
-      ]),
+      waiting,
       api,
       meta,
       async queueChange(action, input) {
         const { change, createdId } = changeFor(action, input, randomUUID);
         await engine.enqueue(change);
+        // On screen before the caller goes on: a form that stays open compares with it.
+        await waiting.reload();
         void runner.kick();
         return createdId;
       },
@@ -240,6 +245,7 @@ export function SignedInProviders({
       for (const { change, data } of sent) {
         const key = documentCacheKey(change.path);
         if (key && data) queryClient.setQueryData(key, data);
+        else if (change.method === "PATCH") await showItem(queryClient, data);
       }
       await waiting.reload();
       if (!onlineManager.isOnline()) return;

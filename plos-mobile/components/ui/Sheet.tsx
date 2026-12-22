@@ -1,8 +1,17 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { Modal, PanResponder, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  Keyboard,
+  Modal,
+  PanResponder,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { elevation1, radius, size, space, useTheme } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { BusyContext } from "./busy";
 import { SheetToast } from "./Toast";
 import { coveredByKeyboard, useKeyboardTop } from "./use-keyboard";
 
@@ -16,6 +25,8 @@ interface SheetProps {
   onClose: () => void;
   /** The form's primary button: stays in view under the scrolling fields, above the keyboard. */
   footer?: ReactNode;
+  /** Its form is being saved: the fields and Back, swipe and backdrop wait for the answer. */
+  busy?: boolean;
   children: ReactNode;
 }
 
@@ -32,7 +43,9 @@ export function Sheet({ open, ...props }: SheetProps & { open: boolean }) {
       animationType="slide"
       statusBarTranslucent
       navigationBarTranslucent
-      onRequestClose={props.onClose}
+      onRequestClose={() => {
+        if (!props.busy) props.onClose();
+      }}
     >
       <SheetBody {...props} />
     </Modal>
@@ -40,7 +53,11 @@ export function Sheet({ open, ...props }: SheetProps & { open: boolean }) {
 }
 
 /** Mounted only while the sheet is open, so closed sheets don't follow the keyboard. */
-function SheetBody({ title, onClose, footer, children }: SheetProps) {
+function SheetBody({ title, onClose, footer, busy = false, children }: SheetProps) {
+  // A field that can't be edited any more doesn't close the keyboard by itself.
+  useEffect(() => {
+    if (busy) Keyboard.dismiss();
+  }, [busy]);
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [height, setHeight] = useState(0);
@@ -50,10 +67,10 @@ function SheetBody({ title, onClose, footer, children }: SheetProps) {
       PanResponder.create({
         onMoveShouldSetPanResponder: (_, g) => g.dy > space[2] && Math.abs(g.dy) > Math.abs(g.dx),
         onPanResponderRelease: (_, g) => {
-          if (g.dy > CLOSE_DRAG) onClose();
+          if (g.dy > CLOSE_DRAG && !busy) onClose();
         },
       }),
-    [onClose],
+    [busy, onClose],
   );
 
   return (
@@ -61,6 +78,8 @@ function SheetBody({ title, onClose, footer, children }: SheetProps) {
       <Pressable
         accessibilityLabel="Close"
         accessibilityRole="button"
+        accessibilityState={{ disabled: busy }}
+        disabled={busy}
         style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]}
         onPress={onClose}
       />
@@ -88,10 +107,12 @@ function SheetBody({ title, onClose, footer, children }: SheetProps) {
             contentContainerStyle={styles.body}
             bounces={false}
           >
-            {children}
+            <BusyContext value={busy}>{children}</BusyContext>
           </ScrollView>
           {footer ? (
-            <View style={[styles.footer, { borderTopColor: colors.line }]}>{footer}</View>
+            <View style={[styles.footer, { borderTopColor: colors.line }]}>
+              <BusyContext value={busy}>{footer}</BusyContext>
+            </View>
           ) : null}
           <SheetToast />
         </View>

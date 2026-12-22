@@ -23,8 +23,10 @@ import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { ChooseFirst, EditClashes } from "~/features/shared/ChangedElsewhere";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { useToday } from "~/features/shell/use-today";
 import { usePillarOptions } from "~/features/tasks/hooks";
@@ -262,10 +264,10 @@ function HabitSheet({
   const changes = useHabitChanges();
   const toast = useToast();
   const habit = target?.habit ?? null;
-  const { form, changed, patch, reopened } = useEdits(
-    formFromHabit(habit),
-    target ? (habit?.id ?? "new") : null,
-  );
+  const openKey = target ? (habit?.id ?? "new") : null;
+  const edits = useEdits(formFromHabit(habit), openKey);
+  const saving = useSaving(openKey);
+  const { form, changed, patch, reopened } = edits;
   const [fields, setFields] = useState<Partial<Record<keyof HabitFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
   if (reopened) {
@@ -274,24 +276,30 @@ function HabitSheet({
   }
   const toggle = <T,>(list: T[], value: T) =>
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-  const busy = changes.create.isPending || changes.update.isPending;
 
   function save() {
     const checked = checkHabitForm(form);
     if (!checked.ok) return setFields(checked.fields);
     setFields({});
-    const done = {
-      onSuccess: () => {
-        toast(habit ? "Saved" : "Habit added");
-        onClose();
-      },
-      onError: (err: unknown) =>
-        setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
-    };
+    setError(null);
     // Only what was changed, so a newer edit to another field stays.
     const keys = changed.map((key) => (key === "time" ? "timeMin" : key));
-    if (habit) changes.update.mutate({ id: habit.id, body: pick(checked.body, keys) }, done);
-    else changes.create.mutate(checked.body, done);
+    saving.run<unknown>(
+      () =>
+        habit
+          ? changes.edit.mutateAsync({ from: habit, body: pick(checked.body, keys) })
+          : changes.create.mutateAsync(checked.body),
+      {
+        saved: (outcome) => {
+          // The form stays open and asks which version to keep.
+          if (outcome === "clash") return;
+          toast(habit ? "Saved" : "Habit added");
+          onClose();
+        },
+        failed: (err) =>
+          setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
+      },
+    );
   }
 
   return (
@@ -299,17 +307,40 @@ function HabitSheet({
       open={target !== null}
       title={habit ? "Edit habit" : "New habit"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label={habit ? "Save changes" : "Add habit"}
-          fill
-          disabled={habit !== null && changed.length === 0}
-          loading={busy}
-          onPress={save}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label={habit ? "Save changes" : "Add habit"}
+            fill
+            disabled={habit !== null && (changed.length === 0 || edits.changedElsewhere.length > 0)}
+            loading={saving.pending}
+            onPress={save}
+          />
+        </>
       }
     >
       {error ? <Notice tone="danger">{error}</Notice> : null}
+      <EditClashes
+        edits={edits}
+        about={form.title}
+        words={{
+          title: "title",
+          description: "description",
+          pillarId: ["pillar", (id) => pillars.data?.find((p) => p.id === id)?.name ?? ""],
+          daysOfWeek: ["days", (days) => weekdaysLabel(days) || "every day"],
+          time: "time of day",
+          workModes: [
+            "work modes",
+            (modes) => modes.map((m) => WORK_MODE_LABELS[m]).join(", ") || "all",
+          ],
+          ritualType: [
+            "ritual",
+            (ritual) => (ritual ? (ritual === "MORNING" ? "morning" : "evening") : "not a ritual"),
+          ],
+        }}
+      />
       <Field
         label="Title"
         value={form.title}

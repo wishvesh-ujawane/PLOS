@@ -32,8 +32,10 @@ const SHARED_VALUE_IMPORTS = [
 ];
 
 const SHARED_TYPE_IMPORTS = "features/[^/]+/use-[^/]+";
-// Pure plain-words text for Settings, approved by the owner 18 Dec 2026 (ADL #56).
-const SHARED_FEATURE_TEXT = "features/(data/health-text|metrics/metrics-text)";
+// Pure plain-words text: Settings, approved by the owner 18 Dec 2026 (ADL #56), and what a
+// proposal sets, approved 22 Dec 2026.
+const SHARED_FEATURE_TEXT =
+  "features/(data/health-text|metrics/metrics-text|approvals/proposal-facts)";
 const sharedValues = SHARED_VALUE_IMPORTS.map((p) => p.replace("*", "[^/]+")).join("|");
 // The TypeScript setup eslint-config-expo already registered; reused so the
 // rules below, and the .mts script, get the same plugin instance and parser.

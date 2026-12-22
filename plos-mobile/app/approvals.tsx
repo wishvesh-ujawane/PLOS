@@ -4,7 +4,7 @@ import { AppScreen } from "~/features/shell/AppScreen";
 /** Approvals (`/approvals`, DESIGN §8.22). */
 export default function Approvals() {
   return (
-    <AppScreen title="Approvals" detail>
+    <AppScreen title="Approvals" detail scroll={false} wide>
       <ApprovalsScreen />
     </AppScreen>
   );

@@ -1,6 +1,7 @@
 import { PILLAR_KEYS } from "@/lib/pillars";
 import { BLOCK_KINDS } from "@/lib/planning";
 import { z } from "zod";
+import { approvalSchema } from "~/features/approvals/schemas";
 
 /**
  * The Board answer (GET /api/board, API §7.3), checked on arrival. The web
@@ -62,7 +63,7 @@ export const boardSchema = z.object({
   }),
   approvals: z.object({
     count: z.number(),
-    top: z.array(z.object({ id: z.string(), title: z.string(), reason: z.string().nullable() })),
+    top: z.array(approvalSchema),
   }),
   pillars: z.array(
     z.object({

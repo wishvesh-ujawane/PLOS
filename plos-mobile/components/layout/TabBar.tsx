@@ -63,6 +63,8 @@ export function TabBar({
           backgroundColor: colors.surfaceNav,
           borderTopColor: colors.line,
           paddingBottom: insets.bottom,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
       ]}
     >

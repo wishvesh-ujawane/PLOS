@@ -1,7 +1,7 @@
 import { todayIst } from "@/lib/dates";
 import { DUE_GROUP_LABELS, dueGroup, TASK_VIEWS, type DueGroup, type TaskView } from "@/lib/tasks";
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
@@ -14,13 +14,14 @@ import { ScrollTabs } from "~/components/ui/ScrollTabs";
 import { useToast } from "~/components/ui/Toast";
 import { choiceFrom } from "~/features/shell/links";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { SplitView, useTwoPanes } from "~/features/shell/SplitView";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { useAiAction, usePillarOptions, useTaskList } from "./hooks";
 import { completeTask, uncompleteTask } from "./offline";
 import type { Task } from "./schemas";
-import { NewTaskSheet, TaskDetailSheet } from "./TaskSheets";
+import { closeIfAllowed, NewTaskSheet, TaskDetailView } from "./TaskSheets";
 import { TaskRow } from "./TaskRow";
 import type { TaskFilters, TaskRowData } from "./waiting";
 
@@ -47,7 +48,10 @@ const GROUP_ORDER: DueGroup[] = ["OVERDUE", "TODAY", "TOMORROW", "THIS_WEEK", "L
 const DONE_LINGER_MS = 2000;
 const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
 
-/** Tasks (PRD §7.5, DESIGN §14.3): the Today tab. Ticking, editing and adding work offline. */
+/**
+ * Tasks (PRD §7.5, DESIGN §14.3): the Today tab. Ticking, editing and adding work
+ * offline. On a tablet the open task sits beside the list.
+ */
 export function TasksScreen() {
   const today = todayIst();
   // The view is in the route, as on the web, so a link can open one (`/tasks?view=OVERDUE`).
@@ -64,9 +68,22 @@ export function TasksScreen() {
   const toast = useToast();
   const [creating, setCreating] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const wide = useTwoPanes();
+  const unsaved = useRef(false);
+  const onUnsaved = useCallback((now: boolean) => {
+    unsaved.current = now;
+  }, []);
   const [aiFor, setAiFor] = useState<TaskRowData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pillarById = new Map((pillars.data ?? []).map((p) => [p.id, p]));
+
+  /** Closes the task it was made for: another one may be open by the time a change is saved. */
+  const close = () => setOpenId((now) => (now === openId ? null : now));
+
+  /** Beside the list another row can be tapped while something typed isn't saved. */
+  function open(id: string) {
+    if (id !== openId) void closeIfAllowed(unsaved.current, () => setOpenId(id));
+  }
 
   const linger = (id: string, on: boolean) =>
     setLingering((cur) => {
@@ -126,7 +143,7 @@ export function TasksScreen() {
   const filtered = Boolean(filters.pillarId || filters.source);
   const hasRows = query.data !== undefined || rows.length > 0;
 
-  return (
+  const list = (
     <>
       <View style={styles.header}>
         <AppText tone="inkMuted" style={styles.lead}>
@@ -192,9 +209,10 @@ export function TasksScreen() {
                       task={task}
                       today={today}
                       first={index === 0}
+                      selected={wide ? task.id === openId : undefined}
                       pillar={task.pillarId ? pillarById.get(task.pillarId) : undefined}
                       onToggle={(done) => void setDone(task, done)}
-                      onOpen={() => setOpenId(task.id)}
+                      onOpen={() => open(task.id)}
                       onAiBadge={() => setAiFor(task)}
                     />
                   ))}
@@ -214,18 +232,26 @@ export function TasksScreen() {
           />
         ) : null}
       </Card>
+    </>
+  );
+
+  return (
+    <>
+      <SplitView list={list}>
+        <TaskDetailView
+          taskId={openId}
+          onClose={close}
+          onComplete={(task) => {
+            close();
+            void setDone(task, true);
+          }}
+          onUnsaved={onUnsaved}
+        />
+      </SplitView>
       <NewTaskSheet
         open={creating}
         addToToday={view === "TODAY"}
         onClose={() => setCreating(false)}
-      />
-      <TaskDetailSheet
-        taskId={openId}
-        onClose={() => setOpenId(null)}
-        onComplete={(task) => {
-          setOpenId(null);
-          void setDone(task, true);
-        }}
       />
       <MenuSheet
         open={aiFor !== null}

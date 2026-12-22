@@ -26,8 +26,10 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { firstErrors } from "~/features/relations/RelationsScreen";
+import { ChooseFirst, EditClashes } from "~/features/shared/ChangedElsewhere";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -106,11 +108,12 @@ export function BusinessesScreen() {
 function NewBusinessSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const changes = useBusinessChanges(null);
   const toast = useToast();
+  const saving = useSaving(open ? "new" : null);
   const [name, setName] = useState("");
   const [type, setType] = useState<(typeof BUSINESS_TYPES)[number]>("SAAS");
   const [fields, setFields] = useState<Record<string, string>>({});
   return (
-    <Sheet open={open} title="New business" onClose={onClose}>
+    <Sheet open={open} title="New business" onClose={onClose} busy={saving.pending}>
       <Field
         label="Name"
         value={name}
@@ -127,17 +130,18 @@ function NewBusinessSheet({ open, onClose }: { open: boolean; onClose: () => voi
       <Button
         label="Add business"
         fill
-        loading={changes.create.isPending}
+        loading={saving.pending}
         onPress={() => {
           const parsed = businessCreateSchema.safeParse({ name, slug: slugify(name), type });
           if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-          changes.create.mutate(parsed.data, {
-            onSuccess: () => {
+          setFields({});
+          saving.run(() => changes.create.mutateAsync(parsed.data), {
+            saved: () => {
               toast("Business added");
               setName("");
               onClose();
             },
-            onError: (err) => setFields({ name: errorText(err) }),
+            failed: (err) => setFields({ name: errorText(err) }),
           });
         }}
       />
@@ -269,7 +273,10 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
             onPress={() =>
               changes.addChecklist.mutate(
                 { stage: b.stage, text: newItem.trim() },
-                { onSuccess: () => setNewItem(""), onError: (e) => setError(errorText(e)) },
+                {
+                  onSuccess: () => setNewItem((now) => (now === newItem ? "" : now)),
+                  onError: (e) => setError(errorText(e)),
+                },
               )
             }
           />
@@ -428,7 +435,7 @@ function EditBusinessSheet({
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const { form, changed, patch, reopened } = useEdits(
+  const edits = useEdits(
     {
       name: business.name,
       url: business.url ?? "",
@@ -437,9 +444,11 @@ function EditBusinessSheet({
     },
     open ? business.id : null,
   );
+  const { form, changed, patch, reopened } = edits;
+  const saving = useSaving(open ? business.id : null);
   const [fields, setFields] = useState<Record<string, string>>({});
   if (reopened) setFields({});
-  async function save() {
+  function save() {
     const parsed = businessUpdateSchema.safeParse({
       name: form.name,
       url: form.url,
@@ -447,32 +456,52 @@ function EditBusinessSheet({
       status: form.status,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
-    try {
-      await queueChange(editBusiness, {
-        id: business.id,
-        name: form.name.trim(),
-        patch: pick(parsed.data, changed),
-      });
-      toast("Saved");
-      onClose();
-    } catch {
-      setFields({ name: SAVE_FAILED });
-    }
+    saving.run(
+      () =>
+        queueChange(editBusiness, {
+          id: business.id,
+          name: form.name.trim(),
+          patch: pick(parsed.data, changed),
+          from: business,
+        }),
+      {
+        saved: () => {
+          toast("Saved");
+          onClose();
+        },
+        failed: () => setFields({ name: SAVE_FAILED }),
+      },
+    );
   }
   return (
     <Sheet
       open={open}
       title="Edit business"
       onClose={onClose}
+      busy={saving.pending}
       footer={
-        <Button
-          label="Save changes"
-          fill
-          disabled={changed.length === 0}
-          onPress={() => void save()}
-        />
+        <>
+          <ChooseFirst edits={edits} />
+          <Button
+            label="Save changes"
+            fill
+            disabled={changed.length === 0 || edits.changedElsewhere.length > 0}
+            loading={saving.pending}
+            onPress={save}
+          />
+        </>
       }
     >
+      <EditClashes
+        edits={edits}
+        about={form.name}
+        words={{
+          name: "name",
+          url: "website",
+          pitch: "pitch",
+          status: ["status", (status) => STATUS_LABELS[status]],
+        }}
+      />
       <Field
         label="Name"
         value={form.name}

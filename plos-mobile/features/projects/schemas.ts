@@ -8,7 +8,7 @@ import {
 import { z } from "zod";
 import { taskSchema } from "~/features/tasks/schemas";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
-import { queueAction } from "~/lib/sync/registry";
+import { madeOn, queueAction } from "~/lib/sync/registry";
 
 /** Projects (API §7.6), checked on arrival and typed against the web's DTOs. */
 const projectShape = {
@@ -34,17 +34,21 @@ export const projectDetailSchema: z.ZodType<ProjectDetail> = z.object({
 export type { Project, ProjectDetail };
 
 /** Editing a project works offline (PRD FR-MOB-04); creating and deleting are online-only. */
-export const editProject = queueAction<{ id: string; title: string; patch: ProjectUpdateInput }>(
-  "project.update",
-  {
-    build: ({ id, title, patch }) => ({
-      method: "PATCH",
-      path: `/api/projects/${id}`,
-      body: patch,
-      label: `Project: ${title}`,
-    }),
-  },
-);
+export const editProject = queueAction<{
+  id: string;
+  title: string;
+  patch: ProjectUpdateInput;
+  /** The project as the form showed it; left out by quick actions. */
+  from?: Project;
+}>("project.update", {
+  build: ({ id, title, patch, from }) => ({
+    method: "PATCH",
+    path: `/api/projects/${id}`,
+    body: patch,
+    label: `Project: ${title}`,
+    ...madeOn(from, patch),
+  }),
+});
 
 export const projectEdits: EditRule<Project> = {
   action: editProject.name,
@@ -53,7 +57,7 @@ export const projectEdits: EditRule<Project> = {
     const parsed = projectUpdateSchema.safeParse(body);
     if (!parsed.success) return null;
     // The list doesn't show the business, so that field isn't laid over it.
-    const fields = { ...parsed.data, businessId: undefined };
+    const fields = { ...parsed.data, businessId: undefined, expectedUpdatedAt: undefined };
     return definedOnly(fields);
   },
 };

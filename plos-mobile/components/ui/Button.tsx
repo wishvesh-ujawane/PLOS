@@ -1,9 +1,13 @@
+import type { ComponentRef, Ref } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, type PressableProps } from "react-native";
 import { feedback, radius, size, space, useTheme, type Palette } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { useBusy } from "./busy";
 
 /** Button (DESIGN §8.1). One primary per visible region; verb-first labels. */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive" | "destructive-ghost";
+
+export type ButtonHandle = ComponentRef<typeof Pressable>;
 
 export interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
   label: string;
@@ -12,6 +16,8 @@ export interface ButtonProps extends Omit<PressableProps, "children" | "style"> 
   loading?: boolean;
   /** Stretches to the width of its container (forms). */
   fill?: boolean;
+  /** To move the screen reader's focus here. */
+  ref?: Ref<ButtonHandle>;
 }
 
 function look(variant: ButtonVariant, colors: Palette) {
@@ -38,9 +44,10 @@ export function Button({
   variant = "primary",
   loading = false,
   fill = false,
-  disabled,
+  disabled: off,
   ...props
 }: ButtonProps) {
+  const disabled = useBusy() || off;
   const { colors } = useTheme();
   const { fill: background, ink, border } = look(variant, colors);
   const inactive = Boolean(disabled) || loading;

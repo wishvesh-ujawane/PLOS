@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { radius, size, space, text, useTheme } from "~/lib/theme";
 import { AppText } from "./AppText";
+import { useBusy } from "./busy";
 
 /**
  * Labelled text field (DESIGN §9.1–§9.3): a visible label, an optional hint,
@@ -21,10 +22,11 @@ export interface FieldProps extends Omit<TextInputProps, "style" | "ref"> {
 }
 
 export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
-  { label, hint, error, onFocus, onBlur, ...props },
+  { label, hint, error, onFocus, onBlur, editable, onChangeText, ...props },
   ref,
 ) {
   const { colors } = useTheme();
+  const busy = useBusy();
   const [focused, setFocused] = useState(false);
   const borderColor = error ? colors.danger : focused ? colors.accent : colors.lineStrong;
   return (
@@ -39,6 +41,9 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
       ) : null}
       <TextInput
         ref={ref}
+        editable={!busy && editable !== false}
+        // A last key still on its way when the save began.
+        onChangeText={busy ? undefined : onChangeText}
         accessibilityLabel={label}
         accessibilityHint={[hint, error].filter(Boolean).join(" ") || undefined}
         aria-invalid={error ? true : undefined}

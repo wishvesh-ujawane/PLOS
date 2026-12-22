@@ -1,3 +1,4 @@
+import { editBase, type EditBase } from "./edit";
 import type { ChangeMethod, NewChange } from "./outbox";
 import { newTempId } from "./temp-ids";
 
@@ -14,6 +15,17 @@ export interface QueueRequest {
   body?: unknown;
   /** Shown in Sync issues if the server refuses it. */
   label: string;
+  /** For an edit made in a form: see `madeOn`. */
+  base?: EditBase;
+}
+
+/**
+ * Add to a form's edit: the item as the form showed it when it was saved, so the
+ * edit never replaces a newer value unseen. Quick actions (archive, done) leave
+ * `item` out: they apply to whatever is there.
+ */
+export function madeOn(item: object | undefined, patch: object): { base?: EditBase } {
+  return item ? { base: editBase(item, patch) } : {};
 }
 
 export interface QueueAction<I> {
@@ -64,6 +76,7 @@ export function changeFor<I>(
       body: request.body ?? null,
       label: request.label,
       createsId: createdId,
+      ...(request.base ? { base: request.base } : {}),
     },
     createdId,
   };

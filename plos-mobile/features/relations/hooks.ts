@@ -72,12 +72,14 @@ export function useRelationsChanges() {
   const api = useApi();
   const create = useCreateRequest();
   const client = useQueryClient();
-  const refresh = () =>
-    Promise.all([
+  // Not waited for: a form is done when the server has answered.
+  const refresh = () => {
+    void Promise.all([
       client.invalidateQueries({ queryKey: PEOPLE_KEY }),
       client.invalidateQueries({ queryKey: ["key-dates"] }),
       client.invalidateQueries({ queryKey: ["board"] }),
     ]);
+  };
   const remove = (path: string) => api.request(path, { method: "DELETE", schema: z.unknown() });
   return {
     addPerson: useMutation({

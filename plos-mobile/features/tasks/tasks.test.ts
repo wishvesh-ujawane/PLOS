@@ -33,6 +33,10 @@ function queued<I>(action: QueueAction<I>, input: I): QueuedChange {
   };
 }
 
+/** The change `updateTask` queues, without what the queue adds. */
+const edited = (from?: Task) =>
+  changeFor(updateTask, { id: "t1", title: "New", patch: { title: "New" }, from }, uuid).change;
+
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,
   title: `Made-up ${id}`,
@@ -224,5 +228,20 @@ describe("task form", () => {
       "1 h",
       "1 h 35 min",
     ]);
+  });
+});
+
+describe("a task edited in the form", () => {
+  it("carries the version and values it was made on, and still shows at once", () => {
+    const saved = task("t1", { notes: "Kept" });
+    const change = edited(saved);
+    expect(change.base).toEqual({ updatedAt: AT, fields: { title: "Made-up t1" } });
+    expect(edited().base).toBeUndefined();
+    const waiting = [{ ...queued(updateTask, { id: "t1", title: "New", patch: {} }), ...change }];
+    expect(withWaitingTasks([saved], "ALL", TODAY, waiting)[0]).toMatchObject({
+      title: "New",
+      notes: "Kept",
+      waiting: true,
+    });
   });
 });

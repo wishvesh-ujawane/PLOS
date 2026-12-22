@@ -8,6 +8,7 @@ import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
+import { useSaving } from "~/features/shared/use-save-edit";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { useMemoryChanges } from "./hooks";
@@ -38,7 +39,7 @@ export function MemorySheet({
     memory?.id ?? "new",
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const saving = create.isPending || update.isPending;
+  const saving = useSaving(memory?.id ?? "new");
 
   function save() {
     if (!form.content.trim()) return setErrors({ content: "Write what PLOS should remember." });
@@ -48,20 +49,24 @@ export function MemorySheet({
       kind: form.kind,
       pillarId: form.pillarId === NONE ? null : form.pillarId,
     };
-    const done = {
-      onSuccess: () => {
-        toast(memory ? "Memory saved" : "PLOS will remember this");
-        onClose();
+    saving.run(
+      () =>
+        memory
+          ? update.mutateAsync({ id: memory.id, input: pick(input, changed) })
+          : create.mutateAsync(input),
+      {
+        saved: () => {
+          toast(memory ? "Memory saved" : "PLOS will remember this");
+          onClose();
+        },
+        failed: (err) =>
+          setErrors(
+            err instanceof ApiError
+              ? (err.fields ?? { _root: err.message })
+              : { _root: "Couldn't save. Try again." },
+          ),
       },
-      onError: (err: Error) =>
-        setErrors(
-          err instanceof ApiError
-            ? (err.fields ?? { _root: err.message })
-            : { _root: "Couldn't save. Try again." },
-        ),
-    };
-    if (memory) update.mutate({ id: memory.id, input: pick(input, changed) }, done);
-    else create.mutate(input, done);
+    );
   }
 
   return (
@@ -69,13 +74,14 @@ export function MemorySheet({
       open
       title={memory ? "Edit memory" : "Add a memory"}
       onClose={onClose}
+      busy={saving.pending}
       footer={
         <Button
           label="Save"
           fill
           disabled={!online || (memory !== null && changed.length === 0)}
           accessibilityHint={online ? undefined : "Needs a connection"}
-          loading={saving}
+          loading={saving.pending}
           onPress={save}
         />
       }
