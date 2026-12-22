@@ -49,6 +49,18 @@ export default defineConfig({
       use: { ...devices["Pixel 7"] },
       grep: /@mobile/,
     },
+    {
+      // DESIGN.md §12: the 64 px icon rail between phone and desktop, on touch. Only the
+      // shell and Board specs run here, so the pipeline stays quick.
+      name: "tablet",
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 820, height: 1180 },
+        hasTouch: true,
+      },
+      testMatch: /(p4-shell|q1-board-states)\.spec\.ts/,
+      grepInvert: /@desktop/,
+    },
   ],
 
   webServer: {

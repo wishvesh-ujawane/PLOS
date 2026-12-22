@@ -9,6 +9,7 @@ import { useAppStore } from "@/store/useAppStore";
 import { BrandMark } from "./BrandMark";
 import { CaptureForm } from "./CaptureForm";
 import { parentFor, titleFor } from "./nav";
+import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Top bar (DESIGN §7.2, tablet and up): 64 px, sticky. "Workspace › section"
@@ -16,6 +17,7 @@ import { parentFor, titleFor } from "./nav";
  */
 export function TopBar({ showCapture }: { showCapture: boolean }) {
   const pathname = usePathname();
+  const groups = useNavGroups();
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const captureOpen = useAppStore((s) => s.captureOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
@@ -30,7 +32,7 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
           key={pathname}
           className="truncate font-semibold text-ink animate-[plos-fade-in_300ms_var(--ease-enter)]"
         >
-          {titleFor(pathname)}
+          {titleFor(pathname, groups)}
         </span>
       </p>
       <Button
@@ -68,6 +70,7 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
  */
 export function MobileAppBar() {
   const pathname = usePathname();
+  const groups = useNavGroups();
   const parent = parentFor(pathname);
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   return (
@@ -86,7 +89,7 @@ export function MobileAppBar() {
         </Link>
       )}
       <p className="min-w-0 flex-1 truncate text-subheading font-semibold text-ink">
-        {titleFor(pathname)}
+        {titleFor(pathname, groups)}
       </p>
       <Button
         variant="secondary"

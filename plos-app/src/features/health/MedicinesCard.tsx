@@ -5,6 +5,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { formatMinutes, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import {
@@ -57,6 +59,16 @@ function medForm(m?: Medication | null): MedForm {
   };
 }
 
+const medBody = (form: MedForm) => ({
+  name: form.name,
+  dose: form.dose,
+  timesMin: form.times.filter(Boolean).map(fromClock),
+  daysOfWeek: form.days,
+  startDate: form.startDate,
+  endDate: form.endDate || null,
+  active: form.active,
+});
+
 function MedicationDialog({
   open,
   onOpenChange,
@@ -67,7 +79,7 @@ function MedicationDialog({
   medication: Medication | null;
 }) {
   const refresh = useRefreshHealth();
-  const [form, setForm] = React.useState(() => medForm(medication));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => medForm(medication));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -75,28 +87,18 @@ function MedicationDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setForm(medForm(medication));
       setFields({});
       setKey(newIdempotencyKey());
     }
   }
-  const set = (patch: Partial<MedForm>) => setForm((f) => ({ ...f, ...patch }));
 
   async function save() {
     setSaving(true);
     setFields({});
-    const body = {
-      name: form.name,
-      dose: form.dose,
-      timesMin: form.times.filter(Boolean).map(fromClock),
-      daysOfWeek: form.days,
-      startDate: form.startDate,
-      endDate: form.endDate || null,
-      active: form.active,
-    };
+    const body = medBody(form);
     try {
       if (medication) {
-        await apiFetch(`/api/medications/${medication.id}`, { method: "PATCH", body });
+        await patchChanged(`/api/medications/${medication.id}`, body, medBody(seed));
       } else {
         await apiFetch("/api/medications", { method: "POST", body, idempotencyKey: key });
       }
@@ -118,7 +120,7 @@ function MedicationDialog({
       onOpenChange={onOpenChange}
       title={medication ? "Edit medicine" : "Add a medicine"}
       description="Enter the dose exactly as prescribed. PLOS reminds you; it never suggests doses."
-      dirty={JSON.stringify(form) !== JSON.stringify(medForm(medication))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

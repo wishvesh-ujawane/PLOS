@@ -7,6 +7,7 @@ import { Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -33,7 +34,7 @@ import {
   type GoalHorizon,
   type GoalStatus,
 } from "@/lib/goals";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
 import { GoalCriteriaDialog, type GoalCriterion } from "./GoalCriteria";
 
 /** Mirrors `GoalDto` (src/server/goals/service.ts, API §7.6). */
@@ -101,7 +102,7 @@ export function GoalsPage() {
     try {
       await action();
       notify(message);
-      await client.invalidateQueries({ queryKey: GOALS_KEY });
+      await refreshAfter(client, "goals");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     }
@@ -336,7 +337,7 @@ export function GoalsPage() {
       <GoalCriteriaDialog
         goal={criteriaGoal}
         onClose={() => setCriteriaFor(null)}
-        onChanged={() => client.invalidateQueries({ queryKey: GOALS_KEY })}
+        onChanged={() => refreshAfter(client, "goals")}
         onMarkDone={() => {
           const g = criteriaGoal;
           setCriteriaFor(null);
@@ -411,6 +412,29 @@ function formFrom(g?: Goal | null): GoalForm {
   };
 }
 
+const number = (v: string) => (v.trim() === "" ? null : Number(v));
+
+function bodyFrom(form: GoalForm) {
+  return {
+    title: form.title,
+    description: form.description,
+    pillarId: form.pillarId || null,
+    horizon: form.horizon,
+    targetDate: form.targetDate || null,
+    measure: form.measure,
+    habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
+    plannerGoalKey: form.measure === "PLANNER_GOAL" ? form.plannerGoalKey || null : null,
+    businessKpiId: form.measure === "BUSINESS_KPI" ? form.businessKpiId || null : null,
+    healthMetric: form.measure === "HEALTH_METRIC" ? form.healthMetric : null,
+    unit: form.measure === "MANUAL" ? form.unit : null,
+    targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
+    currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
+    ...(form.measure === "MANUAL" && number(form.targetValue) === null
+      ? { progress: Number(form.progress) || 0 }
+      : {}),
+  };
+}
+
 function GoalFormDialog({
   open,
   onOpenChange,
@@ -425,7 +449,7 @@ function GoalFormDialog({
   const habits = useHabitList();
   const plan = useHoldings();
   const kpis = useKpiOptions(open);
-  const [form, patch] = useFormOnOpen(open, () => formFrom(goal));
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => formFrom(goal));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -437,42 +461,24 @@ function GoalFormDialog({
       setKey(newIdempotencyKey());
     }
   }
-  const number = (v: string) => (v.trim() === "" ? null : Number(v));
 
   async function submit() {
     setSaving(true);
     setFields({});
-    const body = {
-      title: form.title,
-      description: form.description,
-      pillarId: form.pillarId || null,
-      horizon: form.horizon,
-      targetDate: form.targetDate || null,
-      measure: form.measure,
-      habitId: form.measure === "HABIT_STREAK" ? form.habitId || null : null,
-      plannerGoalKey: form.measure === "PLANNER_GOAL" ? form.plannerGoalKey || null : null,
-      businessKpiId: form.measure === "BUSINESS_KPI" ? form.businessKpiId || null : null,
-      healthMetric: form.measure === "HEALTH_METRIC" ? form.healthMetric : null,
-      unit: form.measure === "MANUAL" ? form.unit : null,
-      targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
-      currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
-      ...(form.measure === "MANUAL" && number(form.targetValue) === null
-        ? { progress: Number(form.progress) || 0 }
-        : {}),
-    };
+    const body = bodyFrom(form);
     const criteria = form.criteria
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
     try {
-      if (goal) await apiFetch(`/api/goals/${goal.id}`, { method: "PATCH", body });
+      if (goal) await patchChanged(`/api/goals/${goal.id}`, body, bodyFrom(seed));
       else
         await apiFetch("/api/goals", {
           method: "POST",
           body: { ...body, ...(criteria.length > 0 ? { criteria } : {}) },
           idempotencyKey: key,
         });
-      await client.invalidateQueries({ queryKey: GOALS_KEY });
+      await refreshAfter(client, "goals");
       notify(goal ? "Saved" : `Added '${form.title.trim()}'`);
       onOpenChange(false);
     } catch (err) {
@@ -487,7 +493,7 @@ function GoalFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={goal ? "Edit goal" : "New goal"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(goal))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

@@ -14,7 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, apiFetchList, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
 
 interface InboxItem {
   id: string;
@@ -53,12 +53,7 @@ export function InboxPage() {
     getNextPageParam: (last) => last.nextCursor,
   });
 
-  const refresh = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: INBOX_KEY }),
-      client.invalidateQueries({ queryKey: ["tasks"] }),
-      client.invalidateQueries({ queryKey: ["projects"] }),
-    ]);
+  const refresh = () => refreshAfter(client, "inbox");
 
   async function run(action: () => Promise<unknown>, message: string, id?: string) {
     setError(null);

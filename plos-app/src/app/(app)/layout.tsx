@@ -3,6 +3,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { queryKeys } from "@/lib/query";
 import { listApprovals } from "@/server/approvals/service";
 import { getPageSession } from "@/server/auth/require";
+import { listPillars } from "@/server/pillars/service";
 import { Prefetched } from "@/server/prefetch";
 
 // Every page in (app) reads the session cookie, so nothing here is prerendered.
@@ -13,7 +14,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const session = await getPageSession();
   if (!session) redirect("/login?reason=expired");
   const userId = session.user.id;
-  // The navigation's approvals badge, as `GET /api/approvals?limit=3` returns it.
+  // The navigation's approvals badge and pillar names, as `GET /api/approvals?limit=3`
+  // and `GET /api/pillars` return them.
   return (
     <Prefetched
       queries={[
@@ -24,6 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             return { items, total };
           },
         },
+        { key: queryKeys.pillars(), load: () => listPillars(userId) },
       ]}
     >
       <AppShell>{children}</AppShell>

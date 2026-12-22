@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { linearScale, nearestIndex, niceTicks } from "./scale";
+import { linearScale, nearestIndex, niceTicks, splitAtPlan } from "./scale";
+
+describe("splitAtPlan", () => {
+  it("splits spending at the plan and draws nothing for refunds above spending", () => {
+    expect(splitAtPlan(80, 100)).toEqual({ within: 80, over: 0 });
+    expect(splitAtPlan(130, 100)).toEqual({ within: 100, over: 30 });
+    expect(splitAtPlan(50, 0)).toEqual({ within: 0, over: 50 });
+    expect(splitAtPlan(-25, 100)).toEqual({ within: 0, over: 0 });
+  });
+});
 
 describe("chart scales", () => {
   it("maps a domain onto a range, including inverted ranges for SVG y", () => {

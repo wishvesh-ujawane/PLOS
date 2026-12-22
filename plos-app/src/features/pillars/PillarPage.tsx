@@ -4,17 +4,22 @@ import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Flame, UserRound } from "lucide-react";
+import { StaleNotice } from "@/components/layout/RegionBoundary";
+import { useToday } from "@/components/layout/use-today";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClashNotice } from "@/components/ui/clash-notice";
 import { LineChart } from "@/components/ui/charts/charts";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
-import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { SkeletonRegion } from "@/components/ui/skeleton";
-import { formatDay, todayIst } from "@/lib/dates";
+import { ErrorState } from "@/components/ui/states";
+import { sameValue, useSyncedForm } from "@/components/ui/use-synced-form";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { formatDay } from "@/lib/dates";
 import { PILLARS, type PillarKey } from "@/lib/pillars";
-import { ApiError, apiFetch } from "@/lib/query";
+import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 
 /** Mirrors `PillarDetailDto` (src/server/pillars/detail.ts, API §7.3). */
 interface Detail {
@@ -84,13 +89,17 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
     queryFn: () => apiFetch<Detail>(`/api/pillars/${pillarKey}`),
   });
   const d = query.data;
-  const today = todayIst();
+  const today = useToday();
 
-  if (query.isError) {
-    return <Notice tone="danger">Couldn&apos;t load this pillar. Refresh to try again.</Notice>;
-  }
   if (!d) {
-    return <SkeletonRegion label="Loading" lines={3} />;
+    return query.isError ? (
+      <ErrorState
+        message="Couldn't load this pillar. Your data is safe. Try again."
+        onRetry={() => void query.refetch()}
+      />
+    ) : (
+      <SkeletonRegion label="Loading" lines={3} />
+    );
   }
 
   return (
@@ -102,6 +111,7 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
         <ArrowLeft aria-hidden="true" className="size-4" />
         Board
       </Link>
+      {query.isError ? <StaleNotice query={query} /> : null}
       <header
         className="flex flex-wrap items-end justify-between gap-3 border-l-[3px] pl-3"
         style={{ borderLeftColor: meta.color }}
@@ -128,7 +138,7 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
 
       <div className="grid gap-4 desktop:grid-cols-2">
         <div className="space-y-4">
-          <StatusCard key={d.pillar.updatedAt} detail={d} />
+          <StatusCard key={d.pillar.id} detail={d} />
 
           <Section id="pillar-goals" title="Goals">
             {d.goals.length === 0 ? (
@@ -252,36 +262,62 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
   );
 }
 
-/** Now / Target / Next, saved when a field loses focus. */
+/** Now / Target / Next, saved when a field loses focus. A refresh never replaces
+ * what's being typed, and a field also changed elsewhere waits for the owner's choice. */
 function StatusCard({ detail }: { detail: Detail }) {
   const client = useQueryClient();
-  const [values, setValues] = React.useState(() => ({
+  const {
+    form: values,
+    base: saved,
+    clashes,
+    dirty,
+    patch,
+    choose,
+    sending,
+    committed,
+  } = useSyncedForm({
     nowText: detail.pillar.nowText ?? "",
     targetText: detail.pillar.targetText ?? "",
     nextText: detail.pillar.nextText ?? "",
-  }));
-  const [savedAt, setSavedAt] = React.useState(detail.pillar.updatedAt);
-  const [saved, setSaved] = React.useState(values);
+  });
+  // The newest version seen: this card's last save, or a later refresh.
+  const [lastSave, setLastSave] = React.useState("");
+  const version = lastSave > detail.pillar.updatedAt ? lastSave : detail.pillar.updatedAt;
   const [status, setStatus] = React.useState<string | null>(null);
+  useUnsavedGuard(dirty);
 
-  async function save(field: StatusField) {
-    if (values[field] === saved[field]) return;
+  /** `chosen`: the owner just picked "Keep mine", so the clash no longer holds it back. */
+  async function save(field: StatusField, chosen = false) {
+    const text = values[field];
+    if (text === saved[field] || (clashes.includes(field) && !chosen)) return;
     setStatus("Saving…");
-    try {
-      const updated = await apiFetch<{ updatedAt: string }>(`/api/pillars/${detail.pillar.id}`, {
+    sending({ [field]: text });
+    const send = (expectedUpdatedAt: string) =>
+      apiFetch<{ updatedAt: string }>(`/api/pillars/${detail.pillar.id}`, {
         method: "PATCH",
-        body: { [field]: values[field], expectedUpdatedAt: savedAt },
+        body: { [field]: text, expectedUpdatedAt },
       });
-      setSavedAt(updated.updatedAt);
-      setSaved((s) => ({ ...s, [field]: values[field] }));
+    try {
+      const updated = await send(version).catch(async (err: unknown) => {
+        if (!(err instanceof ApiError && err.status === 409)) throw err;
+        // Something on the pillar changed. Only a change to this same field is a clash.
+        await refreshAfter(client, "pillars");
+        const latest = client.getQueryData<Detail>([
+          "pillars",
+          "detail",
+          detail.pillar.key,
+        ])?.pillar;
+        if (!latest || !sameValue(latest[field] ?? "", saved[field])) throw err;
+        return send(latest.updatedAt);
+      });
+      setLastSave(updated.updatedAt);
+      committed({ [field]: text });
       setStatus("Saved");
-      await client.invalidateQueries({ queryKey: ["board"] });
+      await refreshAfter(client, "pillars");
     } catch (err) {
-      setStatus(
-        err instanceof ApiError && err.status === 409
-          ? "This changed somewhere else. Refresh to see the latest."
-          : "Couldn't save. Check your connection and try again.",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setStatus("Not saved: this changed somewhere else. Your text is kept.");
+      } else setStatus("Couldn't save. Check your connection and try again.");
     }
   }
 
@@ -297,18 +333,34 @@ function StatusCard({ detail }: { detail: Detail }) {
       </CardHeader>
       <CardContent className="space-y-3">
         {STATUS_FIELDS.map((f) => (
-          <Field key={f.key} label={f.label} optional>
-            {(p) => (
-              <Textarea
-                {...p}
-                rows={2}
-                value={values[f.key]}
-                maxLength={500}
-                onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
-                onBlur={() => void save(f.key)}
+          <div key={f.key}>
+            <Field label={f.label} optional>
+              {(p) => (
+                <Textarea
+                  {...p}
+                  rows={2}
+                  value={values[f.key]}
+                  maxLength={500}
+                  onChange={(e) => patch({ [f.key]: e.target.value })}
+                  onBlur={() => void save(f.key)}
+                />
+              )}
+            </Field>
+            {clashes.includes(f.key) ? (
+              <ClashNotice
+                label={f.label}
+                other={saved[f.key]}
+                onKeepMine={() => {
+                  choose(f.key, "mine");
+                  void save(f.key, true);
+                }}
+                onUseOther={() => {
+                  choose(f.key, "other");
+                  setStatus(null);
+                }}
               />
-            )}
-          </Field>
+            ) : null}
+          </div>
         ))}
       </CardContent>
     </Card>

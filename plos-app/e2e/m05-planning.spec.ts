@@ -26,6 +26,58 @@ async function noBlockingAxe(page: import("@playwright/test").Page) {
   ).toEqual([]);
 }
 
+// D-15: on touch, a swipe over a block scrolls; only a long press picks the block up.
+test.describe("Planning on a phone @mobile", () => {
+  test.skip(({ isMobile }) => !isMobile, "touch");
+
+  test("a swipe over a block scrolls and moves nothing; a long press moves it", async ({
+    authedPage: page,
+  }) => {
+    const moves: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() === "PATCH" && r.url().includes("/api/planning/blocks/")) moves.push(r.url());
+    });
+    await page.goto(`/planning?date=${DATE}`);
+    const block = page
+      .getByRole("list", { name: /^Timeline for/ })
+      .getByRole("listitem")
+      .filter({ hasText: "Office focus" })
+      .first();
+    await block.scrollIntoViewIfNeeded();
+    await settle(page);
+
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y = 0) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    // Below the title row, away from the tick and the menu, on the part that's on screen.
+    let x = 0;
+    const grab = async () => {
+      const box = (await block.boundingBox())!;
+      x = box.x + box.width / 2;
+      return Math.max(box.y, 160) + 60;
+    };
+    const drag = async (from: number, hold: number) => {
+      await touch("touchStart", from);
+      await page.waitForTimeout(hold);
+      for (let i = 1; i <= 8; i++) {
+        await touch("touchMove", from - i * 8);
+        await page.waitForTimeout(16);
+      }
+      await touch("touchEnd");
+    };
+
+    await drag(await grab(), 0);
+    await page.waitForTimeout(500);
+    expect(moves).toEqual([]);
+
+    await drag(await grab(), 500);
+    await expect.poll(() => moves.length).toBe(1);
+  });
+});
+
 test.describe("Planning", () => {
   test.skip(({ isMobile }) => isMobile, "desktop layout");
 

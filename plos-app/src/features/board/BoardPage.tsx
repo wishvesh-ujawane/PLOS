@@ -2,8 +2,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarCheck, CheckCircle2, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  Bell,
+  CalendarCheck,
+  CalendarDays,
+  CheckCircle2,
+  Target,
+  X,
+} from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,7 +21,9 @@ import { Input } from "@/components/ui/input";
 import { ActionItem, type SnoozeChoice } from "@/components/ui/list-row";
 import { StatusChip } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
+import { CaptureForm } from "@/components/layout/CaptureForm";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { useToday } from "@/components/layout/use-today";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
@@ -20,7 +31,8 @@ import { useMe } from "@/features/onboarding/use-onboarding";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
 import { addDays, formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
 import { isPillarKey } from "@/lib/pillars";
-import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
+import { ApiError, apiFetch, queryKeys, refreshAfter } from "@/lib/query";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
 import { DayRail, type RailBlock } from "./DayRail";
 import { OneThingHero } from "./OneThingHero";
@@ -85,8 +97,10 @@ interface Board {
   backupOverdue: boolean;
 }
 
-export const BOARD_KEY = ["board"] as const;
 const KEY_DATE_DAYS = 14;
+const PHONE = "(max-width: 699.98px)";
+/** What stands in for the tick on items that aren't tasks: they're opened, not completed. */
+const KIND_ICON = { GOAL_GAP: Target, KEY_DATE: CalendarDays, NUDGE: Bell } as const;
 
 function message(err: unknown): string {
   return err instanceof ApiError
@@ -97,10 +111,14 @@ function message(err: unknown): string {
 /** The Life Board (PRD §7.1, DESIGN §14.1): the home page, from one request. */
 export function BoardPage() {
   const client = useQueryClient();
-  const today = todayIst();
+  const router = useRouter();
+  const today = useToday();
+  const phone = useMediaQuery(PHONE);
   const board = useQuery({
     queryKey: queryKeys.board(today),
     queryFn: () => apiFetch<Board>(`/api/board?date=${today}`),
+    // At midnight, yesterday's Board (and anything being typed on it) stays until today's arrives.
+    placeholderData: keepPreviousData,
   });
   const me = useMe();
   const [error, setError] = React.useState<string | null>(null);
@@ -109,11 +127,7 @@ export function BoardPage() {
   // Ticked items show as done straight away; the refreshed ranking then drops them.
   const [finished, setFinished] = React.useState<ReadonlySet<string>>(new Set());
 
-  const refresh = () =>
-    Promise.all([
-      client.invalidateQueries({ queryKey: BOARD_KEY }),
-      client.invalidateQueries({ queryKey: ["tasks"] }),
-    ]);
+  const refresh = () => refreshAfter(client, "tasks");
   async function run(action: () => Promise<unknown>, done?: string) {
     setError(null);
     try {
@@ -134,7 +148,7 @@ export function BoardPage() {
         }),
       kind === "SNOOZE" && untilDate
         ? `Snoozed until ${formatDay(untilDate, { today })}`
-        : "Hidden for 14 days",
+        : "Shown less for 14 days",
     );
 
   function snooze(item: RankedItem, choice: SnoozeChoice) {
@@ -142,14 +156,13 @@ export function BoardPage() {
     void feedback(item, "SNOOZE", addDays(today, choice === "next-week" ? 7 : 1));
   }
 
-  function open(item: RankedItem) {
-    if (!item.linkUrl) return;
-    if (item.kind === "NUDGE") void apiFetch(`/api/nudges/${item.refId}/act`, { method: "POST" });
-    window.location.assign(item.linkUrl);
+  /** Opening a nudge deals with it, so it leaves the Board. A failure only means it stays. */
+  function opened(item: RankedItem) {
+    if (item.kind !== "NUDGE") return;
+    void apiFetch(`/api/nudges/${item.refId}/act`, { method: "POST" }).then(refresh, () => {});
   }
 
   function complete(item: RankedItem) {
-    if (item.kind !== "TASK") return open(item);
     setFinished((prev) => new Set(prev).add(item.candidateKey));
     void run(() => apiFetch(`/api/tasks/${item.refId}/complete`, { method: "POST" }), "Done").then(
       () =>
@@ -171,8 +184,13 @@ export function BoardPage() {
           reason={item.reason}
           pillar={item.pillarKey && isPillarKey(item.pillarKey) ? item.pillarKey : undefined}
           effort={durationLabel(item.effortMin)}
-          done={finished.has(item.candidateKey)}
-          onToggle={() => complete(item)}
+          {...(item.kind === "TASK"
+            ? { done: finished.has(item.candidateKey), onToggle: () => complete(item) }
+            : {
+                icon: KIND_ICON[item.kind],
+                openHref: item.linkUrl,
+                onOpen: () => opened(item),
+              })}
           onWhy={() => setExplaining(item)}
           onSnooze={(choice) => snooze(item, choice)}
           onNotRelevant={() => void feedback(item, "NOT_RELEVANT")}
@@ -209,6 +227,18 @@ export function BoardPage() {
   const { now: current, next: upcoming } = isToday
     ? nowAndNext(b.dayBlocks, istMinutes())
     : { now: null, next: null };
+
+  const progress = (
+    <div key="progress" className="max-tablet:order-last">
+      <TodayProgress
+        progress={b.progress}
+        oneThing={{
+          text: b.dailyEntry?.oneThing ?? null,
+          done: !!b.dailyEntry?.oneThingDone,
+        }}
+      />
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
@@ -274,19 +304,19 @@ export function BoardPage() {
       ) : null}
 
       <div className="grid gap-6 desktop:grid-cols-3">
-        <div className="space-y-6 desktop:col-span-2">
+        {/* DESIGN §14.1: on phones Today's progress follows Today. CSS does it for the first
+            paint; then the DOM order follows, so reading and focus order match the screen. */}
+        <div className="flex min-w-0 flex-col gap-6 desktop:col-span-2">
           {b.alerts.length > 0 ? <AlertsCard board={b} onChange={() => void refresh()} /> : null}
-          <OneThingHero board={b} onChange={() => void refresh()} />
-          <TodayProgress
-            progress={b.progress}
-            oneThing={{
-              text: b.dailyEntry?.oneThing ?? null,
-              done: !!b.dailyEntry?.oneThingDone,
-            }}
-          />
-          <CaptureBox onSaved={() => void refresh()} />
+          <OneThingHero board={b} onChange={() => void refreshAfter(client, "dailyEntry")} />
+          {phone ? null : progress}
+          <Card key="capture" className="hidden tablet:block">
+            <CardContent>
+              <CaptureForm inline />
+            </CardContent>
+          </Card>
 
-          <Card as="section" aria-labelledby="do-now">
+          <Card key="do-now" as="section" aria-labelledby="do-now">
             <CardHeader>
               <CardTitle as="h2" id="do-now">
                 Do now
@@ -334,6 +364,7 @@ export function BoardPage() {
               </CardContent>
             </Card>
           ) : null}
+          {phone ? progress : null}
         </div>
 
         <aside aria-label="More for today" className="space-y-6">
@@ -354,9 +385,16 @@ export function BoardPage() {
               <CardContent>
                 <ul className="space-y-2">
                   {b.approvals.top.map((a) => (
-                    <li key={a.id} className="text-body">
-                      <p className="font-semibold">{a.title}</p>
-                      {a.reason ? <p className="text-small text-ink-muted">{a.reason}</p> : null}
+                    <li key={a.id}>
+                      <Link
+                        href={`/approvals#approval-${a.id}`}
+                        className="-mx-2 block rounded-md px-2 py-1.5 text-body transition-colors duration-200 hover:bg-surface-sunken"
+                      >
+                        <span className="block font-semibold">{a.title}</span>
+                        {a.reason ? (
+                          <span className="block text-small text-ink-muted">{a.reason}</span>
+                        ) : null}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -420,7 +458,9 @@ export function BoardPage() {
         onOpenSource={() => {
           const item = explaining;
           setExplaining(null);
-          if (item) open(item);
+          if (!item?.linkUrl) return;
+          opened(item);
+          router.push(item.linkUrl);
         }}
       />
       <SnoozeDialog
@@ -433,62 +473,6 @@ export function BoardPage() {
         }}
       />
     </div>
-  );
-}
-
-function CaptureBox({ onSaved }: { onSaved: () => void }) {
-  const [text, setText] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
-  async function save() {
-    const content = text.trim();
-    if (!content) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await apiFetch("/api/inbox", {
-        method: "POST",
-        body: { content },
-        idempotencyKey: newIdempotencyKey(),
-      });
-      setText("");
-      notify("Saved to Inbox");
-      onSaved();
-    } catch (err) {
-      setError(message(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-  return (
-    <Card className="hidden tablet:block">
-      <CardContent>
-        <form
-          className="flex items-end gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save();
-          }}
-        >
-          <div className="flex-1">
-            <Field label="Capture to Inbox" error={error ?? undefined}>
-              {(p) => (
-                <Input
-                  {...p}
-                  value={text}
-                  maxLength={2000}
-                  placeholder="Add a thought, task or idea…"
-                  onChange={(e) => setText(e.target.value)}
-                />
-              )}
-            </Field>
-          </div>
-          <Button type="submit" loading={saving}>
-            Save
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -525,7 +509,12 @@ function AlertsCard({ board, onChange }: { board: Board; onChange: () => void })
                       <Link
                         href={n.linkUrl}
                         className="hover:underline"
-                        onClick={() => void apiFetch(`/api/nudges/${n.id}/act`, { method: "POST" })}
+                        onClick={() =>
+                          void apiFetch(`/api/nudges/${n.id}/act`, { method: "POST" }).then(
+                            onChange,
+                            () => {},
+                          )
+                        }
                       >
                         {n.title}
                       </Link>

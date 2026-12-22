@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -44,6 +45,22 @@ function formFrom(p?: Project | null): ProjectForm {
   };
 }
 
+function bodyFrom(form: ProjectForm) {
+  return {
+    title: form.title,
+    emoji: form.emoji,
+    type: form.type,
+    stage: form.stage,
+    pillarId: form.pillarId || null,
+    description: form.description,
+    notes: form.notes,
+    milestones: form.milestones
+      .split("\n")
+      .map((m) => m.trim())
+      .filter(Boolean),
+  };
+}
+
 /** Create or edit a project (API §7.6). Milestones are one per line. */
 export function ProjectFormDialog({
   open,
@@ -56,7 +73,7 @@ export function ProjectFormDialog({
 }) {
   const refresh = useRefreshProjects();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(project));
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => formFrom(project));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -72,22 +89,10 @@ export function ProjectFormDialog({
   async function submit() {
     setSaving(true);
     setFields({});
-    const body = {
-      title: form.title,
-      emoji: form.emoji,
-      type: form.type,
-      stage: form.stage,
-      pillarId: form.pillarId || null,
-      description: form.description,
-      notes: form.notes,
-      milestones: form.milestones
-        .split("\n")
-        .map((m) => m.trim())
-        .filter(Boolean),
-    };
+    const body = bodyFrom(form);
     try {
       if (project) {
-        await apiFetch(`/api/projects/${project.id}`, { method: "PATCH", body });
+        await patchChanged(`/api/projects/${project.id}`, body, bodyFrom(seed));
       } else {
         await apiFetch("/api/projects", { method: "POST", body, idempotencyKey: key });
       }
@@ -110,7 +115,7 @@ export function ProjectFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={project ? "Edit project" : "New project"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(project))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

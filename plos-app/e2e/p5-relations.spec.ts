@@ -53,7 +53,7 @@ test.describe("Relations", () => {
     ).toBeVisible();
     await expect(page.getByText("Last contact today")).toBeVisible();
 
-    await page.getByRole("link", { name: "Relations" }).first().click();
+    await page.getByRole("link", { name: "Relations", exact: true }).first().click();
     await expect(
       page.getByRole("list", { name: "Upcoming key dates" }).getByText("Asha's birthday"),
     ).toBeVisible();

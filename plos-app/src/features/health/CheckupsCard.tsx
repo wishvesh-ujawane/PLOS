@@ -5,6 +5,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -12,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { formatDay, relativeDayInText, todayIst } from "@/lib/dates";
 import { daysUntil } from "@/lib/health";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
@@ -34,8 +36,14 @@ interface CheckupForm {
 
 const checkupForm = (c?: Checkup | null): CheckupForm => ({
   type: c?.type ?? "",
-  intervalMonths: c?.intervalMonths ? String(c.intervalMonths) : "12",
+  intervalMonths: c ? String(c.intervalMonths ?? "") : "12",
   lastDoneOn: c?.lastDoneOn ?? "",
+});
+
+const checkupBody = (form: CheckupForm) => ({
+  type: form.type,
+  intervalMonths: form.intervalMonths ? Number(form.intervalMonths) : null,
+  lastDoneOn: form.lastDoneOn || null,
 });
 
 function CheckupDialog({
@@ -48,7 +56,7 @@ function CheckupDialog({
   checkup: Checkup | null;
 }) {
   const refresh = useRefreshHealth();
-  const [form, setForm] = React.useState(() => checkupForm(checkup));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => checkupForm(checkup));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -56,23 +64,17 @@ function CheckupDialog({
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setForm(checkupForm(checkup));
       setFields({});
       setKey(newIdempotencyKey());
     }
   }
-  const set = (patch: Partial<CheckupForm>) => setForm((f) => ({ ...f, ...patch }));
 
   async function save() {
     setSaving(true);
     setFields({});
-    const body = {
-      type: form.type,
-      intervalMonths: form.intervalMonths ? Number(form.intervalMonths) : null,
-      lastDoneOn: form.lastDoneOn || null,
-    };
+    const body = checkupBody(form);
     try {
-      if (checkup) await apiFetch(`/api/checkups/${checkup.id}`, { method: "PATCH", body });
+      if (checkup) await patchChanged(`/api/checkups/${checkup.id}`, body, checkupBody(seed));
       else await apiFetch("/api/checkups", { method: "POST", body, idempotencyKey: key });
       await refresh();
       notify(checkup ? "Saved" : `Added ${form.type.trim()}`);
@@ -91,7 +93,7 @@ function CheckupDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={checkup ? "Edit checkup" : "Add a checkup"}
-      dirty={JSON.stringify(form) !== JSON.stringify(checkupForm(checkup))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, MoneyInput } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -16,6 +17,7 @@ import {
   type BusinessStatus,
   type BusinessType,
 } from "@/lib/businesses";
+import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { useRefreshBusinesses, type Business, type Kpi } from "./use-businesses";
 
@@ -83,6 +85,15 @@ function businessForm(b?: Business | null): BusinessForm {
   };
 }
 
+const businessBody = (form: BusinessForm) => ({
+  name: form.name,
+  slug: form.slug,
+  url: form.url,
+  type: form.type,
+  pitch: form.pitch,
+  revenueTarget: form.revenueTarget,
+});
+
 export function BusinessFormDialog({
   open,
   onOpenChange,
@@ -94,34 +105,27 @@ export function BusinessFormDialog({
   business?: Business | null;
   onCreated?: (business: Business) => void;
 }) {
-  const [form, setForm] = React.useState(() => businessForm(business));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => businessForm(business));
   const [slugEdited, setSlugEdited] = React.useState(Boolean(business));
   const { fields, saving, save, reset } = useSave((result) => {
     onOpenChange(false);
     if (!business && onCreated) onCreated(result as Business);
   });
   useOnOpen(open, () => {
-    setForm(businessForm(business));
     setSlugEdited(Boolean(business));
     reset();
   });
-  const set = (patch: Partial<BusinessForm>) => setForm((f) => ({ ...f, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(businessForm(business));
 
   function submit() {
-    const body = {
-      name: form.name,
-      slug: form.slug,
-      url: form.url,
-      type: form.type,
-      pitch: form.pitch,
-      revenueTarget: form.revenueTarget,
-      ...(business ? { status: form.status } : {}),
-    };
+    const body = businessBody(form);
     void save(
       (idempotencyKey) =>
         business
-          ? apiFetch(`/api/businesses/${business.id}`, { method: "PATCH", body })
+          ? patchChanged(
+              `/api/businesses/${business.id}`,
+              { ...body, status: form.status },
+              { ...businessBody(seed), status: seed.status },
+            )
           : apiFetch("/api/businesses", { method: "POST", body, idempotencyKey }),
       business ? "Saved" : `Added ${form.name.trim()}`,
     );
@@ -266,6 +270,12 @@ const kpiForm = (k?: Kpi | null): KpiForm => ({
   target: k?.target != null ? String(k.target) : "",
 });
 
+const kpiBody = (form: KpiForm) => ({
+  name: form.name,
+  unit: form.unit,
+  target: form.target.trim() ? Number(form.target) : null,
+});
+
 export function KpiFormDialog({
   open,
   onOpenChange,
@@ -277,21 +287,16 @@ export function KpiFormDialog({
   businessId: string;
   kpi?: Kpi | null;
 }) {
-  const [form, setForm] = React.useState(() => kpiForm(kpi));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => kpiForm(kpi));
   const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
-  useOnOpen(open, () => {
-    setForm(kpiForm(kpi));
-    reset();
-  });
-  const set = (patch: Partial<KpiForm>) => setForm((f) => ({ ...f, ...patch }));
+  useOnOpen(open, reset);
 
   function submit() {
-    const target = form.target.trim();
-    const body = { name: form.name, unit: form.unit, target: target ? Number(target) : null };
+    const body = kpiBody(form);
     void save(
       (idempotencyKey) =>
         kpi
-          ? apiFetch(`/api/kpis/${kpi.id}`, { method: "PATCH", body })
+          ? patchChanged(`/api/kpis/${kpi.id}`, body, kpiBody(seed))
           : apiFetch(`/api/businesses/${businessId}/kpis`, {
               method: "POST",
               body,
@@ -306,7 +311,7 @@ export function KpiFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={kpi ? "Edit KPI" : "Add a KPI"}
-      dirty={JSON.stringify(form) !== JSON.stringify(kpiForm(kpi))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
@@ -387,6 +392,7 @@ export function TargetDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Second-income target"
+      dirty={value !== target}
       description="How much a month you want your businesses to bring in."
       footer={
         <>

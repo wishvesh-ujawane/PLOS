@@ -6,10 +6,10 @@ import { cn } from "@/lib/utils";
 /**
  * Text controls (DESIGN §9.1–§9.2): 44 px on mobile / 40 px desktop,
  * `line-strong` border, `surface-sunken` inside cards; `aria-invalid` turns the
- * border `danger`. Inputs render at 16 px on mobile (globals.css) to stop zoom.
+ * border `danger`. Text is 16 px on mobile (the `subheading` size), so phones don't zoom in.
  */
 export const controlClass = cn(
-  "block w-full rounded-md border border-line-strong bg-surface-sunken px-3 text-body text-ink",
+  "block w-full rounded-md border border-line-strong bg-surface-sunken px-3 text-subheading text-ink tablet:text-body",
   "placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-50",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   "aria-invalid:border-danger",

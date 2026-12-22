@@ -31,7 +31,7 @@ export function NewTaskDialog({
   defaults?: Partial<TaskFormValues>;
 }) {
   const refresh = useRefreshTasks();
-  const [form, patch] = useFormOnOpen(open, () => formFromTask(null, defaults));
+  const [form, patch, dirty] = useFormOnOpen(open, () => formFromTask(null, defaults));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -72,7 +72,7 @@ export function NewTaskDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="New task"
-      dirty={form.title.trim() !== "" || form.notes.trim() !== ""}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select } from "@/components/ui/input";
@@ -45,6 +46,18 @@ function formFrom(h?: Habit | null): HabitForm {
   };
 }
 
+function bodyFrom(form: HabitForm) {
+  return {
+    title: form.title,
+    description: form.description,
+    pillarId: form.pillarId || null,
+    ritualType: form.ritualType || null,
+    workModes: form.workModes,
+    daysOfWeek: form.daysOfWeek,
+    timeMin: form.time ? Number(form.time.slice(0, 2)) * 60 + Number(form.time.slice(3, 5)) : null,
+  };
+}
+
 /** Create or edit a habit (API §7.6, FR-HAB-02). No days and no work modes = every day. */
 export function HabitFormDialog({
   open,
@@ -57,7 +70,7 @@ export function HabitFormDialog({
 }) {
   const refresh = useRefreshHabits();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(habit));
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => formFrom(habit));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -73,19 +86,9 @@ export function HabitFormDialog({
   async function submit() {
     setSaving(true);
     setFields({});
-    const body = {
-      title: form.title,
-      description: form.description,
-      pillarId: form.pillarId || null,
-      ritualType: form.ritualType || null,
-      workModes: form.workModes,
-      daysOfWeek: form.daysOfWeek,
-      timeMin: form.time
-        ? Number(form.time.slice(0, 2)) * 60 + Number(form.time.slice(3, 5))
-        : null,
-    };
+    const body = bodyFrom(form);
     try {
-      if (habit) await apiFetch(`/api/habits/${habit.id}`, { method: "PATCH", body });
+      if (habit) await patchChanged(`/api/habits/${habit.id}`, body, bodyFrom(seed));
       else await apiFetch("/api/habits", { method: "POST", body, idempotencyKey: key });
       await refresh();
       notify(habit ? "Saved" : `Added '${form.title.trim()}'`);
@@ -106,7 +109,7 @@ export function HabitFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={habit ? "Edit habit" : "New habit"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(habit))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

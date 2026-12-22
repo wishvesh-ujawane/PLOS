@@ -18,20 +18,20 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { PILLAR_KEYS, PILLARS, type PillarKey } from "@/lib/pillars";
+import { GROUPED_PILLAR_KEYS } from "@/lib/pillar-groups";
+import { PILLARS, type PillarKey } from "@/lib/pillars";
 
 /**
- * Navigation (DESIGN §7.1, PRD §10). Groups and order are fixed. Items whose
- * page doesn't exist yet are `hidden` until their phase builds it, so the shell
- * never links to a 404. Interim items keep v1 pages reachable until replaced.
+ * Navigation (DESIGN §7.1, PRD §10). Groups and order are fixed; the 8 pillars
+ * follow their 6 display groups. Interim items keep v1 pages reachable until replaced.
  */
 export interface NavItem {
   href: string;
   label: string;
+  /** Accessible name when `label` alone is shared with another destination ("Health pillar"). */
+  fullLabel?: string;
   icon: LucideIcon;
   pillar?: PillarKey;
-  /** Page not built yet (phase noted). */
-  hidden?: boolean;
   /** v1 page outside the DESIGN IA, kept reachable until its replacement ships. */
   interim?: boolean;
   /** Extra path prefixes that mark this item active. */
@@ -39,6 +39,10 @@ export interface NavItem {
   /** Shows a count badge (DESIGN §7.1: Approvals). */
   badge?: "approvals";
 }
+
+/** The words after `label` in the full name (" pillar"), for screen readers only. */
+export const hiddenSuffix = (item: NavItem) =>
+  (item.fullLabel ?? item.label).slice(item.label.length);
 
 export interface NavGroup {
   label: string | null;
@@ -54,17 +58,19 @@ export const BOARD: NavItem = {
 
 export const SETTINGS: NavItem = { href: "/settings", label: "Settings", icon: Settings };
 
+export const PILLARS_GROUP = "Pillars";
+
+const pillarName = (name: string) => ({ label: name, fullLabel: `${name} pillar` });
+
 export const NAV_GROUPS: NavGroup[] = [
   { label: null, items: [BOARD] },
   {
-    label: "Pillars",
-    // Pillar pages arrive in Phase 8.
-    items: PILLAR_KEYS.map((key) => ({
+    label: PILLARS_GROUP,
+    items: GROUPED_PILLAR_KEYS.map((key) => ({
       href: `/pillars/${PILLARS[key].slug}`,
-      label: PILLARS[key].name,
+      ...pillarName(PILLARS[key].name),
       icon: PILLARS[key].icon,
       pillar: key,
-      hidden: true,
     })),
   },
   {
@@ -104,16 +110,20 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-/** Groups with hidden items (and then empty groups) removed. */
-export function visibleGroups(groups: NavGroup[] = NAV_GROUPS): NavGroup[] {
-  return groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) }))
-    .filter((g) => g.items.length > 0);
+/** The groups with the owner's own pillar names (FR-PIL-01). */
+export function withPillarNames(names: Partial<Record<PillarKey, string>>): NavGroup[] {
+  return NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.map((i) => {
+      const name = i.pillar && names[i.pillar];
+      return name ? { ...i, ...pillarName(name) } : i;
+    }),
+  }));
 }
 
-/** Every visible destination, including Settings (for the palette and titles). */
-export function allDestinations(): NavItem[] {
-  return [...visibleGroups().flatMap((g) => g.items), SETTINGS];
+/** Every destination, including Settings (for the palette and titles). */
+export function allDestinations(groups: NavGroup[] = NAV_GROUPS): NavItem[] {
+  return [...groups.flatMap((g) => g.items), SETTINGS];
 }
 
 export function isActive(item: NavItem, pathname: string): boolean {
@@ -123,13 +133,12 @@ export function isActive(item: NavItem, pathname: string): boolean {
 }
 
 /** Title for the top bar: the matching destination, else the first path segment. */
-export function titleFor(pathname: string): string {
-  const item = allDestinations().find((i) => isActive(i, pathname));
+export function titleFor(pathname: string, groups: NavGroup[] = NAV_GROUPS): string {
+  const item = allDestinations(groups).find((i) => isActive(i, pathname));
   if (item) return item.label;
   if (pathname.startsWith("/_design")) return "Design system";
-  // About me lives under Settings; pillar pages open from the Board.
+  // About me lives under Settings.
   if (pathname.startsWith("/profile")) return "Settings";
-  if (pathname.startsWith("/pillars")) return "Board";
   if (pathname.startsWith("/backlog")) return "Backlog";
   return "PLOS";
 }

@@ -96,7 +96,7 @@ test.describe("Board", () => {
     // Capture to the Inbox.
     await page.getByLabel("Capture to Inbox").fill("Look into solar panels");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByText("Saved to Inbox")).toBeVisible();
+    await expect(page.getByText("Captured to Inbox")).toBeVisible();
   });
 
   test("a pillar card opens the pillar page, where status text saves", async ({

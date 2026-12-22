@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { changedFields } from "@/components/ui/changed-fields";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -42,7 +43,10 @@ const toForm = (v: BlockValues): FormState => ({
   notes: v.notes ?? "",
 });
 
-/** Add or edit a block (day or routine), DESIGN §8.26. "Change time…" uses it too. */
+/**
+ * Add or edit a block (day or routine), DESIGN §8.26. "Change time…" uses it too.
+ * An edit saves `changes`, only what differs from the block the dialog opened with.
+ */
 export function BlockDialog({
   open,
   onOpenChange,
@@ -58,9 +62,9 @@ export function BlockDialog({
   initial: BlockValues;
   submitLabel: string;
   withNotes?: boolean;
-  onSubmit: (values: BlockValues) => Promise<void>;
+  onSubmit: (values: BlockValues, changes: Partial<BlockValues>) => Promise<void>;
 }) {
-  const [form, patch] = useFormOnOpen(open, () => toForm(initial));
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => toForm(initial));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [wasOpen, setWasOpen] = React.useState(open);
@@ -78,15 +82,22 @@ export function BlockDialog({
     setSaving(true);
     setFields({});
     try {
-      await onSubmit({
-        title: form.title,
-        kind: form.kind,
-        startMin,
-        endMin,
-        locked: form.locked,
-        movable: form.locked ? false : form.movable,
-        ...(withNotes ? { notes: form.notes } : {}),
+      const values = (f: FormState) => ({
+        title: f.title,
+        kind: f.kind,
+        locked: f.locked,
+        movable: f.locked ? false : f.movable,
+        ...(withNotes ? { notes: f.notes } : {}),
       });
+      const next = { ...values(form), startMin, endMin };
+      await onSubmit(
+        next,
+        changedFields(next, {
+          ...values(seed),
+          startMin: fromTimeInput(seed.start),
+          endMin: fromTimeInput(seed.end, true),
+        }),
+      );
       onOpenChange(false);
     } catch (err) {
       setFields(
@@ -104,7 +115,7 @@ export function BlockDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={title}
-      dirty={JSON.stringify(form) !== JSON.stringify(toForm(initial))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

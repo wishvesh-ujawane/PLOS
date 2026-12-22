@@ -9,7 +9,7 @@ import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
-import { APPROVALS_KEY, decisionUrl, type Approval } from "./use-approvals";
+import { APPROVALS_KEY, decisionUrl, useRefreshApprovals, type Approval } from "./use-approvals";
 
 const SLOT_LABELS: Record<string, string> = { WEEKNIGHT: "weeknight", WEEKEND: "weekend" };
 
@@ -41,6 +41,7 @@ export function CoachSteps({
   onChanged: () => Promise<unknown>;
 }) {
   const client = useQueryClient();
+  const refreshApprovals = useRefreshApprovals();
   const [busy, setBusy] = React.useState<string | null>(null);
   const [suggesting, setSuggesting] = React.useState(false);
   const [paused, setPaused] = React.useState(false);
@@ -72,11 +73,7 @@ export function CoachSteps({
         ...(decision === "approve" ? { body: {} } : {}),
       });
       notify(decision === "approve" ? `Added task: ${step.title}` : "Step dropped");
-      await Promise.all([
-        onChanged(),
-        client.invalidateQueries({ queryKey: APPROVALS_KEY }),
-        client.invalidateQueries({ queryKey: ["tasks"] }),
-      ]);
+      await Promise.all([onChanged(), refreshApprovals()]);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
       void onChanged();

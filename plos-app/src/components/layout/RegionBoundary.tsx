@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { ApiError, LOADING_DELAY_MS, LOADING_MIN_MS } from "@/lib/query";
@@ -63,7 +65,8 @@ export function useDelayedLoading(loading: boolean): boolean {
 
 /**
  * One query-backed region: skeleton → error with retry → empty → content.
- * `isEmpty` decides between the empty state and the content.
+ * `isEmpty` decides between the empty state and the content. Once something has
+ * loaded, a failed refresh keeps it on screen with a notice (PRD §14.2).
  */
 export function QueryRegion<T>({
   query,
@@ -92,7 +95,7 @@ export function QueryRegion<T>({
   if (query.isPending || (showSkeleton && query.data === undefined)) {
     return showSkeleton ? (skeleton ?? <SkeletonRegion label={loadingLabel} />) : null;
   }
-  if (query.isError || query.data === undefined) {
+  if (query.data === undefined) {
     const error = query.error;
     return (
       <ErrorState
@@ -102,6 +105,31 @@ export function QueryRegion<T>({
       />
     );
   }
-  if (isEmpty?.(query.data) && empty) return <>{empty}</>;
-  return <RegionBoundary>{children(query.data)}</RegionBoundary>;
+  return (
+    <>
+      {query.isError ? <StaleNotice query={query} /> : null}
+      {isEmpty?.(query.data) && empty ? (
+        empty
+      ) : (
+        <RegionBoundary>{children(query.data)}</RegionBoundary>
+      )}
+    </>
+  );
+}
+
+/** A refresh failed while earlier data is still on screen. The session banner covers a 401. */
+export function StaleNotice({ query }: { query: { error: unknown; refetch: () => unknown } }) {
+  if (query.error instanceof ApiError && query.error.status === 401) return null;
+  return (
+    <Notice
+      className="mb-3"
+      action={
+        <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
+          Try again
+        </Button>
+      }
+    >
+      Couldn&apos;t refresh this. Showing what loaded last.
+    </Notice>
+  );
 }

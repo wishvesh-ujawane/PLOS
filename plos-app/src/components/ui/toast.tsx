@@ -33,7 +33,12 @@ export function notify(message: string) {
   toast(message);
 }
 
-/** A reversible action that already happened: "Task done" + Undo (10 s). */
+/** A reversible action that already happened: "Task done" + Undo (10 s). Returns the toast's id. */
 export function notifyUndo(message: string, onUndo: () => void) {
-  toast(message, { duration: 10_000, action: { label: "Undo", onClick: onUndo } });
+  return toast(message, { duration: 10_000, action: { label: "Undo", onClick: onUndo } });
+}
+
+/** Removes a toast whose Undo can no longer work. */
+export function dismissToast(id: string | number) {
+  toast.dismiss(id);
 }

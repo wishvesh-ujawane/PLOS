@@ -76,7 +76,7 @@ test.describe("Board journeys and states @mobile", () => {
     } else {
       await page.getByLabel("Capture to Inbox").fill("Compare term plans");
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText("Saved to Inbox")).toBeVisible();
+      await expect(page.getByText("Captured to Inbox")).toBeVisible();
     }
 
     await page.goto("/inbox");
@@ -97,7 +97,7 @@ test.describe("Board journeys and states @mobile", () => {
       await expect(sheet.getByText("Type what you want to capture.")).toBeVisible();
     } else {
       await page.getByRole("button", { name: "Save", exact: true }).click();
-      await expect(page.getByText("Saved to Inbox")).toHaveCount(0);
+      await expect(page.getByText("Type what you want to capture.")).toBeVisible();
     }
     const inbox = await page.request.get("/api/inbox");
     const body = (await inbox.json()) as { data: unknown[] };
@@ -135,6 +135,60 @@ test.describe("Board journeys and states @mobile", () => {
     await page.unroute(BOARD_API);
     await page.getByRole("button", { name: /Try again|Retry/ }).click();
     await expect(doNow.getByText("Pay school fees")).toHaveCount(0);
+  });
+
+  // DESIGN §14.1: a phone shows what to do first; Today's progress follows Today.
+  test("the order fits the screen: actions first on a phone, progress first above", async ({
+    authedPage: page,
+    authedRequest,
+    isMobile,
+  }) => {
+    for (const title of ["Task A", "Task B", "Task C", "Task D"]) {
+      await authedRequest.post("/api/tasks", { data: { title, dueDate: todayIst() } });
+    }
+    await page.goto("/board");
+    const names = ["One Thing today", "Do now", "Today", "Today's progress"];
+    const top = async (name: string) =>
+      (await page.getByRole("region", { name, exact: true }).boundingBox())!.y;
+    await expect(page.getByRole("region", { name: "Today", exact: true })).toBeVisible();
+    await expect(async () => {
+      const tops = await Promise.all(names.map(top));
+      const order = names
+        .map((name, i) => ({ name, y: tops[i]! }))
+        .sort((a, b) => a.y - b.y)
+        .map((r) => r.name);
+      expect(order).toEqual(
+        isMobile ? names : ["One Thing today", "Today's progress", "Do now", "Today"],
+      );
+    }).toPass();
+    // Reading order matches what is on screen.
+    await expect
+      .poll(async () => {
+        const headings = await page.getByRole("heading", { level: 2 }).allTextContents();
+        return headings.indexOf("Do now") < headings.indexOf("Today's progress");
+      })
+      .toBe(isMobile);
+  });
+
+  // D-07: a change made on another device shows up when you come back to the window.
+  test("an open Board catches up after a task is finished elsewhere", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/tasks", {
+      data: { title: "Post the parcel", priority: "P1", dueDate: todayIst() },
+    });
+    const { data } = (await res.json()) as { data: { id: string } };
+    await page.clock.install();
+    await page.goto("/board");
+    const doNow = page.getByRole("list", { name: "Do now" });
+    await expect(doNow.getByText("Post the parcel")).toBeVisible();
+
+    await authedRequest.post(`/api/tasks/${data.id}/complete`);
+    // Data counts as fresh for 30 s; after that, coming back refetches it.
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByText("Post the parcel")).toHaveCount(0);
   });
 
   // PRD §14.2: Board Do now empty state.

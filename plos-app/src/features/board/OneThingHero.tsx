@@ -4,12 +4,14 @@ import * as React from "react";
 import { Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ClashNotice } from "@/components/ui/clash-notice";
 import { celebrate } from "@/components/ui/confetti";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { RoundCheck } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
 import { Radar } from "@/components/ui/radar";
+import { sameValue } from "@/components/ui/use-synced-form";
 import { formatTime } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
 import { cn } from "@/lib/utils";
@@ -28,16 +30,36 @@ export interface OneThingBoard {
 const message = (err: unknown) =>
   err instanceof ApiError ? err.message : "Couldn't save. Check your connection and try again.";
 
-/** One Thing today (FR-BRD-03, DESIGN §8.7): the green hero card on the Board. */
+/**
+ * One Thing today (FR-BRD-03, DESIGN §8.7): the green hero card on the Board. If it
+ * was changed on another device, the latest version loads, what was typed stays, and
+ * the owner chooses between the two before anything is saved.
+ */
 export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChange: () => void }) {
   const entry = board.dailyEntry;
   const [editing, setEditing] = React.useState(false);
   const [text, setText] = React.useState("");
+  /** The saved One Thing this edit started from; a different one now is a clash. */
+  const [startedFrom, setStartedFrom] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const value = entry?.oneThing ?? null;
+  const canCancel = value !== null || board.oneThingSuggestion !== null;
+  const clash =
+    editing && !saving && !sameValue(value ?? "", startedFrom) && !sameValue(value ?? "", text);
 
-  async function save(body: Record<string, unknown>) {
+  function startEditing(next: string) {
+    if (!editing) setStartedFrom(value ?? "");
+    setEditing(true);
+    setText(next);
+  }
+  function stopEditing() {
+    setEditing(false);
+    setText("");
+    setError(null);
+  }
+
+  async function save(body: { oneThing?: string | null; oneThingDone?: boolean }) {
     setError(null);
     setSaving(true);
     try {
@@ -47,9 +69,17 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
       });
       if (body.oneThingDone === true) celebrate();
       setEditing(false);
+      setText("");
       onChange();
     } catch (err) {
-      setError(message(err));
+      if (err instanceof ApiError && err.status === 409) {
+        setError(
+          body.oneThing === undefined
+            ? "Your One Thing changed somewhere else. Here's the latest."
+            : "Your day changed somewhere else. Your text is kept: press Set again to save it.",
+        );
+        onChange();
+      } else setError(message(err));
     } finally {
       setSaving(false);
     }
@@ -75,23 +105,43 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
           <Target aria-hidden="true" className="size-4" />
           One Thing today
         </h2>
-        {error ? <Notice tone="danger">{error}</Notice> : null}
+        {error && !clash ? <Notice tone="danger">{error}</Notice> : null}
+        {clash ? (
+          <ClashNotice
+            label="One Thing"
+            other={value}
+            onKeepMine={() => {
+              setStartedFrom(value ?? "");
+              setError(null);
+            }}
+            onUseOther={stopEditing}
+          />
+        ) : null}
         {editing || (!value && !board.oneThingSuggestion) ? (
           <form
-            className="flex items-end gap-2"
+            className="flex flex-wrap items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              void save({ oneThing: text });
+              if (clash) return;
+              // A different One Thing starts not done.
+              const changed = text.trim() !== (value ?? "");
+              void save({
+                oneThing: text,
+                ...(entry?.oneThingDone && changed ? { oneThingDone: false } : {}),
+              });
             }}
           >
-            <div className="flex-1">
+            <div className="min-w-40 flex-1">
               <Field label="Your One Thing">
                 {(p) => (
                   <Input
                     {...p}
+                    // "Change" was pressed: the field replaces the button, so it takes the focus.
+                    autoFocus={editing}
                     value={text}
                     maxLength={500}
-                    onChange={(e) => setText(e.target.value)}
+                    // Typing keeps the field open even if a refresh brings a suggestion.
+                    onChange={(e) => startEditing(e.target.value)}
                   />
                 )}
               </Field>
@@ -99,6 +149,11 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
             <Button type="submit" loading={saving}>
               Set
             </Button>
+            {editing && canCancel ? (
+              <Button variant="ghost" onClick={stopEditing}>
+                Cancel
+              </Button>
+            ) : null}
           </form>
         ) : value ? (
           <>
@@ -112,7 +167,8 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
               <p
                 className={cn(
                   "min-w-0 flex-1 pt-1 text-title font-semibold tablet:text-page",
-                  entry?.oneThingDone && "text-ink-muted line-through",
+                  // Full ink: muted text is below 4.5:1 on the hero's glow in the dark theme.
+                  entry?.oneThingDone && "line-through",
                 )}
               >
                 {value}
@@ -128,10 +184,7 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
                 variant="ghost"
                 size="sm"
                 className="text-accent"
-                onClick={() => {
-                  setText(value);
-                  setEditing(true);
-                }}
+                onClick={() => startEditing(value)}
               >
                 Change
               </Button>
@@ -153,10 +206,7 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
                 variant="ghost"
                 size="sm"
                 className="text-accent"
-                onClick={() => {
-                  setText("");
-                  setEditing(true);
-                }}
+                onClick={() => startEditing("")}
               >
                 Change
               </Button>

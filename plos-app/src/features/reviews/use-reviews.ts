@@ -4,7 +4,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-quer
 import type { Approval } from "@/features/approvals/use-approvals";
 import { formatDay, todayIst } from "@/lib/dates";
 import type { PillarKey } from "@/lib/pillars";
-import { apiFetch, apiFetchList } from "@/lib/query";
+import { apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 
 /** Mirrors the DTOs in src/server/reviews (API §7.9). */
 export interface WeekMetric {
@@ -113,7 +113,7 @@ export function useReview(id: string) {
 
 export function useRefreshReviews() {
   const client = useQueryClient();
-  return () => client.invalidateQueries({ queryKey: REVIEWS_KEY });
+  return () => refreshAfter(client, "reviews");
 }
 
 /** "1 Dec – 7 Dec" (the year only when it isn't this year). */

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { useToday } from "@/components/layout/use-today";
 import { AiBadge, FilterChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,7 +13,7 @@ import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { TabLinks } from "@/components/ui/tabs";
 import { notify, notifyUndo } from "@/components/ui/toast";
-import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { formatRelativeDay } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
 import { DUE_GROUP_LABELS, dueGroup, type DueGroup, type TaskView } from "@/lib/tasks";
 import { TaskDetailSheet } from "./TaskDetailSheet";
@@ -72,7 +73,7 @@ export function TasksPage({ view }: { view: TaskView }) {
   const [doneIds, setDoneIds] = React.useState<Set<string>>(new Set());
   const [why, setWhy] = React.useState<{ title: string; reason: string | null } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const today = todayIst();
+  const today = useToday();
   const pillarById = new Map((pillars.data ?? []).map((p) => [p.id, p]));
 
   const markDone = (id: string, on: boolean) =>

@@ -5,69 +5,102 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
+
+/** The server's limit (`inboxCreateSchema`). */
+const MAX_LENGTH = 500;
 
 /**
- * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01). Saves to the Inbox for sorting later.
- * One idempotency key per capture, so a retry never creates a duplicate.
+ * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01, FR-BRD-09): the capture sheet
+ * and popover, and `inline` for the Board's one-line box. Saves to the Inbox for
+ * sorting later. One idempotency key per capture, so a retry never creates a duplicate.
  */
-export function CaptureForm({ onDone }: { onDone: () => void }) {
+export function CaptureForm({
+  onDone,
+  onDirtyChange,
+  inline = false,
+}: {
+  onDone?: () => void;
+  /** Whether something typed isn't saved yet, for the sheet's discard question. */
+  onDirtyChange?: (dirty: boolean) => void;
+  inline?: boolean;
+}) {
   const client = useQueryClient();
-  const [title, setTitle] = React.useState("");
+  const [text, setText] = React.useState("");
   const [error, setError] = React.useState<string | undefined>();
-  const [notice, setNotice] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const key = React.useRef(newIdempotencyKey());
 
+  function change(next: string) {
+    setText(next);
+    setError(undefined);
+    onDirtyChange?.(next.trim() !== "");
+  }
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const text = title.trim();
-    if (!text) {
+    const content = text.trim();
+    if (!content) {
       setError("Type what you want to capture.");
       return;
     }
     setError(undefined);
-    setNotice(null);
     setBusy(true);
     try {
       await apiFetch("/api/inbox", {
         method: "POST",
-        body: { content: text },
+        body: { content },
         idempotencyKey: key.current,
       });
       key.current = newIdempotencyKey();
-      setTitle("");
-      await client.invalidateQueries({ queryKey: ["inbox"] });
+      // Keep anything typed while this capture was saving.
+      setText((cur) => (cur === text ? "" : cur));
+      onDirtyChange?.(false);
       notify("Captured to Inbox");
-      onDone();
+      onDone?.();
+      void refreshAfter(client, "inbox");
     } catch (err) {
-      if (err instanceof ApiError && err.fields?.title) setError(err.fields.title);
-      else setNotice(err instanceof ApiError ? err.message : "Couldn't capture. Try again.");
+      setError(
+        err instanceof ApiError
+          ? (err.fields?.content ?? err.message)
+          : "Couldn't capture. Check your connection and try again.",
+      );
     } finally {
       setBusy(false);
     }
   }
 
+  const field = (
+    <Field label={inline ? "Capture to Inbox" : "What's on your mind?"} error={error}>
+      {(p) => (
+        <Input
+          {...p}
+          value={text}
+          maxLength={MAX_LENGTH}
+          autoComplete="off"
+          placeholder={
+            inline ? "Add a thought, task or idea…" : "e.g. Call the bank about the loan"
+          }
+          onChange={(e) => change(e.target.value)}
+        />
+      )}
+    </Field>
+  );
+  if (inline) {
+    return (
+      <form onSubmit={submit} noValidate className="flex items-start gap-3">
+        <div className="flex-1">{field}</div>
+        {/* Level with the input: the label's line above it. */}
+        <Button type="submit" loading={busy} className="mt-6">
+          Save
+        </Button>
+      </form>
+    );
+  }
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
-      {notice ? <Notice tone="danger">{notice}</Notice> : null}
-      <Field label="What's on your mind?" error={error}>
-        {(p) => (
-          <Input
-            {...p}
-            value={title}
-            maxLength={200}
-            autoComplete="off"
-            placeholder="e.g. Call the bank about the loan"
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (error) setError(undefined);
-            }}
-          />
-        )}
-      </Field>
+      {field}
       <div className="flex justify-end">
         <Button type="submit" loading={busy}>
           Capture

@@ -1,5 +1,5 @@
 import { formatMinutes } from "@/lib/dates";
-import { nowAndNext as nowAndNextOf } from "@/lib/planning";
+import { DAY_MINUTES, SLOT_STEP, nowAndNext as nowAndNextOf } from "@/lib/planning";
 
 /** Layout and time helpers for the day timeline (DESIGN §8.26). Pure. */
 export const TIMELINE_START = 6 * 60;
@@ -65,6 +65,25 @@ export function durationLabel(minutes: number): string {
   const m = minutes % 60;
   if (h === 0) return `${m} min`;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
+}
+
+/** Touch: hold a block this long before it can be dragged, so a swipe still scrolls (DESIGN §8.26). */
+export const LONG_PRESS_MS = 350;
+const PRESS_TOLERANCE_PX = 8;
+
+/** Whether a finger moved too far while holding: it's a scroll, not a long press. */
+export function pressMoved(from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) > PRESS_TOLERANCE_PX;
+}
+
+/** Minutes a drag moves a block: whole steps, never past either end of the day. */
+export function dragMinutes(
+  movedPx: number,
+  pxPerMin: number,
+  block: { startMin: number; endMin: number },
+): number {
+  const minutes = Math.round(movedPx / pxPerMin / SLOT_STEP) * SLOT_STEP;
+  return Math.max(-block.startMin, Math.min(DAY_MINUTES - block.endMin, minutes));
 }
 
 export { nowAndNext } from "@/lib/planning";

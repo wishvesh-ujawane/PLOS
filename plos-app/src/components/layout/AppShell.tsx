@@ -11,6 +11,7 @@ import { Sidebar } from "./Sidebar";
 import { createShortcutHandler } from "./shortcuts";
 import { MobileAppBar, TopBar } from "./TopBar";
 import { TopLoader } from "./TopLoader";
+import { useDayRollover } from "./use-today";
 
 // The palette (and cmdk) loads on first open, not with every page.
 const CommandPalette = dynamic(() => import("./CommandPalette").then((m) => m.CommandPalette), {
@@ -29,6 +30,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const desktopUp = useMediaQuery(DESKTOP_UP);
   const mainRef = React.useRef<HTMLElement>(null);
   const firstRender = React.useRef(true);
+  useDayRollover();
 
   // Global shortcuts; the handler reads current state through the store setters' closure.
   const paletteOpen = useAppStore((s) => s.paletteOpen);
@@ -66,6 +68,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
     const main = mainRef.current;
     if (!main) return;
+    // A link to one item (`#id`) that already has the focus keeps it.
+    const focused = document.activeElement;
+    if (focused?.id && window.location.hash === `#${focused.id}`) return;
     const focusHeading = () => {
       const heading = main.querySelector<HTMLElement>("h1");
       if (!heading) return false;

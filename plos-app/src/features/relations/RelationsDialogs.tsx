@@ -2,11 +2,13 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Switch } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { todayIst } from "@/lib/dates";
 import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
 import { LEAD_DAY_OPTIONS, useRefreshRelations, type KeyDate, type Person } from "./use-relations";
@@ -74,6 +76,14 @@ function personForm(p?: Person | null): PersonForm {
   };
 }
 
+const personBody = (form: PersonForm) => ({
+  name: form.name,
+  relationship: form.relationship,
+  city: form.city,
+  notes: form.notes,
+  contactEveryDays: form.contactEveryDays.trim() ? Number(form.contactEveryDays) : null,
+});
+
 export function PersonFormDialog({
   open,
   onOpenChange,
@@ -83,28 +93,16 @@ export function PersonFormDialog({
   onOpenChange: (open: boolean) => void;
   person?: Person | null;
 }) {
-  const [form, setForm] = React.useState(() => personForm(person));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => personForm(person));
   const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
-  useOnOpen(open, () => {
-    setForm(personForm(person));
-    reset();
-  });
-  const set = (patch: Partial<PersonForm>) => setForm((f) => ({ ...f, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(personForm(person));
+  useOnOpen(open, reset);
 
   function submit() {
-    const every = form.contactEveryDays.trim();
-    const body = {
-      name: form.name,
-      relationship: form.relationship,
-      city: form.city,
-      notes: form.notes,
-      contactEveryDays: every ? Number(every) : null,
-    };
+    const body = personBody(form);
     void save(
       (idempotencyKey) =>
         person
-          ? apiFetch(`/api/people/${person.id}`, { method: "PATCH", body })
+          ? patchChanged(`/api/people/${person.id}`, body, personBody(seed))
           : apiFetch("/api/people", { method: "POST", body, idempotencyKey }),
       person ? "Saved" : `Added ${form.name.trim()}`,
     );
@@ -225,6 +223,14 @@ function keyDateForm(k?: KeyDate | null, personId?: string | null): KeyDateForm 
   };
 }
 
+const keyDateBody = (form: KeyDateForm) => ({
+  title: form.title,
+  date: form.date,
+  repeatsYearly: form.repeatsYearly,
+  personId: form.personId || null,
+  leadDays: [...form.leadDays].sort((a, b) => b - a),
+});
+
 export function KeyDateFormDialog({
   open,
   onOpenChange,
@@ -239,27 +245,16 @@ export function KeyDateFormDialog({
   personId?: string | null;
   people: Pick<Person, "id" | "name">[];
 }) {
-  const [form, setForm] = React.useState(() => keyDateForm(keyDate, personId));
+  const [form, set, dirty, seed] = useFormOnOpen(open, () => keyDateForm(keyDate, personId));
   const { fields, saving, save, reset } = useSave(() => onOpenChange(false));
-  useOnOpen(open, () => {
-    setForm(keyDateForm(keyDate, personId));
-    reset();
-  });
-  const set = (patch: Partial<KeyDateForm>) => setForm((f) => ({ ...f, ...patch }));
-  const dirty = JSON.stringify(form) !== JSON.stringify(keyDateForm(keyDate, personId));
+  useOnOpen(open, reset);
 
   function submit() {
-    const body = {
-      title: form.title,
-      date: form.date,
-      repeatsYearly: form.repeatsYearly,
-      personId: form.personId || null,
-      leadDays: [...form.leadDays].sort((a, b) => b - a),
-    };
+    const body = keyDateBody(form);
     void save(
       (idempotencyKey) =>
         keyDate
-          ? apiFetch(`/api/key-dates/${keyDate.id}`, { method: "PATCH", body })
+          ? patchChanged(`/api/key-dates/${keyDate.id}`, body, keyDateBody(seed))
           : apiFetch("/api/key-dates", { method: "POST", body, idempotencyKey }),
       keyDate ? "Saved" : "Key date added",
     );

@@ -10,12 +10,13 @@ import { useAppStore } from "@/store/useAppStore";
 import { CaptureForm } from "./CaptureForm";
 import { CountBadge } from "@/components/ui/badge";
 import { useApprovalCount } from "@/features/approvals/use-approvals";
-import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
+import { BOARD, PILLARS_GROUP, SETTINGS, hiddenSuffix, isActive, type NavItem } from "./nav";
+import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Mobile navigation (DESIGN §7.3): bottom tab bar Board · Today · Capture ·
  * Chat · More (56 px + safe area). Capture is the centre `accent` circle; More
- * opens a sheet with every destination. The bar hides while the on-screen
+ * opens a sheet with every destination, the pillars in two columns. The bar hides while the on-screen
  * keyboard is open.
  */
 function useKeyboardOpen(): boolean {
@@ -62,6 +63,8 @@ export function MobileTabBar() {
   const moreOpen = useAppStore((s) => s.moreOpen);
   const setMoreOpen = useAppStore((s) => s.setMoreOpen);
   const pathname = usePathname();
+  const groups = useNavGroups();
+  const [captureDirty, setCaptureDirty] = React.useState(false);
 
   React.useEffect(() => {
     setMoreOpen(false);
@@ -111,7 +114,7 @@ export function MobileTabBar() {
       </nav>
       <Sheet open={moreOpen} onOpenChange={setMoreOpen} title="More">
         <nav aria-label="All destinations" className="space-y-4">
-          {visibleGroups().map((group, index) => (
+          {groups.map((group, index) => (
             <div key={group.label ?? "home"}>
               {group.label ? (
                 <p
@@ -121,7 +124,14 @@ export function MobileTabBar() {
                   {group.label}
                 </p>
               ) : null}
-              <ul aria-labelledby={group.label ? `more-group-${index}` : undefined}>
+              <ul
+                aria-labelledby={group.label ? `more-group-${index}` : undefined}
+                className={
+                  group.label === PILLARS_GROUP
+                    ? "grid grid-flow-col grid-cols-2 grid-rows-4 gap-x-2"
+                    : undefined
+                }
+              >
                 {group.items.map((item) => (
                   <MoreLink key={item.href} item={item} />
                 ))}
@@ -133,8 +143,8 @@ export function MobileTabBar() {
           </ul>
         </nav>
       </Sheet>
-      <Sheet open={captureOpen} onOpenChange={setCaptureOpen} title="Capture">
-        <CaptureForm onDone={() => setCaptureOpen(false)} />
+      <Sheet open={captureOpen} onOpenChange={setCaptureOpen} title="Capture" dirty={captureDirty}>
+        <CaptureForm onDone={() => setCaptureOpen(false)} onDirtyChange={setCaptureDirty} />
       </Sheet>
     </>
   );
@@ -159,7 +169,10 @@ function MoreLink({ item }: { item: NavItem }) {
         )}
       >
         <Icon aria-hidden="true" className="size-5 shrink-0" />
-        <span className="flex-1">{item.label}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {item.label}
+          <span className="sr-only">{hiddenSuffix(item)}</span>
+        </span>
         {item.badge === "approvals" ? <MoreBadge /> : null}
       </Link>
     </li>

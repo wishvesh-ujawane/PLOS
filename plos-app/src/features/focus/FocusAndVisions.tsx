@@ -4,6 +4,7 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -15,7 +16,7 @@ import { notify } from "@/components/ui/toast";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
 import { FOCUS_DAYS, visionDateStage } from "@/lib/focus";
-import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, queryKeys, refreshAfter } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 interface Focus {
@@ -72,7 +73,7 @@ export function FocusCard() {
     try {
       await apiFetch(`/api/focus/${f.id}`, { method: "PATCH", body: { status } });
       notify(status === "COMPLETED" ? "Focus completed" : "Focus closed");
-      await client.invalidateQueries({ queryKey: FOCUS_KEY });
+      await refreshAfter(client, "focus");
     } catch (err) {
       setError(message(err));
     }
@@ -155,7 +156,7 @@ function StartFocusDialog({
         body: form,
         idempotencyKey: key,
       });
-      await client.invalidateQueries({ queryKey: FOCUS_KEY });
+      await refreshAfter(client, "focus");
       notify("Focus set");
       onOpenChange(false);
     } catch (err) {
@@ -241,7 +242,7 @@ export function VisionBoard() {
     try {
       await action();
       notify(done);
-      await client.invalidateQueries({ queryKey: VISIONS_KEY });
+      await refreshAfter(client, "visions");
     } catch (err) {
       setError(message(err));
     }
@@ -370,7 +371,7 @@ function VisionDialog({
 }) {
   const client = useQueryClient();
   const key = useKeyOnOpen(open);
-  const [form, patch] = useFormOnOpen(open, () => ({
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => ({
     title: vision?.title ?? "",
     icon: vision?.icon ?? "",
     targetDate: vision?.targetDate ?? "",
@@ -400,19 +401,22 @@ function VisionDialog({
     try {
       const imagePath = file ? await upload(file) : undefined;
       const body = {
-        title: form.title,
-        icon: form.icon,
+        ...form,
         targetDate: form.targetDate || null,
         ...(imagePath ? { imagePath } : {}),
       };
-      if (vision) await apiFetch(`/api/visions/${vision.id}`, { method: "PATCH", body });
+      if (vision)
+        await patchChanged(`/api/visions/${vision.id}`, body, {
+          ...seed,
+          targetDate: seed.targetDate || null,
+        });
       else
         await apiFetch("/api/visions", {
           method: "POST",
           body,
           idempotencyKey: key,
         });
-      await client.invalidateQueries({ queryKey: VISIONS_KEY });
+      await refreshAfter(client, "visions");
       notify(vision ? "Saved" : "Vision added");
       setFile(null);
       onOpenChange(false);
@@ -432,7 +436,7 @@ function VisionDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={vision ? "Edit vision" : "Add vision"}
-      dirty={form.title.trim() !== (vision?.title ?? "") || file !== null}
+      dirty={dirty || file !== null}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

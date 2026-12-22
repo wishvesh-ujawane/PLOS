@@ -120,6 +120,7 @@ export function SessionList({
         open={renaming !== null}
         onOpenChange={(open) => !open && setRenaming(null)}
         title="Rename chat"
+        dirty={renaming !== null && title !== renaming.title}
         footer={
           <>
             <Button variant="secondary" onClick={() => setRenaming(null)}>

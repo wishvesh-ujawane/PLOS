@@ -77,6 +77,7 @@ export function GoalCriteriaDialog({
       open={goal !== null}
       onOpenChange={(open) => !open && onClose()}
       title={goal ? `Done when: ${goal.title}` : "Done when"}
+      dirty={text.trim() !== ""}
       footer={<Button onClick={onClose}>Close</Button>}
     >
       {goal ? (

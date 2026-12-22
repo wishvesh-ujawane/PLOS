@@ -10,6 +10,7 @@ import { Radar } from "@/components/ui/radar";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { DEFAULT_PERSONA } from "@/lib/chat";
 import { ApiError } from "@/lib/query";
 import { Conversation } from "./Conversation";
 import { ArchivedChats } from "./ArchivedChats";
@@ -37,7 +38,7 @@ export function ChatPage() {
 
   const newChat = async () => {
     try {
-      const session = await create.mutateAsync({ persona: current?.persona ?? "coach" });
+      const session = await create.mutateAsync({ persona: current?.persona ?? DEFAULT_PERSONA });
       open(session.id);
     } catch (err) {
       notify(err instanceof ApiError ? err.message : "Couldn't start a chat. Try again.");

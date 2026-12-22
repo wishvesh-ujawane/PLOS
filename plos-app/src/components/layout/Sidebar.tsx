@@ -2,37 +2,56 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronDown, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { BrandMark } from "./BrandMark";
 import { cn } from "@/lib/utils";
 import { CountBadge, PillarDot } from "@/components/ui/badge";
 import { useApprovalCount } from "@/features/approvals/use-approvals";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAppStore } from "@/store/useAppStore";
-import { BOARD, SETTINGS, isActive, visibleGroups, type NavItem } from "./nav";
+import {
+  BOARD,
+  PILLARS_GROUP,
+  SETTINGS,
+  hiddenSuffix,
+  isActive,
+  type NavGroup,
+  type NavItem,
+} from "./nav";
+import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Sidebar (DESIGN §7.2): 240 px on desktop, a 64 px icon rail on tablet or
  * when collapsed (remembered). Groups have spaced eyebrow labels; the active
- * item is an `accent-soft` pill with `accent` text. Hidden on mobile.
+ * item is an `accent-soft` pill with `accent` text. The Pillars group folds away
+ * (remembered). The list scrolls when it is taller than the screen. Hidden on mobile.
  */
 function NavBadge({ item }: { item: NavItem }) {
   const count = useApprovalCount();
   return item.badge === "approvals" ? <CountBadge count={count} label="waiting" /> : null;
 }
 
-function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
+function NavLink({
+  item,
+  expanded,
+  compact = false,
+}: {
+  item: NavItem;
+  expanded: boolean;
+  compact?: boolean;
+}) {
   const pathname = usePathname();
   const active = isActive(item, pathname);
   const Icon = item.icon;
+  const name = item.fullLabel ?? item.label;
   return (
-    <Tooltip content={item.label} side="right">
+    <Tooltip content={name} side="right">
       <Link
         href={item.href}
         aria-current={active ? "page" : undefined}
-        aria-label={expanded ? undefined : item.label}
         className={cn(
-          "group/nav relative flex min-h-10 items-center gap-3 rounded-md px-3 text-body transition-colors duration-200",
+          "group/nav relative flex items-center gap-3 rounded-md px-3 text-body transition-colors duration-200",
+          compact && expanded ? "min-h-8" : "min-h-10",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           active
             ? "bg-accent-soft font-semibold text-accent"
@@ -43,11 +62,19 @@ function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
         <Icon
           aria-hidden="true"
           className={cn(
-            "size-5 shrink-0 transition-transform duration-200",
+            "shrink-0 transition-transform duration-200",
+            compact && expanded ? "mx-0.5 size-4" : "size-5",
             !active && "group-hover/nav:scale-110",
           )}
         />
-        {expanded ? <span className="flex-1 truncate">{item.label}</span> : null}
+        {expanded ? (
+          <span className="flex-1 truncate">
+            {item.label}
+            <span className="sr-only">{hiddenSuffix(item)}</span>
+          </span>
+        ) : (
+          <span className="sr-only">{name}</span>
+        )}
         {expanded && item.pillar ? <PillarDot pillar={item.pillar} /> : null}
         {item.badge ? (
           <span className={expanded ? undefined : "absolute right-1 top-0.5"}>
@@ -59,11 +86,69 @@ function NavLink({ item, expanded }: { item: NavItem; expanded: boolean }) {
   );
 }
 
+/** The Pillars group: its heading is a button that folds the list, except the page you are on. */
+function PillarSection({
+  group,
+  labelId,
+  expanded,
+}: {
+  group: NavGroup;
+  labelId: string;
+  expanded: boolean;
+}) {
+  const pathname = usePathname();
+  const collapsed = useAppStore((s) => s.pillarsCollapsed);
+  const setCollapsed = useAppStore((s) => s.setPillarsCollapsed);
+  const items = collapsed ? group.items.filter((i) => isActive(i, pathname)) : group.items;
+  const listId = `${labelId}-list`;
+  const toggle = (
+    <button
+      type="button"
+      id={labelId}
+      onClick={() => setCollapsed(!collapsed)}
+      aria-expanded={!collapsed}
+      aria-controls={listId}
+      aria-label={expanded ? undefined : PILLARS_GROUP}
+      className={cn(
+        "mb-1 flex min-h-8 w-full items-center gap-3 rounded-md px-3 text-eyebrow font-semibold uppercase tracking-[0.14em] text-ink-muted transition-colors duration-200 hover:bg-surface-sunken hover:text-ink",
+        !expanded && "justify-center px-0",
+      )}
+    >
+      {expanded ? <span className="flex-1 text-left">{PILLARS_GROUP}</span> : null}
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          "size-4 shrink-0 transition-transform duration-200",
+          collapsed && "-rotate-90",
+        )}
+      />
+    </button>
+  );
+  return (
+    <div>
+      {expanded ? (
+        toggle
+      ) : (
+        <Tooltip content={PILLARS_GROUP} side="right">
+          {toggle}
+        </Tooltip>
+      )}
+      <ul id={listId} aria-labelledby={labelId} className="space-y-0.5">
+        {items.map((item) => (
+          <li key={item.href}>
+            <NavLink item={item} expanded={expanded} compact />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
   const collapsed = useAppStore((s) => s.sidebarCollapsed);
   const setCollapsed = useAppStore((s) => s.setSidebarCollapsed);
   const expanded = expandedOnDesktop && !collapsed;
-  const groups = visibleGroups();
+  const groups = useNavGroups();
 
   return (
     <aside
@@ -93,6 +178,16 @@ export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
       <nav aria-label="Main navigation" className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
         {groups.map((group, index) => {
           const labelId = `nav-group-${index}`;
+          if (group.label === PILLARS_GROUP) {
+            return (
+              <PillarSection
+                key={group.label}
+                group={group}
+                labelId={labelId}
+                expanded={expanded}
+              />
+            );
+          }
           return (
             <div key={group.label ?? "home"}>
               {group.label ? (

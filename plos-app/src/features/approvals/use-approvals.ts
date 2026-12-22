@@ -1,7 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { apiFetchList, queryKeys } from "@/lib/query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiFetchList, queryKeys, refreshAfter } from "@/lib/query";
 
 export interface Approval {
   id: string;
@@ -27,6 +27,12 @@ export function useApprovals(limit = 50) {
       return { items: data, total: typeof meta.total === "number" ? meta.total : data.length };
     },
   });
+}
+
+/** After a decision: an approved proposal can create a task, goal, habit, plan block or person. */
+export function useRefreshApprovals() {
+  const client = useQueryClient();
+  return () => refreshAfter(client, "approvals");
 }
 
 export function useApprovalCount(): number {

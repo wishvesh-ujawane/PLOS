@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Keyboard, Plus, Search } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
+import { pillarGroupLabel } from "@/lib/pillar-groups";
 import { allDestinations } from "./nav";
 import { SHORTCUT_HELP } from "./shortcuts";
+import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Command palette (DESIGN §7.4): Ctrl/⌘ K or the top-bar search. Sections:
- * Go to · Create · Help ("?" lists shortcuts). Fully keyboard operable.
+ * Go to · Pillars · Create · Help ("?" lists shortcuts). Fully keyboard operable.
  * Entity search results join when the search API exists (Phase 5).
  */
 const itemClass =
@@ -25,6 +27,7 @@ export function CommandPalette() {
   const router = useRouter();
   const [search, setSearch] = React.useState("");
   const showHelp = search.trim() === "?";
+  const destinations = allDestinations(useNavGroups());
 
   const close = () => {
     setOpen(false);
@@ -71,17 +74,41 @@ export function CommandPalette() {
               No matches.
             </Command.Empty>
             <Command.Group heading="Go to" className={groupClass}>
-              {allDestinations().map((item) => {
+              {destinations
+                .filter((item) => !item.pillar)
+                .map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <Command.Item
+                      key={item.href}
+                      value={`Go to ${item.label}`}
+                      onSelect={() => go(item.href)}
+                      className={itemClass}
+                    >
+                      <Icon aria-hidden="true" className="size-4 text-ink-muted" />
+                      {item.label}
+                    </Command.Item>
+                  );
+                })}
+            </Command.Group>
+            <Command.Group heading="Pillars" className={groupClass}>
+              {destinations.map((item) => {
+                if (!item.pillar) return null;
                 const Icon = item.icon;
+                const group = pillarGroupLabel(item.pillar);
                 return (
                   <Command.Item
                     key={item.href}
-                    value={`Go to ${item.label}`}
+                    value={`Go to ${item.fullLabel ?? item.label}`}
+                    keywords={[group]}
                     onSelect={() => go(item.href)}
                     className={itemClass}
                   >
                     <Icon aria-hidden="true" className="size-4 text-ink-muted" />
-                    {item.label}
+                    <span className="flex-1">{item.label}</span>
+                    {group === item.label ? null : (
+                      <span className="text-small text-ink-muted">{group}</span>
+                    )}
                   </Command.Item>
                 );
               })}

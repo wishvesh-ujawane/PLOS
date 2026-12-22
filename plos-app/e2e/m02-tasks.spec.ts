@@ -62,6 +62,73 @@ test.describe("Tasks", () => {
     expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
   });
 
+  test("unsaved edits survive a refresh and closing asks first", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/tasks", {
+      data: { title: "Order the cake", plannedFor: todayIst() },
+    });
+    const { data } = (await res.json()) as { data: { id: string } };
+    await page.clock.install();
+    await page.goto("/tasks");
+    await page.getByRole("list", { name: "Today tasks" }).getByText("Order the cake").click();
+    const sheet = page.getByRole("dialog").filter({ has: page.getByLabel("New subtask") });
+    await sheet.getByRole("textbox", { name: "Title" }).fill("Order the birthday cake");
+
+    // The same task changes on the phone, and this window comes back into focus.
+    await authedRequest.patch(`/api/tasks/${data.id}`, { data: { notes: "Eggless" } });
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(sheet.getByLabel("Notes")).toHaveValue("Eggless");
+    await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue(
+      "Order the birthday cake",
+    );
+
+    // The same field changed there too: nothing is overwritten until the owner chooses.
+    await authedRequest.patch(`/api/tasks/${data.id}`, { data: { title: "Order the pie" } });
+    await page.clock.fastForward(31_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(sheet.getByText("Order the pie").last()).toBeVisible();
+    await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue(
+      "Order the birthday cake",
+    );
+    await sheet.getByRole("button", { name: "Save changes" }).click();
+    await expect(sheet.getByText("Choose which version to keep first.")).toBeVisible();
+    await sheet.getByRole("button", { name: "Keep mine: Title" }).click();
+
+    await page.keyboard.press("Escape");
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await expect(ask.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(sheet.getByRole("textbox", { name: "Title" })).toHaveValue(
+      "Order the birthday cake",
+    );
+    await page.keyboard.press("Escape");
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(sheet).toHaveCount(0);
+  });
+
+  test("a task can be linked to a person under More", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    await authedRequest.post("/api/people", { data: { name: "Asha" } });
+    await page.goto("/tasks");
+    await page.getByRole("button", { name: "New task" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "New task" });
+    await dialog.getByLabel("Title").fill("Call about the trip");
+    await expect(dialog.getByLabel("Person")).toBeHidden();
+    await dialog.getByText("Goal, business, person").click();
+    await dialog.getByLabel("Person").selectOption({ label: "Asha" });
+    await dialog.getByRole("button", { name: "Add task" }).click();
+    await page.getByRole("list", { name: "Today tasks" }).getByText("Call about the trip").click();
+    // A linked task opens with its links showing.
+    await expect(
+      page.getByRole("dialog", { name: "Call about the trip" }).getByLabel("Person"),
+    ).toHaveValue(/.+/);
+  });
+
   test("overdue tasks are flagged and a repeating task creates the next one", async ({
     authedPage: page,
     authedRequest,

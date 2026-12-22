@@ -26,7 +26,7 @@ export function ScheduleDialog({
   suggestion: { startMin: number; minutes: number };
   onSubmit: (startMin: number, endMin: number) => Promise<void>;
 }) {
-  const [form, patch] = useFormOnOpen(open, () => ({
+  const [form, patch, dirty] = useFormOnOpen(open, () => ({
     start: toTimeInput(suggestion.startMin),
     minutes: String(suggestion.minutes),
   }));
@@ -60,6 +60,7 @@ export function ScheduleDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`Schedule '${taskTitle}'`}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>

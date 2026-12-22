@@ -1,8 +1,8 @@
 "use client";
 
+import { useToday } from "@/components/layout/use-today";
 import { Card, CardContent } from "@/components/ui/card";
 import { CoachSteps } from "@/features/approvals/CoachSteps";
-import { todayIst } from "@/lib/dates";
 import { WELLNESS_DISCLAIMER } from "@/lib/health";
 import { CheckInCard } from "./CheckInCard";
 import { CheckupsCard } from "./CheckupsCard";
@@ -16,7 +16,7 @@ import { useHealthCoach, useRefreshHealth } from "./use-health";
  * permanent wellness line under the coach.
  */
 export function HealthPage() {
-  const today = todayIst();
+  const today = useToday();
   const coach = useHealthCoach();
   const refresh = useRefreshHealth();
   return (

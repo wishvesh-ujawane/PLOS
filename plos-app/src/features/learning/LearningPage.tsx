@@ -6,6 +6,7 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { patchChanged } from "@/components/ui/changed-fields";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -19,7 +20,7 @@ import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
 import { LEARNING_STATUSES, LEARNING_TYPES, VOUCHER_CURRENCIES } from "@/lib/learning";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 type LearningType = (typeof LEARNING_TYPES)[number];
@@ -121,7 +122,7 @@ export function LearningPage() {
     try {
       await action();
       notify(message);
-      await client.invalidateQueries({ queryKey: LEARNING_KEY });
+      await refreshAfter(client, "learning");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't save. Try again.");
     }
@@ -352,6 +353,31 @@ function formFrom(i?: LearningItem | null): LearningForm {
   };
 }
 
+const int = (v: string) => (v.trim() === "" ? null : Number(v));
+
+function bodyFrom(form: LearningForm) {
+  const cert = form.type === "CERTIFICATION";
+  const voucher = cert && form.voucherValue.trim() !== "";
+  return {
+    title: form.title,
+    type: form.type,
+    status: form.status,
+    pillarId: form.pillarId || null,
+    provider: form.provider,
+    url: form.url,
+    level: form.level,
+    notes: form.notes,
+    progress: Number(form.progress) || 0,
+    totalUnits: int(form.totalUnits),
+    doneUnits: int(form.doneUnits),
+    startedOn: form.startedOn || null,
+    examDate: cert ? form.examDate || null : null,
+    voucherValue: voucher ? form.voucherValue.trim() : null,
+    voucherCurrency: voucher ? form.voucherCurrency : null,
+    voucherExpiresOn: cert ? form.voucherExpiresOn || null : null,
+  };
+}
+
 function LearningFormDialog({
   open,
   onOpenChange,
@@ -363,7 +389,7 @@ function LearningFormDialog({
 }) {
   const client = useQueryClient();
   const pillars = usePillarOptions();
-  const [form, patch] = useFormOnOpen(open, () => formFrom(item));
+  const [form, patch, dirty, seed] = useFormOnOpen(open, () => formFrom(item));
   const [fields, setFields] = React.useState<Record<string, string>>({});
   const [saving, setSaving] = React.useState(false);
   const [key, setKey] = React.useState(newIdempotencyKey);
@@ -376,7 +402,6 @@ function LearningFormDialog({
     }
   }
   const cert = form.type === "CERTIFICATION";
-  const int = (v: string) => (v.trim() === "" ? null : Number(v));
   const pillarOptions = (pillars.data ?? []).filter(
     (p) => p.key === "LEARNING" || p.key === "CAREER",
   );
@@ -384,29 +409,11 @@ function LearningFormDialog({
   async function submit() {
     setSaving(true);
     setFields({});
-    const voucher = cert && form.voucherValue.trim() !== "";
-    const body = {
-      title: form.title,
-      type: form.type,
-      status: form.status,
-      pillarId: form.pillarId || null,
-      provider: form.provider,
-      url: form.url,
-      level: form.level,
-      notes: form.notes,
-      progress: Number(form.progress) || 0,
-      totalUnits: int(form.totalUnits),
-      doneUnits: int(form.doneUnits),
-      startedOn: form.startedOn || null,
-      examDate: cert ? form.examDate || null : null,
-      voucherValue: voucher ? form.voucherValue.trim() : null,
-      voucherCurrency: voucher ? form.voucherCurrency : null,
-      voucherExpiresOn: cert ? form.voucherExpiresOn || null : null,
-    };
+    const body = bodyFrom(form);
     try {
-      if (item) await apiFetch(`/api/learning/${item.id}`, { method: "PATCH", body });
+      if (item) await patchChanged(`/api/learning/${item.id}`, body, bodyFrom(seed));
       else await apiFetch("/api/learning", { method: "POST", body, idempotencyKey: key });
-      await client.invalidateQueries({ queryKey: LEARNING_KEY });
+      await refreshAfter(client, "learning");
       notify(item ? "Saved" : `Added '${form.title.trim()}'`);
       onOpenChange(false);
     } catch (err) {
@@ -421,7 +428,7 @@ function LearningFormDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={item ? "Edit learning item" : "New learning item"}
-      dirty={JSON.stringify(form) !== JSON.stringify(formFrom(item))}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
