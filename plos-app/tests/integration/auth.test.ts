@@ -559,6 +559,44 @@ describe("Android app sessions (#21–#27)", () => {
     expect((await me(web)).status).toBe(200);
   });
 
+  it("stops counting on the Android app once it's signed out (D-28)", async () => {
+    const { id: userId } = await prisma.user.findFirstOrThrow();
+    const device = (kind: "FCM" | "WEB_PUSH", keys: { p256dh: string; auth: string } | null) =>
+      prisma.pushSubscription.create({
+        data: { userId, kind, endpoint: `made-up-${kind}`, deviceLabel: "Test", ...keys },
+      });
+    await device("FCM", null);
+    await device("WEB_PUSH", { p256dh: "k", auth: "a" });
+    const active = async () =>
+      (await prisma.pushSubscription.findMany({ where: { active: true } })).map((d) => d.kind);
+    const back = () => prisma.pushSubscription.updateMany({ data: { active: true } });
+
+    const web = (await signIn()).token!;
+    await call(signOutRoute as Handler, "/api/auth/sign-out", { token: web });
+    expect((await active()).sort()).toEqual(["FCM", "WEB_PUSH"]);
+
+    await appCall(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", {
+      bearer: await appToken(),
+    });
+    expect(await active()).toEqual(["WEB_PUSH"]);
+
+    await back();
+    await call(passwordRoute as Handler, "/api/me/password", {
+      body: { currentPassword: OWNER.password, newPassword: "another-passphrase" },
+      token: (await signIn()).token!,
+    });
+    expect(await active()).toEqual(["WEB_PUSH"]);
+
+    await back();
+    await call(forgotRoute as Handler, "/api/auth/forgot", { body: { email: OWNER.email } });
+    const link = /https?:\/\/\S+/.exec(capturedEmails().at(-1)?.text ?? "")![0];
+    const reset = await call(resetRoute as Handler, "/api/auth/reset", {
+      body: { token: new URL(link).searchParams.get("token"), password: "a-brand-new-passphrase" },
+    });
+    expect(reset.status).toBe(200);
+    expect(await active()).toEqual(["WEB_PUSH"]);
+  });
+
   it("#26 the app's sign-out ignores a web cookie", async () => {
     const web = (await signIn()).token!;
     const out = await call(appSignOutRoute as Handler, "/api/ext/v1/auth/sign-out", { token: web });

@@ -11,6 +11,7 @@ import type {
   SignInInput,
   SignUpInput,
 } from "@/lib/validations/auth";
+import { deactivateApps } from "@/server/notifications/devices";
 import { sendEmail } from "@/server/notifications/email";
 import { ensureNotificationDefaults } from "@/server/notifications/prefs";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
@@ -161,8 +162,10 @@ export async function signInMobile(
   return { user: toPublicUser(row), session };
 }
 
+/** Ends the session. Signing out the Android app also ends its reminders, so email takes over. */
 export async function signOut(token: string | undefined): Promise<void> {
-  await deleteSessionByToken(token);
+  const session = await deleteSessionByToken(token);
+  if (session?.kind === "MOBILE") await deactivateApps(prisma, session.userId);
 }
 
 /** Runs work after the response is sent (`after()` in a route handler). */
@@ -257,6 +260,7 @@ export async function resetPassword(
       where: { userId: tokenRow.userId, id: { not: tokenRow.id } },
     });
     await tx.session.deleteMany({ where: { userId: tokenRow.userId } });
+    await deactivateApps(tx, tokenRow.userId);
     return tx.user.update({
       where: { id: tokenRow.userId },
       data: { passwordHash },
@@ -292,6 +296,7 @@ export async function changePassword(
     }),
     // A reset link emailed before the change must not undo it.
     prisma.passwordResetToken.deleteMany({ where: { userId } }),
+    deactivateApps(prisma, userId),
   ]);
   await deleteUserSessions(userId, currentSessionId);
 }

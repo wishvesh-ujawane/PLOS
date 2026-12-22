@@ -7,7 +7,7 @@ import {
   medicationDue,
   scheduledDue,
 } from "@/lib/notifications";
-import { logKey } from "./rules";
+import { appIsThere, logKey } from "./rules";
 import { emailFor, pushPayload } from "./templates";
 
 const QUIET = { startMin: 22 * 60 + 30, endMin: 6 * 60 + 30 };
@@ -57,6 +57,17 @@ describe("medicine, checkup and key-date timing", () => {
     expect(logKey("MORNING_BRIEF", "u1", "2026-12-10", "PUSH")).toBe(
       "MORNING_BRIEF:u1:2026-12-10:PUSH",
     );
+  });
+});
+
+describe("appIsThere (D-28)", () => {
+  it("counts on the Android app for a week after it was last seen", () => {
+    const now = new Date("2026-12-10T06:00:00Z");
+    const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    expect(appIsThere(daysAgo(0), now)).toBe(true);
+    expect(appIsThere(daysAgo(7), now)).toBe(true);
+    expect(appIsThere(daysAgo(7.01), now)).toBe(false);
+    expect(appIsThere(null, now)).toBe(false);
   });
 });
 

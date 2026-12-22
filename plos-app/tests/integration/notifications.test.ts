@@ -320,6 +320,7 @@ describe("dispatcher (12.4, fixed clock)", () => {
         timesMin: [22 * 60 + 30],
         daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
         startDate: toDbDate("2026-12-01"),
+        scheduleFrom: new Date("2026-12-01T00:00:00Z"),
       },
     });
     expect(await dispatch(at(21, 5))).toEqual({ due: 0, push: 0, email: 0 }); // checked in
@@ -378,6 +379,61 @@ describe("dispatcher (12.4, fixed clock)", () => {
         errorCode: "ON_DEVICE",
       }),
     ]);
+  });
+
+  it("falls back to email once the Android app hasn't been seen for a week (D-28)", async () => {
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const seen = (lastSeenAt: Date | null) =>
+      prisma.pushSubscription.updateMany({ where: { userId }, data: { lastSeenAt } });
+    await seen(at(7, 0, "2026-12-02"));
+    expect(await dispatch(at(6, 35))).toEqual({ due: 1, push: 0, email: 0 });
+
+    await seen(at(7, 0, "2026-12-01"));
+    expect(await dispatch(at(21, 5))).toEqual({ due: 1, push: 0, email: 1 });
+    expect(
+      (await logs()).find((l) => l.type === "EVENING_CHECKIN" && l.channel === "PUSH"),
+    ).toMatchObject({ status: "SKIPPED", errorCode: "NO_DEVICE" });
+
+    // Opening the app registers it again.
+    await call(devicesPost, { method: "POST", body: appDevice() });
+    const device = await prisma.pushSubscription.findFirstOrThrow({ where: { userId } });
+    expect(Date.now() - device.lastSeenAt!.getTime()).toBeLessThan(60_000);
+  });
+
+  it("sends a reminder set inside quiet hours when they end, once, for its own day (D-29)", async () => {
+    await prisma.notificationPref.createMany({
+      data: defaultPrefs().map((p) => ({
+        userId,
+        ...p,
+        ...(p.type === "EVENING_CHECKIN" ? { timeMin: 23 * 60 } : { enabled: false }),
+      })),
+    });
+    expect(await dispatch(at(23, 5))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(6, 15, "2026-12-10"))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(6, 30, "2026-12-10"))).toMatchObject({ due: 1, email: 1 });
+    expect(await dispatch(at(6, 45, "2026-12-10"))).toMatchObject({ email: 0 });
+    expect((await logs()).map((l) => l.key)).toContain(`EVENING_CHECKIN:${userId}:${DAY}:EMAIL`);
+  });
+
+  it("reminds of a dose just before midnight on the next day's first tick (D-29)", async () => {
+    const med = await prisma.medication.create({
+      data: {
+        userId,
+        name: "Test tablet",
+        dose: "1 tablet",
+        timesMin: [23 * 60 + 50],
+        daysOfWeek: [3],
+        startDate: toDbDate("2026-12-01"),
+        scheduleFrom: at(0, 0, "2026-12-01"),
+      },
+    });
+    expect(await dispatch(at(23, 45))).toMatchObject({ due: 0 });
+    expect(await dispatch(at(0, 0, "2026-12-10"))).toEqual({ due: 1, push: 0, email: 1 });
+    expect(await dispatch(at(0, 15, "2026-12-10"))).toMatchObject({ email: 0 });
+    expect((await logs()).map((l) => l.key)).toContain(
+      `MEDICATION:${med.id}@${23 * 60 + 50}:${DAY}:EMAIL`,
+    );
+    expect(await dispatch(at(1, 0, "2026-12-10"))).toMatchObject({ due: 0 });
   });
 
   it("still pushes a timed reminder to a browser when the Android app is registered too", async () => {

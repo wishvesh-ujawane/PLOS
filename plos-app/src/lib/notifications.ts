@@ -135,9 +135,17 @@ export function contentFor(type: SendableType): NotificationContent {
  * Pure, and shared with the Android app, which schedules its own reminders by
  * the same rules (ARCHITECTURE §19.6). A scheduled type is due from its time
  * for a few hours (a late or missed tick still sends it), never during quiet
- * hours: a time inside quiet hours waits for them to end. Medicine reminders
- * ignore quiet hours and are due for an hour from the dose time.
+ * hours: a time inside quiet hours waits for them to end, which can be the next
+ * morning. Medicine reminders ignore quiet hours and are due for an hour from
+ * the dose time.
+ *
+ * Minutes count from midnight of the day a reminder belongs to (its slot), so
+ * 1440 and up is the next day: just after midnight, yesterday's late reminders
+ * are checked with `minutesIst + DAY_MIN`.
  */
+export const DAY_MIN = 1440;
+/** The server's scheduler runs this often (ARCHITECTURE §5.6). */
+export const TICK_MIN = 15;
 export const SEND_WINDOW_MIN = 180;
 export const MEDICATION_WINDOW_MIN = 60;
 export const CHECKUP_LEAD_DAYS = [14, 3, 0] as const;
@@ -155,14 +163,29 @@ export function inQuietHours(minutes: number, quiet: QuietHours): boolean {
     : minutes >= quiet.startMin || minutes < quiet.endMin;
 }
 
-export function scheduledDue(timeMin: number, minutesIst: number, quiet: QuietHours): boolean {
-  return (
-    minutesIst >= timeMin &&
-    minutesIst < timeMin + SEND_WINDOW_MIN &&
-    !inQuietHours(minutesIst, quiet)
-  );
+/**
+ * When a reminder set for `timeMin` goes out: at its time, or when quiet hours
+ * end if it falls inside them. 1440 and up means the next day (23:00 with quiet
+ * hours until 6:30 → 1830). Not for medicine, which ignores quiet hours.
+ */
+export function effectiveTimeMin(timeMin: number, quiet: QuietHours): number {
+  if (!inQuietHours(timeMin, quiet)) return timeMin;
+  return quiet.endMin > timeMin ? quiet.endMin : quiet.endMin + DAY_MIN;
 }
 
+/** `minutesIst` counts from midnight of the reminder's own day (1440 and up: the next day). */
+export function scheduledDue(timeMin: number, minutesIst: number, quiet: QuietHours): boolean {
+  if (inQuietHours(minutesIst % DAY_MIN, quiet)) return false;
+  const inWindow = (from: number) => minutesIst >= from && minutesIst < from + SEND_WINDOW_MIN;
+  if (inWindow(effectiveTimeMin(timeMin, quiet))) return true;
+  // Quiet hours that start before the next tick (22:20 with 22:30): no tick may
+  // have seen it, so it's due when they end too. The send log keeps it to one.
+  const next = timeMin + TICK_MIN - 1;
+  const day = next >= DAY_MIN ? DAY_MIN : 0;
+  return inQuietHours(next - day, quiet) && inWindow(effectiveTimeMin(next - day, quiet) + day);
+}
+
+/** `minutesIst` counts from midnight of the dose's own day (1440 and up: the next day). */
 export function medicationDue(doseMin: number, minutesIst: number): boolean {
   return minutesIst >= doseMin && minutesIst < doseMin + MEDICATION_WINDOW_MIN;
 }

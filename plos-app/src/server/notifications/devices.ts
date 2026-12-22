@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { SubscriptionInput, TestInput } from "@/lib/validations/notifications";
@@ -17,6 +18,8 @@ export interface DeviceDto {
   active: boolean;
   failureCount: number;
   lastSuccessAt: string | null;
+  /** The Android app only: when it last registered; after a week without, email takes over. */
+  lastSeenAt: string | null;
 }
 
 const NOT_FOUND = "This device isn't registered.";
@@ -32,18 +35,25 @@ export async function listDevices(userId: string): Promise<DeviceDto[]> {
       active: true,
       failureCount: true,
       lastSuccessAt: true,
+      lastSeenAt: true,
     },
   });
-  return rows.map((r) => ({ ...r, lastSuccessAt: r.lastSuccessAt?.toISOString() ?? null }));
+  return rows.map((r) => ({
+    ...r,
+    lastSuccessAt: r.lastSuccessAt?.toISOString() ?? null,
+    lastSeenAt: r.lastSeenAt?.toISOString() ?? null,
+  }));
 }
 
 /**
  * Registers this browser or the Android app. The same endpoint or token again
- * (e.g. after re-allowing notifications) is updated and reactivated.
+ * (e.g. after re-allowing notifications) is updated and reactivated. The app
+ * registers on every start and sync, which also shows it's still installed.
  */
 export async function registerDevice(
   userId: string,
   input: SubscriptionInput,
+  now = new Date(),
 ): Promise<{ id: string }> {
   const target =
     input.kind === "FCM"
@@ -61,6 +71,7 @@ export async function registerDevice(
     deviceLabel: input.deviceLabel,
     active: true,
     failureCount: 0,
+    ...(input.kind === "FCM" ? { lastSeenAt: now } : {}),
   };
   const row = await prisma.pushSubscription.upsert({
     where: { endpoint },
@@ -75,6 +86,20 @@ export async function removeDevice(userId: string, id: string): Promise<null> {
   const { count } = await prisma.pushSubscription.deleteMany({ where: { id, userId } });
   if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
   return null;
+}
+
+/**
+ * Stops counting on the owner's Android apps: they were signed out (sign-out, or
+ * a password change or reset). An app that signs in again registers again.
+ */
+export function deactivateApps(
+  db: Pick<Prisma.TransactionClient, "pushSubscription">,
+  userId: string,
+): Prisma.PrismaPromise<Prisma.BatchPayload> {
+  return db.pushSubscription.updateMany({
+    where: { userId, kind: "FCM", active: true },
+    data: { active: false },
+  });
 }
 
 /** "Send test": now, to one device or all of them, or by email; quiet hours don't apply. */
@@ -103,7 +128,7 @@ export async function sendTest(
   let status: "SENT" | "FAILED" | "SKIPPED";
   let errorCode: string | undefined;
   if (input.channel === "PUSH") {
-    const r = await pushTo(userId, "TEST", input.subscriptionId);
+    const r = await pushTo(userId, "TEST", { subscriptionId: input.subscriptionId, now });
     status = r.sent ? "SENT" : r.errorCode === "NO_DEVICE" ? "SKIPPED" : "FAILED";
     errorCode = r.errorCode;
   } else {

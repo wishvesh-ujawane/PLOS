@@ -151,9 +151,18 @@ export async function resolveSession(
   return { sessionId: row.id, user: row.user, expiresAt, renewed };
 }
 
-export async function deleteSessionByToken(token: string | undefined | null): Promise<void> {
-  if (!token) return;
-  await prisma.session.deleteMany({ where: { tokenHash: sha256Hex(token) } });
+/** Ends one session; returns whose it was and its kind, or `null` when there was none. */
+export async function deleteSessionByToken(
+  token: string | undefined | null,
+): Promise<{ userId: string; kind: SessionKind } | null> {
+  if (!token) return null;
+  const session = await prisma.session.findUnique({
+    where: { tokenHash: sha256Hex(token) },
+    select: { id: true, userId: true, kind: true },
+  });
+  if (!session) return null;
+  await prisma.session.deleteMany({ where: { id: session.id } });
+  return { userId: session.userId, kind: session.kind };
 }
 
 /** Deletes every session of a user, optionally keeping the current one. */

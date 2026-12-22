@@ -19,6 +19,8 @@ export interface Device {
   active: boolean;
   failureCount: number;
   lastSuccessAt: string | null;
+  /** The Android app: when it was last opened or synced. */
+  lastSeenAt?: string | null;
 }
 
 const PREFS_KEY = ["notifications", "prefs"] as const;

@@ -7,6 +7,7 @@ import { contentFor } from "@/lib/notifications";
 import { deliverEmail } from "./email";
 import { sendFcm } from "./fcm";
 import { sendPush, type PushOptions, type PushOutcome } from "./push";
+import { appIsThere } from "./rules";
 import { emailFor, pushPayload } from "./templates";
 
 /**
@@ -118,26 +119,37 @@ async function sendToDevice(
 /**
  * Pushes to the given (or every active) device; `sent` when at least one
  * accepted it. `ON_DEVICE` means nothing was sent and nothing needs to be: an
- * Android app is registered and schedules this type itself.
+ * Android app seen lately schedules this type itself. One not seen for a week
+ * may be gone, and its reminders have run out, so it doesn't count.
  */
 export async function pushTo(
   userId: string,
   type: NotificationType,
-  subscriptionId?: string,
+  options: { subscriptionId?: string | undefined; now?: Date } = {},
 ): Promise<{ sent: boolean; errorCode?: string }> {
+  const { subscriptionId, now = new Date() } = options;
   const subs = await prisma.pushSubscription.findMany({
     where: { userId, active: true, ...(subscriptionId ? { id: subscriptionId } : {}) },
-    select: { id: true, kind: true, endpoint: true, p256dh: true, auth: true },
+    select: {
+      id: true,
+      kind: true,
+      endpoint: true,
+      p256dh: true,
+      auth: true,
+      lastSeenAt: true,
+    },
   });
   if (subs.length === 0) return { sent: false, errorCode: "NO_DEVICE" };
   let sent = false;
   let onDevice = false;
+  let tried = false;
   let errorCode: string | undefined;
   for (const s of subs) {
     if (s.kind === "FCM" && !SENT_TO_APP.has(type)) {
-      onDevice = true;
+      if (appIsThere(s.lastSeenAt, now)) onDevice = true;
       continue;
     }
+    tried = true;
     const r = await sendToDevice(s, type);
     if (r.outcome === "SENT") {
       sent = true;
@@ -156,6 +168,8 @@ export async function pushTo(
   }
   if (sent) return { sent };
   if (onDevice) return { sent, errorCode: ON_DEVICE };
+  // Only Android apps that may be gone: no device to rely on.
+  if (!tried) return { sent, errorCode: "NO_DEVICE" };
   return { sent, ...(errorCode ? { errorCode } : {}) };
 }
 
@@ -182,14 +196,18 @@ export interface Delivery {
  * Push once (no retries: email is the fallback). A type the Android app
  * schedules itself counts as reached, so it gets no email fallback (FR-NOT-05).
  */
-export async function pushLogged(n: Notification, key: string): Promise<Delivery> {
+export async function pushLogged(
+  n: Notification,
+  key: string,
+  now = new Date(),
+): Promise<Delivery> {
   const c = await claim(n, "PUSH", key);
   if ("existing" in c) {
     const { status, errorCode } = c.existing;
     const reached = status === "SENT" || (status === "SKIPPED" && errorCode === ON_DEVICE);
     return { reached, now: false };
   }
-  const r = await pushTo(n.userId, n.type);
+  const r = await pushTo(n.userId, n.type, { now });
   if (r.sent) await finish(key, "SENT");
   else if (r.errorCode === ON_DEVICE) await finish(key, "SKIPPED", ON_DEVICE);
   else await finish(key, r.errorCode === "NO_DEVICE" ? "SKIPPED" : "FAILED", r.errorCode);
