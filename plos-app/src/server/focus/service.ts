@@ -12,6 +12,7 @@ import type {
   VisionCreateInput,
   VisionUpdateInput,
 } from "@/lib/validations/focus";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { inspectImage, removeObjects, signRead, signUpload } from "@/server/storage";
 import { IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/server/storage/sniff";
 
@@ -183,9 +184,9 @@ export async function updateVision(
   if (input.imagePath && input.imagePath !== current.imagePath) {
     await checkImage(userId, input.imagePath);
   }
-  const { archived, targetDate, ...rest } = input;
-  const vision = await prisma.vision.update({
-    where: { id },
+  const { archived, targetDate, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.vision.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       ...(targetDate === undefined ? {} : { targetDate: targetDate ? toDbDate(targetDate) : null }),
@@ -194,6 +195,8 @@ export async function updateVision(
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
   });
+  assertSaved(count, expectedUpdatedAt, "vision");
+  const vision = await prisma.vision.findUniqueOrThrow({ where: { id } });
   if (current.imagePath && input.imagePath !== undefined && input.imagePath !== current.imagePath) {
     await removeObjects([current.imagePath]);
   }

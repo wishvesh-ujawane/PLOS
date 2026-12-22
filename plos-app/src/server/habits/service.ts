@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { STREAK_LOOKBACK_DAYS, appliesOn, streakBefore, type WeekdayModes } from "@/lib/habits";
 import type { HabitCreateInput, HabitUpdateInput } from "@/lib/validations/habit";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { unlinkGoals } from "@/server/goals/unlink";
 
 /**
@@ -296,14 +297,15 @@ export async function updateHabit(
 ): Promise<HabitDto> {
   const current = await ownedHabit(userId, id);
   await checkPillar(userId, input.pillarId);
-  const { archived, ...fields } = input;
+  const { archived, expectedUpdatedAt, ...fields } = input;
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
-  const habit = await prisma.habit.update({
-    where: { id },
+  const { count } = await prisma.habit.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
   });
-  return habitDto(userId, habit);
+  assertSaved(count, expectedUpdatedAt, "habit");
+  return habitDto(userId, await ownedHabit(userId, id));
 }
 
 /**

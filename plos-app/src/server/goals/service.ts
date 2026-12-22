@@ -11,6 +11,7 @@ import {
   type GoalStatus,
 } from "@/lib/goals";
 import type { GoalCreateInput, GoalUpdateInput } from "@/lib/validations/goal";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { kpiValues } from "@/server/businesses/kpis";
 import { metricValues } from "@/server/health/service";
 import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
@@ -354,6 +355,7 @@ export async function updateGoal(
     targetValue,
     currentValue,
     progress,
+    expectedUpdatedAt,
     ...rest
   } = input;
   const nextMeasure = (measure ?? current.measure) as GoalMeasure;
@@ -385,8 +387,8 @@ export async function updateGoal(
             : num(current.currentValue),
     progress: progress ?? progressNow,
   });
-  const goal = await prisma.goal.update({
-    where: { id },
+  const { count } = await prisma.goal.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       ...m,
@@ -398,9 +400,9 @@ export async function updateGoal(
         ? {}
         : { archivedAt: archived ? (current.archivedAt ?? new Date()) : null }),
     },
-    include: withCriteria,
   });
-  return toGoalDto(goal, await measures(userId), todayIst());
+  assertSaved(count, expectedUpdatedAt, "goal");
+  return getGoal(userId, id);
 }
 
 /** Deletes the goal; its tasks stay, without a goal. */

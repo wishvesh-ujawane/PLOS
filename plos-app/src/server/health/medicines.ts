@@ -9,6 +9,7 @@ import type {
   MedicationCreateInput,
   MedicationUpdateInput,
 } from "@/lib/validations/health";
+import { assertSaved, atVersion } from "@/lib/versions";
 
 /**
  * Medicines and doses (PRD FR-HLT-03, API §7.13). The dose is free text as
@@ -27,6 +28,7 @@ export interface MedicationDto {
   endDate: string | null;
   active: boolean;
   notes: string | null;
+  updatedAt: string;
 }
 
 export interface DoseDto {
@@ -51,6 +53,7 @@ function toMedicationDto(m: Medication): MedicationDto {
     endDate: day(m.endDate),
     active: m.active,
     notes: m.notes,
+    updatedAt: m.updatedAt.toISOString(),
   };
 }
 
@@ -114,7 +117,7 @@ export async function updateMedication(
   now = new Date(),
 ): Promise<MedicationDto> {
   const current = await ownedMedication(userId, id);
-  const { startDate, endDate, ...rest } = input;
+  const { startDate, endDate, expectedUpdatedAt, ...rest } = input;
   const start = startDate ?? fromDbDate(current.startDate);
   const end = endDate === undefined ? day(current.endDate) : endDate;
   if (end && end < start) {
@@ -122,8 +125,8 @@ export async function updateMedication(
       fields: { endDate: "End on or after the start date." },
     });
   }
-  const med = await prisma.medication.update({
-    where: { id },
+  const { count } = await prisma.medication.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       ...(startDate ? { startDate: toDbDate(startDate) } : {}),
@@ -132,7 +135,8 @@ export async function updateMedication(
       ...(startsNewSchedule(current, input, now) ? { scheduleFrom: now } : {}),
     },
   });
-  return toMedicationDto(med);
+  assertSaved(count, expectedUpdatedAt, "medicine");
+  return toMedicationDto(await ownedMedication(userId, id));
 }
 
 export async function deleteMedication(userId: string, id: string): Promise<null> {

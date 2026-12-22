@@ -11,6 +11,7 @@ import type {
   TaskUpdateInput,
   TasksQuery,
 } from "@/lib/validations/task";
+import { assertSaved, atVersion } from "@/lib/versions";
 
 /**
  * Tasks and subtasks (PRD FR-TSK-01..03, API §7.5). Every id is looked up with
@@ -361,24 +362,24 @@ export async function updateTask(
 ): Promise<TaskDto> {
   const current = await ownedTask(userId, id);
   await checkLinks(userId, input);
-  const { dueDate, plannedFor, ...rest } = input;
+  const { dueDate, plannedFor, expectedUpdatedAt, ...rest } = input;
   // The form sends every field, so only a real change of rule or due date moves the
   // repeat day: saving a 28 Feb repeat of a "31st" task again keeps the 31st.
   const rule = input.repeatRule ?? current.repeatRule;
   const due = dueDate === undefined ? day(current.dueDate) : dueDate;
   const planned = plannedFor === undefined ? day(current.plannedFor) : plannedFor;
   const rescheduled = rule !== current.repeatRule || due !== day(current.dueDate);
-  const task = await prisma.task.update({
-    where: { id },
+  const { count } = await prisma.task.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: {
       ...rest,
       dueDate: dateField(dueDate),
       plannedFor: dateField(plannedFor),
       ...(rescheduled ? { repeatDay: repeatDayOf(rule, due ?? planned) } : {}),
     },
-    include: LIST_INCLUDE,
   });
-  return toTaskDto(task, todayIst());
+  assertSaved(count, expectedUpdatedAt, "task");
+  return toTaskDto(await ownedTask(userId, id), todayIst());
 }
 
 export async function deleteTask(userId: string, id: string): Promise<null> {

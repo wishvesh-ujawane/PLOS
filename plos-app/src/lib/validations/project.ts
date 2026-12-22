@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PROJECT_STAGES, PROJECT_TYPES } from "@/lib/projects";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Projects (API §7.6, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -30,7 +31,7 @@ const projectFields = {
 export const projectCreateSchema = z.object(projectFields).strict();
 
 export const projectUpdateSchema = z
-  .object({ ...projectFields, title: projectFields.title.optional() })
+  .object({ ...projectFields, title: projectFields.title.optional(), expectedUpdatedAt })
   .strict();
 
 export const projectsQuerySchema = z

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { HEALTH_METRICS, METRIC_LIMITS } from "@/lib/health";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Health check-in, medicines and checkups (API §7.13). Unknown fields are rejected. */
 const isoDate = z.string().refine(isIsoDate, "Enter a real date.");
@@ -99,6 +100,7 @@ export const medicationUpdateSchema = z
     dose: medicationFields.dose.optional(),
     timesMin: medicationFields.timesMin.optional(),
     startDate: isoDate.optional(),
+    expectedUpdatedAt,
   })
   .strict()
   .refine(endAfterStart, END_MESSAGE);
@@ -134,7 +136,7 @@ const checkupFields = {
 
 export const checkupCreateSchema = z.object(checkupFields).strict();
 export const checkupUpdateSchema = z
-  .object({ ...checkupFields, type: checkupFields.type.optional() })
+  .object({ ...checkupFields, type: checkupFields.type.optional(), expectedUpdatedAt })
   .strict();
 export const checkupDoneSchema = z.object({ doneOn: isoDate }).strict();
 

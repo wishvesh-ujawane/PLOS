@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { nextDueFrom } from "@/lib/health";
 import type { CheckupCreateInput, CheckupUpdateInput } from "@/lib/validations/health";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { checkNotFuture } from "./service";
 
 /**
@@ -20,6 +21,7 @@ export interface CheckupDto {
   lastDoneOn: string | null;
   nextDueOn: string | null;
   notes: string | null;
+  updatedAt: string;
 }
 
 const day = (d: Date | null) => (d ? fromDbDate(d) : null);
@@ -33,6 +35,7 @@ function toCheckupDto(c: Checkup): CheckupDto {
     lastDoneOn: day(c.lastDoneOn),
     nextDueOn: day(c.nextDueOn),
     notes: c.notes,
+    updatedAt: c.updatedAt.toISOString(),
   };
 }
 
@@ -76,7 +79,7 @@ export async function updateCheckup(
   input: CheckupUpdateInput,
 ): Promise<CheckupDto> {
   const current = await ownedCheckup(userId, id);
-  const { lastDoneOn, nextDueOn, ...rest } = input;
+  const { lastDoneOn, nextDueOn, expectedUpdatedAt, ...rest } = input;
   const last = lastDoneOn === undefined ? day(current.lastDoneOn) : lastDoneOn;
   const interval =
     input.intervalMonths === undefined ? current.intervalMonths : input.intervalMonths;
@@ -88,11 +91,12 @@ export async function updateCheckup(
       : recompute
         ? (nextDueFrom(last, interval) ?? day(current.nextDueOn))
         : day(current.nextDueOn);
-  const c = await prisma.checkup.update({
-    where: { id },
+  const { count } = await prisma.checkup.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...rest, lastDoneOn: dbDay(last), nextDueOn: dbDay(next) },
   });
-  return toCheckupDto(c);
+  assertSaved(count, expectedUpdatedAt, "checkup");
+  return toCheckupDto(await ownedCheckup(userId, id));
 }
 
 /** Marks it done on `doneOn` and moves the next due date on by the interval. */

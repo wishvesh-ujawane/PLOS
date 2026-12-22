@@ -5,6 +5,7 @@ import { addDays, fromDbDate, toDbDate, todayIst, weekStart } from "@/lib/dates"
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { KpiCreateInput, KpiUpdateInput } from "@/lib/validations/business";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { unlinkGoals } from "@/server/goals/unlink";
 
 /**
@@ -29,6 +30,7 @@ export interface KpiDto {
   target: number | null;
   sortOrder: number;
   archivedAt: string | null;
+  updatedAt: string;
   /** The last 12 weeks with a value, oldest first. */
   entries: KpiEntryDto[];
 }
@@ -42,6 +44,7 @@ function toKpiDto(k: BusinessKpi, entries: KpiEntryDto[]): KpiDto {
     target: k.target ? k.target.toNumber() : null,
     sortOrder: k.sortOrder,
     archivedAt: k.archivedAt?.toISOString() ?? null,
+    updatedAt: k.updatedAt.toISOString(),
     entries,
   };
 }
@@ -142,20 +145,21 @@ export async function updateKpi(
   input: KpiUpdateInput,
 ): Promise<KpiDto> {
   const current = await ownedKpi(userId, id);
-  const { archived, ...fields } = input;
+  const { archived, expectedUpdatedAt, ...fields } = input;
   if (archived === false && current.archivedAt) await assertRoom(current.businessId);
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
-  const kpi = await prisma.businessKpi
-    .update({
-      where: { id },
+  const { count } = await prisma.businessKpi
+    .updateMany({
+      where: { id, userId, ...atVersion(expectedUpdatedAt) },
       data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
     })
     .catch(nameConflict);
+  assertSaved(count, expectedUpdatedAt, "KPI");
   // An archived KPI can't stay the north star.
   if (archivedAt) {
     await prisma.business.updateMany({
-      where: { id: kpi.businessId, userId, northStarKpiId: id },
+      where: { id: current.businessId, userId, northStarKpiId: id },
       data: { northStarKpiId: null },
     });
   }

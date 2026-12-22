@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { RITUAL_TYPES, WORK_MODES } from "@/lib/habits";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Habits and habit logs (API §7.6, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -40,7 +41,12 @@ const habitFields = {
 export const habitCreateSchema = z.object(habitFields).strict();
 
 export const habitUpdateSchema = z
-  .object({ ...habitFields, title: habitFields.title.optional(), archived: z.boolean().optional() })
+  .object({
+    ...habitFields,
+    title: habitFields.title.optional(),
+    archived: z.boolean().optional(),
+    expectedUpdatedAt,
+  })
   .strict();
 
 export const habitsQuerySchema = z

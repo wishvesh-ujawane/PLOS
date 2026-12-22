@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Focus, visions and uploads (API §7.4, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -45,6 +46,7 @@ export const visionUpdateSchema = z
     ...visionFields,
     title: visionFields.title.optional(),
     archived: z.boolean().optional(),
+    expectedUpdatedAt,
   })
   .strict();
 

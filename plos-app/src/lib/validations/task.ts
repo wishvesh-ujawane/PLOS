@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { PRIORITIES, REPEAT_RULES, TASK_SOURCES, TASK_VIEWS } from "@/lib/tasks";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Tasks, subtasks and ranking feedback (API §7.5, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -37,7 +38,12 @@ const taskFields = {
 export const taskCreateSchema = z.object(taskFields).strict();
 
 export const taskUpdateSchema = z
-  .object({ ...taskFields, title: title.optional(), sortOrder: z.number().int().optional() })
+  .object({
+    ...taskFields,
+    title: title.optional(),
+    sortOrder: z.number().int().optional(),
+    expectedUpdatedAt,
+  })
   .strict();
 
 export const tasksQuerySchema = z

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { BUSINESS_STAGES, BUSINESS_STATUSES, BUSINESS_TYPES, isValidSlug } from "@/lib/businesses";
 import { isMonday } from "@/lib/reviews";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Businesses, checklists and KPIs (API §7.12). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -61,6 +62,7 @@ export const businessUpdateSchema = z
     slug: slug.optional(),
     type: businessFields.type.optional(),
     archived: z.boolean().optional(),
+    expectedUpdatedAt,
   })
   .strict();
 
@@ -108,6 +110,7 @@ export const kpiUpdateSchema = z
     name: kpiFields.name.optional(),
     unit: kpiFields.unit.optional(),
     archived: z.boolean().optional(),
+    expectedUpdatedAt,
   })
   .strict();
 

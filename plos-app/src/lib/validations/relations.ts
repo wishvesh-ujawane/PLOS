@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** People, contacts and key dates (API §7.14, §4). Unknown fields are rejected. */
 const optionalText = (max: number) =>
@@ -30,7 +31,12 @@ const personFields = {
 export const personCreateSchema = z.object(personFields).strict();
 
 export const personUpdateSchema = z
-  .object({ ...personFields, name: personFields.name.optional(), archived: z.boolean().optional() })
+  .object({
+    ...personFields,
+    name: personFields.name.optional(),
+    archived: z.boolean().optional(),
+    expectedUpdatedAt,
+  })
   .strict();
 
 export const peopleQuerySchema = z
@@ -61,6 +67,7 @@ export const keyDateUpdateSchema = z
     ...keyDateFields,
     title: keyDateFields.title.optional(),
     date: isoDate.optional(),
+    expectedUpdatedAt,
   })
   .strict();
 
