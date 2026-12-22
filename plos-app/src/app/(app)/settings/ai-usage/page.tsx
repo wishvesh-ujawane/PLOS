@@ -1,7 +1,7 @@
-import { AiUsageSettings } from "@/features/data/DiagnosticsSettings";
+import { redirect } from "next/navigation";
+import { systemHref } from "@/features/settings/system-tabs";
 
-export const metadata = { title: "AI usage · Settings · PLOS" };
-
+/** Now a tab of Settings → System; bookmarks and links from the phone app still open it here. */
 export default function AiUsagePage() {
-  return <AiUsageSettings />;
+  redirect(systemHref("usage"));
 }

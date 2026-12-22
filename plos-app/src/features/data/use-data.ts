@@ -83,7 +83,7 @@ export function useDeleteAccount() {
   });
 }
 
-/** F1: Settings → AI model. */
+/** F1: Settings → System → AI model. */
 export interface AiModelSetting {
   model: string | null;
   defaultModel: string | null;

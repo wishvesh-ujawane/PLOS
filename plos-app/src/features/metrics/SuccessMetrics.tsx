@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { PageHeader } from "@/components/layout/PageHeader";
 import { StatusChip } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { formatDay } from "@/lib/dates";
 import { METRIC_AREAS, metricText } from "./metrics-text";
-import { useSuccessMetrics, type Metric, type SuccessMetrics } from "./use-metrics";
+import { useSuccessMetrics, type Metric, type SuccessMetrics as Metrics } from "./use-metrics";
 
 const STATUS_CHIP = {
   ON_TARGET: { tone: "ok", text: "On target" },
@@ -26,7 +25,7 @@ function WeekStrip({ weeks }: { weeks: NonNullable<Metric["weeks"]> }) {
   );
 }
 
-function windowText(w: SuccessMetrics["window"]): string {
+function windowText(w: Metrics["window"]): string {
   const range = `${formatDay(w.start, { today: w.today })} to ${formatDay(w.end, { today: w.today })}`;
   return w.finished
     ? `The 8 weeks ran from ${range}. These are the final results.`
@@ -34,20 +33,19 @@ function windowText(w: SuccessMetrics["window"]): string {
 }
 
 /**
- * Settings → Success metrics (PRD §16, IMPLEMENTATION-PLAN 14.8): how PLOS is
+ * Settings → System → Success metrics (PRD §16, IMPLEMENTATION-PLAN 14.8): how PLOS is
  * doing against its 8-week goals, one row per metric, grouped by area.
  */
-export function SuccessMetricsPage() {
+export function SuccessMetrics() {
   const query = useSuccessMetrics();
   const data = query.data;
   const byKey = new Map(data?.metrics.map((m) => [m.key, m]));
   return (
-    <div className="mx-auto max-w-[960px] space-y-6">
-      <PageHeader
-        back={{ href: "/settings", label: "All settings" }}
-        title="Success metrics"
-        description="How PLOS is doing against its goals for the first 8 weeks, from the day your account was created."
-      />
+    <div className="space-y-6">
+      <p className="text-body text-ink-muted">
+        How PLOS is doing against its goals for the first 8 weeks, from the day your account was
+        created.
+      </p>
       {query.isError ? (
         <Notice tone="danger">Couldn&apos;t load the metrics. Refresh to try again.</Notice>
       ) : !data ? (

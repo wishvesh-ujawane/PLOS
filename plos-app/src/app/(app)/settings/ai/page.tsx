@@ -1,7 +1,7 @@
-import { AiModelSettings } from "@/features/data/AiModelSettings";
+import { redirect } from "next/navigation";
+import { systemHref } from "@/features/settings/system-tabs";
 
-export const metadata = { title: "AI model · Settings · PLOS" };
-
+/** Now a tab of Settings → System; bookmarks and links from the phone app still open it here. */
 export default function AiModelPage() {
-  return <AiModelSettings />;
+  redirect(systemHref("model"));
 }
