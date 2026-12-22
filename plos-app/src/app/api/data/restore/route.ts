@@ -1,5 +1,6 @@
-import { defineRoute, readUploadedText } from "@/lib/http";
-import { RESTORE_MAX_BYTES, restoreData } from "@/server/data/restore";
+import { defineRoute } from "@/lib/http";
+import { restoreData } from "@/server/data/restore";
+import { readRestoreUpload } from "@/server/data/upload";
 
 /** The restore replaces every table in one transaction. */
 export const maxDuration = 300;
@@ -11,7 +12,7 @@ export const POST = defineRoute(
     rateLimit: ({ userId }) => [{ key: `restore:user:${userId}`, limit: 3, windowSeconds: 86_400 }],
   },
   async ({ req, userId, session }) => {
-    const { text, fields } = await readUploadedText(req, RESTORE_MAX_BYTES);
-    return restoreData(userId!, session!.sessionId, text, fields.confirmation);
+    const { bytes, confirmation } = await readRestoreUpload(req);
+    return restoreData(userId!, session!.sessionId, bytes, confirmation);
   },
 );
