@@ -70,6 +70,10 @@ function OverviewBody({ o }: { o: Overview }) {
     daysSince(o.freshness.lastPlannerSnapshotAt) > STALE_PLANNER_DAYS;
   const outflows = o.budgets.filter((b) => b.section === "OUTFLOW");
   const over = outflows.filter((b) => toPaise(b.actual) > toPaise(b.planned)).length;
+  // Refunds can outweigh spending; such a line has no bar, so its amount is said in words.
+  const refunded = outflows
+    .filter((b) => toPaise(b.actual) < 0)
+    .map((b) => `${b.name} (${formatMoney(b.actual)})`);
   const corrections = o.savingsCorrections;
   const hasCorrections = [corrections.increase, corrections.spent, corrections.transfer].some(
     (v) => toPaise(v) > 0,
@@ -147,11 +151,14 @@ function OverviewBody({ o }: { o: Overview }) {
           </CardHeader>
           <CardContent>
             <StackedBarChart
-              summary={
+              summary={[
                 over > 0
                   ? `${over} of ${outflows.length} budget lines are over plan this month.`
-                  : `All ${outflows.length} budget lines are within plan this month.`
-              }
+                  : `All ${outflows.length} budget lines are within plan this month.`,
+                refunded.length > 0 ? `More refunded than spent: ${refunded.join(", ")}.` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               data={outflows.map((b) => ({
                 label: b.name,
                 actual: rupees(b.actual),

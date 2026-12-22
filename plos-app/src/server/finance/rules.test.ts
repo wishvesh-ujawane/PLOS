@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEmergencyFundHolding, payoff, prepayment } from "./rules";
+import { addingDirection, isEmergencyFundHolding, netPaise, payoff, prepayment } from "./rules";
 
 /** IMPLEMENTATION-PLAN 9.9: loan maths (FR-FIN-10) and the emergency-fund rule. */
 const rupees = (n: number) => n * 100;
@@ -38,6 +38,29 @@ describe("prepayment", () => {
       monthsSaved: 4,
       interestSavedPaise: null,
     });
+  });
+});
+
+describe("net totals (owner decision, 22 Dec 2026)", () => {
+  const row = (direction: "INCOME" | "EXPENSE", amount: string) => ({ direction, amount });
+
+  it("takes a refund off the category's spending", () => {
+    const rows = [row("EXPENSE", "1200.50"), row("EXPENSE", "300"), row("INCOME", "200.25")];
+    expect(netPaise(rows, addingDirection("SPEND"))).toBe(130_025);
+  });
+
+  it("takes money paid back off income, and a withdrawal off savings", () => {
+    expect(
+      netPaise([row("INCOME", "90000"), row("EXPENSE", "5000")], addingDirection("INCOME")),
+    ).toBe(rupees(85_000));
+    expect(
+      netPaise([row("EXPENSE", "8000"), row("INCOME", "3000")], addingDirection("SAVING_TRANSFER")),
+    ).toBe(rupees(5_000));
+  });
+
+  it("goes below zero when more came back than was spent, and is zero without rows", () => {
+    expect(netPaise([row("INCOME", "50")], "EXPENSE")).toBe(-5_000);
+    expect(netPaise([], "EXPENSE")).toBe(0);
   });
 });
 

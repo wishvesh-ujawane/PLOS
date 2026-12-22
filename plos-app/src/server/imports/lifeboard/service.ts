@@ -167,23 +167,38 @@ export async function buildLifeBoardPreview(
 
 const lower = (s: string) => s.trim().toLowerCase();
 
+/** Only empty fields are filled: what the owner has in PLOS is newer than the backup. */
 async function writePillars(tx: Tx, userId: string, plan: LifeBoardPlan, now: Date) {
   await ensureDefaultPillars(tx, userId);
-  const rows = await tx.pillar.findMany({ where: { userId }, select: { id: true, key: true } });
-  const idOf = new Map(rows.map((p) => [p.key as string, p.id]));
+  const rows = await tx.pillar.findMany({
+    where: { userId },
+    select: {
+      id: true,
+      key: true,
+      score: true,
+      nowText: true,
+      targetText: true,
+      nextText: true,
+    },
+  });
+  const byKey = new Map(rows.map((p) => [p.key as string, p]));
+  let filled = 0;
   for (const p of plan.pillars) {
+    const current = byKey.get(p.key)!;
+    const data: Prisma.PillarUpdateInput = {
+      ...(current.score === null && p.score !== null ? { score: p.score } : {}),
+      ...(!current.nowText && p.nowText ? { nowText: p.nowText } : {}),
+      ...(!current.targetText && p.targetText ? { targetText: p.targetText } : {}),
+      ...(!current.nextText && p.nextText ? { nextText: p.nextText } : {}),
+    };
+    if (Object.keys(data).length === 0) continue;
     await tx.pillar.update({
-      where: { id: idOf.get(p.key)! },
-      data: {
-        score: p.score,
-        nowText: p.nowText,
-        targetText: p.targetText,
-        nextText: p.nextText,
-        statusUpdatedAt: now,
-      },
+      where: { id: current.id },
+      data: { ...data, statusUpdatedAt: now },
     });
+    filled += 1;
   }
-  return idOf;
+  return { filled, idOf: new Map(rows.map((p) => [p.key as string, p.id])) };
 }
 
 async function writeFocus(tx: Tx, userId: string, plan: LifeBoardPlan): Promise<number> {
@@ -352,15 +367,15 @@ export async function confirmLifeBoard(
   const plan = storedPlan(batch);
   return prisma.$transaction(
     async (tx) => {
-      const pillarIdOf = await writePillars(tx, userId, plan, now);
+      const pillars = await writePillars(tx, userId, plan, now);
       const created: LifeBoardCounts = {
-        pillars: plan.pillars.length,
+        pillars: pillars.filled,
         focus: await writeFocus(tx, userId, plan),
         journalDays: await writeJournal(tx, userId, plan),
         visions: await writeVisions(tx, userId, plan),
         projects: await writeProjects(tx, userId, plan),
         inbox: await writeInbox(tx, userId, plan, now),
-        reviews: await writeReviews(tx, userId, plan, pillarIdOf),
+        reviews: await writeReviews(tx, userId, plan, pillars.idOf),
       };
       const applied = await tx.importBatch.updateMany({
         where: { id: batch.id, userId, status: "PREVIEW" },

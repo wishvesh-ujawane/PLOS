@@ -3,12 +3,13 @@ import { Prisma, type ImportBatch } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { runAfterResponse } from "@/lib/http";
 import { AppError } from "@/lib/errors";
-import type { MappingsBody } from "@/lib/validations/finance";
+import type { ImportConfirmInput, MappingsBody } from "@/lib/validations/finance";
 import { afterFinanceChange } from "@/server/finance/after";
-import { createCategory, updateCategory, upsertAlias } from "@/server/finance/categories";
+import { categoryForMapping, updateCategoryIn, upsertAlias } from "@/server/finance/categories";
 import {
   buildCsvPreview,
   confirmCsv,
+  undoCsv,
   type ConfirmResult,
   type CsvImportPreview,
 } from "./finance-clarity/pipeline";
@@ -27,7 +28,7 @@ import {
 
 /**
  * Import batches for every source (API §7.11): current preview, mappings,
- * confirm, discard, history and the 24-hour preview expiry (DATABASE §16).
+ * confirm, undo, discard, history and the 24-hour preview expiry (DATABASE §16).
  */
 const NOT_FOUND = "This import doesn't exist.";
 const DEFAULT_LIMIT = 20;
@@ -111,7 +112,10 @@ export async function getImport(userId: string, id: string, now = new Date()) {
   return previewOf(userId, await openPreview(userId, id, now));
 }
 
-/** Saves category mappings (and any new categories), then returns the fresh preview. */
+/**
+ * Saves category mappings (and any new categories) all together or not at all,
+ * then returns the fresh preview.
+ */
 export async function applyMappings(
   userId: string,
   id: string,
@@ -122,16 +126,22 @@ export async function applyMappings(
   if (batch.source !== "FINANCE_CLARITY_CSV") {
     throw new AppError("VALIDATION_FAILED", "Only CSV imports have categories to map.");
   }
-  for (const m of body.mappings) {
-    let categoryId: string;
-    if ("newCategory" in m) {
-      categoryId = (await createCategory(userId, m.newCategory)).id;
-    } else {
-      categoryId = m.categoryId;
-      if (m.class) await updateCategory(userId, categoryId, { class: m.class });
-    }
-    await upsertAlias(userId, m.sourceName, categoryId);
-  }
+  await prisma.$transaction(
+    async (tx) => {
+      for (const m of body.mappings) {
+        let categoryId: string;
+        if ("newCategory" in m) {
+          categoryId = await categoryForMapping(tx, userId, m.newCategory);
+        } else {
+          categoryId = m.categoryId;
+          if (m.class) await updateCategoryIn(tx, userId, categoryId, { class: m.class });
+        }
+        await upsertAlias(userId, m.sourceName, categoryId, tx);
+      }
+    },
+    // Up to 200 mappings, a few statements each.
+    { timeout: 30_000, maxWait: 10_000 },
+  );
   const preview = await buildCsvPreview(userId, batch);
   await prisma.importBatch.update({
     where: { id },
@@ -144,6 +154,7 @@ export async function applyMappings(
 export async function confirmImport(
   userId: string,
   id: string,
+  options: ImportConfirmInput = {},
   now = new Date(),
 ): Promise<ConfirmOutcome> {
   const batch = await openPreview(userId, id, now);
@@ -152,7 +163,7 @@ export async function confirmImport(
     case "LIFEBOARD_JSON":
       return confirmLifeBoard(userId, batch, now);
     case "FINANCE_CLARITY_CSV":
-      result = await confirmCsv(userId, batch);
+      result = await confirmCsv(userId, batch, options);
       break;
     case "PLANNER_JSON":
       result = await confirmPlanner(userId, batch, now);
@@ -161,6 +172,23 @@ export async function confirmImport(
       throw new AppError("IMPORT_INVALID_FORMAT", "This import can't be confirmed here.");
   }
   if (result.status !== "UNCHANGED") await runAfterResponse(() => afterFinanceChange(userId));
+  return result;
+}
+
+/** Takes back an applied Finance Clarity import (FR-FIN-02); budgets and nudges then refresh. */
+export async function undoImport(
+  userId: string,
+  id: string,
+): Promise<{ batchId: string; removedCount: number }> {
+  const batch = await ownedBatch(userId, id);
+  if (batch.source !== "FINANCE_CLARITY_CSV") {
+    throw new AppError("CONFLICT", "Only a Finance Clarity import can be undone.");
+  }
+  if (batch.status !== "APPLIED") {
+    throw new AppError("CONFLICT", "This import has no transactions to undo.");
+  }
+  const result = await undoCsv(userId, id);
+  await runAfterResponse(() => afterFinanceChange(userId));
   return result;
 }
 

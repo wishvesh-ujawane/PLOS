@@ -1,4 +1,6 @@
 import "server-only";
+import type { Direction, FinanceClass } from "@/generated/prisma/client";
+import { toPaise, type MoneyInput } from "@/lib/money";
 
 /**
  * Pure finance rules (PRD FR-FIN-07..10). Loan maths runs month by month in
@@ -10,6 +12,25 @@ const MAX_MONTHS = 1_200;
 /** Holdings the owner counts as the emergency fund (owner decision, 9 Dec 2026). */
 export const isEmergencyFundHolding = (category: string) =>
   category.trim().toLowerCase().startsWith("cash & deposits");
+
+/** The direction that adds to a class's total: income comes in, everything else goes out. */
+export const addingDirection = (cls: FinanceClass): Direction =>
+  cls === "INCOME" ? "INCOME" : "EXPENSE";
+
+/**
+ * Net paise of some rows (owner decision, 22 Dec 2026): rows in the `adds`
+ * direction count up and rows the other way count down. So a refund (an income
+ * row in a spending category) lowers that spending, and money paid back from
+ * an income category lowers that income. Every finance total uses this.
+ */
+export function netPaise(
+  rows: Iterable<{ direction: Direction; amount: MoneyInput }>,
+  adds: Direction,
+): number {
+  let total = 0;
+  for (const r of rows) total += r.direction === adds ? toPaise(r.amount) : -toPaise(r.amount);
+  return total;
+}
 
 export interface Payoff {
   months: number;

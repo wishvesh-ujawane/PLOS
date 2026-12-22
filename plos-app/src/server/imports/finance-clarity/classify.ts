@@ -60,6 +60,49 @@ export function fingerprints(rows: readonly ParsedRow[]): string[] {
   });
 }
 
+/** A stored transaction on one of the file's days, for the look-alike check. */
+export interface StoredRow {
+  fingerprint: string;
+  occurredOn: string;
+  direction: ParsedRow["direction"];
+  /** Money string with 2 decimals. */
+  amount: string;
+  note: string | null;
+  categoryName: string;
+}
+
+const lookKey = (r: Pick<ParsedRow, "occurredOn" | "direction" | "amount" | "note">) =>
+  [r.occurredOn, r.direction, r.amount, (r.note ?? "").trim()].join("\u001f");
+
+/**
+ * New rows that look like transactions PLOS already has: the same date,
+ * amount, direction and note under another fingerprint, which is what a
+ * category renamed or deleted in Finance Clarity (or a newer export format)
+ * leaves behind. A stored row the file still contains explains itself, and each
+ * other one explains one new row, so two equal purchases on one day aren't
+ * mistaken for a copy. Returns fingerprint → the stored row it looks like.
+ */
+export function likelyDuplicates(
+  rows: readonly ClassifiedRow[],
+  stored: readonly StoredRow[],
+): Map<string, StoredRow> {
+  const inFile = new Set(rows.map((r) => r.fingerprint));
+  const known = new Set(stored.map((s) => s.fingerprint));
+  const unexplained = new Map<string, StoredRow[]>();
+  for (const s of stored) {
+    if (inFile.has(s.fingerprint)) continue;
+    const k = lookKey(s);
+    unexplained.set(k, [...(unexplained.get(k) ?? []), s]);
+  }
+  const found = new Map<string, StoredRow>();
+  for (const r of rows) {
+    if (known.has(r.fingerprint)) continue;
+    const match = unexplained.get(lookKey(r))?.shift();
+    if (match) found.set(r.fingerprint, match);
+  }
+  return found;
+}
+
 /** Note rules (v1 only): lowest priority first; a case-insensitive substring match. */
 export function matchNoteRule(
   note: string | null,

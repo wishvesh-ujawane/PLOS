@@ -5,6 +5,7 @@ import { addDays, fromDbDate, toDbDate, todayIst, weekStart } from "@/lib/dates"
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { KpiCreateInput, KpiUpdateInput } from "@/lib/validations/business";
+import { unlinkGoals } from "@/server/goals/unlink";
 
 /**
  * Business KPIs (PRD FR-BIZ-03, API §7.12): up to 5 active per business,
@@ -162,13 +163,27 @@ export async function updateKpi(
   return dto!;
 }
 
+/** Goals measured by these KPIs become manual, keeping their last calculated progress. */
+export async function unlinkKpiGoals(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  businessKpi: Prisma.BusinessKpiWhereInput,
+  values: Awaited<ReturnType<typeof kpiValues>>,
+): Promise<void> {
+  await unlinkGoals(tx, { userId, businessKpi }, (goal) => {
+    const kpi = goal.businessKpiId ? values.get(goal.businessKpiId) : undefined;
+    return {
+      target: goal.targetValue?.toNumber() ?? kpi?.target ?? null,
+      current: kpi?.latest ?? null,
+    };
+  });
+}
+
 /** Goals it measured become manual first (the goals CHECK needs a KPI for that measure). */
 export async function deleteKpi(userId: string, id: string): Promise<null> {
+  const values = await kpiValues(userId);
   const count = await prisma.$transaction(async (tx) => {
-    await tx.goal.updateMany({
-      where: { userId, businessKpiId: id },
-      data: { measure: "MANUAL", businessKpiId: null },
-    });
+    await unlinkKpiGoals(tx, userId, { id }, values);
     return (await tx.businessKpi.deleteMany({ where: { id, userId } })).count;
   });
   if (count === 0) throw new AppError("NOT_FOUND", KPI_NOT_FOUND);

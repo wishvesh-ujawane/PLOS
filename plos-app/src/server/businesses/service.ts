@@ -18,7 +18,7 @@ import {
   linkBusinessTag,
   type BusinessMoney,
 } from "@/server/finance/service";
-import { kpisWithEntries, lastKpiUpdates, type KpiDto } from "./kpis";
+import { kpiValues, kpisWithEntries, lastKpiUpdates, unlinkKpiGoals, type KpiDto } from "./kpis";
 
 /**
  * Businesses (PRD §7.10, API §7.12): CRUD, stages with an exit checklist per
@@ -356,12 +356,10 @@ export async function updateBusiness(
 
 /** Deletes the business; its tasks, projects and transactions stay, unlinked. */
 export async function deleteBusiness(userId: string, id: string): Promise<null> {
+  const values = await kpiValues(userId);
   const count = await prisma.$transaction(async (tx) => {
     // Goals measured by its KPIs become manual (the goals CHECK needs a KPI for that measure).
-    await tx.goal.updateMany({
-      where: { userId, businessKpi: { businessId: id } },
-      data: { measure: "MANUAL", businessKpiId: null },
-    });
+    await unlinkKpiGoals(tx, userId, { businessId: id }, values);
     return (await tx.business.deleteMany({ where: { id, userId } })).count;
   });
   if (count === 0) throw new AppError("NOT_FOUND", BUSINESS_NOT_FOUND);

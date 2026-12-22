@@ -1,5 +1,5 @@
 import "server-only";
-import type { FinanceCategory } from "@/generated/prisma/client";
+import type { FinanceCategory, FinanceClass, Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type {
@@ -15,6 +15,9 @@ import type {
  */
 const NOT_FOUND = "This category doesn't exist.";
 const GOAL_NEEDS_TRANSFER = "Only a savings transfer category can fund a goal.";
+
+type Tx = Prisma.TransactionClient;
+type Db = Tx | typeof prisma;
 
 export interface CategoryDto {
   id: string;
@@ -38,8 +41,12 @@ export function toCategoryDto(c: FinanceCategory): CategoryDto {
   };
 }
 
-export async function ownedCategory(userId: string, id: string): Promise<FinanceCategory> {
-  const category = await prisma.financeCategory.findFirst({ where: { id, userId } });
+export async function ownedCategory(
+  userId: string,
+  id: string,
+  db: Db = prisma,
+): Promise<FinanceCategory> {
+  const category = await db.financeCategory.findFirst({ where: { id, userId } });
   if (!category) throw new AppError("NOT_FOUND", NOT_FOUND);
   return category;
 }
@@ -52,15 +59,20 @@ export async function listCategories(userId: string): Promise<CategoryDto[]> {
   return rows.map(toCategoryDto);
 }
 
-async function assertNameFree(userId: string, name: string, exceptId?: string) {
-  const clash = await prisma.financeCategory.findFirst({
+/** The owner's category with this name, whatever its capitals. */
+function sameName(db: Db, userId: string, name: string, exceptId?: string) {
+  return db.financeCategory.findFirst({
     where: {
       userId,
       name: { equals: name, mode: "insensitive" },
       ...(exceptId ? { NOT: { id: exceptId } } : {}),
     },
-    select: { id: true },
+    select: { id: true, archivedAt: true },
   });
+}
+
+async function assertNameFree(db: Db, userId: string, name: string, exceptId?: string) {
+  const clash = await sameName(db, userId, name, exceptId);
   if (clash) {
     throw new AppError("CONFLICT", "A category with this name already exists.", {
       fields: { name: "A category with this name already exists." },
@@ -77,7 +89,7 @@ export async function createCategory(
       fields: { plannerGoalKey: GOAL_NEEDS_TRANSFER },
     });
   }
-  await assertNameFree(userId, input.name);
+  await assertNameFree(prisma, userId, input.name);
   const category = await prisma.financeCategory.create({
     data: {
       userId,
@@ -90,12 +102,43 @@ export async function createCategory(
   return toCategoryDto(category);
 }
 
-export async function updateCategory(
+/**
+ * Import mapping's "new category": one with that name is used as it is (its
+ * class stays, and an archived one comes back), so saving a mapping again
+ * can't fail on a name it created itself. Returns the category id.
+ */
+export async function categoryForMapping(
+  tx: Tx,
+  userId: string,
+  input: { name: string; class: FinanceClass },
+): Promise<string> {
+  const existing = await sameName(tx, userId, input.name);
+  if (!existing) {
+    return (await tx.financeCategory.create({ data: { userId, ...input }, select: { id: true } }))
+      .id;
+  }
+  if (existing.archivedAt) {
+    await tx.financeCategory.update({ where: { id: existing.id }, data: { archivedAt: null } });
+  }
+  return existing.id;
+}
+
+export function updateCategory(
   userId: string,
   id: string,
   input: CategoryUpdateInput,
 ): Promise<CategoryDto & { reclassifiedCount: number }> {
-  const current = await ownedCategory(userId, id);
+  return prisma.$transaction((tx) => updateCategoryIn(tx, userId, id, input));
+}
+
+/** The update inside the caller's transaction (import mappings change several at once). */
+export async function updateCategoryIn(
+  tx: Tx,
+  userId: string,
+  id: string,
+  input: CategoryUpdateInput,
+): Promise<CategoryDto & { reclassifiedCount: number }> {
+  const current = await ownedCategory(userId, id, tx);
   const nextClass = input.class ?? current.class;
   const nextGoal =
     input.plannerGoalKey === undefined ? current.plannerGoalKey : input.plannerGoalKey;
@@ -104,25 +147,23 @@ export async function updateCategory(
       fields: { plannerGoalKey: GOAL_NEEDS_TRANSFER },
     });
   }
-  if (input.name && input.name !== current.name) await assertNameFree(userId, input.name, id);
+  if (input.name && input.name !== current.name) await assertNameFree(tx, userId, input.name, id);
   const { archived, ...fields } = input;
   const archivedAt =
     archived === undefined ? undefined : archived ? (current.archivedAt ?? new Date()) : null;
 
-  return prisma.$transaction(async (tx) => {
-    const category = await tx.financeCategory.update({
-      where: { id },
-      data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
-    });
-    const reclassified =
-      nextClass === current.class
-        ? { count: 0 }
-        : await tx.financeTransaction.updateMany({
-            where: { userId, categoryId: id, classSource: "CATEGORY" },
-            data: { class: nextClass },
-          });
-    return { ...toCategoryDto(category), reclassifiedCount: reclassified.count };
+  const category = await tx.financeCategory.update({
+    where: { id },
+    data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
   });
+  const reclassified =
+    nextClass === current.class
+      ? { count: 0 }
+      : await tx.financeTransaction.updateMany({
+          where: { userId, categoryId: id, classSource: "CATEGORY" },
+          data: { class: nextClass },
+        });
+  return { ...toCategoryDto(category), reclassifiedCount: reclassified.count };
 }
 
 export interface AliasDto {
@@ -144,9 +185,10 @@ export async function upsertAlias(
   userId: string,
   sourceName: string,
   categoryId: string,
+  db: Db = prisma,
 ): Promise<AliasDto> {
-  await ownedCategory(userId, categoryId);
-  return prisma.financeCategoryAlias.upsert({
+  await ownedCategory(userId, categoryId, db);
+  return db.financeCategoryAlias.upsert({
     where: { userId_sourceName: { userId, sourceName } },
     create: { userId, sourceName, categoryId },
     update: { categoryId },

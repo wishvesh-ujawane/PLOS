@@ -7,7 +7,7 @@ import { Upload } from "lucide-react";
 import { StatusChip } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { FileDrop } from "@/components/ui/field";
+import { FileDrop, Switch } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/flow";
 import { Notice } from "@/components/ui/notice";
 import { Money, Stat } from "@/components/ui/stat";
@@ -46,6 +46,7 @@ export function ImportWizard() {
   const [leaving, setLeaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
+  const [includeLikely, setIncludeLikely] = React.useState(false);
 
   const isCsv = preview?.source === "FINANCE_CLARITY_CSV";
   const steps = isCsv
@@ -68,6 +69,7 @@ export function ImportWizard() {
         },
       );
       setPreview(p);
+      setIncludeLikely(false);
       setStep(1);
     } catch (err) {
       setError(errorText(err));
@@ -103,7 +105,7 @@ export function ImportWizard() {
     try {
       const res = await apiFetch<{ status: string; newCount?: number; duplicateCount?: number }>(
         `/api/imports/${preview.id}/confirm`,
-        { method: "POST" },
+        { method: "POST", body: { includeLikelyDuplicates: includeLikely } },
       );
       await refresh();
       setDone(
@@ -126,6 +128,7 @@ export function ImportWizard() {
   const unmapped = csv?.unmappedSources.length ?? 0;
   const invalid = (csv?.counts.invalid ?? 0) > 0;
   const unchanged = preview?.status === "UNCHANGED";
+  const toImport = csv ? csv.counts.new + (includeLikely ? csv.counts.likelyDuplicate : 0) : 0;
 
   function next() {
     if (step === 0) return;
@@ -139,7 +142,7 @@ export function ImportWizard() {
       ? "Choose another file"
       : step === last
         ? csv
-          ? `Import ${csv.counts.new} new row${csv.counts.new === 1 ? "" : "s"}`
+          ? `Import ${toImport} new row${toImport === 1 ? "" : "s"}`
           : "Save planner data"
         : "Continue";
   const blocked = step === last && csv !== null && unmapped > 0;
@@ -229,7 +232,13 @@ export function ImportWizard() {
                 }}
               />
             ) : null}
-            {step === last && step > 1 ? <ConfirmStep preview={preview!} /> : null}
+            {step === last && step > 1 ? (
+              <ConfirmStep
+                preview={preview!}
+                includeLikely={includeLikely}
+                onIncludeLikely={setIncludeLikely}
+              />
+            ) : null}
           </Stepper>
         )}
       </div>
@@ -269,7 +278,7 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
           [
             ["Rows", p.counts.rows],
             ["New", p.counts.new],
-            ["Already imported", p.counts.duplicate],
+            ["Already imported", p.counts.duplicate - p.counts.likelyDuplicate],
             ["Invalid", p.counts.invalid],
           ] as const
         ).map(([label, n]) => (
@@ -319,6 +328,7 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
           {n}
         </Notice>
       ))}
+      {p.likelyDuplicates.length > 0 ? <LikelyDuplicates p={p} /> : null}
       {p.sample.length > 0 ? (
         <div className="overflow-x-auto rounded-md border border-line">
           <table className="w-full text-body">
@@ -347,6 +357,8 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
                     {r.sourceCategory}
                     {r.duplicate ? (
                       <span className="block text-small text-ink-muted">Already imported</span>
+                    ) : r.likelyDuplicate ? (
+                      <span className="block text-small text-ink-muted">Possible duplicate</span>
                     ) : null}
                   </td>
                   <td className="px-3 py-2">{r.class ? CLASS_LABELS[r.class] : "To map"}</td>
@@ -360,6 +372,43 @@ function CsvPreviewStep({ p }: { p: CsvPreview }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Rows that match a transaction already in PLOS under another category (skipped by default). */
+function LikelyDuplicates({ p }: { p: CsvPreview }) {
+  const more = p.counts.likelyDuplicate - p.likelyDuplicates.length;
+  return (
+    <Card as="section" aria-labelledby="likely-duplicates">
+      <CardHeader>
+        <CardTitle as="h2" id="likely-duplicates">
+          Possible duplicates ({p.counts.likelyDuplicate})
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y divide-line text-body">
+          {p.likelyDuplicates.map((r) => (
+            <li key={r.row} className="flex items-start justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <p>
+                  <span className="tabular">{r.occurredOn}</span> · {r.sourceCategory}
+                </p>
+                <p className="text-small text-ink-muted">
+                  In PLOS as {r.existingCategory}
+                  {r.note ? ` · ${r.note}` : ""}
+                </p>
+              </div>
+              <Money
+                value={r.direction === "EXPENSE" ? `-${r.amount}` : r.amount}
+                signed
+                className="shrink-0"
+              />
+            </li>
+          ))}
+        </ul>
+        {more > 0 ? <p className="mt-2 text-small text-ink-muted">And {more} more.</p> : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -391,15 +440,33 @@ function PlannerPreviewStep({ p }: { p: PlannerPreview }) {
   );
 }
 
-function ConfirmStep({ preview }: { preview: Preview }) {
+function ConfirmStep({
+  preview,
+  includeLikely,
+  onIncludeLikely,
+}: {
+  preview: Preview;
+  includeLikely: boolean;
+  onIncludeLikely: (include: boolean) => void;
+}) {
   if (preview.source === "FINANCE_CLARITY_CSV") {
-    const p = preview;
+    const { counts } = preview;
+    const adding = counts.new + (includeLikely ? counts.likelyDuplicate : 0);
+    const skipped = counts.duplicate - (includeLikely ? counts.likelyDuplicate : 0);
     return (
-      <div className="space-y-2 text-body">
+      <div className="space-y-3 text-body">
         <p>
-          {p.counts.new} new row{p.counts.new === 1 ? "" : "s"} will be imported
-          {p.counts.duplicate > 0 ? `; ${p.counts.duplicate} already in PLOS are skipped` : ""}.
+          {adding} new row{adding === 1 ? "" : "s"} will be imported
+          {skipped > 0 ? `; ${skipped} already in PLOS are skipped` : ""}.
         </p>
+        {counts.likelyDuplicate > 0 ? (
+          <Switch
+            label={`Also import ${counts.likelyDuplicate} possible duplicate${counts.likelyDuplicate === 1 ? "" : "s"}`}
+            description="Turn this on only if they are separate transactions. Otherwise they would be counted twice."
+            checked={includeLikely}
+            onChange={onIncludeLikely}
+          />
+        ) : null}
         <p className="text-ink-muted">All or nothing: if anything fails, nothing is saved.</p>
       </div>
     );

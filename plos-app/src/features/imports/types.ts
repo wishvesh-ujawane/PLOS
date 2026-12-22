@@ -7,7 +7,23 @@ export interface CsvPreview {
   formatVersion: "fc-csv-v1" | "fc-csv-v2";
   status: "PREVIEW" | "APPLIED" | "FAILED" | "EXPIRED";
   expiresAt: string | null;
-  counts: { rows: number; new: number; duplicate: number; invalid: number };
+  /** `duplicate` counts the `likelyDuplicate` rows too; `new` is what a plain confirm adds. */
+  counts: {
+    rows: number;
+    new: number;
+    duplicate: number;
+    likelyDuplicate: number;
+    invalid: number;
+  };
+  likelyDuplicates: Array<{
+    row: number;
+    occurredOn: string;
+    amount: string;
+    direction: "INCOME" | "EXPENSE";
+    note: string | null;
+    sourceCategory: string;
+    existingCategory: string;
+  }>;
   invalidRows: Array<{ row: number; column: string; reason: string }>;
   autoClassified: Array<{ rule: string; count: number }>;
   unmappedSources: Array<{ sourceName: string; rowCount: number; isUnknownCategory: boolean }>;
@@ -33,6 +49,7 @@ export interface CsvPreview {
     savingsCorrection: string | null;
     class: FinanceClass | null;
     duplicate: boolean;
+    likelyDuplicate: boolean;
   }>;
   notices: string[];
 }
