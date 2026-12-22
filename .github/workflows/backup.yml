@@ -31,23 +31,54 @@ jobs:
     name: Encrypted backup (${{ inputs.target }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Production's secrets may live in the `production` environment (RUNBOOK §5.2); its
+    # required reviewer then approves the run. Stage uses the repository's own secrets.
+    environment: ${{ inputs.target == 'production' && 'production' || '' }}
     env:
-      DIRECT_URL: ${{ inputs.target == 'production' && secrets.DIRECT_URL_PROD || secrets.DIRECT_URL_STAGING }}
-      SUPABASE_URL: ${{ inputs.target == 'production' && secrets.SUPABASE_URL_PROD || secrets.SUPABASE_URL_STAGING }}
-      SUPABASE_SERVICE_ROLE_KEY: ${{ inputs.target == 'production' && secrets.SUPABASE_SERVICE_ROLE_KEY_PROD || secrets.SUPABASE_SERVICE_ROLE_KEY_STAGING }}
+      TARGET: ${{ inputs.target }}
       STORAGE_BUCKET: ${{ vars.STORAGE_BUCKET || 'plos-private' }}
       AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
-      APP_URL: ${{ inputs.target == 'production' && vars.PROD_APP_URL || vars.STAGE_APP_URL }}
-      CRON_SECRET: ${{ inputs.target == 'production' && secrets.CRON_SECRET_PROD || secrets.CRON_SECRET_STAGING }}
-      VERCEL_BYPASS: ${{ inputs.target == 'stage' && secrets.VERCEL_BYPASS_STAGING || '' }}
     steps:
       - uses: actions/checkout@v4
+
+      # Each target names only its own secrets, in its own step. An unset production
+      # secret must stop the run, never fall back to stage's database (D-08).
+      - name: Settings (stage)
+        if: inputs.target == 'stage'
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL_STAGING }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL_STAGING }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_STAGING }}
+          APP_URL: ${{ vars.STAGE_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET_STAGING }}
+          VERCEL_BYPASS: ${{ secrets.VERCEL_BYPASS_STAGING }}
+        run: |
+          for name in DIRECT_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY APP_URL CRON_SECRET VERCEL_BYPASS; do
+            echo "$name=${!name}" >> "$GITHUB_ENV"
+          done
+
+      - name: Settings (production)
+        if: inputs.target == 'production'
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL_PROD }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY_PROD }}
+          APP_URL: ${{ vars.PROD_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET_PROD }}
+          VERCEL_BYPASS: ""
+        run: |
+          for name in DIRECT_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY APP_URL CRON_SECRET VERCEL_BYPASS; do
+            echo "$name=${!name}" >> "$GITHUB_ENV"
+          done
 
       - name: Check settings
         run: |
           for name in DIRECT_URL AGE_RECIPIENT APP_URL CRON_SECRET; do
-            if [ -z "${!name}" ]; then echo "::error::$name is not set for ${{ inputs.target }}"; exit 1; fi
+            if [ -z "${!name}" ]; then echo "::error::$name is not set for $TARGET. Nothing was backed up."; exit 1; fi
           done
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::warning::The Storage secrets are not set for $TARGET: pictures and files are NOT in this backup."
+          fi
 
       - uses: actions/setup-node@v4
         with:

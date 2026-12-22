@@ -4,7 +4,9 @@ name: Android app
 # shares from the web app (§19.3), changes. plos-app's packages are not installed
 # here, which proves the app resolves everything from its own node_modules.
 # On `stage`, once the owner has added the signing key (RUNBOOK §8.2), it also
-# builds the signed APK and publishes it as a GitHub release (§19.8).
+# builds the signed APK and publishes it as a GitHub release (§19.8), but only when
+# asked to: the pushed commit's message contains `[apk]`, or the workflow is run by
+# hand (owner decision 22 Dec 2026: no new APK for every push).
 
 on:
   # Actions → Android app → Run workflow on `stage`: builds the APK again without a
@@ -33,9 +35,10 @@ on:
       - "plos-app/src/app/globals.css"
       - ".github/workflows/mobile.yml"
 
+# A release being published is never cut off half-way.
 concurrency:
   group: mobile-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -83,15 +86,19 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           API_URL: ${{ vars.MOBILE_API_URL_STAGE }}
           MAESTRO_EMAIL: ${{ secrets.MAESTRO_EMAIL }}
+          ASKED: ${{ github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]') }}
         run: |
-          if [ -n "$KEYSTORE" ] && [[ "$API_URL" == https://* ]]; then
+          if [ "$ASKED" != "true" ]; then
+            echo "::notice::No APK was built: the commit message has no [apk] (docs/RUNBOOK.md §8.6)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$KEYSTORE" ] && [[ "$API_URL" == https://* ]]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::No APK was built: the signing key or MOBILE_API_URL_STAGE (https) is missing. See docs/RUNBOOK.md §8.2."
             echo "ready=false" >> "$GITHUB_OUTPUT"
           fi
           # The phone journeys sign in to the stage website with a test account (RUNBOOK §8.9).
-          if [ -n "$MAESTRO_EMAIL" ]; then
+          if [ "$ASKED" = "true" ] && [ -n "$MAESTRO_EMAIL" ]; then
             echo "journeys=true" >> "$GITHUB_OUTPUT"
           else
             echo "::notice::The phone journeys were skipped: no MAESTRO_EMAIL secret. See docs/RUNBOOK.md §8.9."
@@ -146,9 +153,22 @@ jobs:
       - name: Generate the Android project
         run: npx expo prebuild --platform android --no-install
 
+      # The native build needs more room than the runner starts with; without it the
+      # Gradle daemon died after 45 minutes (21 Dec 2026). Phones are arm64; the
+      # emulator that runs the journeys is x86_64.
+      - name: Free disk space
+        working-directory: ${{ github.workspace }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Build the release APK
         working-directory: plos-mobile/android
-        run: ./gradlew assembleRelease --no-daemon
+        timeout-minutes: 90
+        env:
+          ABIS: ${{ needs.release-config.outputs.journeys == 'true' && 'arm64-v8a,x86_64' || 'arm64-v8a' }}
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" -Dorg.gradle.workers.max=2
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures="$ABIS"
 
       # Gradle signs the release with the template's debug key. Signing it again with
       # the owner's key replaces that signature without editing any generated file.
@@ -184,7 +204,7 @@ jobs:
           path: ${{ env.APK }}
           retention-days: 3
 
-      - name: Publish the release
+      - name: Draft the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -202,7 +222,7 @@ jobs:
             --title "$NAME" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --target "$GITHUB_SHA" \
-            --prerelease
+            --prerelease --draft
           echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       # The app checks its download against the SHA-256 GitHub recorded (API §10.7).
@@ -214,12 +234,29 @@ jobs:
           set -euo pipefail
           EXPECTED="sha256:$(sha256sum "$APK" | cut -d' ' -f1)"
           for attempt in 1 2 3 4 5; do
-            RECORDED="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.assets[0].digest // ""')"
+            # A draft isn't found by its tag, so it's looked up in the list.
+            RECORDED="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=20" \
+              --jq "[.[] | select(.tag_name == \"$TAG\")][0].assets[0].digest // \"\"")"
             if [ "$RECORDED" = "$EXPECTED" ]; then exit 0; fi
             sleep 5
           done
           echo "::error::The release's recorded SHA-256 doesn't match the APK that was built."
           exit 1
+
+  # The phone is offered a build only after everything else passed (D-35).
+  publish:
+    name: Publish the release
+    runs-on: ubuntu-latest
+    needs: [apk, journeys]
+    if: always() && needs.apk.result == 'success' && (needs.journeys.result == 'success' || needs.journeys.result == 'skipped')
+    permissions:
+      contents: write
+    steps:
+      - name: Publish
+        working-directory: ${{ github.workspace }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "android-stage-v${{ github.run_number }}" --draft=false --repo "$GITHUB_REPOSITORY"
 
   # ARCHITECTURE §15, §19.9; docs/MOBILE-APP-PLAN.md M8. The just-built APK on an
   # Android emulator, driven by Maestro (plos-mobile/.maestro) against the stage
