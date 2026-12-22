@@ -22,6 +22,8 @@ const LOW_SCORE = 4;
 const KEY_DATE_DAYS = 14;
 const TASK_HORIZON_DAYS = 7;
 const MAX_TASKS = 100;
+/** Older than this, the list is worked out again even if no change was seen (free time moves on). */
+const MAX_AGE_MS = 60 * 60 * 1000;
 /** Nudges that are summaries or already have their own candidate kind. */
 const NUDGE_KINDS_SKIPPED = new Set(["empty_plan", "key_date", "overdue_tasks", "focus_count"]);
 
@@ -45,7 +47,12 @@ async function gather(userId: string, date: string, now: Date) {
           OR: [
             { dueDate: { lte: toDbDate(addDays(date, TASK_HORIZON_DAYS)) } },
             { plannedFor: day },
-            { dueDate: null, plannedFor: null, priority: { in: ["P1", "P2"] } },
+            // A plan for a past day has lapsed: the task counts as unplanned again.
+            {
+              dueDate: null,
+              priority: { in: ["P1", "P2"] },
+              OR: [{ plannedFor: null }, { plannedFor: { lt: day } }],
+            },
           ],
         },
         orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { priority: "asc" }, { id: "asc" }],
@@ -250,7 +257,45 @@ async function changedSince(userId: string, since: Date): Promise<boolean> {
   return counts.some((n) => n > 0);
 }
 
-/** The stored ranking for the day, recomputed if missing or out of date. */
+/**
+ * Whether everything in the stored list still exists and is still open. A
+ * deleted row leaves no trace for `changedSince` to find.
+ */
+async function allStillOpen(userId: string, items: RankedItem[], now: Date): Promise<boolean> {
+  const idsOf = (kind: RankedItem["kind"]) => [
+    ...new Set(items.filter((i) => i.kind === kind).map((i) => i.refId)),
+  ];
+  const [tasks, goals, keyDates, nudges] = [
+    idsOf("TASK"),
+    idsOf("GOAL_GAP"),
+    idsOf("KEY_DATE"),
+    idsOf("NUDGE"),
+  ];
+  const [openTasks, openGoals, liveKeyDates, openNudges] = await Promise.all([
+    prisma.task.count({ where: { userId, id: { in: tasks }, completedAt: null } }),
+    prisma.goal.count({
+      where: { userId, id: { in: goals }, completedAt: null, archivedAt: null },
+    }),
+    prisma.keyDate.count({ where: { userId, id: { in: keyDates } } }),
+    prisma.nudge.count({
+      where: {
+        userId,
+        id: { in: nudges },
+        dismissedAt: null,
+        actedAt: null,
+        expiresAt: { gt: now },
+      },
+    }),
+  ]);
+  return (
+    openTasks === tasks.length &&
+    openGoals === goals.length &&
+    liveKeyDates === keyDates.length &&
+    openNudges === nudges.length
+  );
+}
+
+/** The stored ranking for the day, recomputed if missing, out of date or listing something gone. */
 export async function getRanking(
   userId: string,
   date: string,
@@ -259,9 +304,12 @@ export async function getRanking(
   const stored = await prisma.dailyRanking.findUnique({
     where: { userId_date: { userId, date: toDbDate(date) } },
   });
-  if (stored && !(await changedSince(userId, stored.computedAt))) {
+  const fresh = stored && now.getTime() - stored.computedAt.getTime() <= MAX_AGE_MS;
+  if (fresh && !(await changedSince(userId, stored.computedAt))) {
     const items = rankedItemsSchema.safeParse(stored.items);
-    if (items.success) return toDayRanking(date, items.data, stored.computedAt);
+    if (items.success && (await allStillOpen(userId, items.data, now))) {
+      return toDayRanking(date, items.data, stored.computedAt);
+    }
   }
   const ranking = await computeRanking(userId, date, now);
   // New items get AI wording after the response; this read never waits for it.

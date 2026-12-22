@@ -161,19 +161,27 @@ describe("goals measured by a KPI (FR-GOL-01)", () => {
     expect(missing.json.error?.code).toBe("VALIDATION_FAILED");
 
     await call(kpiDelete, { method: "DELETE", params: { id: k.id } });
-    const after = await call<{ measure: string }>(goalGet, { params: { id: goal.json.data.id } });
-    expect(after.json.data.measure).toBe("MANUAL");
+    const after = await call<{ measure: string; progress: number }>(goalGet, {
+      params: { id: goal.json.data.id },
+    });
+    expect(after.json.data).toMatchObject({ measure: "MANUAL", progress: 50 });
   });
 
   it("deleting a business keeps goals measured by its KPIs, as manual goals", async () => {
     const id = await business();
     const k = await kpi(id, "Signups", 10);
+    await prisma.kpiEntry.create({
+      data: { userId, kpiId: k.id, weekStart: toDbDate(weekStart(todayIst())), value: 4 },
+    });
     await call(goalsPost, {
       method: "POST",
       body: { title: "Signups", measure: "BUSINESS_KPI", businessKpiId: k.id },
     });
     expect((await call(businessDelete, { method: "DELETE", params: { id } })).status).toBe(200);
-    expect((await prisma.goal.findFirstOrThrow({ where: { userId } })).measure).toBe("MANUAL");
+    expect(await prisma.goal.findFirstOrThrow({ where: { userId } })).toMatchObject({
+      measure: "MANUAL",
+      progress: 40,
+    });
   });
 });
 

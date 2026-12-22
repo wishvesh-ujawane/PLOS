@@ -86,7 +86,12 @@ const moveSchema = z.object({
 const payloadSchema = z.object({
   date: z.string(),
   changes: z.array(z.union([moveSchema, placeSchema])),
+  /** Kept when it's applied, so the same request again gets the same answer. */
+  applied: z.object({ changeIds: z.array(z.string()), skipped: z.array(z.string()) }).optional(),
 });
+
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  [...new Set(a)].sort().join() === [...new Set(b)].sort().join();
 
 /** Earliest minute a change may start: now for today, nothing for past days. */
 export function fromMinute(date: string, now: Date): number {
@@ -272,7 +277,8 @@ export async function fillProposal(
  * Applies the ticked changes (FR-PLN-06). Each is re-checked against the day as
  * it is now: a move only if the block is still where it was, movable and the
  * new time is free; a placement only if the task is still open and unplaced.
- * Stale ones are skipped. An empty selection rejects the proposal.
+ * Stale ones are skipped. An empty selection rejects the proposal. Applying the
+ * same selection again (a retry after a lost answer) changes nothing and succeeds.
  */
 export async function applyProposal(
   userId: string,
@@ -284,8 +290,14 @@ export async function applyProposal(
     where: { id: proposalId, userId, type: { startsWith: PLANNING_ACTION_PREFIX } },
   });
   if (!action) throw new AppError("NOT_FOUND", "This proposal doesn't exist.");
-  if (action.status !== "PENDING")
+  if (action.status !== "PENDING") {
+    const decided = payloadSchema.safeParse(action.payload);
+    const applied = decided.success ? decided.data.applied : undefined;
+    if (decided.success && applied && sameIds(applied.changeIds, changeIds)) {
+      return { ...(await getDay(userId, decided.data.date)), skipped: applied.skipped };
+    }
     throw new AppError("CONFLICT", "This proposal was already decided.");
+  }
   if (action.expiresAt && action.expiresAt <= now) {
     await prisma.aiAction.updateMany({
       where: { id: action.id, status: "PENDING" },
@@ -310,7 +322,17 @@ export async function applyProposal(
       },
     });
     if (claimed.count !== 1) throw new AppError("CONFLICT", "This proposal was already decided.");
-    if (selected.length === 0) return;
+    const remember = () =>
+      tx.aiAction.update({
+        where: { id: action.id },
+        data: {
+          payload: { ...payload, applied: { changeIds, skipped } } as Prisma.InputJsonValue,
+        },
+      });
+    if (selected.length === 0) {
+      await remember();
+      return;
+    }
 
     const date = toDbDate(payload.date);
     const current = await tx.timeBlock.findMany({ where: { userId, date } });
@@ -374,6 +396,7 @@ export async function applyProposal(
       where: { userId, date, planEditedAt: null },
       data: { planEditedAt: now },
     });
+    await remember();
   });
   return { ...(await getDay(userId, payload.date)), skipped };
 }

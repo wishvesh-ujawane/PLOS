@@ -99,6 +99,36 @@ describe("ranking", () => {
     expect(await prisma.dailyRanking.count({ where: { userId } })).toBe(1);
   });
 
+  it("keeps an undated priority task on the list after its planned day has passed", async () => {
+    await prisma.task.create({
+      data: {
+        userId,
+        title: "Lapsed plan",
+        priority: "P1",
+        plannedFor: toDbDate(addDays(today, -2)),
+      },
+    });
+    const r = await computeRanking(userId, today);
+    expect([...r.doNow, ...r.today].map((i) => i.title)).toContain("Lapsed plan");
+  });
+
+  it("drops a deleted task from the stored list, and refreshes a list over an hour old", async () => {
+    const gone = await prisma.task.create({
+      data: { userId, title: "Deleted later", priority: "P1", dueDate: toDbDate(today) },
+    });
+    await prisma.task.create({ data: { userId, title: "Stays", dueDate: toDbDate(today) } });
+    const first = await getRanking(userId, today);
+    expect(first.doNow.map((i) => i.title)).toContain("Deleted later");
+
+    await prisma.task.delete({ where: { id: gone.id } });
+    const second = await getRanking(userId, today);
+    expect(second.doNow.map((i) => i.title)).toContain("Stays");
+    expect([...second.doNow, ...second.today].map((i) => i.refId)).not.toContain(gone.id);
+
+    const later = new Date(new Date(second.computedAt).getTime() + 61 * 60 * 1000);
+    expect((await getRanking(userId, today, later)).computedAt).toBe(later.toISOString());
+  });
+
   it("the morning job computes it once per day", async () => {
     const morning = new Date(`${today}T01:00:00Z`); // 6:30 AM IST
     await runTick(morning);

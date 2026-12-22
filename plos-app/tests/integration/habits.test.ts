@@ -141,6 +141,23 @@ describe("habits", () => {
     expect(listed).toMatchObject({ streak: 1, dueToday: true });
   });
 
+  it("follows the work mode chosen for a single day, not only the weekday's", async () => {
+    const modes = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((d) => [String(d), "WFO"]));
+    await prisma.user.update({ where: { id: userId }, data: { workModeByWeekday: modes } });
+    const office = await add({ title: "Commute reading", workModes: ["WFO"] });
+    const home = await add({ title: "Lunch walk", workModes: ["WFH"] });
+    await mark(office.id, addDays(today, -2));
+    // Yesterday and today were switched to working from home.
+    for (const d of [-1, 0]) {
+      await prisma.dailyEntry.create({
+        data: { userId, date: toDbDate(addDays(today, d)), workMode: "WFH" },
+      });
+    }
+    const listed = (await call<Habit[]>(habitsGet, "/api/habits")).json.data;
+    expect(listed.find((h) => h.id === office.id)).toMatchObject({ streak: 1, dueToday: false });
+    expect(listed.find((h) => h.id === home.id)).toMatchObject({ streak: 0, dueToday: true });
+  });
+
   it("archives (keeping history) and deletes", async () => {
     const h = await add({ title: "Stretch" });
     await mark(h.id, today);

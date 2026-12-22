@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 import { proposeAction, undoAction } from "@/server/approvals/service";
 import { createSession } from "@/server/auth/session";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
+import { completeTask } from "@/server/tasks/service";
 
 /** IMPLEMENTATION-PLAN 6.1: tasks, subtasks and ranking feedback (API §7.5). */
 const ORIGIN = "http://localhost:3000";
@@ -296,6 +297,31 @@ describe("complete", () => {
     });
     expect(second.json.data.nextTask).toBeNull();
     expect(await prisma.task.count({ where: { userId, title: "water plants" } })).toBe(2);
+  });
+
+  it("a monthly task on the 31st comes back to the 31st after a short month (D-34)", async () => {
+    const first = await add({ title: "rent", dueDate: "2027-01-31", repeatRule: "MONTHLY" });
+    const complete = async (id: string, now: string) => {
+      const { nextTask } = await completeTask(userId, id, new Date(`${now}T06:00:00Z`));
+      return nextTask!;
+    };
+    const february = await complete(first.id, "2027-01-31");
+    expect(february.dueDate).toBe("2027-02-28");
+    // Saving the form again, dates unchanged, keeps the 31st.
+    await call(taskPatch, "/x", {
+      method: "PATCH",
+      body: { title: "rent", dueDate: "2027-02-28", repeatRule: "MONTHLY", notes: "Paid by UPI" },
+      params: { id: february.id },
+    });
+    const march = await complete(february.id, "2027-02-28");
+    expect(march.dueDate).toBe("2027-03-31");
+    // A new due date is a new day.
+    await call(taskPatch, "/x", {
+      method: "PATCH",
+      body: { dueDate: "2027-03-05" },
+      params: { id: march.id },
+    });
+    expect((await complete(march.id, "2027-03-05")).dueDate).toBe("2027-04-05");
   });
 
   it("parallel completes create one repeat", async () => {

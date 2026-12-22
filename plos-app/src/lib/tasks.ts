@@ -1,4 +1,4 @@
-import { addDays, addMonths, diffDays } from "./dates";
+import { addDays, addMonths, diffDays, monthEnd } from "./dates";
 
 /**
  * Task rules shared by the API and the Tasks page (PRD FR-TSK-01..03,
@@ -19,17 +19,32 @@ export type TaskSource = (typeof TASK_SOURCES)[number];
 /** Days covered by the Week view: today and the next 6 days. */
 export const WEEK_DAYS = 7;
 
-/** Repeat step from `from`; months clamp to the month's last day (31 Jan → 28/29 Feb). */
-function step(from: string, rule: Exclude<RepeatRule, "NONE">): string {
+/**
+ * The day of the month a monthly or yearly task repeats on, from the date the
+ * owner gave it. Kept with the task, so 31 Jan → 28 Feb → 31 Mar.
+ */
+export function repeatDayOf(rule: RepeatRule, date: string | null): number | null {
+  if (date === null || (rule !== "MONTHLY" && rule !== "YEARLY")) return null;
+  return Number(date.slice(8));
+}
+
+/** `date` moved to `day` of its month, or to the month's last day when it has fewer. */
+function onDay(date: string, day: number): string {
+  const last = Number(monthEnd(date).slice(8));
+  return `${date.slice(0, 8)}${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/** Repeat step from `from`; monthly and yearly ones land on `day` (see `onDay`). */
+function step(from: string, rule: Exclude<RepeatRule, "NONE">, day: number): string {
   switch (rule) {
     case "DAILY":
       return addDays(from, 1);
     case "WEEKLY":
       return addDays(from, 7);
     case "MONTHLY":
-      return addMonths(from, 1);
+      return onDay(addMonths(from, 1), day);
     case "YEARLY":
-      return addMonths(from, 12);
+      return onDay(addMonths(from, 12), day);
   }
 }
 
@@ -37,16 +52,20 @@ function step(from: string, rule: Exclude<RepeatRule, "NONE">): string {
  * Due date of the next repeat when a task is completed (FR-TSK-03). It steps
  * from the task's own date (due, else planned, else the completion day) and
  * keeps stepping until it is after the completion day, so finishing a
- * long-overdue daily task doesn't create one that is already overdue.
+ * long-overdue daily task doesn't create one that is already overdue. Monthly
+ * and yearly tasks keep `repeatDay`; without one they use the date's own day.
  */
 export function nextRepeatDate(
   rule: RepeatRule,
   anchor: string | null,
   completedOn: string,
+  repeatDay: number | null = null,
 ): string | null {
   if (rule === "NONE") return null;
-  let next = step(anchor ?? completedOn, rule);
-  for (let i = 0; next <= completedOn && i < 1000; i++) next = step(next, rule);
+  const from = anchor ?? completedOn;
+  const day = repeatDay ?? Number(from.slice(8));
+  let next = step(from, rule, day);
+  for (let i = 0; next <= completedOn && i < 1000; i++) next = step(next, rule, day);
   return next;
 }
 

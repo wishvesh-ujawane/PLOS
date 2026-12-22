@@ -18,12 +18,14 @@ import { listPillars } from "@/server/pillars/service";
 import { generateReviewDraft } from "./ai";
 import { proposeReviewLessons } from "./lessons";
 import {
+  changedText,
   failedDraft,
   parseDraft,
   pendingDraft,
   type AiDraftStatus,
   type DraftPillar,
   type ReviewDraft,
+  type StartedFrom,
 } from "./draft";
 import { weekStats, type WeekStats } from "./stats";
 import { reviewText } from "./text";
@@ -32,8 +34,8 @@ import { reviewText } from "./text";
  * Weekly review (PRD §7.4, API §7.9). Starting a review creates a row per
  * pillar pre-filled with its current Now/Target/Next; the AI draft is written
  * in the background and the review works fully without it (FR-REV-05).
- * Finalising copies each pillar's score and status text to `pillars` in one
- * transaction (DATABASE §6.19).
+ * Finalising copies each pillar's score, and the status text the owner changed
+ * in the review, to `pillars` in one transaction (DATABASE §6.19).
  */
 const DEFAULT_LIMIT = 20;
 const HISTORY_WEEKS = 12;
@@ -111,9 +113,12 @@ function scheduleDraft(userId: string, reviewId: string, draft: ReviewDraft) {
   });
 }
 
-function newDraft(now: Date): ReviewDraft {
+function newDraft(now: Date, startedFrom: StartedFrom | undefined): ReviewDraft {
   const pending = pendingDraft(now);
-  return isAiConfigured("large") ? pending : failedDraft(pending.requestedAt);
+  return {
+    ...(isAiConfigured("large") ? pending : failedDraft(pending.requestedAt)),
+    ...(startedFrom ? { startedFrom } : {}),
+  };
 }
 
 async function toReviewDto(userId: string, review: Review, now: Date): Promise<ReviewDto> {
@@ -202,7 +207,7 @@ export async function prepareWeeklyDraft(
   if (review.status !== "DRAFT" || draft?.status === "READY") return "SKIPPED";
   let requestedAt = draft?.requestedAt;
   if (draft?.status !== "PENDING") {
-    const fresh = newDraft(now);
+    const fresh = newDraft(now, draft?.startedFrom);
     await prisma.review.update({
       where: { id: review.id },
       data: { aiDraft: fresh as unknown as Prisma.InputJsonValue },
@@ -227,13 +232,19 @@ async function createReview(
   if (existing) return { review: existing, created: false };
 
   const pillars = await listPillars(userId);
+  const startedFrom: StartedFrom = Object.fromEntries(
+    pillars.map((p) => [
+      p.id,
+      { nowText: p.nowText, targetText: p.targetText, nextText: p.nextText },
+    ]),
+  );
   try {
     const review = await prisma.$transaction(async (tx) => {
       const created = await tx.review.create({
         data: {
           userId,
           weekStart: toDbDate(weekStart),
-          aiDraft: newDraft(now) as unknown as Prisma.InputJsonValue,
+          aiDraft: newDraft(now, startedFrom) as unknown as Prisma.InputJsonValue,
         },
       });
       await tx.reviewPillar.createMany({
@@ -322,7 +333,7 @@ export async function regenerateDraft(
 ): Promise<{ aiDraftStatus: AiDraftStatus }> {
   const review = await ownedReview(userId, id);
   assertDraft(review);
-  const draft = newDraft(now);
+  const draft = newDraft(now, parseDraft(review.aiDraft)?.startedFrom);
   await prisma.review.update({
     where: { id },
     data: { aiDraft: draft as unknown as Prisma.InputJsonValue },
@@ -333,8 +344,9 @@ export async function regenerateDraft(
 
 /**
  * Finalise (FR-REV-04): the review becomes read-only history, and each
- * pillar's score (when given) and status text move to `pillars`, all in one
- * transaction. Memories are then learnt from what was written (FR-AIM-02).
+ * pillar's score (when given) and the status text changed in the review move to
+ * `pillars`, all in one transaction. Text the owner edited on the pillar since
+ * the review started stays. Memories are then learnt from what was written (FR-AIM-02).
  */
 export async function finaliseReview(
   userId: string,
@@ -364,16 +376,19 @@ export async function finaliseReview(
     if (claimed.count !== 1) throw new AppError("CONFLICT", FINAL);
     const pillarRows = await tx.reviewPillar.findMany({
       where: { userId, reviewId: id },
-      include: { pillar: { select: { name: true } } },
+      include: { pillar: { select: { name: true, statusUpdatedAt: true } } },
     });
     for (const r of pillarRows) {
+      const editedAt = r.pillar.statusUpdatedAt;
       await tx.pillar.update({
         where: { id: r.pillarId },
         data: {
           ...(r.score !== null ? { score: r.score } : {}),
-          nowText: r.nowText,
-          targetText: r.targetText,
-          nextText: r.nextText,
+          ...changedText(
+            r,
+            draft.startedFrom?.[r.pillarId],
+            editedAt !== null && editedAt > r.updatedAt,
+          ),
           statusUpdatedAt: now,
         },
       });

@@ -9,6 +9,7 @@ import {
   latestSnapshot,
   type Snapshot,
 } from "@/server/finance/service";
+import { addingDirection, netPaise } from "@/server/finance/rules";
 import {
   budgetLineRule,
   emergencyFundRule,
@@ -77,7 +78,10 @@ const noSalary: Detector = {
     const where = { userId: ctx.userId, occurredOn: rangeOf(month) };
     const [rowCount, incomeCount] = await Promise.all([
       prisma.financeTransaction.count({ where }),
-      prisma.financeTransaction.count({ where: { ...where, class: "INCOME" } }),
+      // Money paid back out of an income category isn't a salary.
+      prisma.financeTransaction.count({
+        where: { ...where, class: "INCOME", direction: "INCOME" },
+      }),
     ]);
     return noSalaryRule({ month, rowCount, incomeCount }, ctx, await base(ctx.userId));
   },
@@ -93,11 +97,15 @@ const unattributedSpike: Detector = {
       category: { planLineKey: null },
     };
     const sum = async (from: string, to: string) => {
-      const r = await prisma.financeTransaction.aggregate({
+      const sums = await prisma.financeTransaction.groupBy({
+        by: ["direction"],
         where: { ...unplanned, occurredOn: { gte: toDbDate(from), lte: toDbDate(to) } },
         _sum: { amount: true },
       });
-      return toPaise(r._sum.amount ?? 0);
+      return netPaise(
+        sums.map((s) => ({ direction: s.direction, amount: s._sum.amount ?? 0 })),
+        addingDirection("SPEND"),
+      );
     };
     const [current, previous] = await Promise.all([
       sum(`${month}-01`, ctx.today),

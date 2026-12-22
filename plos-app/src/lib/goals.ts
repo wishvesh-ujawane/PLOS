@@ -44,6 +44,23 @@ export function valueProgress(target: number | null, current: number | null): nu
 }
 
 /**
+ * Progress of a goal measured by a health metric (FR-GOL-01). `start` is the
+ * metric's value when the goal began; until there is one, nothing can have
+ * been gained, so progress is 0. A target below the start (e.g. weight)
+ * measures the way down. Null when it can't be worked out right now.
+ */
+export function healthProgress(
+  target: number | null,
+  start: number | null,
+  current: number | null,
+): number | null {
+  if (start === null) return 0;
+  if (target === null || current === null) return null;
+  if (target < start) return clampPercent(((start - current) / (start - target)) * 100);
+  return valueProgress(target, current);
+}
+
+/**
  * On track / At risk / Off track (FR-GOL-02): actual progress compared with
  * the straight-line progress expected between the start and the target date.
  * Null without a target date, or once the goal is complete.

@@ -78,8 +78,8 @@ describe("wording rules (pure)", () => {
 
   it("keeps AI wording across a re-rank while the item is unchanged", () => {
     const previous = [
-      item("a", { reason: "AI reason", reasonSource: "AI" }),
-      item("b", { reasonSource: "AI", reason: "Old" }),
+      item("a", { reason: "AI reason", reasonSource: "AI", ruleReason: "Due today" }),
+      item("b", { reason: "Old", reasonSource: "AI", ruleReason: "Due today" }),
     ];
     const next = carryWording([item("a"), item("b", { title: "Renamed" }), item("c")], previous);
     expect(next.map((i) => [i.reason, i.reasonSource])).toEqual([
@@ -87,6 +87,8 @@ describe("wording rules (pure)", () => {
       ["Due today", "RULE"],
       ["Due today", "RULE"],
     ]);
+    // Carried twice: the rule's reason travels with the wording.
+    expect(carryWording([item("a")], next)[0]!.reason).toBe("AI reason");
   });
 });
 

@@ -28,16 +28,21 @@ export function isoWeekday(day: string): number {
   return d === 0 ? 7 : d;
 }
 
-/** Whether a habit applies on a day: no work modes and no weekdays means every day. */
+/**
+ * Whether a habit applies on a day: no work modes and no weekdays means every
+ * day. `dayMode` is the work mode the owner chose for that day, if any
+ * (FR-PLN-01); it wins over the weekday's usual one.
+ */
 export function appliesOn(
   workModes: readonly string[],
   day: string,
   modes: WeekdayModes,
   daysOfWeek: readonly number[] = [],
+  dayMode?: string | null,
 ): boolean {
   if (daysOfWeek.length > 0 && !daysOfWeek.includes(isoWeekday(day))) return false;
   if (workModes.length === 0) return true;
-  const mode = modes[String(isoWeekday(day))];
+  const mode = dayMode ?? modes[String(isoWeekday(day))];
   return mode !== undefined && workModes.includes(mode);
 }
 

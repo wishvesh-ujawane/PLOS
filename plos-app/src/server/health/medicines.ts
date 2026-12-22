@@ -88,10 +88,30 @@ export async function createMedication(
   return toMedicationDto(med);
 }
 
+const sameNumbers = (a: readonly number[], b: readonly number[]) =>
+  [...new Set(a)].sort((x, y) => x - y).join() === [...new Set(b)].sort((x, y) => x - y).join();
+
+/**
+ * Whether an edit starts a new schedule: other times, days or start date, or
+ * taking it up again after it was stopped or had ended. The form sends every
+ * field, so the values are compared.
+ */
+function startsNewSchedule(current: Medication, input: MedicationUpdateInput, now: Date): boolean {
+  const ended = current.endDate !== null && fromDbDate(current.endDate) < todayIst(now);
+  return (
+    (input.timesMin !== undefined && !sameNumbers(input.timesMin, current.timesMin)) ||
+    (input.daysOfWeek !== undefined && !sameNumbers(input.daysOfWeek, current.daysOfWeek)) ||
+    (!!input.startDate && input.startDate !== fromDbDate(current.startDate)) ||
+    (input.active === true && !current.active) ||
+    (ended && input.endDate !== undefined && input.endDate !== day(current.endDate))
+  );
+}
+
 export async function updateMedication(
   userId: string,
   id: string,
   input: MedicationUpdateInput,
+  now = new Date(),
 ): Promise<MedicationDto> {
   const current = await ownedMedication(userId, id);
   const { startDate, endDate, ...rest } = input;
@@ -108,6 +128,8 @@ export async function updateMedication(
       ...rest,
       ...(startDate ? { startDate: toDbDate(startDate) } : {}),
       ...(endDate === undefined ? {} : { endDate: endDate ? toDbDate(endDate) : null }),
+      // Doses before a new schedule were never expected, so they can't be missed.
+      ...(startsNewSchedule(current, input, now) ? { scheduleFrom: now } : {}),
     },
   });
   return toMedicationDto(med);
@@ -132,7 +154,11 @@ function scheduleOf(m: Medication) {
 const instantOf = (date: string, minutes: number) =>
   new Date(istDayRange(date).start.getTime() + minutes * 60_000);
 
-/** The day's doses for active medicines, with what was recorded (API §7.13). */
+/**
+ * The day's doses for active medicines, with what was recorded (API §7.13).
+ * Times before `schedule_from` (the medicine was added or its schedule changed
+ * later) weren't expected: they're listed only if something was recorded.
+ */
 export async function dosesOn(userId: string, date: string): Promise<DoseDto[]> {
   const { start, end } = istDayRange(date);
   const [meds, recorded] = await Promise.all([
@@ -147,16 +173,14 @@ export async function dosesOn(userId: string, date: string): Promise<DoseDto[]> 
   );
   return meds
     .flatMap((m) =>
-      doseTimesOn(scheduleOf(m), date).map((timeMin) => {
-        const at = instantOf(date, timeMin).toISOString();
-        return {
-          medicationId: m.id,
-          name: m.name,
-          dose: m.dose,
-          scheduledFor: at,
-          timeMin,
-          status: statusOf.get(`${m.id}:${at}`) ?? null,
-        };
+      doseTimesOn(scheduleOf(m), date).flatMap((timeMin) => {
+        const instant = instantOf(date, timeMin);
+        const at = instant.toISOString();
+        const status = statusOf.get(`${m.id}:${at}`) ?? null;
+        if (status === null && instant < m.scheduleFrom) return [];
+        return [
+          { medicationId: m.id, name: m.name, dose: m.dose, scheduledFor: at, timeMin, status },
+        ];
       }),
     )
     .sort((a, b) => a.timeMin - b.timeMin || a.name.localeCompare(b.name));

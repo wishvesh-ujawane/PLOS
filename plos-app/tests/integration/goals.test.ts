@@ -134,6 +134,11 @@ describe("goals", () => {
 
   it("deleting the habit turns its goals manual instead of failing", async () => {
     const habit = await prisma.habit.create({ data: { userId, title: "Walk" } });
+    for (const d of [-2, -1, 0]) {
+      await prisma.habitLog.create({
+        data: { userId, habitId: habit.id, date: toDbDate(addDays(today, d)) },
+      });
+    }
     const goal = await add({
       title: "Walk streak",
       measure: "HABIT_STREAK",
@@ -145,7 +150,26 @@ describe("goals", () => {
     expect(await prisma.goal.findUniqueOrThrow({ where: { id: goal.id } })).toMatchObject({
       measure: "MANUAL",
       habitId: null,
+      // 3 of 10 days, not the 0 stored when the goal was set.
+      progress: 30,
     });
+  });
+
+  it("the quiet-goal nudge shows the calculated progress", async () => {
+    const habit = await prisma.habit.create({ data: { userId, title: "Stretch" } });
+    await prisma.habitLog.create({
+      data: { userId, habitId: habit.id, date: toDbDate(today) },
+    });
+    await add({
+      title: "Stretch streak",
+      measure: "HABIT_STREAK",
+      habitId: habit.id,
+      targetValue: 4,
+    });
+    await prisma.$executeRaw`UPDATE goals SET updated_at = now() - interval '10 days' WHERE user_id = ${userId}`;
+    await runNudgeDetectors(userId);
+    const nudge = await prisma.nudge.findFirstOrThrow({ where: { userId, kind: "stale_goal" } });
+    expect(nudge.body).toContain("It's at 25%");
   });
 
   it("measures that arrive later are refused for now", async () => {

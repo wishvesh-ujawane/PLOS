@@ -69,6 +69,8 @@ export interface RankedItem {
   firstStep: string;
   effortMin: number;
   reasonSource: "RULE" | "AI";
+  /** The rule's reason the AI wording was written for (set when `reasonSource` is AI). */
+  ruleReason?: string | undefined;
   dueDate: string | null;
   linkUrl: string | null;
   /** "Why am I seeing this?" (PRD principle 4, F8): the factors behind the score. */

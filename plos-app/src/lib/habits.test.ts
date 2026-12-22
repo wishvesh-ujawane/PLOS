@@ -36,6 +36,13 @@ describe("work modes", () => {
     expect(appliesOn(["WFH"], "2026-12-09", modes, [3])).toBe(true);
   });
 
+  it("uses the work mode chosen for the day before the weekday's usual one", () => {
+    // Mon 7 Dec is usually WFO; that day was switched to WFH.
+    expect(appliesOn(["WFH"], "2026-12-07", modes, [], "WFH")).toBe(true);
+    expect(appliesOn(["WFO"], "2026-12-07", modes, [], "WFH")).toBe(false);
+    expect(appliesOn(["WFO"], "2026-12-07", modes, [], null)).toBe(true);
+  });
+
   it("names the weekdays in plain words", () => {
     expect(weekdaysLabel([])).toBe("");
     expect(weekdaysLabel([1, 2, 3, 4, 5])).toBe("Weekdays");

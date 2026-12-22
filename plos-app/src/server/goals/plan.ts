@@ -18,6 +18,7 @@ import {
   type ApprovalDto,
 } from "@/server/approvals/service";
 import { clockToMinutes } from "@/server/planning/routine-rules";
+import { getGoal } from "./service";
 import { sanitizePlan, type GoalPlanFacts, type PlannedItem, type RawGoalPlan } from "./plan-rules";
 
 /**
@@ -93,11 +94,15 @@ async function goalFacts(userId: string, goalId: string, now: Date): Promise<Goa
       "This goal is finished or archived, so there's nothing to plan.",
     );
   }
-  const habits = await prisma.habit.findMany({
-    where: { userId, archivedAt: null },
-    select: { title: true, daysOfWeek: true, timeMin: true },
-    take: LIST_LIMIT,
-  });
+  const [habits, { progress }] = await Promise.all([
+    prisma.habit.findMany({
+      where: { userId, archivedAt: null },
+      select: { title: true, daysOfWeek: true, timeMin: true },
+      take: LIST_LIMIT,
+    }),
+    // Linked measures are calculated; the stored value can be old.
+    getGoal(userId, goalId),
+  ]);
   return {
     goalId: goal.id,
     title: goal.title,
@@ -106,7 +111,7 @@ async function goalFacts(userId: string, goalId: string, now: Date): Promise<Goa
     pillarName: goal.pillar?.name ?? null,
     horizon: goal.horizon,
     targetDate: goal.targetDate ? fromDbDate(goal.targetDate) : null,
-    progress: goal.progress,
+    progress,
     today: todayIst(now),
     criteria: goal.criteria.map((c) => c.text),
     openTasks: goal.tasks.map((t) => t.title),

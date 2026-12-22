@@ -1,6 +1,7 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { POST as approvePost } from "@/app/api/ai-actions/[id]/approve/route";
+import { GET as goalGet } from "@/app/api/goals/[id]/route";
 import { POST as goalsPost } from "@/app/api/goals/route";
 import { GET as coachGet, POST as coachPost } from "@/app/api/health/coach/route";
 import { addDays, todayIst, toDbDate } from "@/lib/dates";
@@ -9,6 +10,7 @@ import { setFakeResponder } from "@/server/ai/providers/fake";
 import { runTool } from "@/server/ai/tools";
 import { AiError } from "@/server/ai/types";
 import { createSession } from "@/server/auth/session";
+import { saveCheckIn } from "@/server/health/service";
 import { runNudgeDetectors } from "@/server/nudges/service";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import { ensureStarterRoutine } from "@/server/planning/service";
@@ -182,7 +184,6 @@ describe("goals measured by a health metric (FR-GOL-01)", () => {
     await log(0, "WEIGHT_KG", 77.5);
     const after = await prisma.goal.findUniqueOrThrow({ where: { id: weight.json.data.id } });
     expect(after.currentValue?.toNumber()).toBe(80);
-    const { GET: goalGet } = await import("@/app/api/goals/[id]/route");
     const read = await call<{ progress: number; currentValue: number }>(goalGet, {
       params: { id: weight.json.data.id },
     });
@@ -210,6 +211,32 @@ describe("goals measured by a health metric (FR-GOL-01)", () => {
       body: { title: "No metric", measure: "HEALTH_METRIC", targetValue: 8 },
     });
     expect(missing.json.error?.code).toBe("VALIDATION_FAILED");
+  });
+});
+
+describe("a health goal set before anything was logged (D-19)", () => {
+  it("stays at 0% and starts from the first check-in", async () => {
+    const goal = await call<{ id: string; progress: number }>(goalsPost, {
+      method: "POST",
+      body: {
+        title: "Reach 75 kg",
+        measure: "HEALTH_METRIC",
+        healthMetric: "WEIGHT_KG",
+        targetValue: 75,
+      },
+    });
+    expect(goal.json.data.progress).toBe(0);
+    const read = async () =>
+      (await call<{ progress: number }>(goalGet, { params: { id: goal.json.data.id } })).json.data
+        .progress;
+
+    // The first weight is the start, not "already past 75".
+    await saveCheckIn(userId, today, { weightKg: 80 });
+    expect(await read()).toBe(0);
+    const stored = await prisma.goal.findUniqueOrThrow({ where: { id: goal.json.data.id } });
+    expect(stored.currentValue?.toNumber()).toBe(80);
+    await saveCheckIn(userId, today, { weightKg: 77.5 });
+    expect(await read()).toBe(50);
   });
 });
 
