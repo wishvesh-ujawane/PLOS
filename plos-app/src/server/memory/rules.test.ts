@@ -3,6 +3,8 @@ import {
   activeExpiry,
   classifySensitivity,
   decideProposal,
+  isDuplicate,
+  isHealthText,
   isSimilar,
   pendingExpiry,
   type ExistingMemory,
@@ -40,6 +42,33 @@ describe("isSimilar", () => {
   });
 });
 
+describe("isDuplicate", () => {
+  it.each([
+    ["Is open to relocating for work next year", "Is not open to relocating for work next year"],
+    ["Works on side projects at the weekend", "Never works on side projects at the weekend"],
+    [
+      "Eats meat with friends and family at home",
+      "Doesn’t eat meat with friends and family at home",
+    ],
+  ])("never treats a negated text as the same: %j / %j", (a, b) => {
+    expect(isDuplicate(a, b)).toBe(false);
+    expect(isDuplicate(a, a.toUpperCase())).toBe(true);
+  });
+  it("accepts another wording of the same fact", () => {
+    expect(isDuplicate("Prefers morning workouts", "Prefers workouts in the morning")).toBe(true);
+    expect(isDuplicate("Doesn't drink coffee", "Does not drink coffee")).toBe(false);
+  });
+});
+
+describe("isHealthText", () => {
+  it("finds health in a memory filed under no pillar", () => {
+    expect(isHealthText("Has a knee injury")).toBe(true);
+    expect(isHealthText("Takes a tablet every morning")).toBe(true);
+    expect(isHealthText("Sends the weekly report on Friday")).toBe(false);
+    expect(isHealthText("Prefers short answers")).toBe(false);
+  });
+});
+
 describe("decideProposal", () => {
   const existing: ExistingMemory[] = [
     {
@@ -67,15 +96,74 @@ describe("decideProposal", () => {
     ).toEqual({ action: "blocked", matchId: "r" });
   });
 
-  it("updates a similar memory of the same kind and pillar", () => {
-    expect(
-      decideProposal(
-        { kind: "PREFERENCE", pillarKey: "HEALTH", content: "Prefers workouts in the morning" },
-        existing,
-      ),
-    ).toEqual({ action: "update", matchId: "a" });
+  const health = (content: string) => ({
+    kind: "PREFERENCE" as const,
+    pillarKey: "HEALTH",
+    content,
+  });
+  const waiting = (over: Partial<ExistingMemory> = {}): ExistingMemory => ({
+    id: "p",
+    ...health("Prefers workouts in the early morning"),
+    status: "PENDING",
+    ...over,
   });
 
+  it("only refreshes a memory when the same text comes again", () => {
+    expect(decideProposal(health("prefers morning workouts."), existing)).toEqual({
+      action: "refresh",
+      matchId: "a",
+    });
+  });
+
+  it("never overwrites an active memory: a different text waits as its replacement", () => {
+    for (const text of ["Prefers workouts in the morning", "Never prefers morning workouts"]) {
+      expect(decideProposal(health(text), existing).action).toBe(
+        text.startsWith("Never") ? "create" : "replace",
+      );
+    }
+    const open: ExistingMemory[] = [
+      { ...existing[0]!, content: "Is open to early morning group workouts" },
+    ];
+    expect(decideProposal(health("Is not open to early morning group workouts"), open)).toEqual({
+      action: "replace",
+      matchId: "a",
+      openId: null,
+    });
+  });
+
+  it("keeps one open replacement at a time", () => {
+    expect(
+      decideProposal(health("Prefers workouts in the morning"), [
+        ...existing,
+        waiting({ supersedesId: "a" }),
+      ]),
+    ).toEqual({ action: "replace", matchId: "a", openId: "p" });
+  });
+
+  it("may reword a proposal that's still waiting", () => {
+    expect(
+      decideProposal(health("Prefers early workouts in the morning always"), [
+        waiting({ content: "Prefers early workouts in the morning" }),
+      ]),
+    ).toEqual({ action: "update", matchId: "p" });
+  });
+
+  it("isn't blocked by a rejected text that said the opposite, or that the owner kept", () => {
+    const rejected = waiting({
+      id: "r2",
+      status: "REJECTED",
+      content: "Is not open to early morning group workouts",
+    });
+    expect(
+      decideProposal(health("Is open to early morning group workouts"), [rejected]).action,
+    ).toBe("create");
+    expect(
+      decideProposal(health("Prefers morning workouts"), [
+        ...existing,
+        waiting({ id: "r3", status: "REJECTED", content: "Prefers workouts in the morning" }),
+      ]),
+    ).toEqual({ action: "refresh", matchId: "a" });
+  });
   it("creates a new memory when the pillar or kind differs", () => {
     expect(
       decideProposal(

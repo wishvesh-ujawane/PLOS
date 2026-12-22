@@ -1,5 +1,6 @@
 import "server-only";
 import type { AiAction, ChatMessage, ChatSession } from "@/generated/prisma/client";
+import { DEFAULT_PERSONA, legacyPersona } from "@/lib/chat";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { SessionCreateInput, SessionUpdateInput } from "@/lib/validations/chat";
@@ -18,7 +19,9 @@ export const TITLE_LENGTH = 60;
 export interface ChatSessionDto {
   id: string;
   title: string;
+  /** Readable by every released app; the persona in use is `personaId`. */
   persona: string;
+  personaId: string;
   pinned: boolean;
   archived: boolean;
   createdAt: string;
@@ -44,13 +47,32 @@ export interface ChatMessageDto {
   actions: ActionChip[];
 }
 
+/** Where the owner finds what an action made. */
 const TARGET_LINKS: Record<string, string> = {
   "task.create": "/tasks",
   "idea.create": "/inbox",
   "goal.create": "/goals",
+  "goal_criterion.create": "/goals",
   "habit.create": "/habits",
+  "habit.step": "/habits",
+  "routine.block": "/settings/routine",
+  "business.step": "/businesses",
+  "person.create": "/relations",
+  "key_date.create": "/relations",
 };
 
+/** The page an action's chip opens: Approvals while it waits, then what it made. */
+export function actionLink(
+  a: Pick<AiAction, "type" | "status" | "payload" | "targetType" | "targetId">,
+): string {
+  if (a.status === "PENDING") return "/approvals";
+  if (a.targetType === "person" && a.targetId) return `/relations/${a.targetId}`;
+  if (a.type === "business.step") {
+    const payload = a.payload as { businessId?: unknown } | null;
+    if (typeof payload?.businessId === "string") return `/businesses/${payload.businessId}`;
+  }
+  return TARGET_LINKS[a.type] ?? "/approvals";
+}
 export function toChip(a: AiAction): ActionChip {
   const def = getAction(a.type);
   const parsed = def?.schema.safeParse(a.payload);
@@ -60,20 +82,24 @@ export function toChip(a: AiAction): ActionChip {
     tier: a.tier,
     status: a.status,
     title: def && parsed?.success ? def.title(parsed.data) : a.type,
-    link: a.status === "PENDING" ? "/approvals" : (TARGET_LINKS[a.type] ?? "/approvals"),
+    link: actionLink(a),
     undoUntil: a.undoUntil?.toISOString() ?? null,
   };
 }
 
-const toSessionDto = (s: ChatSession): ChatSessionDto => ({
-  id: s.id,
-  title: s.title,
-  persona: s.persona,
-  pinned: s.pinned,
-  archived: s.archivedAt !== null,
-  createdAt: s.createdAt.toISOString(),
-  updatedAt: s.updatedAt.toISOString(),
-});
+function toSessionDto(s: ChatSession): ChatSessionDto {
+  const { id: personaId } = getPersona(s.persona);
+  return {
+    id: s.id,
+    title: s.title,
+    persona: legacyPersona(personaId),
+    personaId,
+    pinned: s.pinned,
+    archived: s.archivedAt !== null,
+    createdAt: s.createdAt.toISOString(),
+    updatedAt: s.updatedAt.toISOString(),
+  };
+}
 
 export async function ownedSession(userId: string, id: string): Promise<ChatSession> {
   const session = await prisma.chatSession.findFirst({ where: { id, userId } });
@@ -117,7 +143,7 @@ export async function createSession(
     data: {
       userId,
       ...(input.title ? { title: input.title } : {}),
-      persona: getPersona(input.persona ?? "coach").id,
+      persona: input.persona ?? DEFAULT_PERSONA,
     },
   });
   return toSessionDto(row);

@@ -12,6 +12,7 @@ import { prisma } from "@/lib/db";
 import { parseSse, type SseEvent } from "@/lib/query";
 import { HEALTH_SAFE_TEXT } from "@/server/ai/guardrails";
 import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
+import { runTool } from "@/server/ai/tools";
 import { createSession } from "@/server/auth/session";
 import { archiveIdleChats } from "@/server/chat/service";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
@@ -126,7 +127,16 @@ describe("archiving idle chats (F2)", () => {
 describe("sessions", () => {
   it("creates, lists, renames, pins and deletes; another user can't touch them", async () => {
     const list = await call<Array<{ id: string; persona: string; title: string }>>(sessionsGet);
-    expect(list.json.data).toEqual([expect.objectContaining({ id: sessionId, persona: "coach" })]);
+    expect(list.json.data).toEqual([
+      expect.objectContaining({ id: sessionId, persona: "manager", personaId: "manager" }),
+    ]);
+    // A persona newer than the released Android app is named by one it knows.
+    const career = await call<{ persona: string; personaId: string }>(sessionPatch, {
+      method: "PATCH",
+      params: { id: sessionId },
+      body: { persona: "career" },
+    });
+    expect(career.json.data).toMatchObject({ persona: "mentor", personaId: "career" });
 
     const patched = await call<{ pinned: boolean; title: string }>(sessionPatch, {
       method: "PATCH",
@@ -220,6 +230,66 @@ describe("a chat turn", () => {
     const events = await send("How much did I spend on dining last month?");
     expect(named(events, "tool").map((e) => e.data)).toEqual([{ name: "get_spending" }]);
     expect(text(events)).toMatch(/^Here's what I found: \{"month":/);
+  });
+
+  it("looks up projects and people with links and without private notes", async () => {
+    const project = await prisma.project.create({
+      data: { userId, title: "Kitchen shelves", stage: "FOCUS" },
+    });
+    const person = await prisma.person.create({
+      data: { userId, name: "Asha", relationship: "Sister", notes: "Private", city: "Nashik" },
+    });
+    const other = await prisma.user.findFirstOrThrow({ where: { id: { not: userId } } });
+    await prisma.project.create({ data: { userId: other.id, title: "Theirs" } });
+    const run = async (name: string, args: object) =>
+      JSON.parse(await runTool(userId, { id: "1", name, arguments: JSON.stringify(args) }));
+
+    expect(await run("get_projects", {})).toEqual({
+      projects: [
+        expect.objectContaining({ title: "Kitchen shelves", link: `/projects/${project.id}` }),
+      ],
+    });
+    const people = await run("get_people", { query: "sister" });
+    expect(people).toEqual({
+      people: [
+        {
+          name: "Asha",
+          relationship: "Sister",
+          daysSinceContact: null,
+          wantsContactEveryDays: null,
+          link: `/relations/${person.id}`,
+        },
+      ],
+    });
+  });
+
+  it("searches the journal only while the owner lets the AI read it", async () => {
+    await prisma.journal.create({
+      data: {
+        userId,
+        date: new Date("2026-12-01"),
+        contentJson: { type: "doc" },
+        contentText: "The passport arrived. A calm day.",
+      },
+    });
+    const search = async () =>
+      JSON.parse(
+        await runTool(userId, {
+          id: "1",
+          name: "search_journal",
+          arguments: '{"query":"when did my passport arrive"}',
+        }),
+      );
+    expect(await search()).toEqual({
+      off: expect.stringContaining("Settings"),
+      link: "/settings/memory",
+    });
+    await prisma.user.update({ where: { id: userId }, data: { aiLearnFromJournal: true } });
+    expect(await search()).toEqual({
+      entries: [
+        { date: "2026-12-01", excerpt: "The passport arrived. A calm day.", link: "/journal" },
+      ],
+    });
   });
 
   it("keeps the user's message when the AI fails, and retries without a duplicate", async () => {

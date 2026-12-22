@@ -26,6 +26,7 @@ export async function ensureSections(userId: string): Promise<void> {
 /** Section summaries and owner notes for AI context (FR-PRF-07); empty sections are left out. */
 export async function profileForContext(userId: string): Promise<
   Array<{
+    key: string;
     title: string;
     pillarKey: string | null;
     summary: string | null;
@@ -46,6 +47,7 @@ export async function profileForContext(userId: string): Promise<
   return [...rows]
     .sort((a, b) => order(a) - order(b))
     .map((r) => ({
+      key: r.key,
       title: r.pillar?.name ?? TITLES[r.key] ?? r.key,
       pillarKey: r.pillar?.key ?? null,
       summary: r.summary,

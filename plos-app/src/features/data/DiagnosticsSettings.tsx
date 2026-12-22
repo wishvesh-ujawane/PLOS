@@ -20,6 +20,10 @@ function when(iso: string | null, today: string): string {
 
 const number = (n: number) => n.toLocaleString("en-IN");
 
+/** The provider doesn't always report a cost; an unknown one is never shown as 0. */
+const costText = (u: { costEstimate: string; costMeasured?: boolean }, unit = "") =>
+  u.costMeasured ? `${unit}${u.costEstimate}` : "Not measured";
+
 const STATUS_CHIP = {
   OK: { tone: "ok", text: "OK" },
   WARN: { tone: "attention", text: "Needs attention" },
@@ -125,8 +129,8 @@ export function DiagnosticsSettings() {
             <CardContent className="space-y-2">
               <p className="text-body">
                 {number(d.aiUsageThisMonth.calls)} calls ·{" "}
-                {number(d.aiUsageThisMonth.tokensIn + d.aiUsageThisMonth.tokensOut)} tokens · about
-                US${d.aiUsageThisMonth.costEstimate}
+                {number(d.aiUsageThisMonth.tokensIn + d.aiUsageThisMonth.tokensOut)} tokens · cost:{" "}
+                {costText(d.aiUsageThisMonth, "US$")}
               </p>
               <Link
                 href="/settings/ai-usage"
@@ -206,7 +210,7 @@ export function AiUsageSettings() {
                   <td className="py-2 text-right">{number(r.calls)}</td>
                   <td className="py-2 text-right">{number(r.tokensIn)}</td>
                   <td className="py-2 text-right">{number(r.tokensOut)}</td>
-                  <td className="py-2 text-right">{r.costEstimate}</td>
+                  <td className="py-2 text-right">{costText(r)}</td>
                 </tr>
               ))}
             </tbody>

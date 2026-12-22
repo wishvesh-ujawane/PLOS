@@ -12,6 +12,7 @@ import { createSession } from "@/server/auth/session";
 import { saveJournal } from "@/server/journal/service";
 import { extractMemories } from "@/server/memory/extract";
 import { runMemoryUpkeep } from "@/server/memory/retrieval";
+import { searchMemories } from "@/server/memory/service";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
 import { todayIst } from "@/lib/dates";
 
@@ -178,6 +179,144 @@ describe("extraction (FR-AIM-02..04)", () => {
     expect(rows.find((r) => r.kind === "FACT")).toMatchObject({ status: "REJECTED" });
   });
 
+  describe("a different text about an active memory (D-21)", () => {
+    const lesson = (content: string, over: object = {}) => ({
+      kind: "FACT",
+      pillar: "CAREER",
+      content,
+      salience: 4,
+      sensitivity: "NORMAL",
+      ...over,
+    });
+    const OLD = "Is open to moving to another city for work next year";
+    const NEW = "Is not open to moving to another city for work next year";
+    interface Listed {
+      id: string;
+      content: string;
+      status: string;
+      pinned: boolean;
+      history?: Array<{ id: string; content: string }>;
+      replaces: { content: string } | null;
+    }
+    const list = async (query = "") => (await call<Listed[]>(memoriesGet, { query })).json.data;
+
+    async function withReplacement() {
+      const old = await prisma.aiMemory.create({
+        data: {
+          userId,
+          kind: "FACT",
+          content: OLD,
+          status: "ACTIVE",
+          sourceType: "MANUAL",
+          pinned: true,
+          pillarId: (await prisma.pillar.findFirstOrThrow({ where: { userId, key: "CAREER" } })).id,
+        },
+      });
+      scriptMemories([lesson(NEW)]);
+      expect(await extract("chat")).toEqual({ created: 0, pending: 1, updated: 0, blocked: 0 });
+      const waiting = await prisma.aiMemory.findFirstOrThrow({
+        where: { userId, status: "PENDING" },
+      });
+      return { old, waiting };
+    }
+
+    it("waits in Approvals as a replacement, one at a time, and the old text stays", async () => {
+      const { old, waiting } = await withReplacement();
+      expect(waiting).toMatchObject({ content: NEW, supersedesId: old.id, sensitivity: "NORMAL" });
+      expect(await prisma.aiMemory.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({
+        content: OLD,
+        status: "ACTIVE",
+      });
+      const approvals = await call<Array<{ title: string; reason: string }>>(approvalsGet, {
+        query: "?type=MEMORY",
+      });
+      expect(approvals.json.data).toEqual([
+        expect.objectContaining({ title: NEW, reason: `Replaces: "${OLD}"` }),
+      ]);
+
+      scriptMemories([lesson(`${NEW} or later`)]);
+      expect(await extract("again")).toEqual({ created: 0, pending: 0, updated: 1, blocked: 0 });
+      expect(await prisma.aiMemory.count({ where: { userId } })).toBe(2);
+    });
+
+    it("approving makes the old one history: out of lists, context and search", async () => {
+      const { old, waiting } = await withReplacement();
+      const approved = await call(approvePost, { method: "POST", params: { id: waiting.id } });
+      expect(approved.status).toBe(200);
+      expect(approved.json.data).toMatchObject({ status: "ACTIVE", pinned: true });
+      expect(await prisma.aiMemory.findUniqueOrThrow({ where: { id: old.id } })).toMatchObject({
+        status: "SUPERSEDED",
+        pinned: false,
+      });
+
+      const items = await list();
+      expect(items.map((m) => m.content)).toEqual([NEW]);
+      expect(items[0]!.history).toEqual([expect.objectContaining({ id: old.id, content: OLD })]);
+      expect(await list("?q=moving")).toHaveLength(1);
+      const text = await buildContext(userId, { feature: "chat" });
+      expect(text).toContain(NEW);
+      expect(text).not.toContain(OLD);
+      expect((await searchMemories(userId, "moving city", 10)).map((m) => m.content)).toEqual([
+        NEW,
+      ]);
+      // An earlier version can't be changed or brought back, by its owner or anyone else.
+      const edit = { method: "PATCH", params: { id: old.id }, body: { pinned: true } };
+      expect((await call(memoryPatch, edit)).status).toBe(409);
+      expect((await call(memoryPatch, { ...edit, as: "other" })).status).toBe(404);
+
+      await runMemoryUpkeep();
+      expect(await prisma.aiMemory.count({ where: { userId } })).toBe(2);
+      expect(
+        (await call(memoryDelete, { method: "DELETE", params: { id: waiting.id } })).status,
+      ).toBe(200);
+      expect(await prisma.aiMemory.count({ where: { userId } })).toBe(0);
+    });
+
+    it("rejecting keeps the active memory and blocks the new text", async () => {
+      const { old, waiting } = await withReplacement();
+      await call(rejectPost, { method: "POST", params: { id: waiting.id } });
+      expect((await list()).map((m) => [m.id, m.content, m.pinned])).toEqual([[old.id, OLD, true]]);
+      expect(await extract("again")).toMatchObject({ pending: 0, blocked: 1 });
+    });
+
+    it("rejecting or deleting a second proposal leaves the current memory's history alone", async () => {
+      const { old, waiting } = await withReplacement();
+      const base = { userId, kind: "PREFERENCE" as const, sourceType: "CHAT_MESSAGE" as const };
+      const second = (content: string) =>
+        prisma.aiMemory.create({
+          data: {
+            ...base,
+            content,
+            status: "PENDING",
+            supersedesId: old.id,
+            expiresAt: new Date(Date.now() + 86_400_000),
+          },
+        });
+      const [b, c] = [await second("Another wording"), await second("A third wording")];
+      await call(approvePost, { method: "POST", params: { id: waiting.id } });
+      await call(rejectPost, { method: "POST", params: { id: b.id } });
+      await call(memoryDelete, { method: "DELETE", params: { id: c.id } });
+      expect(await prisma.aiMemory.findUnique({ where: { id: old.id } })).not.toBeNull();
+    });
+
+    it("deletes one earlier version and keeps the rest linked", async () => {
+      const base = { userId, kind: "FACT" as const, sourceType: "MANUAL" as const };
+      const make = (content: string, status: "ACTIVE" | "SUPERSEDED", supersedesId?: string) =>
+        prisma.aiMemory.create({
+          data: { ...base, content, status, supersedesId: supersedesId ?? null },
+        });
+      const first = await make("Works in Pune", "SUPERSEDED");
+      const second = await make("Works in Mumbai", "SUPERSEDED", first.id);
+      await make("Works in Nashik", "ACTIVE", second.id);
+      await call(memoryDelete, { method: "DELETE", params: { id: second.id } });
+      expect((await list())[0]!.history?.map((h) => h.id)).toEqual([first.id]);
+      await prisma.aiMemory.deleteMany({ where: { userId, status: "ACTIVE" } });
+      // History without its memory is cleared by the daily upkeep.
+      await runMemoryUpkeep();
+      expect(await prisma.aiMemory.count({ where: { userId } })).toBe(0);
+    });
+  });
+
   it("learns nothing when the AI fails", async () => {
     setFakeResponder(() => fakeResult("not json"));
     expect(await extract("text")).toBeNull();
@@ -322,6 +461,52 @@ describe("upkeep and context", () => {
     const left = await prisma.aiMemory.findMany({ where: { userId } });
     expect(left).toHaveLength(1);
     expect(left[0]).toMatchObject({ salience: 4, pinned: true });
+  });
+
+  it("never merges memories that say the opposite", async () => {
+    const base = {
+      userId,
+      kind: "FACT" as const,
+      status: "ACTIVE" as const,
+      sourceType: "MANUAL" as const,
+    };
+    await prisma.aiMemory.createMany({
+      data: [
+        { ...base, content: "Is open to early group calls on work days" },
+        { ...base, content: "Is not open to early group calls on work days" },
+      ],
+    });
+    expect((await runMemoryUpkeep()).memoriesMerged).toBe(0);
+  });
+
+  it("marks only the memories it sent, and adds general ones for a pillar question", async () => {
+    const career = await prisma.pillar.findFirstOrThrow({ where: { userId, key: "CAREER" } });
+    const home = await prisma.pillar.findFirstOrThrow({ where: { userId, key: "HOME" } });
+    const base = {
+      userId,
+      kind: "FACT" as const,
+      status: "ACTIVE" as const,
+      sourceType: "MANUAL" as const,
+    };
+    await prisma.aiMemory.createMany({
+      data: [
+        { ...base, content: "Leads a small team", pillarId: career.id },
+        { ...base, content: "Prefers short answers" },
+        { ...base, content: "Sleeps badly after late coffee", pinned: true },
+        { ...base, content: "Waters the plants on Sunday", pillarId: home.id },
+      ],
+    });
+    const text = await buildContext(userId, { feature: "chat", pillarKeys: ["CAREER"] });
+    expect(text).toContain("Leads a small team");
+    expect(text).toContain("Prefers short answers");
+    // Health text without a pillar is health all the same.
+    expect(text).not.toContain("Sleeps badly");
+    expect(text).not.toContain("Waters the plants");
+    const used = await prisma.aiMemory.findMany({ where: { userId, useCount: 1 } });
+    expect(used.map((m) => m.content).sort()).toEqual([
+      "Leads a small team",
+      "Prefers short answers",
+    ]);
   });
 
   it("gives the AI active memories, but health ones only to health features", async () => {

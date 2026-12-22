@@ -24,7 +24,14 @@ export interface Diagnostics {
   lastTickAt: string | null;
   lastBackupAt: string | null;
   jobFailures: Array<{ job: string; errorCode: string | null; at: string }>;
-  aiUsageThisMonth: { calls: number; tokensIn: number; tokensOut: number; costEstimate: string };
+  aiUsageThisMonth: {
+    calls: number;
+    tokensIn: number;
+    tokensOut: number;
+    costEstimate: string;
+    /** False when the provider reported no cost, so `costEstimate` isn't a real 0. */
+    costMeasured?: boolean;
+  };
 }
 
 export interface UsageRow {
@@ -33,6 +40,7 @@ export interface UsageRow {
   tokensIn: number;
   tokensOut: number;
   costEstimate: string;
+  costMeasured?: boolean;
 }
 
 export const EXPORT_URL = "/api/data/export";

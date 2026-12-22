@@ -174,6 +174,10 @@ export function MemorySettings() {
                           memory={m}
                           onEdit={() => setEditing(m)}
                           onDelete={() => setDeleting(m)}
+                          onDeleteVersion={(id) =>
+                            void run(() => remove.mutateAsync(id), "Earlier version deleted")
+                          }
+                          busy={remove.isPending}
                           onPin={() =>
                             void run(
                               () => update.mutateAsync({ id: m.id, input: { pinned: !m.pinned } }),
@@ -236,7 +240,7 @@ export function MemorySettings() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this memory?"
-        description="PLOS forgets it. It may learn it again later; use “Never remember this” to stop that."
+        description={`PLOS forgets it${deleting?.history?.length ? ", with its earlier versions" : ""}. It may learn it again later; use “Never remember this” to stop that.`}
         confirmLabel="Delete"
         loading={remove.isPending}
         onConfirm={() => {
@@ -254,75 +258,110 @@ function MemoryRow({
   memory: m,
   onEdit,
   onDelete,
+  onDeleteVersion,
+  busy,
   onPin,
   onDecide,
 }: {
   memory: Memory;
   onEdit: () => void;
   onDelete: () => void;
+  onDeleteVersion: (id: string) => void;
+  busy: boolean;
   onPin: () => void;
   onDecide: (decision: "approve" | "reject") => void;
 }) {
   const from = `From ${sourceLabel(m.source.type).toLowerCase()} · ${formatDay(todayIst(new Date(m.createdAt)), { today: todayIst() })}`;
   return (
-    <ListRow
-      title={m.content}
-      muted={m.status === "REJECTED"}
-      secondary={
-        m.source.link ? (
-          <Link href={m.source.link} className="hover:underline">
-            {from}
-          </Link>
-        ) : (
-          from
-        )
-      }
-      meta={
-        <span className="flex flex-wrap items-center gap-1.5">
-          {m.pinned ? (
-            <StatusChip>
-              <Pin aria-hidden="true" className="size-3" />
-              Pinned
-            </StatusChip>
-          ) : null}
-          <StatusChip>{KIND_LABELS[m.kind]}</StatusChip>
-          {m.pillarKey && isPillarKey(m.pillarKey) ? <PillarChip pillar={m.pillarKey} /> : null}
-          {m.status === "PENDING" ? (
-            <StatusChip tone="attention">Waiting for you</StatusChip>
-          ) : null}
-          {m.status === "REJECTED" ? <StatusChip>Never remember</StatusChip> : null}
-        </span>
-      }
-      actions={
-        <Menu>
-          <MenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label={`More for '${m.content}'`}>
-              <MoreHorizontal aria-hidden="true" />
-            </Button>
-          </MenuTrigger>
-          <MenuContent>
+    <>
+      <ListRow
+        title={m.content}
+        muted={m.status === "REJECTED"}
+        secondary={
+          m.source.link ? (
+            <Link href={m.source.link} className="hover:underline">
+              {from}
+            </Link>
+          ) : (
+            from
+          )
+        }
+        meta={
+          <span className="flex flex-wrap items-center gap-1.5">
+            {m.pinned ? (
+              <StatusChip>
+                <Pin aria-hidden="true" className="size-3" />
+                Pinned
+              </StatusChip>
+            ) : null}
+            <StatusChip>{KIND_LABELS[m.kind]}</StatusChip>
+            {m.pillarKey && isPillarKey(m.pillarKey) ? <PillarChip pillar={m.pillarKey} /> : null}
             {m.status === "PENDING" ? (
-              <>
-                <MenuItem onSelect={() => onDecide("approve")}>Remember this</MenuItem>
-                <MenuItem onSelect={() => onDecide("reject")}>Never remember this</MenuItem>
-                <MenuSeparator />
-              </>
+              <StatusChip tone="attention">Waiting for you</StatusChip>
             ) : null}
-            {m.status === "ACTIVE" ? (
-              <>
-                <MenuItem onSelect={onPin}>{m.pinned ? "Unpin" : "Pin"}</MenuItem>
-                <MenuItem onSelect={onEdit}>Edit</MenuItem>
-                <MenuItem onSelect={() => onDecide("reject")}>Never remember this</MenuItem>
-                <MenuSeparator />
-              </>
-            ) : null}
-            <MenuItem onSelect={onDelete}>
-              {m.status === "REJECTED" ? "Remove from this list" : "Delete"}
-            </MenuItem>
-          </MenuContent>
-        </Menu>
-      }
-    />
+            {m.status === "REJECTED" ? <StatusChip>Never remember</StatusChip> : null}
+          </span>
+        }
+        actions={
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="ghost" size="icon-sm" aria-label={`More for '${m.content}'`}>
+                <MoreHorizontal aria-hidden="true" />
+              </Button>
+            </MenuTrigger>
+            <MenuContent>
+              {m.status === "PENDING" ? (
+                <>
+                  <MenuItem onSelect={() => onDecide("approve")}>Remember this</MenuItem>
+                  <MenuItem onSelect={() => onDecide("reject")}>Never remember this</MenuItem>
+                  <MenuSeparator />
+                </>
+              ) : null}
+              {m.status === "ACTIVE" ? (
+                <>
+                  <MenuItem onSelect={onPin}>{m.pinned ? "Unpin" : "Pin"}</MenuItem>
+                  <MenuItem onSelect={onEdit}>Edit</MenuItem>
+                  <MenuItem onSelect={() => onDecide("reject")}>Never remember this</MenuItem>
+                  <MenuSeparator />
+                </>
+              ) : null}
+              <MenuItem onSelect={onDelete}>
+                {m.status === "REJECTED" ? "Remove from this list" : "Delete"}
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        }
+      />
+      {m.replaces ? (
+        <p className="px-4 pb-3 text-small text-ink-muted">Would replace: “{m.replaces.content}”</p>
+      ) : null}
+      {m.history?.length ? (
+        <details className="px-4 pb-3 text-small text-ink-muted">
+          <summary className="cursor-pointer font-semibold">
+            {m.history.length === 1 ? "Earlier version" : `Earlier versions (${m.history.length})`}
+          </summary>
+          <ul className="mt-1 space-y-1">
+            {m.history.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 flex-1">
+                  {h.content} · until{" "}
+                  {formatDay(todayIst(new Date(h.replacedAt)), { today: todayIst() })}
+                </span>
+                <Button
+                  size="sm"
+                  variant="destructive-ghost"
+                  disabled={busy}
+                  aria-label={`Delete the earlier version '${h.content}'`}
+                  onClick={() => onDeleteVersion(h.id)}
+                >
+                  Delete
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </>
   );
 }
 
@@ -351,7 +390,7 @@ function JournalLearning() {
       <CardContent className="space-y-2">
         <Switch
           label="Let AI learn from journal"
-          description="When on, saved journal entries are read to learn about you. Off by default."
+          description="When on, saved journal entries are read to learn about you, and chat can search them. Off by default."
           checked={me.data?.user.aiLearnFromJournal ?? false}
           onChange={(on) => save.mutate(on)}
         />

@@ -144,6 +144,22 @@ describe("approvals API", () => {
       { method: "GET" },
     );
     expect(next.json.data).toHaveLength(1);
+
+    // The last item of the page is decided before the next page is asked for.
+    await prisma.aiAction.update({
+      where: { id: page.json.data[1]!.id },
+      data: { status: "REJECTED" },
+    });
+    const after = await call<Array<{ id: string }>>(
+      approvalsGet as Handler,
+      `/api/approvals?limit=2&cursor=${page.json.meta?.nextCursor}`,
+      { method: "GET" },
+    );
+    expect(after.json.data).toEqual(next.json.data);
+    const gone = await call<unknown[]>(approvalsGet as Handler, "/api/approvals?cursor=gone", {
+      method: "GET",
+    });
+    expect(gone.json.data).toEqual([]);
   });
 
   it("approve applies the (edited) payload once; it is re-validated", async () => {
@@ -166,6 +182,20 @@ describe("approvals API", () => {
     expect(ok.status).toBe(200);
     const task = await prisma.task.findUniqueOrThrow({ where: { id: ok.json.data.target.id } });
     expect(task.title).toBe("Buy a cheaper desk");
+    // Both what the AI proposed and what the owner approved are kept.
+    expect(await prisma.aiAction.findUniqueOrThrow({ where: { id: action!.id } })).toMatchObject({
+      payload: { title: "Buy a cheaper desk" },
+      proposedPayload: { title: "Buy a standing desk" },
+    });
+    const plain = await propose({ title: "Buy a lamp" });
+    await call(approveRoute as Handler, `/api/ai-actions/${plain!.id}/approve`, {
+      body: {},
+      params: { id: plain!.id },
+    });
+    expect(
+      (await prisma.aiAction.findUniqueOrThrow({ where: { id: plain!.id } })).proposedPayload,
+    ).toBeNull();
+    await prisma.task.deleteMany({ where: { title: "Buy a lamp" } });
     expect((await approve({})).status).toBe(409);
     expect(await prisma.task.count()).toBe(1);
   });

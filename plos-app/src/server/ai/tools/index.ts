@@ -1,24 +1,29 @@
 import "server-only";
 import { z, type ZodType } from "zod";
-import { addDays, todayIst } from "@/lib/dates";
+import { addDays, diffDays, todayIst } from "@/lib/dates";
 import { logger } from "@/lib/logger";
 import { formatMoneyRounded } from "@/lib/money";
+import { PROJECT_STAGES } from "@/lib/projects";
 import { getBusiness, listBusinesses } from "@/server/businesses/service";
 import { getBudgets, spendingByCategory } from "@/server/finance/service";
 import { listGoals } from "@/server/goals/service";
 import { habitProgress, habitStatuses } from "@/server/habits/service";
 import { rangeHealth } from "@/server/health/service";
-import { listMemories } from "@/server/memory/service";
-import { upcomingKeyDates } from "@/server/relations/service";
+import { searchMemories } from "@/server/memory/service";
+import { listProjects } from "@/server/projects/service";
+import { listPeople, upcomingKeyDates } from "@/server/relations/service";
 import { listTasks } from "@/server/tasks/service";
+import { rankByWords, searchWords } from "../search";
 import type { AiToolCall, AiToolSpec } from "../types";
+import { searchJournal } from "./journal";
 
 /**
  * Read-only data tools for chat (ARCHITECTURE §9.9, FR-CHT-04). Each is a
  * Zod-typed wrapper over a service, always called with the session's user,
- * returning a small summary with money rounded. At most 3 calls per turn
- * (enforced by the chat loop), 5 s each. The health tool is offered only in
- * health conversations.
+ * returning a small summary with money rounded. Every item has the `link` of
+ * its PLOS page, so the reply can cite it. At most 3 calls per turn (enforced
+ * by the chat loop), 5 s each. The health tool is offered only in health
+ * conversations.
  */
 export const TOOL_TIMEOUT_MS = 5_000;
 export const MAX_TOOL_CALLS = 3;
@@ -60,7 +65,11 @@ const TOOLS: ToolDefinition<unknown>[] = [
         categories: rows
           .filter((r) => !wanted || r.category.toLowerCase().includes(wanted))
           .slice(0, 15)
-          .map((r) => ({ category: r.category, spent: formatMoneyRounded(r.amount) })),
+          .map((r) => ({
+            category: r.category,
+            spent: formatMoneyRounded(r.amount),
+            link: "/finance?tab=transactions",
+          })),
       };
     },
   }),
@@ -77,6 +86,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
         kind: l.section === "OUTFLOW" ? "spending" : "income",
         planned: formatMoneyRounded(l.planned),
         actual: formatMoneyRounded(l.actual),
+        link: "/finance?tab=budgets",
       })),
     }),
   }),
@@ -95,6 +105,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
           progress: g.progress,
           status: g.completedAt ? "DONE" : (g.status ?? "NO_TARGET_DATE"),
           targetDate: g.targetDate,
+          link: "/goals",
         })),
     }),
   }),
@@ -112,6 +123,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
           priority: t.priority,
           dueDate: t.dueDate,
           today: t.plannedFor === today,
+          link: "/tasks",
         })),
       };
     },
@@ -132,6 +144,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
           streak: s.before + (s.doneToday ? 1 : 0),
           dueToday: s.dueToday,
           doneToday: s.doneToday,
+          link: "/habits",
         })),
         lastDays: progress.week.slice(-(args.days ?? 7)),
       };
@@ -148,6 +161,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
         title: k.keyDate.title,
         date: k.nextOccurrence,
         daysAway: k.daysAway,
+        link: k.keyDate.personId ? `/relations/${k.keyDate.personId}` : "/relations",
       })),
     }),
   }),
@@ -179,6 +193,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
             latest: k.entries.at(-1)?.value ?? null,
             target: k.target,
           })),
+          link: `/businesses/${b.id}`,
         })),
       };
     },
@@ -200,19 +215,77 @@ const TOOLS: ToolDefinition<unknown>[] = [
         averageSteps: h.stepsAverage === null ? null : Math.round(h.stepsAverage),
         workoutDays: h.workoutDays,
         latestWeightKg: h.latestWeight,
+        link: "/health",
       };
     },
   }),
   define({
     name: "search_memories",
-    description: "Search what PLOS remembers about the owner.",
+    description:
+      "Search what PLOS remembers about the owner. Use a few key words; the best matches come first.",
     label: "Searching memory",
     schema: z.object({ query: z.string().trim().min(2).max(100) }).strict(),
     run: async (userId, args) => ({
-      memories: (
-        await listMemories(userId, { q: args.query, status: "ACTIVE", limit: 10 })
-      ).items.map((m) => ({ content: m.content, kind: m.kind })),
+      memories: (await searchMemories(userId, args.query, 10)).map((m) => ({
+        content: m.content,
+        kind: m.kind,
+        link: "/settings/memory",
+      })),
     }),
+  }),
+  define({
+    name: "get_projects",
+    description:
+      "The owner's projects: stage, open and finished tasks. Optionally one stage (FOCUS = working on now).",
+    label: "Looking at your projects",
+    schema: z.object({ stage: z.enum(PROJECT_STAGES).optional() }).strict(),
+    run: async (userId, args) => {
+      const { items } = await listProjects(userId, args.stage ? { stage: args.stage } : {});
+      return {
+        projects: items
+          .filter((p) => args.stage || p.stage !== "ARCHIVED")
+          .slice(0, 15)
+          .map((p) => ({
+            title: p.title,
+            stage: p.stage,
+            type: p.type,
+            openTasks: p.taskCounts.open,
+            doneTasks: p.taskCounts.done,
+            link: `/projects/${p.id}`,
+          })),
+      };
+    },
+  }),
+  define({
+    name: "get_people",
+    description:
+      "People in the owner's relationships list: relationship, days since the last contact and how often the owner wants to be in touch. Optionally by name or relationship.",
+    label: "Checking your people list",
+    schema: z.object({ query: z.string().trim().min(1).max(60).optional() }).strict(),
+    run: async (userId, args, today) => {
+      const people = await listPeople(userId, { today });
+      const found = args.query
+        ? rankByWords(people, (p) => `${p.name} ${p.relationship ?? ""}`, searchWords(args.query))
+        : people;
+      // Name and relationship only (ARCHITECTURE §9.4): never the city or the notes.
+      return {
+        people: found.slice(0, 30).map((p) => ({
+          name: p.name,
+          relationship: p.relationship,
+          daysSinceContact: p.lastContactOn ? diffDays(p.lastContactOn, today) : null,
+          wantsContactEveryDays: p.contactEveryDays,
+          link: `/relations/${p.id}`,
+        })),
+      };
+    },
+  }),
+  define({
+    name: "search_journal",
+    description:
+      "Search the owner's journal for a few key words; returns short excerpts with their dates. Works only when the owner lets the AI read the journal.",
+    label: "Searching your journal",
+    schema: z.object({ query: z.string().trim().min(2).max(100) }).strict(),
+    run: (userId, args) => searchJournal(userId, args.query),
   }),
 ];
 

@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors";
 import { formatMinutes, isIsoDate, toDbDate, todayIst } from "@/lib/dates";
 import { GOAL_HORIZONS } from "@/lib/goals";
 import { BLOCK_KINDS, WORK_MODES, type WorkMode } from "@/lib/planning";
+import { repeatDayOf } from "@/lib/tasks";
 import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
 import { routineChangeProblem } from "@/server/planning/routine-rules";
 
@@ -123,6 +124,7 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
         plannedFor: p.today ? toDbDate(todayIst()) : null,
         priority: p.priority ?? "P3",
         repeatRule: p.repeatRule ?? "NONE",
+        repeatDay: repeatDayOf(p.repeatRule ?? "NONE", p.dueDate ?? null),
         estimateMin: p.estimateMin ?? null,
         source: sourceType === "REVIEW" ? "REVIEW" : "AI",
         aiActionId: actionId,
