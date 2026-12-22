@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { SessionNotice } from "./session-notice";
+import { useBusyFocus } from "./use-dialog-save";
 import { useUnsavedGuard } from "./use-unsaved-guard";
 
 /**
@@ -13,6 +14,7 @@ import { useUnsavedGuard } from "./use-unsaved-guard";
  * bottom sheet on mobile. Radix traps focus, closes on Esc and returns focus to
  * the opener. Focus starts on the first field, or the title when there is none.
  * `dirty` asks "Discard changes?" before closing, and the browser asks before leaving.
+ * `busy`: while a save is pending nothing in it can be changed and it stays open.
  */
 export interface DialogProps {
   open: boolean;
@@ -24,6 +26,8 @@ export interface DialogProps {
   footer?: React.ReactNode;
   /** Unsaved changes: closing asks for confirmation. */
   dirty?: boolean;
+  /** A save is pending. It must always end (`useDialogSave` gives up in time). */
+  busy?: boolean;
   className?: string;
   role?: "dialog" | "alertdialog";
 }
@@ -73,15 +77,18 @@ export function Dialog({
   children,
   footer,
   dirty = false,
+  busy = false,
   className,
   role = "dialog",
 }: DialogProps) {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const [confirming, setConfirming] = React.useState(false);
   const returnFocus = useReturnFocus(open);
-  useUnsavedGuard(open && dirty);
+  useUnsavedGuard(open && (dirty || busy));
+  useBusyFocus(busy, contentRef);
 
   const requestChange = (next: boolean) => {
+    if (!next && busy) return;
     if (!next && dirty) setConfirming(true);
     else onOpenChange(next);
   };
@@ -123,20 +130,32 @@ export function Dialog({
               </RadixDialog.Description>
             ) : null}
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 desktop:px-6">
+          <div
+            // With every field disabled, the keyboard still has to reach what scrolls.
+            tabIndex={busy ? 0 : undefined}
+            className="min-h-0 flex-1 overflow-y-auto px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent desktop:px-6"
+          >
             <SessionNotice className="mb-4" />
-            {children}
+            <fieldset role="none" disabled={busy} className="contents">
+              {children}
+            </fieldset>
           </div>
           {footer ? (
-            <div className="flex flex-col-reverse gap-2 border-t border-line px-4 py-3 tablet:flex-row tablet:items-center tablet:justify-end desktop:px-6 [&>*]:w-full tablet:[&>*]:w-auto">
-              {footer}
-            </div>
+            <fieldset role="none" disabled={busy} className="contents">
+              <div className="flex flex-col-reverse gap-2 border-t border-line px-4 py-3 tablet:flex-row tablet:items-center tablet:justify-end desktop:px-6 [&>*]:w-full tablet:[&>*]:w-auto">
+                {footer}
+              </div>
+            </fieldset>
           ) : null}
+          <p aria-live="polite" className="sr-only">
+            {busy ? "Saving…" : ""}
+          </p>
           <RadixDialog.Close asChild>
             <Button
               variant="ghost"
               size="icon"
               aria-label="Close"
+              disabled={busy}
               className="absolute right-2 top-3 tablet:top-2"
             >
               <X aria-hidden="true" />

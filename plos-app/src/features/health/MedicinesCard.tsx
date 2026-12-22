@@ -5,17 +5,18 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClashNotices, sayDay, sayOnOff, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { formatMinutes, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import {
   useDoses,
   useMedications,
@@ -69,6 +70,16 @@ const medBody = (form: MedForm) => ({
   active: form.active,
 });
 
+const MED_WORDS = wordsFor<MedForm>({
+  name: "Name",
+  dose: "Dose as prescribed",
+  times: ["Times", (times) => times.map((t) => formatMinutes(fromClock(t))).join(", ")],
+  days: ["Days", (days) => days.map((d) => WEEKDAYS[d - 1]).join(", ") || "Every day"],
+  startDate: ["Start", sayDay],
+  endDate: ["End", sayDay],
+  active: ["Remind me about this medicine", sayOnOff],
+});
+
 function MedicationDialog({
   open,
   onOpenChange,
@@ -79,44 +90,36 @@ function MedicationDialog({
   medication: Medication | null;
 }) {
   const refresh = useRefreshHealth();
-  const [form, set, dirty, seed] = useFormOnOpen(open, () => medForm(medication));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, medication, medForm);
+  const { form, patch: set, dirty } = edit;
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
-  async function save() {
-    setSaving(true);
-    setFields({});
-    const body = medBody(form);
-    try {
-      if (medication) {
-        await patchChanged(`/api/medications/${medication.id}`, body, medBody(seed));
-      } else {
-        await apiFetch("/api/medications", { method: "POST", body, idempotencyKey: key });
-      }
-      await refresh();
-      notify(medication ? "Saved" : `Added ${form.name.trim()}`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError ? (err.fields ?? { _root: err.message }) : { _root: message(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    const name = form.name.trim();
+    void save(
+      (limit, keyFor) =>
+        medication
+          ? edit.save({
+              url: `/api/medications/${medication.id}`,
+              toBody: medBody,
+              load: () => loadFromList<Medication>("/api/medications", medication.id),
+              limit,
+            })
+          : apiFetch("/api/medications", {
+              method: "POST",
+              body: medBody(form),
+              idempotencyKey: keyFor(medBody(form)),
+              signal: limit,
+            }),
+      { name, message: medication ? "Saved" : `Added ${name}` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={medication ? "Edit medicine" : "Add a medicine"}
       description="Enter the dose exactly as prescribed. PLOS reminds you; it never suggests doses."
@@ -126,7 +129,7 @@ function MedicationDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void save()}>
+          <Button loading={saving} onClick={submit}>
             {medication ? "Save" : "Add medicine"}
           </Button>
         </>
@@ -137,10 +140,11 @@ function MedicationDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices edit={edit} describe={MED_WORDS} />
         <Field label="Name" error={fields.name}>
           {(p) => (
             <Input

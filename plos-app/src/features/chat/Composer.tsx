@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
 import { isPersonaId, PERSONA_OPTIONS, type PersonaId } from "@/lib/chat";
 import { useMediaQuery } from "@/lib/use-media-query";
+import type { Drafts } from "./drafts";
 
 const MAX = 4_000;
 const MAX_LINES = 6;
@@ -16,29 +17,27 @@ const MAX_LINES = 6;
  * on desktop; Shift+Enter (and Enter on mobile) adds a new line.
  */
 export function Composer({
+  chatId,
+  drafts,
   persona,
   onPersonaChange,
   onSend,
   onStop,
   streaming,
-  restoreText,
 }: {
+  chatId: string;
+  /** Holds the text, so it outlives this chat being closed. */
+  drafts: Drafts;
   persona: PersonaId;
   onPersonaChange: (persona: PersonaId) => void;
   onSend: (text: string) => void;
   onStop: () => void;
   streaming: boolean;
-  /** Text to put back after a send failed before the reply started. */
-  restoreText: string | null;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
-  const [text, setText] = React.useState("");
+  const read = () => drafts.get(chatId);
+  const text = React.useSyncExternalStore(drafts.subscribe, read, read);
   const ref = React.useRef<HTMLTextAreaElement>(null);
-  const [restored, setRestored] = React.useState<string | null>(null);
-  if (restoreText !== restored) {
-    setRestored(restoreText);
-    if (restoreText) setText(restoreText);
-  }
 
   React.useLayoutEffect(() => {
     const el = ref.current;
@@ -48,11 +47,13 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, line * MAX_LINES + 16)}px`;
   }, [text]);
 
+  const write = (value: string) => drafts.set(chatId, value);
+
   const send = () => {
     const value = text.trim();
     if (!value || streaming || value.length > MAX) return;
+    write("");
     onSend(value);
-    setText("");
   };
 
   const personaOptions = PERSONA_OPTIONS.some((p) => p.id === persona)
@@ -78,7 +79,7 @@ export function Composer({
         maxLength={MAX}
         placeholder="Ask anything, or say what to add"
         className="min-h-11 w-full resize-none border-0 bg-transparent px-1 tablet:min-h-10"
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => {
           if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();

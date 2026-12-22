@@ -86,12 +86,19 @@ export function useTaskList(view: TaskView, filters: TaskFilters = {}) {
   });
 }
 
+const taskQuery = (id: string | null) => ({
+  queryKey: [...TASKS_KEY, "detail", id],
+  queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${id}`),
+});
+
 export function useTask(id: string | null) {
-  return useQuery({
-    queryKey: [...TASKS_KEY, "detail", id],
-    queryFn: () => apiFetch<TaskDetail>(`/api/tasks/${id}`),
-    enabled: id !== null,
-  });
+  return useQuery({ ...taskQuery(id), enabled: id !== null });
+}
+
+/** Fetches this task again, whichever one is on screen by then. */
+export function useReloadTask(id: string) {
+  const client = useQueryClient();
+  return () => client.fetchQuery({ ...taskQuery(id), staleTime: 0 });
 }
 
 export function usePillarOptions() {

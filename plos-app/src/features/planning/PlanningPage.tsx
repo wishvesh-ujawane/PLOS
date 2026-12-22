@@ -441,12 +441,14 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
         title={editingBlock ? "Edit block" : "New block"}
         submitLabel={editingBlock ? "Save" : "Add block"}
         initial={blockInitial}
-        onSubmit={async (values, changes) => {
+        refresh={refresh}
+        onSubmit={async (values, changes, send) => {
           if (editingBlock) {
             if (!isEmpty(changes)) {
               await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
                 method: "PATCH",
                 body: changes,
+                signal: send.signal,
               });
             }
             notify("Saved");
@@ -454,11 +456,10 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
             await apiFetch(`/api/planning/days/${date}/blocks`, {
               method: "POST",
               body: values,
-              idempotencyKey: newIdempotencyKey(),
+              ...send,
             });
             notify(`Added '${values.title.trim()}'`);
           }
-          await refresh();
         }}
       />
       {scheduling ? (

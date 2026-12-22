@@ -34,7 +34,7 @@ test.describe("Journal", () => {
         ),
       )
       .toMatch(/"bold".*Good focus|Good focus.*"bold"/);
-    const journal = page.getByRole("region", { name: "Journal" });
+    const journal = page.getByRole("region", { name: "Journal", exact: true });
     await expect(journal.getByRole("status")).toHaveText("Saved");
 
     await page.reload();

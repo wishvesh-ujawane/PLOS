@@ -60,8 +60,9 @@ export function usePeople(archived = false, enabled = true) {
   });
 }
 
-export function usePerson(id: string) {
+export function usePerson(id: string | null) {
   return useQuery({
+    enabled: id !== null,
     queryKey: [...PEOPLE_KEY, "detail", id],
     queryFn: () => apiFetch<PersonDetail>(`/api/people/${id}`),
   });

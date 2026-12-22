@@ -35,6 +35,8 @@ export interface Medication {
   endDate: string | null;
   active: boolean;
   notes: string | null;
+  /** Missing in what an older phone app has saved. */
+  updatedAt?: string;
 }
 
 export interface Dose {
@@ -53,6 +55,7 @@ export interface Checkup {
   lastDoneOn: string | null;
   nextDueOn: string | null;
   notes: string | null;
+  updatedAt?: string;
 }
 
 export const HEALTH_KEY = ["health"] as const;

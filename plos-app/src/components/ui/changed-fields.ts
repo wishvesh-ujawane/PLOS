@@ -1,5 +1,3 @@
-import { apiFetch } from "@/lib/query";
-
 /**
  * The fields of `next` that differ from what the form started with. An edit sends
  * only these (absent = unchanged), so a form left open never puts old values back
@@ -15,9 +13,3 @@ export function changedFields<T extends object>(next: T, start: object): Partial
 }
 
 export const isEmpty = (changes: object) => Object.keys(changes).length === 0;
-
-/** Saves an edit form: PATCHes the changed fields, or nothing when none changed. */
-export async function patchChanged(url: string, next: object, start: object): Promise<void> {
-  const body = changedFields(next, start);
-  if (!isEmpty(body)) await apiFetch(url, { method: "PATCH", body });
-}

@@ -7,7 +7,7 @@ import { Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { patchChanged } from "@/components/ui/changed-fields";
+import { ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -18,12 +18,13 @@ import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { celebrate } from "@/components/ui/confetti";
 import { notify } from "@/components/ui/toast";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { useEditForm } from "@/components/ui/use-synced-form";
 import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 import { useKpiOptions } from "@/features/businesses/use-businesses";
 import { useHoldings } from "@/features/finance/use-finance";
 import { HEALTH_METRICS, METRIC_LABELS, METRIC_UNITS, type HealthMetric } from "@/lib/health";
 import { useHabitList } from "@/features/habits/use-habits";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
@@ -34,7 +35,7 @@ import {
   type GoalHorizon,
   type GoalStatus,
 } from "@/lib/goals";
-import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
+import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import { GoalCriteriaDialog, type GoalCriterion } from "./GoalCriteria";
 
 /** Mirrors `GoalDto` (src/server/goals/service.ts, API §7.6). */
@@ -57,6 +58,7 @@ interface Goal {
   criteria: GoalCriterion[];
   completedAt: string | null;
   archivedAt: string | null;
+  updatedAt: string;
   status: GoalStatus | null;
 }
 
@@ -66,11 +68,6 @@ const STATUS_TONE: Record<GoalStatus, "ok" | "attention" | "danger"> = {
   AT_RISK: "attention",
   OFF_TRACK: "danger",
 };
-
-function errorFields(err: unknown): Record<string, string> {
-  if (err instanceof ApiError) return err.fields ?? { _root: err.message };
-  return { _root: "Couldn't save. Check your connection and try again." };
-}
 
 /** Goals (PRD FR-GOL-01..02, DESIGN §14.3): grouped by pillar, with progress and status. */
 export function GoalsPage() {
@@ -412,6 +409,14 @@ function formFrom(g?: Goal | null): GoalForm {
   };
 }
 
+const MEASURE_WORDS: Record<GoalForm["measure"], string> = {
+  MANUAL: "My own numbers",
+  HABIT_STREAK: "A habit streak",
+  PLANNER_GOAL: "A Master Planner goal",
+  BUSINESS_KPI: "A business KPI",
+  HEALTH_METRIC: "A health metric",
+};
+
 const number = (v: string) => (v.trim() === "" ? null : Number(v));
 
 function bodyFrom(form: GoalForm) {
@@ -449,48 +454,43 @@ function GoalFormDialog({
   const habits = useHabitList();
   const plan = useHoldings();
   const kpis = useKpiOptions(open);
-  const [form, patch, dirty, seed] = useFormOnOpen(open, () => formFrom(goal));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, goal, formFrom);
+  const { form, patch, dirty } = edit;
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: () => refreshAfter(client, "goals"),
+  });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const body = bodyFrom(form);
+  function submit() {
+    const name = form.title.trim();
     const criteria = form.criteria
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
-    try {
-      if (goal) await patchChanged(`/api/goals/${goal.id}`, body, bodyFrom(seed));
-      else
-        await apiFetch("/api/goals", {
-          method: "POST",
-          body: { ...body, ...(criteria.length > 0 ? { criteria } : {}) },
-          idempotencyKey: key,
-        });
-      await refreshAfter(client, "goals");
-      notify(goal ? "Saved" : `Added '${form.title.trim()}'`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(errorFields(err));
-    } finally {
-      setSaving(false);
-    }
+    void save(
+      (limit, keyFor) => {
+        if (!goal) {
+          const body = { ...bodyFrom(form), ...(criteria.length > 0 ? { criteria } : {}) };
+          return apiFetch("/api/goals", {
+            method: "POST",
+            body,
+            idempotencyKey: keyFor(body),
+            signal: limit,
+          });
+        }
+        const url = `/api/goals/${goal.id}`;
+        const load = () => apiFetch<Goal>(url);
+        return edit.save({ url, toBody: bodyFrom, load, limit });
+      },
+      { name, message: goal ? "Saved" : `Added '${name}'` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={goal ? "Edit goal" : "New goal"}
       dirty={dirty}
@@ -499,7 +499,7 @@ function GoalFormDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {goal ? "Save" : "Add goal"}
           </Button>
         </>
@@ -510,10 +510,33 @@ function GoalFormDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<GoalForm>({
+            title: "Title",
+            pillarId: ["Pillar", (id) => (id ? pillars.data?.find((p) => p.id === id)?.name : "")],
+            horizon: ["Horizon", (horizon) => HORIZON_LABELS[horizon]],
+            targetDate: ["Target date", sayDay],
+            measure: ["Measured by", (measure) => MEASURE_WORDS[measure]],
+            habitId: ["Habit", (id) => (id ? habits.data?.find((h) => h.id === id)?.title : "")],
+            plannerGoalKey: [
+              "Planner goal",
+              (id) => (id ? plan.data?.goals.find((g) => g.id === id)?.name : ""),
+            ],
+            businessKpiId: ["KPI", (id) => (id ? kpis.find((k) => k.id === id)?.label : "")],
+            healthMetric: ["Health metric", (metric) => METRIC_LABELS[metric]],
+            unit: "Unit",
+            targetValue: "Target value",
+            currentValue: "Current value",
+            progress: "Progress (%)",
+            description: "Why it matters",
+            criteria: "Done when",
+          })}
+        />
         <Field label="Title" error={fields.title}>
           {(p) => (
             <Input
@@ -574,11 +597,11 @@ function GoalFormDialog({
               value={form.measure}
               onChange={(e) => patch({ measure: e.target.value as GoalForm["measure"] })}
             >
-              <option value="MANUAL">My own numbers</option>
-              <option value="HABIT_STREAK">A habit streak</option>
-              <option value="PLANNER_GOAL">A Master Planner goal</option>
-              <option value="BUSINESS_KPI">A business KPI</option>
-              <option value="HEALTH_METRIC">A health metric</option>
+              {Object.entries(MEASURE_WORDS).map(([measure, words]) => (
+                <option key={measure} value={measure}>
+                  {words}
+                </option>
+              ))}
             </Select>
           )}
         </Field>

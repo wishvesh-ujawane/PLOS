@@ -16,7 +16,8 @@ export interface TaskFormValues {
   notes: string;
   priority: Priority;
   dueDate: string;
-  today: boolean;
+  /** The planned day as saved, so a change of it elsewhere is noticed. "Add to Today" sets it. */
+  plannedFor: string;
   estimateMin: string;
   repeatRule: RepeatRule;
   pillarId: string;
@@ -34,16 +35,19 @@ export const REPEAT_LABELS: Record<RepeatRule, string> = {
   YEARLY: "Every year",
 };
 
+/** What a new task starts with. */
+export type TaskDefaults = Partial<TaskFormValues> & { today?: boolean };
+
 export function formFromTask(
   task?: Task | null,
-  defaults: Partial<TaskFormValues> = {},
+  { today = false, ...defaults }: TaskDefaults = {},
 ): TaskFormValues {
   return {
     title: task?.title ?? "",
     notes: task?.notes ?? "",
     priority: task?.priority ?? "P3",
     dueDate: task?.dueDate ?? "",
-    today: task ? task.plannedFor === todayIst() : false,
+    plannedFor: task?.plannedFor ?? (today ? todayIst() : ""),
     estimateMin: task?.estimateMin ? String(task.estimateMin) : "",
     repeatRule: task?.repeatRule ?? "NONE",
     pillarId: task?.pillarId ?? "",
@@ -60,7 +64,7 @@ const FIELD_LABELS: Record<keyof TaskFormValues, string> = {
   notes: "Notes",
   priority: "Priority",
   dueDate: "Due date",
-  today: "Add to Today",
+  plannedFor: "Planned day",
   estimateMin: "Estimate",
   repeatRule: "Repeat",
   pillarId: "Pillar",
@@ -74,10 +78,9 @@ const FIELD_LABELS: Record<keyof TaskFormValues, string> = {
 export function describeField(form: TaskFormValues, key: keyof TaskFormValues) {
   const label = FIELD_LABELS[key];
   switch (key) {
-    case "today":
-      return { label, other: form.today ? "On" : "Off" };
+    case "plannedFor":
     case "dueDate":
-      return { label, other: form.dueDate && formatDay(form.dueDate) };
+      return { label, other: form[key] && formatDay(form[key]) };
     case "estimateMin":
       return { label, other: form.estimateMin && `${form.estimateMin} min` };
     case "repeatRule":
@@ -101,20 +104,14 @@ export function describeField(form: TaskFormValues, key: keyof TaskFormValues) {
 }
 
 /** Request body for POST/PATCH /api/tasks (API §7.5). */
-export function bodyFromForm(form: TaskFormValues, task?: Task | null) {
+export function bodyFromForm(form: TaskFormValues) {
   const estimate = form.estimateMin.trim();
-  const today = todayIst();
-  const plannedFor = form.today
-    ? today
-    : task?.plannedFor && task.plannedFor !== today
-      ? task.plannedFor
-      : null;
   return {
     title: form.title,
     notes: form.notes,
     priority: form.priority,
     dueDate: form.dueDate || null,
-    plannedFor,
+    plannedFor: form.plannedFor || null,
     estimateMin: estimate ? Number(estimate) : null,
     repeatRule: form.repeatRule,
     pillarId: form.pillarId || null,
@@ -137,6 +134,13 @@ export function TaskFormFields({
 }) {
   const pillars = usePillarOptions();
   const projects = useProjectOptions();
+  const today = todayIst();
+  // Switching "Add to Today" off again gives back the day the task was planned for.
+  const [otherDay, setOtherDay] = React.useState("");
+  function addToToday(on: boolean) {
+    if (on) setOtherDay(form.plannedFor);
+    onChange({ plannedFor: on ? today : otherDay });
+  }
   return (
     <div className="space-y-4">
       {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
@@ -153,8 +157,8 @@ export function TaskFormFields({
       <Switch
         label="Add to Today"
         description="Shows the task in Today, without changing its due date."
-        checked={form.today}
-        onChange={(today) => onChange({ today })}
+        checked={form.plannedFor === today}
+        onChange={addToToday}
       />
       <div className="grid gap-4 tablet:grid-cols-2">
         <Field label="Due date" optional error={fields.dueDate}>
@@ -370,7 +374,8 @@ function LinkSelect({
 /**
  * A dialog's form: starts from `initial()` each time it opens (no effect) and is left
  * alone while data refreshes behind it. The third value says whether it was edited,
- * the fourth is what it started from (an edit sends only the difference).
+ * the fourth is what it started from. A dialog that edits a saved item uses
+ * `useEditForm` (components/ui/use-synced-form.ts), which also checks its version.
  */
 export function useFormOnOpen<T>(open: boolean, initial: () => T) {
   const [form, setForm] = React.useState(initial);

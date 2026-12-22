@@ -7,9 +7,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { BLOCK_KINDS, type BlockKind } from "@/lib/planning";
-import { ApiError } from "@/lib/query";
 import { KIND_META } from "./kinds";
 import { fromTimeInput, toTimeInput } from "./timeline";
 
@@ -54,6 +54,7 @@ export function BlockDialog({
   initial,
   submitLabel,
   withNotes = true,
+  refresh,
   onSubmit,
 }: {
   open: boolean;
@@ -62,57 +63,52 @@ export function BlockDialog({
   initial: BlockValues;
   submitLabel: string;
   withNotes?: boolean;
-  onSubmit: (values: BlockValues, changes: Partial<BlockValues>) => Promise<void>;
+  refresh: () => Promise<unknown>;
+  /** `send`: pass it to the request, so it stops in time and is applied once. */
+  onSubmit: (
+    values: BlockValues,
+    changes: Partial<BlockValues>,
+    send: { signal: AbortSignal; idempotencyKey: string },
+  ) => Promise<void>;
 }) {
   const [form, patch, dirty, seed] = useFormOnOpen(open, () => toForm(initial));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setFields({});
-  }
+  const { fields, saving, save, invalid } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh,
+  });
 
-  async function submit() {
+  function submit() {
     const startMin = fromTimeInput(form.start);
     const endMin = fromTimeInput(form.end, true);
-    if (startMin === null) return setFields({ startMin: "Enter a start time." });
+    if (startMin === null) return invalid({ startMin: "Enter a start time." });
     if (endMin === null || endMin <= startMin)
-      return setFields({ endMin: "End after the start, on the same day." });
-    setSaving(true);
-    setFields({});
-    try {
-      const values = (f: FormState) => ({
-        title: f.title,
-        kind: f.kind,
-        locked: f.locked,
-        movable: f.locked ? false : f.movable,
-        ...(withNotes ? { notes: f.notes } : {}),
-      });
-      const next = { ...values(form), startMin, endMin };
-      await onSubmit(
-        next,
-        changedFields(next, {
-          ...values(seed),
-          startMin: fromTimeInput(seed.start),
-          endMin: fromTimeInput(seed.end, true),
-        }),
-      );
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: "Couldn't save. Check your connection and try again." },
-      );
-    } finally {
-      setSaving(false);
-    }
+      return invalid({ endMin: "End after the start, on the same day." });
+    const values = (f: FormState) => ({
+      title: f.title,
+      kind: f.kind,
+      locked: f.locked,
+      movable: f.locked ? false : f.movable,
+      ...(withNotes ? { notes: f.notes } : {}),
+    });
+    const next = { ...values(form), startMin, endMin };
+    const changes = changedFields(next, {
+      ...values(seed),
+      startMin: fromTimeInput(seed.start),
+      endMin: fromTimeInput(seed.end, true),
+    });
+    void save(
+      (signal, keyFor) => onSubmit(next, changes, { signal, idempotencyKey: keyFor(next) }),
+      {
+        name: form.title.trim(),
+      },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={title}
       dirty={dirty}
@@ -121,7 +117,7 @@ export function BlockDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {submitLabel}
           </Button>
         </>
@@ -132,7 +128,7 @@ export function BlockDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}

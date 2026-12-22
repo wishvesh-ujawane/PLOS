@@ -61,4 +61,44 @@ test.describe("Projects", () => {
     );
     expect(blocking.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
   });
+
+  // V2 Phase 1: an edit dialog checks the version it was opened with (API §3.5).
+  test("an edit never overwrites the same field changed on another device", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/projects", {
+      data: { title: "Paint the fence", description: "Brown" },
+    });
+    const { data } = (await res.json()) as { data: { id: string } };
+    const url = `/api/projects/${data.id}`;
+    const saved = async () =>
+      ((await (await authedRequest.get(url)).json()) as { data: Record<string, unknown> }).data;
+    await page.goto(`/projects/${data.id}`);
+    const dialog = page.getByRole("dialog", { name: "Edit project" });
+    const title = dialog.getByRole("textbox", { name: "Title" });
+
+    // Another field changed there: both changes are kept, without a question.
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await title.fill("Paint the old fence");
+    await authedRequest.patch(url, { data: { description: "Green" } });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    expect(await saved()).toMatchObject({ title: "Paint the old fence", description: "Green" });
+
+    // The same field changed there: nothing is saved until the owner chooses.
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await title.fill("Paint both fences");
+    await authedRequest.patch(url, { data: { title: "Replace the fence" } });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    const choice = dialog.getByRole("group", { name: "Choose which version to keep first." });
+    await expect(choice).toBeFocused();
+    await expect(choice).toContainText("Replace the fence");
+    await expect(title).toHaveValue("Paint both fences");
+    expect((await saved()).title).toBe("Replace the fence");
+    await choice.getByRole("button", { name: "Keep mine: Title" }).click();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    expect((await saved()).title).toBe("Paint both fences");
+  });
 });

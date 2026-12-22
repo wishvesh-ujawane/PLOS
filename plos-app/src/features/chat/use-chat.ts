@@ -144,8 +144,8 @@ export interface LiveReply {
   text: string;
   tool: string | null;
   streaming: boolean;
-  /** The request failed before the reply started (nothing saved): the text goes back to the composer. */
-  sendError: { code: string; message: string; text: string | null } | null;
+  /** The request failed before the reply started (nothing saved): `onUnsent` gets the text back. */
+  sendError: { code: string; message: string } | null;
 }
 
 const IDLE: LiveReply = {
@@ -163,8 +163,13 @@ const IDLE: LiveReply = {
  * (API §7.15 events). When it ends, the history is reloaded, so saved text,
  * chips and guardrail replacements come from the server.
  */
-export function useChatStream(sessionId: string | null) {
+export function useChatStream(sessionId: string | null, onUnsent: (text: string) => void) {
   const client = useQueryClient();
+  // Read when a send fails, which can be after this chat was closed.
+  const unsent = React.useRef(onUnsent);
+  React.useEffect(() => {
+    unsent.current = onUnsent;
+  });
   const [live, setLive] = React.useState<LiveReply>(IDLE);
   const controller = React.useRef<AbortController | null>(null);
 
@@ -198,12 +203,12 @@ export function useChatStream(sessionId: string | null) {
         });
       } catch (err) {
         if (!(err instanceof DOMException && err.name === "AbortError")) {
+          if (userText !== null) unsent.current(userText);
           setLive((cur) => ({
             ...cur,
             sendError: {
               code: err instanceof ApiError ? err.code : "INTERNAL",
               message: err instanceof ApiError ? err.message : "Couldn't send. Try again.",
-              text: userText,
             },
           }));
         }

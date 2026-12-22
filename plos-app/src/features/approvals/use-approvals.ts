@@ -85,6 +85,11 @@ export function eyebrowFor(a: Approval): string {
   return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
 }
 
+/** Money, health and people: read in full on the Approvals page before approving (FR-APR-03). */
+export function needsReview(a: Pick<Approval, "approvalType">): boolean {
+  return ["MONEY", "HEALTH", "PEOPLE"].includes(a.approvalType);
+}
+
 /** Endpoints for one approval: AI actions and pending memories are decided separately (API §7.16). */
 export function decisionUrl(a: Pick<Approval, "id" | "kind">, decision: "approve" | "reject") {
   return a.kind === "MEMORY"

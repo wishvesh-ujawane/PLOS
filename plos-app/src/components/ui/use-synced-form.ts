@@ -1,6 +1,8 @@
 "use client";
 
 import * as React from "react";
+import { ApiError, apiFetch } from "@/lib/query";
+import { changedFields, isEmpty } from "./changed-fields";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -89,6 +91,8 @@ export function useSyncedForm<T extends object>(server: T) {
     setState(current);
   }
   return {
+    /** For `saveEdit`. */
+    state: current,
     form: current.form,
     base: current.base,
     clashes: current.clashes,
@@ -97,5 +101,155 @@ export function useSyncedForm<T extends object>(server: T) {
     choose: (key: keyof T, keep: "mine" | "other") => setState((s) => resolve(s, key, keep)),
     sending: (p: Partial<T>) => setState((s) => ({ ...s, sent: { ...s.sent, ...p } })),
     committed: (p: Partial<T>) => setState((s) => commit(s, p)),
+  };
+}
+
+/** A row that can be edited. `updatedAt` is missing only in data saved by an older version. */
+export interface Versioned {
+  updatedAt?: string;
+}
+
+/** How one kind of item is edited: shared by every edit dialog and sheet. */
+export interface EditRules<T extends object, R extends Versioned> {
+  /** The PATCH endpoint. */
+  url: string;
+  toForm: (record: R) => T;
+  toBody: (form: T, record: R) => object;
+  /** The item as it is on the server now; undefined when it's gone. */
+  load: () => Promise<R | undefined>;
+  /** When it's aborted, nothing more is sent. */
+  limit: AbortSignal;
+}
+
+/** `load` for items that only have a list endpoint. */
+export async function loadFromList<R extends { id: string }>(
+  listUrl: string,
+  id: string,
+): Promise<R | undefined> {
+  return (await apiFetch<R[]>(listUrl)).find((row) => row.id === id);
+}
+
+/** A 409 that names a field is another clash (a name already in use), not an old version. */
+const isStale = (err: unknown) => err instanceof ApiError && err.status === 409 && !err.fields;
+
+/**
+ * Saves an edit with a version check (API §3.5): sends only the changed fields with
+ * the `updatedAt` they started from. `record` is the row `state.base` came from. When
+ * it changed elsewhere, the newest version is loaded: if none of the fields edited here
+ * changed there, the edit is sent once more on top of it. Otherwise nothing is saved
+ * and that newest version is returned, for the owner to choose. Fields already waiting
+ * for a choice are left out. Resolves to null once saved.
+ */
+export async function saveEdit<T extends object, R extends Versioned>(
+  state: SyncState<T>,
+  record: R,
+  { url, toForm, toBody, load, limit }: EditRules<T, R>,
+): Promise<R | null> {
+  let current = state;
+  let from = record;
+  for (let retried = false; ; retried = true) {
+    const form = { ...current.form };
+    for (const key of current.clashes) form[key] = current.base[key];
+    const changes = changedFields(toBody(form, from), toBody(current.base, from));
+    if (isEmpty(changes)) return null;
+    try {
+      await apiFetch(url, {
+        method: "PATCH",
+        body: from.updatedAt ? { ...changes, expectedUpdatedAt: from.updatedAt } : changes,
+        signal: limit,
+      });
+      return null;
+    } catch (err) {
+      if (retried || !isStale(err)) throw err;
+      const latest = await load();
+      if (!latest) throw err;
+      const waiting = current.clashes;
+      current = receive(current, toForm(latest));
+      from = latest;
+      if (current.clashes.some((key) => !waiting.includes(key))) return latest;
+    }
+  }
+}
+
+/** One opening of an edit dialog. */
+export interface Editing<T extends object, R extends Versioned> {
+  /** Identifies the opening. */
+  opening: object;
+  /** The row `sync.base` came from; null when creating. */
+  record: R | null;
+  sync: SyncState<T>;
+  /** How many saves were held back by a choice still to make; `ClashNotices` takes the focus. */
+  held: number;
+}
+
+export const startEditing = <T extends object, R extends Versioned>(
+  record: R | null,
+  toForm: (record: R | null) => T,
+): Editing<T, R> => ({ opening: {}, record, sync: startSync(toForm(record)), held: 0 });
+
+/**
+ * Saves the edit of one opening. False when nothing was saved because the owner has to
+ * choose between two versions. `update` changes the state on screen, which can belong to a
+ * later opening by the time the server answers: that one is never touched. `extra` is kept
+ * in the form whatever happens to the save.
+ */
+export async function saveEditing<T extends object, R extends Versioned>(
+  editing: Editing<T, R>,
+  update: (change: (now: Editing<T, R>) => Editing<T, R>) => void,
+  rules: EditRules<T, R>,
+  extra: Partial<T> = {},
+): Promise<boolean> {
+  const { opening, record } = editing;
+  if (!record) throw new Error("saveEditing: needs an item to edit");
+  const change = (next: (now: Editing<T, R>) => Editing<T, R>) =>
+    update((now) => (now.opening === opening ? next(now) : now));
+  change((now) => ({ ...now, sync: edit(now.sync, extra) }));
+  const sync = edit(editing.sync, extra);
+  if (sync.clashes.length > 0) {
+    change((now) => ({ ...now, held: now.held + 1 }));
+    return false;
+  }
+  const latest = await saveEdit(sync, record, rules);
+  if (!latest) return true;
+  if (rules.limit.aborted) return false;
+  change((now) => ({
+    ...now,
+    record: latest,
+    sync: receive(now.sync, rules.toForm(latest)),
+    held: now.held + 1,
+  }));
+  return false;
+}
+
+/**
+ * The form of a dialog that creates (`record` is null) or edits an item. It starts
+ * from the item each time it opens and is left alone while data refreshes behind it,
+ * so the version it checks against is the one it was filled from. Save through
+ * `useDialogSave`, and render `ClashNotices` with the result.
+ */
+export function useEditForm<T extends object, R extends Versioned>(
+  open: boolean,
+  record: R | null | undefined,
+  toForm: (record: R | null) => T,
+) {
+  const [editing, setEditing] = React.useState(() => startEditing(record ?? null, toForm));
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setEditing(startEditing(record ?? null, toForm));
+  }
+  const { form, base, clashes } = editing.sync;
+  const setSync = (next: (s: SyncState<T>) => SyncState<T>) =>
+    setEditing((now) => (now.opening === editing.opening ? { ...now, sync: next(now.sync) } : now));
+  return {
+    form,
+    base,
+    clashes,
+    held: editing.held,
+    dirty: !same(form, base),
+    patch: (p: Partial<T>) => setSync((s) => edit(s, p)),
+    choose: (key: keyof T, keep: "mine" | "other") => setSync((s) => resolve(s, key, keep)),
+    save: (rules: Omit<EditRules<T, R>, "toForm">, extra?: Partial<T>) =>
+      saveEditing(editing, setEditing, { ...rules, toForm }, extra),
   };
 }

@@ -4,8 +4,8 @@ import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
@@ -13,10 +13,12 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { notify } from "@/components/ui/toast";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
 import { FOCUS_DAYS, visionDateStage } from "@/lib/focus";
-import { ApiError, apiFetch, newIdempotencyKey, queryKeys, refreshAfter } from "@/lib/query";
+import { ApiError, apiFetch, queryKeys, refreshAfter } from "@/lib/query";
 import { cn } from "@/lib/utils";
 
 interface Focus {
@@ -36,21 +38,11 @@ interface Vision {
   imagePath: string | null;
   imageUrl: string | null;
   targetDate: string | null;
+  updatedAt: string;
 }
 
 const FOCUS_KEY = queryKeys.focus();
 const VISIONS_KEY = queryKeys.visions();
-
-/** One idempotency key per opening of a dialog, so a retried save is not applied twice. */
-function useKeyOnOpen(open: boolean): string {
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setKey(newIdempotencyKey());
-  }
-  return key;
-}
 
 function message(err: unknown): string {
   return err instanceof ApiError
@@ -143,33 +135,28 @@ function StartFocusDialog({
 }) {
   const client = useQueryClient();
   const [form, patch] = useFormOnOpen(open, () => ({ text: "", why: "", startDate: todayIst() }));
-  const key = useKeyOnOpen(open);
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: () => refreshAfter(client, "focus"),
+  });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    try {
-      await apiFetch("/api/focus", {
-        method: "POST",
-        body: form,
-        idempotencyKey: key,
-      });
-      await refreshAfter(client, "focus");
-      notify("Focus set");
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError ? (err.fields ?? { _root: err.message }) : { _root: message(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    void save(
+      (limit, keyFor) =>
+        apiFetch("/api/focus", {
+          method: "POST",
+          body: form,
+          idempotencyKey: keyFor(form),
+          signal: limit,
+        }),
+      { name: form.text.trim(), message: "Focus set" },
+    );
   }
 
   return (
     <Dialog
+      busy={saving}
       open={open}
       onOpenChange={onOpenChange}
       title="Set a 90-day focus"
@@ -179,7 +166,7 @@ function StartFocusDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             Start focus
           </Button>
         </>
@@ -190,7 +177,7 @@ function StartFocusDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
@@ -360,6 +347,36 @@ export function VisionBoard() {
   );
 }
 
+interface VisionForm {
+  title: string;
+  icon: string;
+  targetDate: string;
+  imagePath: string | null;
+}
+
+const visionForm = (vision: Vision | null): VisionForm => ({
+  title: vision?.title ?? "",
+  icon: vision?.icon ?? "",
+  targetDate: vision?.targetDate ?? "",
+  imagePath: vision?.imagePath ?? null,
+});
+
+const visionBody = ({ imagePath, ...form }: VisionForm) => ({
+  ...form,
+  targetDate: form.targetDate || null,
+  ...(imagePath ? { imagePath } : {}),
+});
+
+const VISION_WORDS = wordsFor<VisionForm>({
+  title: "Title",
+  icon: "Emoji",
+  targetDate: ["Target date", sayDay],
+  imagePath: ["Picture", (path) => (path ? undefined : "")],
+});
+
+/** A picture of 5 MB on a slow connection. */
+const UPLOAD_LIMIT_MS = 120_000;
+
 function VisionDialog({
   open,
   onOpenChange,
@@ -370,69 +387,79 @@ function VisionDialog({
   vision: Vision | null;
 }) {
   const client = useQueryClient();
-  const key = useKeyOnOpen(open);
-  const [form, patch, dirty, seed] = useFormOnOpen(open, () => ({
-    title: vision?.title ?? "",
-    icon: vision?.icon ?? "",
-    targetDate: vision?.targetDate ?? "",
-  }));
+  const edit = useEditForm(open, vision, visionForm);
+  const { form, patch, dirty } = edit;
   const [file, setFile] = React.useState<File | null>(null);
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: () => refreshAfter(client, "visions"),
+  });
+  const [wasOpen, setWasOpen] = React.useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setFile(null);
+  }
 
   /** Signs, then uploads straight to Storage; the server checks the file before it's attached. */
-  async function upload(image: File): Promise<string> {
+  async function upload(image: File, limit: AbortSignal): Promise<string> {
     const signed = await apiFetch<{ uploadUrl: string; path: string }>("/api/uploads/sign", {
       method: "POST",
       body: { kind: "VISION_IMAGE", contentType: image.type, sizeBytes: image.size },
+      signal: limit,
     });
     const res = await fetch(signed.uploadUrl, {
       method: "PUT",
       headers: { "content-type": image.type },
       body: image,
+      signal: limit,
     });
     if (!res.ok) throw new Error("upload");
     return signed.path;
   }
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    try {
-      const imagePath = file ? await upload(file) : undefined;
-      const body = {
-        ...form,
-        targetDate: form.targetDate || null,
-        ...(imagePath ? { imagePath } : {}),
-      };
-      if (vision)
-        await patchChanged(`/api/visions/${vision.id}`, body, {
-          ...seed,
-          targetDate: seed.targetDate || null,
-        });
-      else
-        await apiFetch("/api/visions", {
+  function submit() {
+    void save(
+      async (limit, keyFor) => {
+        // While a choice is still to be made nothing is saved, so the picture stays picked too.
+        const waiting = edit.clashes.length > 0;
+        const picture = file && !waiting ? { imagePath: await upload(file, limit) } : {};
+        if (picture.imagePath) {
+          // Once uploaded it is part of the form: saving again doesn't upload it twice.
+          patch(picture);
+          setFile((now) => (now === file ? null : now));
+        }
+        if (vision) {
+          return edit.save(
+            {
+              url: `/api/visions/${vision.id}`,
+              toBody: visionBody,
+              load: () => loadFromList<Vision>("/api/visions", vision.id),
+              limit,
+            },
+            picture,
+          );
+        }
+        const body = visionBody({ ...form, ...picture });
+        return apiFetch("/api/visions", {
           method: "POST",
           body,
-          idempotencyKey: key,
+          idempotencyKey: keyFor(body),
+          signal: limit,
         });
-      await refreshAfter(client, "visions");
-      notify(vision ? "Saved" : "Vision added");
-      setFile(null);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: "Couldn't upload the image. Try again, or save without it." },
-      );
-    } finally {
-      setSaving(false);
-    }
+      },
+      {
+        name: form.title.trim(),
+        message: vision ? "Saved" : "Vision added",
+        otherwise: "Couldn't upload the image. Try again, or save without it.",
+        ...(file ? { limitMs: UPLOAD_LIMIT_MS } : {}),
+      },
+    );
   }
 
   return (
     <Dialog
+      busy={saving}
       open={open}
       onOpenChange={onOpenChange}
       title={vision ? "Edit vision" : "Add vision"}
@@ -442,7 +469,7 @@ function VisionDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {vision ? "Save" : "Add vision"}
           </Button>
         </>
@@ -453,10 +480,11 @@ function VisionDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices edit={edit} describe={VISION_WORDS} />
         <div className="grid grid-cols-[1fr_5rem] gap-4">
           <Field label="Title" error={fields.title}>
             {(p) => (
@@ -500,7 +528,11 @@ function VisionDialog({
               {...p}
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                // Another choice, or none, replaces a picture uploaded by a save that was held back.
+                patch({ imagePath: edit.base.imagePath });
+                setFile(e.target.files?.[0] ?? null);
+              }}
             />
           )}
         </Field>

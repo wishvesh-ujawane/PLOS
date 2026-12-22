@@ -30,7 +30,7 @@ test.describe("Tasks", () => {
     await expect(today.getByText("P1")).toBeVisible();
 
     await today.getByText("Book dentist").click();
-    const sheet = page.getByRole("dialog", { name: "Book dentist" });
+    const sheet = page.getByRole("region", { name: "Book dentist" });
     await sheet.getByLabel("New subtask").fill("Find the clinic number");
     await sheet.getByRole("button", { name: "Add", exact: true }).click();
     await expect(sheet.getByRole("list", { name: "Subtasks" })).toContainText(
@@ -73,7 +73,10 @@ test.describe("Tasks", () => {
     await page.clock.install();
     await page.goto("/tasks");
     await page.getByRole("list", { name: "Today tasks" }).getByText("Order the cake").click();
-    const sheet = page.getByRole("dialog").filter({ has: page.getByLabel("New subtask") });
+    const sheet = page
+      .getByRole("region")
+      .filter({ has: page.getByLabel("New subtask") })
+      .first();
     await sheet.getByRole("textbox", { name: "Title" }).fill("Order the birthday cake");
 
     // The same task changes on the phone, and this window comes back into focus.
@@ -125,7 +128,7 @@ test.describe("Tasks", () => {
     await page.getByRole("list", { name: "Today tasks" }).getByText("Call about the trip").click();
     // A linked task opens with its links showing.
     await expect(
-      page.getByRole("dialog", { name: "Call about the trip" }).getByLabel("Person"),
+      page.getByRole("region", { name: "Call about the trip" }).getByLabel("Person"),
     ).toHaveValue(/.+/);
   });
 

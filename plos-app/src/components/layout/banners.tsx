@@ -4,6 +4,8 @@ import * as React from "react";
 import { PageBanner } from "@/components/ui/notice";
 import { SESSION_ENDED_TEXT, SignInAgainLink } from "@/components/ui/session-notice";
 import { isSessionEnded, subscribeSession } from "@/lib/query";
+// Loaded with the providers of every page, so its Back handler comes before the router's.
+import "./leave-guard";
 
 /**
  * Page banners (DESIGN §8.13, §10.3): at most one at a time, by priority

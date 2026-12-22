@@ -6,6 +6,7 @@ import { Command } from "cmdk";
 import { Keyboard, Plus, Search } from "lucide-react";
 import { useAppStore } from "@/store/useAppStore";
 import { pillarGroupLabel } from "@/lib/pillar-groups";
+import { leavePage } from "./leave-guard";
 import { allDestinations } from "./nav";
 import { SHORTCUT_HELP } from "./shortcuts";
 import { useNavGroups } from "./use-nav-groups";
@@ -35,7 +36,7 @@ export function CommandPalette() {
   };
   const go = (href: string) => {
     close();
-    router.push(href);
+    leavePage(() => router.push(href));
   };
 
   return (

@@ -6,6 +6,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { addDays, todayIst } from "@/lib/dates";
 import { expect, test } from "./fixtures";
+import { prismaTest } from "./helpers/db";
+import { expectNoA11yViolations } from "./support/a11y";
 import { settle } from "./support/settle";
 
 test.describe("Board", () => {
@@ -97,6 +99,64 @@ test.describe("Board", () => {
     await page.getByLabel("Capture to Inbox").fill("Look into solar panels");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText("Captured to Inbox")).toBeVisible();
+  });
+
+  // V2 Phase 1 (FR-APR-03): decided on the Board, with the Approvals page's Undo.
+  test("approvals are approved and rejected in place; a health one is reviewed first", async ({
+    authedPage: page,
+    e2eUserId: userId,
+  }) => {
+    const day = 86_400_000;
+    const proposals = [
+      { title: "Sort the bookshelf", days: 2 },
+      { title: "Clean the balcony", days: 3 },
+      { title: "Walk after lunch", days: 4, pillarKey: "HEALTH" },
+    ];
+    for (const { days, ...payload } of proposals) {
+      await prismaTest().aiAction.create({
+        data: {
+          userId,
+          type: payload.pillarKey ? "habit.create" : "task.create",
+          tier: 2,
+          status: "PENDING",
+          payload,
+          reason: "You mentioned it in chat.",
+          sourceType: "MANUAL",
+          expiresAt: new Date(Date.now() + days * day),
+        },
+      });
+    }
+    await page.goto("/board");
+    const card = page.getByRole("region", { name: /^Approvals/ });
+    await expect(card.getByRole("heading", { name: "Approvals (3)" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    // Reject: gone at once, back with Undo, and the focus moves on.
+    await card.getByRole("button", { name: "Reject 'Sort the bookshelf'" }).click();
+    await expect(card.getByText("Sort the bookshelf")).toHaveCount(0);
+    await expect(card.getByRole("link", { name: "Clean the balcony" })).toBeFocused();
+    await expect(card.getByRole("heading", { name: "Approvals (2)" })).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(card.getByRole("link", { name: "Sort the bookshelf" })).toBeVisible();
+    expect(await prismaTest().aiAction.count({ where: { userId, status: "PENDING" } })).toBe(3);
+
+    await card.getByRole("button", { name: "Approve 'Sort the bookshelf'" }).click();
+    await expect(page.getByText("Approved: Sort the bookshelf")).toBeVisible();
+    await expect(card.getByText("Sort the bookshelf")).toHaveCount(0);
+    expect(await prismaTest().task.count({ where: { userId, title: "Sort the bookshelf" } })).toBe(
+      1,
+    );
+
+    // Leaving sends a reject that is still waiting; the health one opens in full.
+    await card.getByRole("button", { name: "Reject 'Clean the balcony'" }).click();
+    await expect(card.getByRole("button", { name: "Approve 'Walk after lunch'" })).toHaveCount(0);
+    await card.getByRole("link", { name: "Review 'Walk after lunch' before approving" }).click();
+    // From 700 px the proposal opens beside the list and its id moves into the query.
+    await expect(page).toHaveURL(/\/approvals(#approval-|\?item=)/);
+    await expect(page.getByRole("button", { name: "Approve" }).first()).toBeVisible();
+    await expect
+      .poll(() => prismaTest().aiAction.count({ where: { userId, status: "REJECTED" } }))
+      .toBe(1);
   });
 
   test("a pillar card opens the pillar page, where status text saves", async ({

@@ -96,8 +96,8 @@ export function OneThingHero({ board, onChange }: { board: OneThingBoard; onChan
         aria-hidden="true"
         className="pointer-events-none absolute -left-24 -top-24 size-72 animate-[plos-float_7s_ease-in-out_infinite] rounded-full bg-accent/10 blur-3xl"
       />
-      <Radar className="-right-10 top-1/2 hidden size-[260px] -translate-y-1/2 tablet:block" />
-      <div className="relative space-y-4 p-5 desktop:p-7 tablet:pr-[220px]">
+      <Radar className="-right-10 top-1/2 hidden size-[260px] -translate-y-1/2 desktop:block" />
+      <div className="relative space-y-4 p-5 desktop:p-7 desktop:pr-[220px]">
         <h2
           id="one-thing"
           className="flex items-center gap-2 text-eyebrow font-semibold uppercase tracking-[0.14em] text-accent"

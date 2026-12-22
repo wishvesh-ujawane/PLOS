@@ -35,6 +35,8 @@ export interface Kpi {
   target: number | null;
   sortOrder: number;
   archivedAt: string | null;
+  /** Missing in what an older phone app has saved. */
+  updatedAt?: string;
   entries: KpiEntry[];
 }
 

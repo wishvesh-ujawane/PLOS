@@ -22,13 +22,16 @@ test.describe("Autopilot R2a", () => {
 
     await page.getByRole("link", { name: "Review in Approvals" }).click();
     await expect(page).toHaveURL(/\/approvals$/);
-    const criterion = page.getByRole("article", { name: "Finished the first full run-through" });
-    await expect(criterion.getByText("Goal: done when")).toBeVisible();
+    const waiting = page.getByRole("list", { name: "Pending approvals" });
+    await waiting.getByRole("button", { name: /^10 minutes of prep/ }).click();
     await expect(
       page
         .getByRole("article", { name: "10 minutes of prep" })
         .getByText(/Mon, Wed, Fri at 7:30 AM/),
     ).toBeVisible();
+    await waiting.getByRole("button", { name: /^Finished the first full run-through/ }).click();
+    const criterion = page.getByRole("article", { name: "Finished the first full run-through" });
+    await expect(criterion.getByText("Goal: done when")).toBeVisible();
     await criterion.getByRole("button", { name: "Approve" }).click();
     await expect(criterion).toBeHidden();
 
@@ -41,6 +44,10 @@ test.describe("Autopilot R2a", () => {
     await page.getByRole("button", { name: "Suggest improvements" }).click();
     await expect(page.getByText("2 suggestions are waiting for you.")).toBeVisible();
     await page.getByRole("link", { name: "Review in Approvals" }).click();
+    await page
+      .getByRole("list", { name: "Pending approvals" })
+      .getByRole("button", { name: /^Add 'Call parents'/ })
+      .click();
     const add = page.getByRole("article", {
       name: "Add 'Call parents' 6:00 PM–6:30 PM on Saturdays",
     });

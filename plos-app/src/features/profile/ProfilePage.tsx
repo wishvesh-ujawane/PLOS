@@ -9,8 +9,7 @@ import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { AiText } from "@/components/ui/AiText";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { patchChanged } from "@/components/ui/changed-fields";
-import { ClashNotice } from "@/components/ui/clash-notice";
+import { ClashNotice, ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
@@ -19,12 +18,17 @@ import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
-import { sameValue, useSyncedForm } from "@/components/ui/use-synced-form";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import {
+  loadFromList,
+  sameValue,
+  useEditForm,
+  useSyncedForm,
+} from "@/components/ui/use-synced-form";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, formatTime, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { LIFE_EVENT_KINDS } from "@/lib/validations/profile";
 
@@ -48,6 +52,7 @@ interface LifeEvent {
   kind: (typeof LIFE_EVENT_KINDS)[number];
   pillarId: string | null;
   notes: string | null;
+  updatedAt: string;
 }
 interface Revision {
   id: string;
@@ -222,7 +227,7 @@ export function ProfilePage() {
         open={eventEditing !== null}
         onOpenChange={(o) => !o && setEventEditing(null)}
         event={eventEditing === "new" ? null : eventEditing}
-        onSaved={() => void refresh()}
+        onSaved={refresh}
       />
       <ConfirmDialog
         open={eventDeleting !== null}
@@ -567,6 +572,24 @@ function HistoryPanel({
   );
 }
 
+interface LifeEventForm {
+  title: string;
+  date: string;
+  kind: LifeEvent["kind"];
+  pillarId: string;
+  notes: string;
+}
+
+const lifeEventForm = (event: LifeEvent | null): LifeEventForm => ({
+  title: event?.title ?? "",
+  date: event?.date ?? todayIst(),
+  kind: event?.kind ?? "FAMILY",
+  pillarId: event?.pillarId ?? "",
+  notes: event?.notes ?? "",
+});
+
+const lifeEventBody = (form: LifeEventForm) => ({ ...form, pillarId: form.pillarId || null });
+
 function LifeEventDialog({
   open,
   onOpenChange,
@@ -576,50 +599,41 @@ function LifeEventDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
   event: LifeEvent | null;
-  onSaved: () => void;
+  onSaved: () => Promise<unknown>;
 }) {
   const pillars = usePillarOptions();
-  const [form, patch, dirty, seed] = useFormOnOpen(open, () => ({
-    title: event?.title ?? "",
-    date: event?.date ?? todayIst(),
-    kind: event?.kind ?? ("FAMILY" as LifeEvent["kind"]),
-    pillarId: event?.pillarId ?? "",
-    notes: event?.notes ?? "",
-  }));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const edit = useEditForm(open, event, lifeEventForm);
+  const { form, patch, dirty } = edit;
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh: onSaved,
+  });
 
-  async function submit() {
-    setSaving(true);
-    setFields({});
-    const body = { ...form, pillarId: form.pillarId || null };
-    try {
-      if (event)
-        await patchChanged(`/api/life-events/${event.id}`, body, {
-          ...seed,
-          pillarId: seed.pillarId || null,
-        });
-      else
-        await apiFetch("/api/life-events", {
-          method: "POST",
-          body,
-          idempotencyKey: newIdempotencyKey(),
-        });
-      notify(event ? "Saved" : "Life event added");
-      onSaved();
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError ? (err.fields ?? { _root: err.message }) : { _root: message(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    void save(
+      (limit, keyFor) =>
+        event
+          ? edit.save({
+              url: `/api/life-events/${event.id}`,
+              toBody: lifeEventBody,
+              load: () => loadFromList<LifeEvent>("/api/life-events", event.id),
+              limit,
+            })
+          : apiFetch("/api/life-events", {
+              method: "POST",
+              body: lifeEventBody(form),
+              idempotencyKey: keyFor(lifeEventBody(form)),
+              signal: limit,
+            }),
+      { name: form.title.trim(), message: event ? "Saved" : "Life event added" },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={event ? "Edit life event" : "Add life event"}
       dirty={dirty}
@@ -628,7 +642,7 @@ function LifeEventDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             {event ? "Save" : "Add event"}
           </Button>
         </>
@@ -639,10 +653,20 @@ function LifeEventDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<LifeEventForm>({
+            title: "What happened",
+            date: ["Date", sayDay],
+            kind: ["Kind", (kind) => KIND_LABELS[kind]],
+            pillarId: ["Pillar", (id) => (id ? pillars.data?.find((p) => p.id === id)?.name : "")],
+            notes: "Notes",
+          })}
+        />
         <Field label="What happened" error={fields.title}>
           {(p) => (
             <Input

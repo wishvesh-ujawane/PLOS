@@ -52,6 +52,7 @@ function NavLink({
         className={cn(
           "group/nav relative flex items-center gap-3 rounded-md px-3 text-body transition-colors duration-200",
           compact && expanded ? "min-h-8" : "min-h-10",
+          "pointer-coarse:min-h-11",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
           active
             ? "bg-accent-soft font-semibold text-accent"
@@ -75,7 +76,12 @@ function NavLink({
         ) : (
           <span className="sr-only">{name}</span>
         )}
-        {expanded && item.pillar ? <PillarDot pillar={item.pillar} /> : null}
+        {item.pillar ? (
+          <PillarDot
+            pillar={item.pillar}
+            className={cn(!expanded && "absolute right-1.5 top-1.5")}
+          />
+        ) : null}
         {item.badge ? (
           <span className={expanded ? undefined : "absolute right-1 top-0.5"}>
             <NavBadge item={item} />
@@ -110,7 +116,7 @@ function PillarSection({
       aria-controls={listId}
       aria-label={expanded ? undefined : PILLARS_GROUP}
       className={cn(
-        "mb-1 flex min-h-8 w-full items-center gap-3 rounded-md px-3 text-eyebrow font-semibold uppercase tracking-[0.14em] text-ink-muted transition-colors duration-200 hover:bg-surface-sunken hover:text-ink",
+        "mb-1 flex min-h-8 w-full items-center gap-3 rounded-md px-3 text-eyebrow pointer-coarse:min-h-11 font-semibold uppercase tracking-[0.14em] text-ink-muted transition-colors duration-200 hover:bg-surface-sunken hover:text-ink",
         !expanded && "justify-center px-0",
       )}
     >
@@ -175,7 +181,11 @@ export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
           <span className="sr-only">PLOS Board</span>
         )}
       </Link>
-      <nav aria-label="Main navigation" className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
+      {/* `relative`: the hidden labels scroll with the list instead of making the page taller. */}
+      <nav
+        aria-label="Main navigation"
+        className="relative flex-1 space-y-4 overflow-y-auto px-2 py-3"
+      >
         {groups.map((group, index) => {
           const labelId = `nav-group-${index}`;
           if (group.label === PILLARS_GROUP) {
@@ -221,7 +231,7 @@ export function Sidebar({ expandedOnDesktop }: { expandedOnDesktop: boolean }) {
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
-              "flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-body text-ink-muted hover:bg-surface-sunken hover:text-ink",
+              "flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-body text-ink-muted pointer-coarse:min-h-11 hover:bg-surface-sunken hover:text-ink",
               !expanded && "justify-center px-0",
             )}
           >

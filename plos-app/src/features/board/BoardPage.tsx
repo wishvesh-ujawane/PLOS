@@ -26,6 +26,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { useToday } from "@/components/layout/use-today";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
+import type { Approval } from "@/features/approvals/use-approvals";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
 import { useMe } from "@/features/onboarding/use-onboarding";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
@@ -34,6 +35,7 @@ import { isPillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch, queryKeys, refreshAfter } from "@/lib/query";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { cn } from "@/lib/utils";
+import { ApprovalsCard } from "./ApprovalsCard";
 import { DayRail, type RailBlock } from "./DayRail";
 import { OneThingHero } from "./OneThingHero";
 import { PillarGrid } from "./PillarGrid";
@@ -76,7 +78,7 @@ interface Board {
   today: RankedItem[];
   dayBlocks: RailBlock[];
   progress: BoardProgress;
-  approvals: { count: number; top: Array<{ id: string; title: string; reason: string | null }> };
+  approvals: { count: number; top: Approval[] };
   pillars: Array<{
     id: string;
     key: string;
@@ -303,10 +305,10 @@ export function BoardPage() {
         <Notice tone="neutral">AI is paused. Showing rule-based suggestions.</Notice>
       ) : null}
 
-      <div className="grid gap-6 desktop:grid-cols-3">
+      <div className="grid gap-6 tablet:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] tablet:gap-4 desktop:grid-cols-3 desktop:gap-6">
         {/* DESIGN §14.1: on phones Today's progress follows Today. CSS does it for the first
             paint; then the DOM order follows, so reading and focus order match the screen. */}
-        <div className="flex min-w-0 flex-col gap-6 desktop:col-span-2">
+        <div className="flex min-w-0 flex-col gap-6 tablet:gap-4 desktop:col-span-2 desktop:gap-6">
           {b.alerts.length > 0 ? <AlertsCard board={b} onChange={() => void refresh()} /> : null}
           <OneThingHero board={b} onChange={() => void refreshAfter(client, "dailyEntry")} />
           {phone ? null : progress}
@@ -367,40 +369,9 @@ export function BoardPage() {
           {phone ? progress : null}
         </div>
 
-        <aside aria-label="More for today" className="space-y-6">
+        <aside aria-label="More for today" className="space-y-6 tablet:space-y-4 desktop:space-y-6">
           <DayRail date={b.date} isToday={isToday} blocks={b.dayBlocks} />
-          {b.approvals.count > 0 ? (
-            <Card as="section" aria-labelledby="approvals-card">
-              <CardHeader className="flex flex-row items-center justify-between gap-2">
-                <CardTitle as="h2" id="approvals-card">
-                  Approvals ({b.approvals.count})
-                </CardTitle>
-                <Link
-                  href="/approvals"
-                  className="text-small font-semibold text-accent hover:underline"
-                >
-                  Review all
-                </Link>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2">
-                  {b.approvals.top.map((a) => (
-                    <li key={a.id}>
-                      <Link
-                        href={`/approvals#approval-${a.id}`}
-                        className="-mx-2 block rounded-md px-2 py-1.5 text-body transition-colors duration-200 hover:bg-surface-sunken"
-                      >
-                        <span className="block font-semibold">{a.title}</span>
-                        {a.reason ? (
-                          <span className="block text-small text-ink-muted">{a.reason}</span>
-                        ) : null}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ) : null}
+          <ApprovalsCard count={b.approvals.count} top={b.approvals.top} />
 
           {keyDates.length > 0 ? (
             <Card as="section" aria-labelledby="key-dates-card">

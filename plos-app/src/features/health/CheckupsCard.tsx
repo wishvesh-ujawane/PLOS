@@ -5,18 +5,19 @@ import { MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { patchChanged } from "@/components/ui/changed-fields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
+import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
 import { formatDay, relativeDayInText, todayIst } from "@/lib/dates";
 import { daysUntil } from "@/lib/health";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { useCheckups, useRefreshHealth, type Checkup } from "./use-health";
 
 /** Reminders 14 and 3 days before (FR-HLT-04); the chip turns `attention` within 14 days. */
@@ -46,6 +47,12 @@ const checkupBody = (form: CheckupForm) => ({
   lastDoneOn: form.lastDoneOn || null,
 });
 
+const CHECKUP_WORDS = wordsFor<CheckupForm>({
+  type: "Checkup",
+  intervalMonths: "Repeats every (months)",
+  lastDoneOn: ["Last done", sayDay],
+});
+
 function CheckupDialog({
   open,
   onOpenChange,
@@ -56,41 +63,36 @@ function CheckupDialog({
   checkup: Checkup | null;
 }) {
   const refresh = useRefreshHealth();
-  const [form, set, dirty, seed] = useFormOnOpen(open, () => checkupForm(checkup));
-  const [fields, setFields] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
-  const [key, setKey] = React.useState(newIdempotencyKey);
-  const [wasOpen, setWasOpen] = React.useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setFields({});
-      setKey(newIdempotencyKey());
-    }
-  }
+  const edit = useEditForm(open, checkup, checkupForm);
+  const { form, patch: set, dirty } = edit;
+  const onClose = () => onOpenChange(false);
+  const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
 
-  async function save() {
-    setSaving(true);
-    setFields({});
-    const body = checkupBody(form);
-    try {
-      if (checkup) await patchChanged(`/api/checkups/${checkup.id}`, body, checkupBody(seed));
-      else await apiFetch("/api/checkups", { method: "POST", body, idempotencyKey: key });
-      await refresh();
-      notify(checkup ? "Saved" : `Added ${form.type.trim()}`);
-      onOpenChange(false);
-    } catch (err) {
-      setFields(
-        err instanceof ApiError ? (err.fields ?? { _root: err.message }) : { _root: message(err) },
-      );
-    } finally {
-      setSaving(false);
-    }
+  function submit() {
+    const name = form.type.trim();
+    void save(
+      (limit, keyFor) =>
+        checkup
+          ? edit.save({
+              url: `/api/checkups/${checkup.id}`,
+              toBody: checkupBody,
+              load: () => loadFromList<Checkup>("/api/checkups", checkup.id),
+              limit,
+            })
+          : apiFetch("/api/checkups", {
+              method: "POST",
+              body: checkupBody(form),
+              idempotencyKey: keyFor(checkupBody(form)),
+              signal: limit,
+            }),
+      { name, message: checkup ? "Saved" : `Added ${name}` },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={checkup ? "Edit checkup" : "Add a checkup"}
       dirty={dirty}
@@ -99,7 +101,7 @@ function CheckupDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void save()}>
+          <Button loading={saving} onClick={submit}>
             {checkup ? "Save" : "Add checkup"}
           </Button>
         </>
@@ -110,10 +112,11 @@ function CheckupDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void save();
+          submit();
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices edit={edit} describe={CHECKUP_WORDS} />
         <Field label="Checkup" hint="For example: Blood work, Dental, Eye" error={fields.type}>
           {(p) => (
             <Input

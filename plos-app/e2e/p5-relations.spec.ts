@@ -28,7 +28,11 @@ test.describe("Relations", () => {
     await expect(people.getByText("No contact logged")).toBeVisible();
 
     await people.getByRole("link", { name: /Asha/ }).click();
-    await expect(page).toHaveURL(/\/relations\/[^/]+$/);
+    // She opens beside the list (DESIGN §8.30); her own page still works.
+    await expect(page).toHaveURL(/\/relations\?item=[^/]+$/);
+    await expect(page.getByRole("heading", { level: 2, name: "Asha" })).toBeFocused();
+    const id = new URL(page.url()).searchParams.get("item");
+    await page.goto(`/relations/${id}`);
     await expect(page.getByRole("heading", { level: 1, name: "Asha" })).toBeVisible();
 
     const soon = addDays(todayIst(), 5);
