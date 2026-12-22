@@ -154,9 +154,14 @@ export function useCsvImport() {
           .then((r) => r.data),
     }),
     confirm: useMutation({
-      mutationFn: (id: string) =>
+      mutationFn: ({ id, includeLikely }: { id: string; includeLikely: boolean }) =>
         api
-          .request(`/api/imports/${id}/confirm`, { method: "POST", schema: confirmSchema })
+          .request(`/api/imports/${id}/confirm`, {
+            method: "POST",
+            // Sent only when asked for: without it the server skips those rows.
+            ...(includeLikely ? { body: { includeLikelyDuplicates: true } } : {}),
+            schema: confirmSchema,
+          })
           .then((r) => r.data),
       onSettled: () =>
         Promise.all([

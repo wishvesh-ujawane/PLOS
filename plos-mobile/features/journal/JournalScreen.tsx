@@ -14,7 +14,14 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { radius, size, space, text, useTheme } from "~/lib/theme";
 import { fromBlocks, toBlocks, type Block, type EditableKind } from "./blocks";
-import { useDailyEntry, useEntries, useJournalDoc, useQueuedAutosave } from "./hooks";
+import { sameContent } from "./base";
+import {
+  useBaseVersion,
+  useDailyEntry,
+  useEntries,
+  useJournalDoc,
+  useQueuedAutosave,
+} from "./hooks";
 import { saveDailyEntry, saveJournal } from "./offline";
 import type { DailyEntry, DailyEntryFields, JournalDoc } from "./schemas";
 
@@ -37,21 +44,28 @@ export function JournalScreen() {
         <AppText variant="heading" strong accessibilityRole="header">
           Daily entry
         </AppText>
-        {entry.entry ? (
-          <DailyEntryCard
-            key={`entry-${date}`}
-            date={date}
-            entry={entry.entry}
-            serverVersion={entry.query.data?.updatedAt ?? null}
-          />
-        ) : entry.query.isPending && entry.query.fetchStatus === "fetching" ? (
+        {!entry.entry && entry.query.isPending && entry.query.fetchStatus === "fetching" ? (
           <Skeleton label="Loading the day" rows={3} />
-        ) : entry.query.isError ? (
+        ) : !entry.entry && entry.query.isError ? (
           <Notice tone="danger">
             Couldn&apos;t load this day. Nothing was lost. Try again later.
           </Notice>
         ) : (
-          <DailyEntryCard key={`entry-${date}-new`} date={date} entry={null} serverVersion={null} />
+          <>
+            {!entry.entry && entry.query.isPending ? (
+              <Notice>
+                This day hasn&apos;t been loaded on this phone yet. Only what you enter is saved.
+              </Notice>
+            ) : null}
+            <DailyEntryCard
+              key={`entry-${date}`}
+              date={date}
+              entry={entry.entry}
+              waiting={entry.waiting}
+              basedOn={entry.basedOn}
+              serverVersion={entry.query.data?.updatedAt ?? null}
+            />
+          </>
         )}
       </Card>
       <Card>
@@ -71,6 +85,8 @@ export function JournalScreen() {
             key={`doc-${date}`}
             date={date}
             journal={doc.journal}
+            waiting={doc.waiting}
+            basedOn={doc.basedOn}
             serverVersion={doc.query.data?.updatedAt ?? null}
           />
         )}
@@ -115,33 +131,52 @@ interface EntryForm {
   energy: number | null;
 }
 
+const formOf = (entry: DailyEntry | null): EntryForm => ({
+  oneThing: entry?.oneThing ?? "",
+  oneThingDone: entry?.oneThingDone ?? false,
+  did: entry?.did ?? "",
+  offTrack: entry?.offTrack ?? "",
+  mood: entry?.mood ?? null,
+  energy: entry?.energy ?? null,
+});
+
 function DailyEntryCard({
   date,
   entry,
+  waiting,
+  basedOn,
   serverVersion,
 }: {
   date: string;
   entry: DailyEntry | null;
+  waiting: boolean;
+  basedOn: string | null;
   serverVersion: string | null;
 }) {
   const [failed, setFailed] = useState(false);
-  const [form, setForm] = useState<EntryForm>({
-    oneThing: entry?.oneThing ?? "",
-    oneThingDone: entry?.oneThingDone ?? false,
-    did: entry?.did ?? "",
-    offTrack: entry?.offTrack ?? "",
-    mood: entry?.mood ?? null,
-    energy: entry?.energy ?? null,
-  });
+  const [form, setForm] = useState<EntryForm>(() => formOf(entry));
+  /** Only what was changed here is sent, so a blank or older form can't clear the rest. */
+  const [touched, setTouched] = useState<DailyEntryFields>({});
   const onFailed = useCallback(() => setFailed(true), []);
   const save = useQueuedAutosave(saveDailyEntry, onFailed);
+  const base = useBaseVersion({
+    server: serverVersion,
+    waiting,
+    basedOn,
+    pending: save.pending,
+    same: () => sameContent(form, formOf(entry)),
+    adopt: () => {
+      setForm(formOf(entry));
+      setTouched({});
+    },
+  });
 
   const change = (patch: Partial<EntryForm>) => {
-    const next = { ...form, ...patch };
-    setForm(next);
+    setForm({ ...form, ...patch });
     setFailed(false);
-    const fields: DailyEntryFields = next;
-    save.schedule({ date, fields, expectedUpdatedAt: serverVersion });
+    const fields: DailyEntryFields = { ...touched, ...patch };
+    setTouched(fields);
+    save.schedule({ date, fields, expectedUpdatedAt: base() });
   };
 
   return (
@@ -205,10 +240,14 @@ const KIND_LABELS: Record<EditableKind, string> = {
 function JournalCard({
   date,
   journal,
+  waiting,
+  basedOn,
   serverVersion,
 }: {
   date: string;
   journal: JournalDoc | null;
+  waiting: boolean;
+  basedOn: string | null;
   serverVersion: string | null;
 }) {
   const { colors } = useTheme();
@@ -219,11 +258,21 @@ function JournalCard({
   const [kindFor, setKindFor] = useState<string | null>(null);
   const onFailed = useCallback(() => setFailed(true), []);
   const save = useQueuedAutosave(saveJournal, onFailed);
+  const saved = journal?.contentJson ?? null;
+  const base = useBaseVersion({
+    server: serverVersion,
+    waiting,
+    basedOn,
+    pending: save.pending,
+    // Through the same conversion, so only a real difference counts.
+    same: () => sameContent(fromBlocks(blocks), fromBlocks(toBlocks(saved, nextKey))),
+    adopt: () => setBlocks(toBlocks(saved, nextKey)),
+  });
 
   const update = (next: Block[]) => {
     setBlocks(next);
     setFailed(false);
-    save.schedule({ date, contentJson: fromBlocks(next), expectedUpdatedAt: serverVersion });
+    save.schedule({ date, contentJson: fromBlocks(next), expectedUpdatedAt: base() });
   };
   const edit = (key: string, patch: Partial<{ text: string; kind: EditableKind }>) =>
     update(blocks.map((b) => (b.key === key && b.kind !== "readOnly" ? { ...b, ...patch } : b)));

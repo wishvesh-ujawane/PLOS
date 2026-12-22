@@ -13,6 +13,8 @@ import { Notice } from "~/components/ui/Notice";
 import { Progress } from "~/components/ui/Progress";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { useCreateRequest } from "~/features/shared/use-create-request";
+import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useApi, useSyncStatus } from "~/lib/sync/provider";
 import { radius, space } from "~/lib/theme";
@@ -51,6 +53,7 @@ const errorText = (err: unknown) =>
 
 function useFocusChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -63,7 +66,7 @@ function useFocusChanges() {
   return {
     start: useMutation({
       mutationFn: (body: { text: string; why?: string; startDate: string }) =>
-        send("POST", "/api/focus", body),
+        create("/api/focus", body, z.unknown()),
       onSettled: refresh,
     }),
     update: useMutation({
@@ -95,7 +98,6 @@ export function FocusCard() {
   });
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const f = focus.data;
 
   const finish = (current: Focus, status: "COMPLETED" | "ABANDONED") =>
     Alert.alert(
@@ -123,46 +125,55 @@ export function FocusCard() {
         90-DAY FOCUS
       </AppText>
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {f && !f.ended ? (
-        <>
-          <AppText variant="subheading" strong>
-            {f.text}
-          </AppText>
-          {f.why ? <AppText tone="inkMuted">{f.why}</AppText> : null}
-          <Progress
-            label="Focus"
-            value={Math.min(f.dayNumber / FOCUS_DAYS, 1)}
-            caption={`Day ${f.dayNumber} of ${FOCUS_DAYS} · ends ${formatDay(f.endDate)}`}
-          />
-          <View style={styles.row}>
+      <QueryRegion
+        query={focus}
+        what="your focus"
+        isEmpty={(f) => f === null || f.ended}
+        empty={
+          <>
+            <AppText tone="inkMuted">Pick one thing to move forward over the next 90 days.</AppText>
             <Button
-              label="Mark done"
+              label="Start a focus"
               variant="secondary"
               disabled={!online}
               accessibilityHint={online ? undefined : NEEDS_CONNECTION}
-              onPress={() => finish(f, "COMPLETED")}
+              onPress={() => setStarting(true)}
             />
-            <Button
-              label="Let go"
-              variant="ghost"
-              disabled={!online}
-              accessibilityHint={online ? undefined : NEEDS_CONNECTION}
-              onPress={() => finish(f, "ABANDONED")}
-            />
-          </View>
-        </>
-      ) : (
-        <>
-          <AppText tone="inkMuted">Pick one thing to move forward over the next 90 days.</AppText>
-          <Button
-            label="Start a focus"
-            variant="secondary"
-            disabled={!online}
-            accessibilityHint={online ? undefined : NEEDS_CONNECTION}
-            onPress={() => setStarting(true)}
-          />
-        </>
-      )}
+          </>
+        }
+      >
+        {(f) =>
+          f && (
+            <>
+              <AppText variant="subheading" strong>
+                {f.text}
+              </AppText>
+              {f.why ? <AppText tone="inkMuted">{f.why}</AppText> : null}
+              <Progress
+                label="Focus"
+                value={Math.min(f.dayNumber / FOCUS_DAYS, 1)}
+                caption={`Day ${f.dayNumber} of ${FOCUS_DAYS} · ends ${formatDay(f.endDate)}`}
+              />
+              <View style={styles.row}>
+                <Button
+                  label="Mark done"
+                  variant="secondary"
+                  disabled={!online}
+                  accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+                  onPress={() => finish(f, "COMPLETED")}
+                />
+                <Button
+                  label="Let go"
+                  variant="ghost"
+                  disabled={!online}
+                  accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+                  onPress={() => finish(f, "ABANDONED")}
+                />
+              </View>
+            </>
+          )
+        }
+      </QueryRegion>
       <StartFocusSheet open={starting} onClose={() => setStarting(false)} />
     </Card>
   );
@@ -177,7 +188,31 @@ function StartFocusSheet({ open, onClose }: { open: boolean; onClose: () => void
   const [startDate, setStartDate] = useState(today);
   const [error, setError] = useState<string | undefined>();
   return (
-    <Sheet open={open} title="Start a 90-day focus" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Start a 90-day focus"
+      onClose={onClose}
+      footer={
+        <Button
+          label="Start"
+          fill
+          loading={changes.start.isPending}
+          onPress={() => {
+            if (!text.trim()) return setError("Write what you'll focus on.");
+            changes.start.mutate(
+              { text: text.trim(), ...(why.trim() ? { why: why.trim() } : {}), startDate },
+              {
+                onSuccess: () => {
+                  toast("Focus started");
+                  onClose();
+                },
+                onError: (e) => setError(errorText(e)),
+              },
+            );
+          }}
+        />
+      }
+    >
       <Field label="Focus" value={text} maxLength={200} error={error} onChangeText={setText} />
       <Field
         label="Why it matters (optional)"
@@ -194,24 +229,6 @@ function StartFocusSheet({ open, onClose }: { open: boolean; onClose: () => void
           { label: "Next Monday", value: addDays(today, 8 - isoWeekday(today)) },
         ]}
         onChange={setStartDate}
-      />
-      <Button
-        label="Start"
-        fill
-        loading={changes.start.isPending}
-        onPress={() => {
-          if (!text.trim()) return setError("Write what you'll focus on.");
-          changes.start.mutate(
-            { text: text.trim(), ...(why.trim() ? { why: why.trim() } : {}), startDate },
-            {
-              onSuccess: () => {
-                toast("Focus started");
-                onClose();
-              },
-              onError: (e) => setError(errorText(e)),
-            },
-          );
-        }}
       />
     </Sheet>
   );
@@ -238,51 +255,65 @@ export function VisionsCard() {
         Visions
       </AppText>
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {(visions.data ?? []).length === 0 ? (
-        <AppText tone="inkMuted">No visions yet.</AppText>
-      ) : null}
-      <View style={styles.grid}>
-        {(visions.data ?? []).map((v) => (
-          <View
-            key={v.id}
-            style={styles.vision}
-            accessible
-            accessibilityLabel={`${v.title}${v.targetDate ? `, by ${formatDay(v.targetDate)}` : ""}`}
-          >
-            {v.imageUrl ? (
-              <Image
-                source={{ uri: v.imageUrl }}
-                style={styles.image}
-                accessibilityIgnoresInvertColors
-              />
-            ) : (
-              <AppText variant="display">{v.icon ?? "✨"}</AppText>
-            )}
-            <AppText strong numberOfLines={2}>
-              {v.title}
-            </AppText>
-            {v.targetDate ? (
-              <AppText variant="small" tone="inkMuted">{`By ${formatDay(v.targetDate)}`}</AppText>
-            ) : null}
-            <Button
-              label="Remove"
-              variant="ghost"
-              disabled={!online}
-              onPress={() =>
-                Alert.alert(`Remove '${v.title}'?`, "This can't be undone.", [
-                  { text: "Cancel", style: "cancel" },
-                  {
-                    text: "Remove",
-                    style: "destructive",
-                    onPress: () =>
-                      changes.removeVision.mutate(v.id, { onError: (e) => setError(errorText(e)) }),
-                  },
-                ])
-              }
-            />
+      <QueryRegion
+        query={visions}
+        what="your visions"
+        isEmpty={(list) => list.length === 0}
+        empty={<AppText tone="inkMuted">No visions yet.</AppText>}
+      >
+        {(list) => (
+          <View style={styles.grid}>
+            {list.map((v) => (
+              <View key={v.id} style={styles.vision}>
+                <View
+                  style={styles.picture}
+                  accessible
+                  accessibilityLabel={`${v.title}${v.targetDate ? `, by ${formatDay(v.targetDate)}` : ""}`}
+                >
+                  {v.imageUrl ? (
+                    <Image
+                      source={{ uri: v.imageUrl }}
+                      style={styles.image}
+                      accessibilityIgnoresInvertColors
+                    />
+                  ) : (
+                    <AppText variant="display">{v.icon ?? "✨"}</AppText>
+                  )}
+                  <AppText strong numberOfLines={2}>
+                    {v.title}
+                  </AppText>
+                  {v.targetDate ? (
+                    <AppText
+                      variant="small"
+                      tone="inkMuted"
+                    >{`By ${formatDay(v.targetDate)}`}</AppText>
+                  ) : null}
+                </View>
+                <Button
+                  label="Remove"
+                  accessibilityLabel={`Remove '${v.title}'`}
+                  accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+                  variant="ghost"
+                  disabled={!online}
+                  onPress={() =>
+                    Alert.alert(`Remove '${v.title}'?`, "This can't be undone.", [
+                      { text: "Cancel", style: "cancel" },
+                      {
+                        text: "Remove",
+                        style: "destructive",
+                        onPress: () =>
+                          changes.removeVision.mutate(v.id, {
+                            onError: (e) => setError(errorText(e)),
+                          }),
+                      },
+                    ])
+                  }
+                />
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
+        )}
+      </QueryRegion>
       <Button
         label="Add a vision"
         variant="secondary"
@@ -330,5 +361,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
   vision: { width: IMAGE, gap: space[1] },
+  picture: { gap: space[1] },
   image: { width: IMAGE, height: IMAGE, borderRadius: radius.md },
 });

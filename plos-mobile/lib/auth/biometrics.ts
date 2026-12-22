@@ -1,6 +1,6 @@
 import * as LocalAuthentication from "expo-local-authentication";
 
-/** The phone's fingerprint or face check (PRD FR-MOB-10, DESIGN §17.6). */
+/** Whether a fingerprint or face is set up, which App lock needs to be turned on (DESIGN §17.6). */
 export async function canUseBiometrics(): Promise<boolean> {
   const [hardware, enrolled] = await Promise.all([
     LocalAuthentication.hasHardwareAsync(),
@@ -9,11 +9,19 @@ export async function canUseBiometrics(): Promise<boolean> {
   return hardware && enrolled;
 }
 
-/** Android's own prompt; true when the owner passed it. */
-export async function checkBiometrics(): Promise<boolean> {
+/** `noScreenLock`: the phone has no fingerprint, face, PIN or pattern left to check with. */
+export type OwnerCheck = "passed" | "failed" | "noScreenLock";
+
+/**
+ * Android's own prompt (PRD FR-MOB-10): fingerprint or face, or the phone's
+ * PIN, pattern or password instead.
+ */
+export async function checkOwner(promptMessage: string): Promise<OwnerCheck> {
+  const level = await LocalAuthentication.getEnrolledLevelAsync();
+  if (level === LocalAuthentication.SecurityLevel.NONE) return "noScreenLock";
   const result = await LocalAuthentication.authenticateAsync({
-    promptMessage: "Unlock PLOS",
+    promptMessage,
     cancelLabel: "Cancel",
   });
-  return result.success;
+  return result.success ? "passed" : "failed";
 }

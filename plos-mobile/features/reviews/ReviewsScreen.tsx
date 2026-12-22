@@ -1,5 +1,6 @@
 import { formatDay, todayIst, weekStart } from "@/lib/dates";
-import { PILLARS } from "@/lib/pillars";
+import { PILLARS, type PillarKey } from "@/lib/pillars";
+import { MAX_FOCUS_PILLARS } from "@/lib/reviews";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -12,10 +13,21 @@ import { Field } from "~/components/ui/Field";
 import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { useToast } from "~/components/ui/Toast";
+import { ChangedElsewhere } from "~/features/shared/ChangedElsewhere";
+import { keepMine, withChange, withoutEdit, type Draft } from "~/features/shared/edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { radius, size, space, useTheme } from "~/lib/theme";
+import {
+  formFromPillar,
+  NO_DRAFT,
+  pillarBody,
+  toDecide,
+  unsavedPillars,
+  type PillarForm,
+  type ReviewDrafts,
+} from "./form";
 import {
   useReview,
   useReviewChanges,
@@ -25,6 +37,13 @@ import {
 } from "./hooks";
 
 const NEEDS_CONNECTION = "Needs a connection";
+const DECIDE_FIRST = "This pillar changed somewhere else. Pick which answer to keep, then go on.";
+const ANSWER_NAMES: Record<keyof PillarForm, string> = {
+  score: "score",
+  nowText: "“Now” text",
+  targetText: "“Target” text",
+  nextText: "“Next” text",
+};
 const errorText = (err: unknown) =>
   err instanceof ApiError ? err.message : "Couldn't save. Try again.";
 
@@ -86,6 +105,16 @@ export function ReviewsScreen() {
             ))
           }
         </QueryRegion>
+        {history.hasNextPage ? (
+          <Button
+            label="Load more"
+            variant="secondary"
+            disabled={!online}
+            accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+            loading={history.isFetchingNextPage}
+            onPress={() => void history.fetchNextPage()}
+          />
+        ) : null}
       </Card>
     </>
   );
@@ -101,17 +130,94 @@ export function ReviewScreen({ id }: { id: string }) {
   );
 }
 
+/**
+ * The review step by step (DESIGN §14.10). The answers live here, not in the
+ * steps: Continue saves the pillar and moves on, Back keeps everything, and
+ * finalising first saves whatever isn't saved yet.
+ */
 function ReviewFlow({ review }: { review: Review }) {
   const { online } = useSyncStatus();
   const changes = useReviewChanges(review.id);
   const toast = useToast();
   const [step, setStep] = useState(0);
-  const [focus, setFocus] = useState<string[]>(review.focusPillars);
+  const [drafts, setDrafts] = useState<ReviewDrafts>({});
+  /** `null` until the owner picks, so a focus saved elsewhere still shows. */
+  const [pickedFocus, setPickedFocus] = useState<PillarKey[] | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const final = review.status === "FINAL";
   const pillarSteps = review.pillars.length;
   const last = pillarSteps + 1;
   const o = review.weekStats.overall;
+  const focus = pickedFocus ?? review.focusPillars;
+  const row = review.pillars[step - 1];
+  const draftOf = (pillar: ReviewPillar) => drafts[pillar.pillarId] ?? NO_DRAFT;
+  const setDraft = (
+    pillar: ReviewPillar,
+    change: (draft: Draft<PillarForm>) => Draft<PillarForm>,
+  ) =>
+    setDrafts((all) => ({ ...all, [pillar.pillarId]: change(all[pillar.pillarId] ?? NO_DRAFT) }));
+
+  async function savePillar(pillar: ReviewPillar) {
+    const body = pillarBody(review, pillar, draftOf(pillar));
+    if (!body) return;
+    await changes.savePillar.mutateAsync({ pillarId: pillar.pillarId, body });
+    // Saved, so the step shows the saved answers and later edits start from them.
+    setDraft(pillar, () => NO_DRAFT);
+  }
+
+  async function whileBusy(work: () => Promise<void>) {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await work();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function onContinue() {
+    // Offline or already final there's nothing to send; the answers stay held here.
+    if (!row || final || !online) return setStep((s) => s + 1);
+    if (toDecide(row, draftOf(row)).length > 0) return setError(DECIDE_FIRST);
+    void whileBusy(async () => {
+      await savePillar(row);
+      setStep((s) => s + 1);
+    });
+  }
+
+  function skip(pillar: ReviewPillar) {
+    if (busy) return;
+    setError(null);
+    setDraft(pillar, () => NO_DRAFT);
+    setStep((s) => s + 1);
+  }
+
+  const saveFocus = () =>
+    whileBusy(async () => {
+      await changes.focus.mutateAsync(focus);
+      toast("Focus saved");
+    });
+
+  // Anything that can't be saved stops here with its reason, so the review is never
+  // finalised without an answer or the focus that was picked.
+  const finalise = () => {
+    const undecided = review.pillars.findIndex((p) => toDecide(p, draftOf(p)).length > 0);
+    if (undecided >= 0) {
+      setStep(undecided + 1);
+      return setError(DECIDE_FIRST);
+    }
+    return whileBusy(async () => {
+      for (const pillar of unsavedPillars(review, drafts)) await savePillar(pillar);
+      if (pickedFocus) await changes.focus.mutateAsync(pickedFocus);
+      await changes.finalise.mutateAsync();
+      toast("Review finalised");
+      router.back();
+    });
+  };
 
   return (
     <>
@@ -123,7 +229,10 @@ function ReviewFlow({ review }: { review: Review }) {
         <Notice tone="success">This review is final. It&apos;s shown as it was saved.</Notice>
       ) : null}
       {!online && !final ? (
-        <Notice>Reviewing needs a connection. You can read what&apos;s saved.</Notice>
+        <Notice>
+          Reviewing needs a connection. You can read what&apos;s saved, and answers you&apos;ve
+          written stay here until you&apos;re back online.
+        </Notice>
       ) : null}
       {review.aiDraftStatus === "PENDING" ? (
         <Notice>PLOS is writing a draft for each pillar…</Notice>
@@ -143,6 +252,8 @@ function ReviewFlow({ review }: { review: Review }) {
               label="Write the draft again"
               variant="ghost"
               disabled={!online}
+              accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+              loading={changes.redraft.isPending}
               onPress={() =>
                 changes.redraft.mutate(undefined, { onError: (e) => setError(errorText(e)) })
               }
@@ -150,18 +261,26 @@ function ReviewFlow({ review }: { review: Review }) {
           ) : null}
         </Card>
       ) : null}
-      {step >= 1 && step <= pillarSteps ? (
+      {row ? (
         <PillarStep
-          key={review.pillars[step - 1]?.id}
+          key={row.id}
           review={review}
-          row={review.pillars[step - 1]}
-          disabled={final || !online}
-          onSave={(pillarId, body) =>
-            changes.savePillar.mutate(
-              { pillarId, body },
-              { onSuccess: () => toast("Saved"), onError: (e) => setError(errorText(e)) },
-            )
+          row={row}
+          form={{ ...formFromPillar(row), ...draftOf(row).edits }}
+          undecided={final ? [] : toDecide(row, draftOf(row))}
+          disabled={final || busy}
+          onChange={(change) =>
+            setDraft(row, (draft) => withChange(draft, formFromPillar(row), change))
           }
+          onKeepMine={(key) => {
+            setError(null);
+            setDraft(row, (draft) => keepMine(draft, formFromPillar(row), key));
+          }}
+          onUseLatest={(key) => {
+            setError(null);
+            setDraft(row, (draft) => withoutEdit(draft, key));
+          }}
+          onSkip={final ? undefined : () => skip(row)}
         />
       ) : null}
       {step === last ? (
@@ -169,22 +288,22 @@ function ReviewFlow({ review }: { review: Review }) {
           <AppText variant="heading" strong accessibilityRole="header">
             Next week&apos;s focus
           </AppText>
-          <AppText tone="inkMuted">Pick up to three pillars.</AppText>
+          <AppText tone="inkMuted">
+            {final ? "The pillars you picked." : "Pick up to three pillars."}
+          </AppText>
           <View style={styles.chips}>
             {review.pillars.map((p) => (
               <FilterChip
                 key={p.pillarKey}
                 label={p.name}
                 selected={focus.includes(p.pillarKey)}
-                onPress={() =>
-                  setFocus((cur) =>
-                    cur.includes(p.pillarKey)
-                      ? cur.filter((k) => k !== p.pillarKey)
-                      : cur.length < 3
-                        ? [...cur, p.pillarKey]
-                        : cur,
-                  )
-                }
+                onPress={() => {
+                  if (final || busy) return;
+                  if (focus.includes(p.pillarKey))
+                    setPickedFocus(focus.filter((k) => k !== p.pillarKey));
+                  else if (focus.length < MAX_FOCUS_PILLARS)
+                    setPickedFocus([...focus, p.pillarKey]);
+                }}
               />
             ))}
           </View>
@@ -193,30 +312,20 @@ function ReviewFlow({ review }: { review: Review }) {
               <Button
                 label="Save focus"
                 variant="secondary"
-                disabled={!online}
-                onPress={() =>
-                  changes.focus.mutate(focus, {
-                    onSuccess: () => toast("Focus saved"),
-                    onError: (e) => setError(errorText(e)),
-                  })
-                }
+                disabled={!online || busy}
+                accessibilityHint={online ? undefined : NEEDS_CONNECTION}
+                onPress={() => void saveFocus()}
               />
               <Button
                 label="Finalise the review"
                 disabled={!online}
-                loading={changes.finalise.isPending}
+                loading={busy}
                 accessibilityHint={
-                  online ? "Copies scores and status text to your pillars" : NEEDS_CONNECTION
+                  online
+                    ? "Saves your focus and copies scores and status text to your pillars"
+                    : NEEDS_CONNECTION
                 }
-                onPress={() =>
-                  changes.finalise.mutate(undefined, {
-                    onSuccess: () => {
-                      toast("Review finalised");
-                      router.back();
-                    },
-                    onError: (e) => setError(errorText(e)),
-                  })
-                }
+                onPress={() => void finalise()}
               />
             </>
           )}
@@ -224,9 +333,17 @@ function ReviewFlow({ review }: { review: Review }) {
       ) : null}
       <View style={styles.nav}>
         {step > 0 ? (
-          <Button label="Back" variant="ghost" onPress={() => setStep((s) => s - 1)} />
+          <Button
+            label="Back"
+            variant="ghost"
+            disabled={busy}
+            onPress={() => {
+              setError(null);
+              setStep((s) => s - 1);
+            }}
+          />
         ) : null}
-        {step < last ? <Button label="Continue" onPress={() => setStep((s) => s + 1)} /> : null}
+        {step < last ? <Button label="Continue" loading={busy} onPress={onContinue} /> : null}
       </View>
     </>
   );
@@ -235,22 +352,26 @@ function ReviewFlow({ review }: { review: Review }) {
 function PillarStep({
   review,
   row,
+  form,
+  undecided,
   disabled,
-  onSave,
+  onChange,
+  onKeepMine,
+  onUseLatest,
+  onSkip,
 }: {
   review: Review;
-  row: ReviewPillar | undefined;
+  row: ReviewPillar;
+  form: PillarForm;
+  /** Answers whose saved value changed while they were being written. */
+  undecided: readonly (keyof PillarForm)[];
   disabled: boolean;
-  onSave: (pillarId: string, body: Record<string, unknown>) => void;
+  onChange: (change: Partial<PillarForm>) => void;
+  onKeepMine: (key: keyof PillarForm) => void;
+  onUseLatest: (key: keyof PillarForm) => void;
+  onSkip: (() => void) | undefined;
 }) {
   const { colors } = useTheme();
-  const [score, setScore] = useState<number | null>(row?.score ?? null);
-  const [texts, setTexts] = useState({
-    nowText: row?.nowText ?? "",
-    targetText: row?.targetText ?? "",
-    nextText: row?.nextText ?? "",
-  });
-  if (!row) return null;
   const stats = review.weekStats.pillars.find((p) => p.pillarKey === row.pillarKey);
   const draft = review.aiDraft?.pillars.find((p) => p.pillarKey === row.pillarKey);
   return (
@@ -277,6 +398,17 @@ function PillarStep({
           {draft.next ? <AppText variant="small">{`Next: ${draft.next}`}</AppText> : null}
         </View>
       ) : null}
+      {undecided.map((key) => (
+        <ChangedElsewhere
+          key={key}
+          what={ANSWER_NAMES[key]}
+          about={row.name}
+          latest={String(formFromPillar(row)[key] ?? "")}
+          disabled={disabled}
+          onKeepMine={() => onKeepMine(key)}
+          onUseLatest={() => onUseLatest(key)}
+        />
+      ))}
       <AppText variant="small" strong>
         Score (1–10)
       </AppText>
@@ -289,17 +421,19 @@ function PillarStep({
           <Pressable
             key={n}
             accessibilityRole="radio"
-            accessibilityState={{ checked: score === n, disabled }}
+            accessibilityLabel={`${n} out of 10`}
+            accessibilityState={{ checked: form.score === n, disabled }}
             disabled={disabled}
+            hitSlop={(size.touch - SCORE) / 2}
             style={[
               styles.score,
-              score === n
+              form.score === n
                 ? { backgroundColor: colors.accentSoft, borderColor: colors.accent }
                 : { borderColor: colors.line },
             ]}
-            onPress={() => setScore(n)}
+            onPress={() => onChange({ score: n })}
           >
-            <AppText strong={score === n} tone={score === n ? "accent" : "ink"}>
+            <AppText strong={form.score === n} tone={form.score === n ? "accent" : "ink"}>
               {String(n)}
             </AppText>
           </Pressable>
@@ -309,35 +443,27 @@ function PillarStep({
         <Field
           key={k}
           label={k === "nowText" ? "Now" : k === "targetText" ? "Target" : "Next"}
-          value={texts[k]}
+          value={form[k]}
           multiline
           maxLength={500}
           editable={!disabled}
-          onChangeText={(v) => setTexts((t) => ({ ...t, [k]: v }))}
+          onChangeText={(v) => onChange({ [k]: v })}
         />
       ))}
-      {disabled ? null : (
+      {onSkip ? (
         <Button
-          label="Save this pillar"
-          variant="secondary"
-          onPress={() =>
-            onSave(row.pillarId, {
-              score,
-              nowText: texts.nowText.trim() || null,
-              targetText: texts.targetText.trim() || null,
-              nextText: texts.nextText.trim() || null,
-              ...(draft ? { summary: draft.summary } : {}),
-              expectedUpdatedAt: row.updatedAt,
-            })
-          }
+          label="Skip this pillar"
+          variant="ghost"
+          disabled={disabled}
+          accessibilityHint="Leaves this pillar as it was"
+          onPress={onSkip}
         />
-      )}
+      ) : null}
     </Card>
   );
 }
 
 const SCORE = 40;
-
 const styles = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
   nav: { flexDirection: "row", justifyContent: "flex-end", gap: space[2] },

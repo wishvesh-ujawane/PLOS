@@ -33,5 +33,8 @@ export function useApprovals() {
     () => withWaitingApprovals(query.data?.pages.flatMap((p) => p.items) ?? [], waiting),
     [query.data, waiting],
   );
-  return { query, items };
+  const loaded = query.data?.pages.reduce((n, page) => n + page.items.length, 0) ?? 0;
+  const total = query.data?.pages[0]?.total ?? 0;
+  // The server's total, less the ones decided on this phone and not yet sent.
+  return { query, items, count: Math.max(0, total - (loaded - items.length)) };
 }

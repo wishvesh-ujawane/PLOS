@@ -3,6 +3,7 @@ import { WORK_MODES, type WorkMode } from "@/lib/planning";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { proposalSchema, type Proposal } from "~/features/planning/schemas";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { taskSchema } from "~/features/tasks/schemas";
 import { useApi } from "~/lib/sync/provider";
 
@@ -43,6 +44,7 @@ export function useStart(date: string) {
 
 export function useStartChanges(date: string) {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const day = `/api/planning/days/${date}`;
   const post = <T>(
@@ -58,7 +60,7 @@ export function useStartChanges(date: string) {
     }),
     addTask: useMutation({
       mutationFn: (body: { title: string; estimateMin?: number }): Promise<Task> =>
-        post("/api/tasks", taskSchema, { ...body, plannedFor: date }),
+        create("/api/tasks", { ...body, plannedFor: date }, taskSchema).then((r) => r.data),
     }),
     place: useMutation({
       mutationFn: async (list: { task: Task; minutes: number | null }[]): Promise<Proposal> => {

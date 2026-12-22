@@ -99,12 +99,18 @@ export function AiUsageSection() {
                 title={r.feature.replace(/_/g, " ")}
                 secondary={`${countText(r.calls)} calls · ${countText(r.tokensIn)} tokens in · ${countText(r.tokensOut)} out`}
                 trailing={
-                  <View style={styles.cost}>
+                  r.costMeasured === false ? (
                     <AppText variant="small" tone="inkMuted">
-                      US$
+                      Not measured
                     </AppText>
-                    <AppText strong>{r.costEstimate}</AppText>
-                  </View>
+                  ) : (
+                    <View style={styles.cost}>
+                      <AppText variant="small" tone="inkMuted">
+                        US$
+                      </AppText>
+                      <AppText strong>{r.costEstimate}</AppText>
+                    </View>
+                  )
                 }
               />
             ))}

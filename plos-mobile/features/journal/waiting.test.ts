@@ -35,6 +35,7 @@ describe("documents with unsent saves (ARCHITECTURE §19.5)", () => {
     expect(shown).toEqual({
       value: { did: "Phone text", mood: 3, updatedAt: "v1" },
       waiting: true,
+      basedOn: "v1",
     });
   });
 
@@ -43,7 +44,15 @@ describe("documents with unsent saves (ARCHITECTURE §19.5)", () => {
       ...empty,
       mood: 4,
     });
-    expect(documentWithWaiting(saved, path, [], empty)).toEqual({ value: saved, waiting: false });
-    expect(documentWithWaiting(null, path, [], empty)).toEqual({ value: null, waiting: false });
+    expect(documentWithWaiting(saved, path, [], empty)).toEqual({
+      value: saved,
+      waiting: false,
+      basedOn: null,
+    });
+    expect(documentWithWaiting(null, path, [], empty)).toEqual({
+      value: null,
+      waiting: false,
+      basedOn: null,
+    });
   });
 });

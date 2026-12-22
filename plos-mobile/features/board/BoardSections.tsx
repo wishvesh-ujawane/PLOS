@@ -79,7 +79,9 @@ export function RankedLists({ board, today }: { board: Board; today: string }) {
       {
         onSuccess: () =>
           toast(
-            untilDate ? `Snoozed until ${formatDay(untilDate, { today })}` : "Hidden for 14 days",
+            untilDate
+              ? `Snoozed until ${formatDay(untilDate, { today })}`
+              : "Shown less for 14 days",
           ),
         onError: (err) => setError(errorText(err)),
       },
@@ -149,12 +151,12 @@ export function RankedLists({ board, today }: { board: Board; today: string }) {
                     ]
                   : []),
                 {
-                  label: "Snooze until tomorrow",
+                  label: "Snooze: Tomorrow",
                   onPress: () => send(menuFor, "SNOOZE", addDays(today, 1)),
                   disabledReason: needsConnection,
                 },
                 {
-                  label: "Snooze for a week",
+                  label: "Snooze: Next week",
                   onPress: () => send(menuFor, "SNOOZE", addDays(today, 7)),
                   disabledReason: needsConnection,
                 },

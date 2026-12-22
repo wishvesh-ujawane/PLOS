@@ -19,6 +19,8 @@ import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { firstErrors } from "~/features/relations/RelationsScreen";
+import { useCreateRequest } from "~/features/shared/use-create-request";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { withWaitingEdits } from "~/lib/sync/overlay";
@@ -66,12 +68,12 @@ function useLearning(includeArchived: boolean) {
 
 function useLearningChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: KEY });
   return {
     create: useMutation({
-      mutationFn: (body: unknown) =>
-        api.request("/api/learning", { method: "POST", body, schema: z.unknown() }),
+      mutationFn: (body: unknown) => create("/api/learning", body, z.unknown()),
       onSettled: refresh,
     }),
     remove: useMutation({
@@ -183,14 +185,17 @@ function LearningSheet({
   const { online } = useSyncStatus();
   const changes = useLearningChanges();
   const toast = useToast();
-  const [value, setValue] = useState("");
+  // Until it's typed in, the field follows the saved progress, so an old value is never saved back.
+  const {
+    form: { value },
+    patch,
+    reopened,
+  } = useEdits(
+    { value: String((item?.totalUnits ? item.doneUnits : item?.progress) ?? 0) },
+    item?.id ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  if (item && item.id !== shownFor) {
-    setShownFor(item.id);
-    setValue(item.totalUnits ? String(item.doneUnits ?? 0) : String(item.progress));
-    setError(null);
-  }
+  if (reopened) setError(null);
   if (!item)
     return (
       <Sheet open={false} title="" onClose={onClose}>
@@ -198,10 +203,10 @@ function LearningSheet({
       </Sheet>
     );
   const byUnits = Boolean(item.totalUnits);
-  const edit = async (patch: Parameters<typeof editLearning.build>[0]["patch"], done: string) => {
+  const edit = async (change: Parameters<typeof editLearning.build>[0]["patch"], done: string) => {
     setError(null);
     try {
-      await queueChange(editLearning, { id: item.id, title: item.title, patch });
+      await queueChange(editLearning, { id: item.id, title: item.title, patch: change });
       toast(done);
     } catch {
       setError("Couldn't save that on this phone. Try again.");
@@ -224,7 +229,7 @@ function LearningSheet({
             value={value}
             keyboardType="number-pad"
             maxLength={4}
-            onChangeText={setValue}
+            onChangeText={(next) => patch({ value: next })}
           />
         </View>
         <Button
@@ -356,7 +361,12 @@ function AddLearningSheet({
     });
   }
   return (
-    <Sheet open={open} title="Add to learning" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Add to learning"
+      onClose={onClose}
+      footer={<Button label="Add" fill loading={changes.create.isPending} onPress={save} />}
+    >
       <Field
         label="Title"
         value={form.title}
@@ -393,7 +403,6 @@ function AddLearningSheet({
           onChange={(examDate) => patch({ examDate })}
         />
       ) : null}
-      <Button label="Add" fill loading={changes.create.isPending} onPress={save} />
     </Sheet>
   );
 }

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApi, useSyncActions, useWaitingChanges } from "~/lib/sync/provider";
 import type { QueueAction } from "~/lib/sync/registry";
+import { baseStep } from "./base";
 import {
   dailyEntrySchema,
   entriesSchema,
@@ -51,7 +52,7 @@ export function useDailyEntry(date: string) {
       ),
     [query.data, date, waiting],
   );
-  return { query, entry: shown.value, waiting: shown.waiting };
+  return { query, entry: shown.value, waiting: shown.waiting, basedOn: shown.basedOn };
 }
 
 /** One day's journal document with this phone's unsent saves applied. */
@@ -73,7 +74,7 @@ export function useJournalDoc(date: string) {
     };
     return documentWithWaiting(query.data ?? null, `/api/journal/${date}`, waiting, empty);
   }, [query.data, date, waiting]);
-  return { query, journal: shown.value, waiting: shown.waiting };
+  return { query, journal: shown.value, waiting: shown.waiting, basedOn: shown.basedOn };
 }
 
 export function useEntries(from: string, to: string) {
@@ -97,26 +98,72 @@ export function useEntries(from: string, to: string) {
  */
 export function useQueuedAutosave<I>(action: QueueAction<I>, onFailed: () => void) {
   const { queueChange } = useSyncActions();
-  const pending = useRef<I | null>(null);
+  const typed = useRef<I | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Saves handed to the queue but not in it yet. */
+  const handing = useRef(0);
 
   const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
-    const input = pending.current;
-    pending.current = null;
-    if (input !== null) queueChange(action, input).catch(onFailed);
+    const input = typed.current;
+    typed.current = null;
+    if (input === null) return;
+    handing.current += 1;
+    queueChange(action, input)
+      .catch(onFailed)
+      .finally(() => {
+        handing.current -= 1;
+      });
   }, [action, onFailed, queueChange]);
 
   const schedule = useCallback(
     (input: I) => {
-      pending.current = input;
+      typed.current = input;
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(flush, SAVE_AFTER_MS);
     },
     [flush],
   );
 
+  /** Typed here and not in the queue yet. */
+  const pending = useCallback(() => typed.current !== null || handing.current > 0, []);
+
   useEffect(() => flush, [flush]);
-  return { schedule, flush };
+  return { schedule, flush, pending };
+}
+
+/**
+ * The version the text on screen is based on (D-02). A newer version from the
+ * server replaces both together, and only when nothing typed here is unsent;
+ * otherwise the save goes out with the old version and shows as a conflict.
+ */
+export function useBaseVersion(options: {
+  server: string | null;
+  /** A save of this document is still in the queue. */
+  waiting: boolean;
+  /** The version that waiting save is based on. */
+  basedOn: string | null;
+  pending: () => boolean;
+  /** Whether the server's answer is what's on screen. */
+  same: () => boolean;
+  adopt: () => void;
+}): () => string | null {
+  const { server, waiting, basedOn, pending, same, adopt } = options;
+  // With a save waiting, the text on screen is that save's, not the server's: naming
+  // the server's newer version would replace a change made elsewhere unseen.
+  const base = useRef(waiting ? basedOn : server);
+  useEffect(() => {
+    const step = baseStep({
+      base: base.current,
+      server,
+      unsent: waiting || pending(),
+      same: same(),
+    });
+    if (step === "keep") return;
+    base.current = server;
+    if (step === "adopt") adopt();
+    // `same` and `adopt` read the latest render; only a new version or a finished save matters.
+  }, [server, waiting]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useCallback(() => base.current, []);
 }

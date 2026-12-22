@@ -1,4 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
+import { focusManager, onlineManager, type Query } from "@tanstack/react-query";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { randomUUID } from "expo-crypto";
 import * as Network from "expo-network";
@@ -12,16 +12,24 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import type { ApiClient } from "~/lib/api/client";
+import { todayIst } from "@/lib/dates";
+import { isRetryable, type ApiClient } from "~/lib/api/client";
 import { build } from "~/lib/build";
 import { keyValue, outboxStore, type KeyValue, type SqlDb } from "~/lib/store/database";
-import { appDatabase, wipeAppDatabase } from "~/lib/store/open";
+import { appDatabase, RESET_KEY, wipeAppDatabase } from "~/lib/store/open";
+import { acceptedLog } from "./accepted";
+import {
+  documentCacheKey,
+  documentVersions,
+  isDocumentChange,
+  mergeKeepingMine,
+} from "./documents";
 import { createSyncEngine, type QueuedChange, type SyncEngine } from "./outbox";
 import { createQueryClient, databasePersister, SAVED_FOR_MS } from "./query-client";
 import { OWNER_KEY } from "./background";
 import { registerBackgroundWork } from "./background-task";
 import { isOnline } from "./network";
-import { changeFor, isDocumentAction, type QueueAction } from "./registry";
+import { changeFor, type QueueAction } from "./registry";
 import { createSyncRunner, type SyncRunner, type SyncStatus } from "./runner";
 import { createAcceptedTracker, createWaitingList, type WaitingList } from "./waiting";
 
@@ -34,6 +42,9 @@ interface Sync {
   runner: SyncRunner;
   engine: SyncEngine;
   waiting: WaitingList;
+  accepted: ReturnType<typeof acceptedLog>;
+  /** Fetches again what's on screen. */
+  refresh: () => Promise<void>;
   api: () => ApiClient;
   /** App settings kept on the phone (last check for updates, Later, …). */
   meta: KeyValue;
@@ -71,12 +82,15 @@ export function useSyncStatus(): SyncStatus {
 }
 
 export function useSyncActions() {
-  const { runner, engine, queueChange } = useSync();
+  const { runner, engine, queueChange, refresh } = useSync();
   // Stable, so screens can depend on these functions in effects.
   return useMemo(
     () => ({
       queueChange,
-      syncNow: () => runner.kick(),
+      syncNow: async () => {
+        await runner.kick();
+        await refresh();
+      },
       issues: () => runner.issues(),
       retryIssue: async (id: number, body?: unknown) => {
         await engine.retryIssue(id, body);
@@ -91,7 +105,7 @@ export function useSyncActions() {
         await runner.kick();
       },
     }),
-    [runner, engine, queueChange],
+    [runner, engine, queueChange, refresh],
   );
 }
 
@@ -113,6 +127,7 @@ export function SignedInProviders({
   onSignedOut,
   onUpgradeRequired,
   onDropped,
+  onSavedDataReset,
   loading,
   failed,
   children,
@@ -123,6 +138,8 @@ export function SignedInProviders({
   onUpgradeRequired: () => void;
   /** A waiting change was dropped because its item was deleted elsewhere (404). */
   onDropped: (label: string) => void;
+  /** This phone's saved data couldn't be read any more and was replaced. */
+  onSavedDataReset: () => void;
   /** Shown while the database opens (a few milliseconds). */
   loading: ReactNode;
   /** Shown if it can't be opened; `retry` tries again. */
@@ -160,11 +177,17 @@ export function SignedInProviders({
       uuid: randomUUID,
       onDropped: (change) => onDropped(change.label),
       documents: {
-        isDocument: isDocumentAction,
-        versions: {
-          get: (path) => meta.get(`doc:${path}`),
-          set: (path, version) => meta.set(`doc:${path}`, version),
-        },
+        isDocument: isDocumentChange,
+        keepMine: mergeKeepingMine,
+        versions: documentVersions(meta),
+      },
+      // Leaving a day and coming back must show what was just saved, also offline.
+      onAccepted: async (change, data) => {
+        const key = documentCacheKey(change.path);
+        if (!key || !data) return;
+        // An answer read before this save would put the older text back.
+        await queryClient.cancelQueries({ queryKey: key });
+        queryClient.setQueryData(key, data);
       },
     });
     const runner = createSyncRunner({
@@ -179,10 +202,16 @@ export function SignedInProviders({
       onSignedOut,
       onUpgradeRequired,
     });
+    const accepted = acceptedLog(meta);
     return {
       runner,
       engine,
-      waiting: createWaitingList(() => engine.waiting()),
+      accepted,
+      refresh: () => queryClient.invalidateQueries(),
+      waiting: createWaitingList(async () => [
+        ...(await accepted.read()).map((a) => a.change),
+        ...(await engine.waiting()),
+      ]),
       api,
       meta,
       async queueChange(action, input) {
@@ -192,12 +221,42 @@ export function SignedInProviders({
         return createdId;
       },
     };
-  }, [db, api, onSignedOut, onUpgradeRequired, onDropped]);
+  }, [db, api, queryClient, onSignedOut, onUpgradeRequired, onDropped]);
 
   useEffect(() => {
     if (!sync) return;
-    const { runner, waiting } = sync;
+    const { runner, waiting, meta, accepted: sentInBackground } = sync;
+    void meta.get(RESET_KEY).then(async (at) => {
+      if (!at) return;
+      onSavedDataReset();
+      await meta.remove(RESET_KEY);
+    });
     const accepted = createAcceptedTracker();
+    let day = todayIst();
+    /** Shows what the background task sent, then drops it once fresh data is in. */
+    const settle = async () => {
+      const sent = await sentInBackground.read();
+      if (sent.length === 0) return;
+      for (const { change, data } of sent) {
+        const key = documentCacheKey(change.path);
+        if (key && data) queryClient.setQueryData(key, data);
+      }
+      await waiting.reload();
+      if (!onlineManager.isOnline()) return;
+      // Screens opened before are fetched again too, not only the one on screen.
+      const readable = (query: Query) => query.isActive() || query.options.queryFn !== undefined;
+      await queryClient.invalidateQueries({ predicate: readable, refetchType: "all" });
+      const missed = queryClient
+        .getQueryCache()
+        .getAll()
+        .some(
+          (q) => readable(q) && (q.state.fetchStatus === "paused" || isRetryable(q.state.error)),
+        );
+      // Kept until it worked: these changes are in no saved answer yet.
+      if (missed) return;
+      await sentInBackground.clear();
+      await waiting.reload();
+    };
     const followQueue = runner.subscribe(() => {
       void waiting.reload();
       // Accepted changes alter what the server returns: refresh what's on screen.
@@ -207,10 +266,20 @@ export function SignedInProviders({
       const online = isOnline(state);
       onlineManager.setOnline(online);
       runner.setOnline(online);
+      if (online) void settle().catch(() => undefined);
     };
     const network = Network.addNetworkStateListener(follow);
+    // Back on screen: answers older than 30 s are fetched again (FR-MOB-03), and
+    // all of them when the day has changed.
+    focusManager.setFocused(AppState.currentState === "active");
     const appState = AppState.addEventListener("change", (next) => {
-      if (next === "active") void runner.kick();
+      focusManager.setFocused(next === "active");
+      if (next !== "active") return;
+      void runner.kick();
+      void settle().catch(() => undefined);
+      const today = todayIst();
+      if (today !== day) void queryClient.invalidateQueries();
+      day = today;
     });
     void runner.start().then(async () => follow(await Network.getNetworkStateAsync()));
     // Best effort: without it, waiting changes are still sent whenever the app is open.
@@ -221,7 +290,7 @@ export function SignedInProviders({
       followQueue();
       runner.stop();
     };
-  }, [sync, queryClient]);
+  }, [sync, queryClient, onSavedDataReset]);
 
   const persister = useMemo(
     () => (db ? databasePersister(async () => keyValue(db, "query_cache")) : null),

@@ -15,6 +15,7 @@ export function ListRow({
   icon: Icon,
   trailing,
   onPress,
+  accessibilityLabel = secondary ? `${title}, ${secondary}` : title,
   accessibilityHint,
   first = false,
 }: {
@@ -23,6 +24,8 @@ export function ListRow({
   icon?: LucideIcon | undefined;
   trailing?: ReactNode;
   onPress?: (() => void) | undefined;
+  /** Replaces the name read out when the row's trailing part matters, e.g. a count. */
+  accessibilityLabel?: string | undefined;
   accessibilityHint?: string | undefined;
   /** The first row of a list has no top hairline. */
   first?: boolean;
@@ -53,7 +56,7 @@ export function ListRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={secondary ? `${title}, ${secondary}` : title}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       android_ripple={{ color: colors.surfaceSunken }}
       style={rowStyle}

@@ -23,14 +23,17 @@ import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { useToday } from "~/features/shell/use-today";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
 import { radius, size, space, useTheme } from "~/lib/theme";
 import { checkHabitForm, formFromHabit, type HabitFormValues } from "./form";
 import { useHabitChanges, useHabitList, useHabitLogs } from "./hooks";
-import { setHabitDone, waitingTicks, type Habit } from "./schemas";
+import { isHabitDone, setHabitDone, waitingTicks, type Habit } from "./schemas";
 
 const STRIP_DAYS = 7;
 const NEEDS_CONNECTION = "Needs a connection";
@@ -47,7 +50,7 @@ function daysText(h: Habit): string {
 /** Habits and rituals (PRD FR-HAB-01..02, DESIGN §14.3). Ticks work offline. */
 export function HabitsScreen() {
   const { colors } = useTheme();
-  const today = todayIst();
+  const today = useToday();
   const from = addDays(today, -(STRIP_DAYS - 1));
   const [showArchived, setShowArchived] = useState(false);
   const habits = useHabitList(showArchived);
@@ -64,8 +67,9 @@ export function HabitsScreen() {
   const logged = new Set((logs.data ?? []).map((l) => `${l.habitId}:${l.date}`));
   const days = Array.from({ length: STRIP_DAYS }, (_, i) => addDays(from, i));
 
-  const isDone = (h: Habit, day: string) =>
-    ticks.get(`${h.id}:${day}`) ?? (day === today ? h.doneToday : logged.has(`${h.id}:${day}`));
+  // The day the saved list is about: offline after midnight, that's still yesterday.
+  const asOf = habits.data ? todayIst(new Date(habits.dataUpdatedAt)) : today;
+  const isDone = (h: Habit, day: string) => isHabitDone(h, day, asOf, ticks, logged);
 
   async function setDone(h: Habit, day: string, done: boolean) {
     setError(null);
@@ -149,7 +153,7 @@ export function HabitsScreen() {
                         {[
                           h.streak === 0 ? "No streak yet" : `${h.streak}-day streak`,
                           daysText(h),
-                          !h.dueToday && !archived ? "Not planned today" : null,
+                          asOf === today && !h.dueToday && !archived ? "Not planned today" : null,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
@@ -171,22 +175,25 @@ export function HabitsScreen() {
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: on }}
                             accessibilityLabel={`${h.title}, ${formatDay(day, { weekday: true, today })}`}
-                            hitSlop={space[1]}
-                            style={[
-                              styles.day,
-                              on
-                                ? { backgroundColor: colors.accent, borderColor: colors.accent }
-                                : { borderColor: colors.lineStrong },
-                              day === today && styles.today,
-                            ]}
+                            style={styles.dayTarget}
                             onPress={() => void setDone(h, day, !on)}
                           >
-                            <AppText
-                              variant="eyebrow"
-                              style={{ color: on ? colors.onAccent : colors.inkMuted }}
+                            <View
+                              style={[
+                                styles.day,
+                                on
+                                  ? { backgroundColor: colors.accent, borderColor: colors.accent }
+                                  : { borderColor: colors.lineStrong },
+                                day === today && styles.today,
+                              ]}
                             >
-                              {(WEEKDAY_SHORT[isoWeekday(day) - 1] ?? "").slice(0, 1)}
-                            </AppText>
+                              <AppText
+                                variant="eyebrow"
+                                style={{ color: on ? colors.onAccent : colors.inkMuted }}
+                              >
+                                {(WEEKDAY_SHORT[isoWeekday(day) - 1] ?? "").slice(0, 1)}
+                              </AppText>
+                            </View>
                           </Pressable>
                         );
                       })}
@@ -235,7 +242,11 @@ export function HabitsScreen() {
             : []
         }
       />
-      <HabitSheet target={form} onClose={() => setForm(null)} />
+      <HabitSheet
+        // The habit as it is now, so an update reaches the open form.
+        target={form && { habit: habits.data?.find((h) => h.id === form.habit?.id) ?? form.habit }}
+        onClose={() => setForm(null)}
+      />
     </>
   );
 }
@@ -250,22 +261,19 @@ function HabitSheet({
   const pillars = usePillarOptions();
   const changes = useHabitChanges();
   const toast = useToast();
-  const [form, setForm] = useState<HabitFormValues>(() => formFromHabit(null));
+  const habit = target?.habit ?? null;
+  const { form, changed, patch, reopened } = useEdits(
+    formFromHabit(habit),
+    target ? (habit?.id ?? "new") : null,
+  );
   const [fields, setFields] = useState<Partial<Record<keyof HabitFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    if (target) {
-      setForm(formFromHabit(target.habit));
-      setFields({});
-      setError(null);
-    }
+  if (reopened) {
+    setFields({});
+    setError(null);
   }
-  const patch = (p: Partial<HabitFormValues>) => setForm((f) => ({ ...f, ...p }));
   const toggle = <T,>(list: T[], value: T) =>
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
-  const habit = target?.habit ?? null;
   const busy = changes.create.isPending || changes.update.isPending;
 
   function save() {
@@ -280,12 +288,27 @@ function HabitSheet({
       onError: (err: unknown) =>
         setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
     };
-    if (habit) changes.update.mutate({ id: habit.id, body: checked.body }, done);
+    // Only what was changed, so a newer edit to another field stays.
+    const keys = changed.map((key) => (key === "time" ? "timeMin" : key));
+    if (habit) changes.update.mutate({ id: habit.id, body: pick(checked.body, keys) }, done);
     else changes.create.mutate(checked.body, done);
   }
 
   return (
-    <Sheet open={target !== null} title={habit ? "Edit habit" : "New habit"} onClose={onClose}>
+    <Sheet
+      open={target !== null}
+      title={habit ? "Edit habit" : "New habit"}
+      onClose={onClose}
+      footer={
+        <Button
+          label={habit ? "Save changes" : "Add habit"}
+          fill
+          disabled={habit !== null && changed.length === 0}
+          loading={busy}
+          onPress={save}
+        />
+      }
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Field
         label="Title"
@@ -362,7 +385,6 @@ function HabitSheet({
         ]}
         onChange={(ritualType) => patch({ ritualType })}
       />
-      <Button label={habit ? "Save changes" : "Add habit"} fill loading={busy} onPress={save} />
     </Sheet>
   );
 }
@@ -374,7 +396,9 @@ const styles = StyleSheet.create({
   habit: { gap: space[2], paddingVertical: space[3] },
   top: { flexDirection: "row", alignItems: "flex-start", gap: space[3] },
   grow: { flex: 1, gap: space[1] / 2 },
-  strip: { flexDirection: "row", gap: space[2], paddingLeft: space[6] + space[1] },
+  // The seven targets share the card's full width: 48 dp tall, and as wide as fits.
+  strip: { flexDirection: "row", marginHorizontal: -space[4] },
+  dayTarget: { flex: 1, minHeight: size.touch, alignItems: "center", justifyContent: "center" },
   day: {
     width: DAY,
     height: DAY,

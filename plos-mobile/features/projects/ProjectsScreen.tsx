@@ -106,8 +106,7 @@ export function ProjectDetailScreen({ id }: { id: string }) {
   const { online } = useSyncStatus();
   const changes = useProjectChanges();
   const toast = useToast();
-  // Held in state: the sheet resets its form only when this object changes.
-  const [editing, setEditing] = useState<{ project: Project } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const done = doneTaskIds(waiting);
   const pillarById = new Map((pillars.data ?? []).map((p) => [p.id, p]));
@@ -158,7 +157,7 @@ export function ProjectDetailScreen({ id }: { id: string }) {
             </View>
             {p.description ? <AppText tone="inkMuted">{p.description}</AppText> : null}
             <View style={styles.row}>
-              <Button label="Edit" variant="secondary" onPress={() => setEditing({ project: p })} />
+              <Button label="Edit" variant="secondary" onPress={() => setEditing(true)} />
               <Button
                 label="Delete"
                 variant="destructive-ghost"
@@ -217,7 +216,10 @@ export function ProjectDetailScreen({ id }: { id: string }) {
               <AppText>{p.notes}</AppText>
             </Card>
           ) : null}
-          <ProjectSheet target={editing} onClose={() => setEditing(null)} />
+          <ProjectSheet
+            target={editing ? { project: p } : null}
+            onClose={() => setEditing(false)}
+          />
         </>
       )}
     </QueryRegion>

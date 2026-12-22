@@ -53,6 +53,11 @@ const TodayWidgetLayout = (props: TodayWidgetProps, environment: WidgetEnvironme
           {props.next}
         </Text>
       ) : null}
+      {props.updated ? (
+        <Text color={p.inkMuted} maxLines={1} overflow="ellipsis" style={{ fontSize: s.eyebrow }}>
+          {props.updated}
+        </Text>
+      ) : null}
     </Column>
   );
 };

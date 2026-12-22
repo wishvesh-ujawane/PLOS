@@ -18,8 +18,11 @@ import { tempIdsIn, withRealIds } from "./temp-ids";
 export type ChangeMethod = "POST" | "PATCH" | "PUT" | "DELETE";
 
 export interface SyncIssue {
-  /** conflict: changed elsewhere (409) · invalid: input refused (422) · refused: anything else. */
-  kind: "conflict" | "invalid" | "refused";
+  /**
+   * conflict: changed elsewhere (409) · invalid: input refused (422) ·
+   * stuck: PLOS failed on it several times · refused: anything else.
+   */
+  kind: "conflict" | "invalid" | "stuck" | "refused";
   /** The server's message, safe to show (API §5). */
   message: string;
   fields?: Record<string, string>;
@@ -91,6 +94,8 @@ export interface SyncEngineDeps {
    * quietly; otherwise it becomes a conflict issue.
    */
   alreadyApplied?: (change: QueuedChange, api: ApiClient) => Promise<boolean>;
+  /** The server took a change; `data` is its answer. The background task keeps these for the app. */
+  onAccepted?: (change: QueuedChange, data: unknown) => Promise<void>;
   /** Autosaved documents (daily check-in, journal): see `DocumentRules`. */
   documents?: DocumentRules;
 }
@@ -105,7 +110,9 @@ export interface SyncEngineDeps {
  * version just read (ARCHITECTURE §19.5).
  */
 export interface DocumentRules {
-  isDocument(action: string): boolean;
+  isDocument(change: Pick<QueuedChange, "action" | "method" | "path">): boolean;
+  /** The body "Keep mine" sends, given the version the server has now. */
+  keepMine?(path: string, mine: unknown, current: unknown): unknown;
   /** The last version this phone saved, by path. */
   versions: {
     get(path: string): Promise<string | null>;
@@ -137,6 +144,12 @@ export interface SyncEngine {
 /** Backoff after a failed send: 30 s, doubling, at most 15 minutes. */
 export const RETRY_BASE_MS = 30_000;
 export const RETRY_MAX_MS = 15 * 60_000;
+/**
+ * After this many failures inside PLOS (`500`), a change is set aside: one that
+ * can never be saved must not hold back everything made after it.
+ */
+export const MAX_SERVER_FAILURES = 5;
+const STUCK_MESSAGE = "PLOS couldn't save this after several tries.";
 
 export function retryDelayMs(attempts: number, retryAfterSeconds?: number): number {
   const backoff = Math.min(RETRY_BASE_MS * 2 ** Math.max(0, attempts - 1), RETRY_MAX_MS);
@@ -191,128 +204,181 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
   let running: Promise<FlushResult> | null = null;
   /** The change being sent right now; it's never replaced mid-send. */
   let sendingId: number | null = null;
-  const isDocument = (change: Pick<QueuedChange, "action">) =>
-    deps.documents?.isDocument(change.action) ?? false;
+  const isDocument = (change: Pick<QueuedChange, "action" | "method" | "path">) =>
+    deps.documents?.isDocument(change) ?? false;
 
   async function readDocument(path: string): Promise<unknown> {
     return (await deps.api().request(path, { schema: anyJson })).data;
   }
 
+  /**
+   * Reading the queue to change it, and picking the next change to send, take
+   * turns: text typed while something is being sent is either in the copy that's
+   * sent or stays queued behind it, never dropped with the row.
+   */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const result = turn.then(work, work);
+    turn = result.catch(() => undefined);
+    return result;
+  }
+
   async function run(): Promise<FlushResult> {
     const ids = await deps.store.idMap();
-    const changes = await deps.store.list();
-    const creators = new Map(
-      changes.filter((c) => c.createsId).map((c) => [c.createsId as string, c]),
-    );
     // Items that won't exist until an issue is resolved; changes naming them wait too.
     const held = new Set<string>();
+    /** Who creates each item that has no real id yet. */
+    let creators = new Set<string>();
+    let lastId = -1;
 
-    for (const change of changes) {
-      if (change.issue) {
-        if (change.createsId) held.add(change.createsId);
-        continue;
-      }
-      const now = deps.now();
-      if (change.nextAttemptAt && new Date(change.nextAttemptAt) > now) {
-        return { status: "waiting", retryAt: change.nextAttemptAt };
-      }
-
-      const unresolved = tempIdsIn(change.path, change.body).filter((id) => !ids.has(id));
-      if (unresolved.some((id) => held.has(id))) {
-        if (change.createsId) held.add(change.createsId);
-        continue;
-      }
-      // Its creator left the queue without creating the item (deleted elsewhere).
-      if (unresolved.some((id) => !creators.has(id))) {
-        await deps.store.remove(change.id);
-        deps.onDropped?.(change, "deleted");
-        continue;
-      }
-
-      const request = withRealIds(change.path, change.body, ids);
-      if (isDocument(change) && deps.documents) {
-        request.body = withVersion(request.body, await deps.documents.versions.get(request.path));
-      }
-      sendingId = change.id;
+    for (;;) {
+      // Read again each time, so changes made during a send are sent in the same run.
+      const change = await inTurn(async () => {
+        const changes = await deps.store.list();
+        creators = new Set(changes.flatMap((c) => (c.createsId ? [c.createsId] : [])));
+        const next = changes.find((c) => c.id > lastId) ?? null;
+        sendingId = next?.id ?? null;
+        return next;
+      });
+      if (!change) return { status: "done" };
+      lastId = change.id;
       try {
-        const { data } = await deps.api().request(request.path, {
-          method: change.method,
-          ...(request.body !== undefined && request.body !== null ? { body: request.body } : {}),
-          schema: anyJson,
-          idempotencyKey: change.idempotencyKey,
-        });
-        const version = updatedAtOf(data);
-        if (isDocument(change) && deps.documents && version) {
-          await deps.documents.versions.set(request.path, version);
-        }
-        if (change.createsId) {
-          const realId = createdIdOf(data);
-          if (realId) {
-            await deps.store.mapId(change.createsId, realId);
-            ids.set(change.createsId, realId);
-          }
-        }
-        await deps.store.remove(change.id);
-      } catch (error) {
-        if (!(error instanceof ApiError)) throw error;
-        if (isRetryable(error)) {
-          const attempts = change.attempts + 1;
-          const retryAt = new Date(
-            now.getTime() + retryDelayMs(attempts, error.retryAfterSeconds),
-          ).toISOString();
-          await deps.store.update(change.id, { attempts, nextAttemptAt: retryAt });
-          return { status: "waiting", retryAt };
-        }
-        if (error.status === 401) return { status: "signedOut" };
-        if (error.status === 426) return { status: "upgradeRequired" };
-        if (error.status === 404) {
-          await deps.store.remove(change.id);
-          creators.delete(change.createsId ?? "");
-          deps.onDropped?.(change, "deleted");
-          continue;
-        }
-        if (error.status === 409 && isDocument(change)) {
-          // If it can't be read now, it's treated as a conflict: nothing is dropped unchecked.
-          const saved = await readDocument(request.path).catch(() => null);
-          if (documentHolds(request.body, saved)) {
-            const version = updatedAtOf(saved);
-            if (version && deps.documents) await deps.documents.versions.set(request.path, version);
-            await deps.store.remove(change.id);
-            continue;
-          }
-        } else if (error.status === 409 && deps.alreadyApplied) {
-          if (await deps.alreadyApplied(change, deps.api())) {
-            await deps.store.remove(change.id);
-            continue;
-          }
-        }
-        await deps.store.update(change.id, { issue: issueFrom(error) });
-        if (change.createsId) held.add(change.createsId);
+        const stop = await sendOne(change, { ids, held, creators });
+        if (stop) return stop;
       } finally {
         sendingId = null;
       }
     }
-    return { status: "done" };
+  }
+
+  /** Sends one change. Returns why the run must stop, or null to go on with the next. */
+  async function sendOne(
+    change: QueuedChange,
+    { ids, held, creators }: { ids: Map<string, string>; held: Set<string>; creators: Set<string> },
+  ): Promise<FlushResult | null> {
+    if (change.issue) {
+      if (change.createsId) held.add(change.createsId);
+      return null;
+    }
+    const now = deps.now();
+    if (change.nextAttemptAt && new Date(change.nextAttemptAt) > now) {
+      return { status: "waiting", retryAt: change.nextAttemptAt };
+    }
+
+    const unresolved = tempIdsIn(change.path, change.body).filter((id) => !ids.has(id));
+    if (unresolved.some((id) => held.has(id))) {
+      if (change.createsId) held.add(change.createsId);
+      return null;
+    }
+    // Its creator left the queue without creating the item (deleted elsewhere).
+    if (unresolved.some((id) => !creators.has(id))) {
+      await deps.store.remove(change.id);
+      deps.onDropped?.(change, "deleted");
+      return null;
+    }
+
+    const request = withRealIds(change.path, change.body, ids);
+    if (isDocument(change) && deps.documents) {
+      request.body = withVersion(request.body, await deps.documents.versions.get(request.path));
+    }
+    try {
+      const { data } = await deps.api().request(request.path, {
+        method: change.method,
+        ...(request.body !== undefined && request.body !== null ? { body: request.body } : {}),
+        schema: anyJson,
+        idempotencyKey: change.idempotencyKey,
+      });
+      const version = updatedAtOf(data);
+      if (isDocument(change) && deps.documents && version) {
+        await deps.documents.versions.set(request.path, version);
+      }
+      if (change.createsId) {
+        const realId = createdIdOf(data);
+        if (realId) {
+          await deps.store.mapId(change.createsId, realId);
+          ids.set(change.createsId, realId);
+        }
+      }
+      await deps.onAccepted?.({ ...change, path: request.path, body: request.body }, data);
+      await deps.store.remove(change.id);
+    } catch (error) {
+      if (!(error instanceof ApiError)) throw error;
+      if (isRetryable(error)) {
+        const attempts = change.attempts + 1;
+        // Only PLOS's own failure on this change counts, not being offline or busy.
+        if (error.status === 500 && error.code === "INTERNAL" && attempts >= MAX_SERVER_FAILURES) {
+          await deps.store.update(change.id, {
+            attempts,
+            nextAttemptAt: null,
+            issue: { kind: "stuck", message: STUCK_MESSAGE },
+          });
+          if (change.createsId) held.add(change.createsId);
+          return null;
+        }
+        const retryAt = new Date(
+          now.getTime() + retryDelayMs(attempts, error.retryAfterSeconds),
+        ).toISOString();
+        await deps.store.update(change.id, { attempts, nextAttemptAt: retryAt });
+        return { status: "waiting", retryAt };
+      }
+      if (error.status === 401) return { status: "signedOut" };
+      if (error.status === 426) return { status: "upgradeRequired" };
+      if (error.status === 404) {
+        await deps.store.remove(change.id);
+        deps.onDropped?.(change, "deleted");
+        return null;
+      }
+      if (error.status === 409 && isDocument(change)) {
+        // If it can't be read now, it's treated as a conflict: nothing is dropped unchecked.
+        const saved = await readDocument(request.path).catch(() => null);
+        if (documentHolds(request.body, saved)) {
+          const version = updatedAtOf(saved);
+          if (version && deps.documents) await deps.documents.versions.set(request.path, version);
+          await deps.store.remove(change.id);
+          return null;
+        }
+      } else if (error.status === 409 && deps.alreadyApplied) {
+        if (await deps.alreadyApplied(change, deps.api())) {
+          await deps.store.remove(change.id);
+          return null;
+        }
+      }
+      await deps.store.update(change.id, { issue: issueFrom(error) });
+      if (change.createsId) held.add(change.createsId);
+    }
+    return null;
   }
 
   const engine: SyncEngine = {
-    async enqueue(change) {
-      if (isDocument(change)) {
-        // The newest save of a document is merged into one that hasn't been tried
-        // yet: a partial save (the Board's One Thing tick) keeps the earlier fields.
-        const unsent = (await deps.store.list())
-          .filter((c) => c.action === change.action && c.path === change.path)
-          .at(-1);
-        if (unsent && unsent.attempts === 0 && !unsent.issue && unsent.id !== sendingId) {
+    enqueue(change) {
+      return inTurn(async () => {
+        const unsent = isDocument(change)
+          ? (await deps.store.list())
+              .filter((c) => c.action === change.action && c.path === change.path)
+              .at(-1)
+          : undefined;
+        // The newest save of a document joins one that isn't sent yet, so there is
+        // one copy of the owner's text: a partial save (the Board's One Thing tick)
+        // keeps the earlier fields. One that may have reached the server (being
+        // sent, or tried before) is left as it is.
+        const joins =
+          unsent && unsent.id !== sendingId && (unsent.issue !== null || unsent.attempts === 0);
+        if (unsent && joins) {
           const body = { ...(asRecord(unsent.body) ?? {}), ...(asRecord(change.body) ?? {}) };
-          await deps.store.update(unsent.id, { body });
-          return { ...unsent, body };
+          // A conflict still waits for the owner's choice. Any other refusal was about
+          // the old text, so the new one is tried again.
+          const again =
+            unsent.issue && unsent.issue.kind !== "conflict"
+              ? { issue: null, attempts: 0, nextAttemptAt: null, idempotencyKey: deps.uuid() }
+              : {};
+          await deps.store.update(unsent.id, { body, ...again });
+          return { ...unsent, body, ...again };
         }
-      }
-      return deps.store.add({
-        ...change,
-        idempotencyKey: deps.uuid(),
-        createdAt: deps.now().toISOString(),
+        return deps.store.add({
+          ...change,
+          idempotencyKey: deps.uuid(),
+          createdAt: deps.now().toISOString(),
+        });
       });
     },
 
@@ -345,11 +411,18 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       if (!isDocument(change)) return engine.retryIssue(id);
       const ids = await deps.store.idMap();
       const { path } = withRealIds(change.path, null, ids);
-      const current = updatedAtOf(await readDocument(path));
-      const rest = Object.fromEntries(
-        Object.entries(asRecord(change.body) ?? {}).filter(([key]) => key !== "expectedUpdatedAt"),
-      );
-      await engine.retryIssue(id, current ? { ...rest, expectedUpdatedAt: current } : rest);
+      const saved = await readDocument(path);
+      const current = updatedAtOf(saved);
+      await inTurn(async () => {
+        // Read again: more may have been typed while the other version was fetched.
+        const latest = (await deps.store.list()).find((c) => c.id === id);
+        if (!latest) return;
+        const mine = deps.documents?.keepMine?.(path, latest.body, saved) ?? latest.body;
+        const rest = Object.fromEntries(
+          Object.entries(asRecord(mine) ?? {}).filter(([key]) => key !== "expectedUpdatedAt"),
+        );
+        await engine.retryIssue(id, current ? { ...rest, expectedUpdatedAt: current } : rest);
+      });
     },
 
     async waiting() {

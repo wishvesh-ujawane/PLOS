@@ -142,7 +142,9 @@ export function MemoryScreen() {
       m.pillarId ? pillarName.get(m.pillarId) : null,
       `From ${sourceLabel(m.source.type).toLowerCase()} · ${formatDay(todayIst(new Date(m.createdAt)), { today })}`,
     ];
-    return parts.filter(Boolean).join(" · ");
+    const line = parts.filter(Boolean).join(" · ");
+    // First, because a row shows two lines at most and this is what the owner decides on.
+    return m.replaces ? `Replaces: “${m.replaces.content}” · ${line}` : line;
   }
 
   const filtered = Boolean(query) || status !== "ALL" || kind !== ANY || pillarId !== ANY;
@@ -264,7 +266,12 @@ export function MemoryScreen() {
       {editing !== null ? (
         <MemorySheet
           key={editing === "new" ? "new" : editing.id}
-          memory={editing === "new" ? null : editing}
+          memory={
+            editing === "new"
+              ? null
+              : (list.data?.pages.flatMap((p) => p.items).find((m) => m.id === editing.id) ??
+                editing)
+          }
           pillars={pillars.data ?? []}
           onClose={() => setEditing(null)}
         />

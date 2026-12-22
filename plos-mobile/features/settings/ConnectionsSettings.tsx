@@ -145,6 +145,7 @@ function TokenList() {
                 ) : (
                   <Button
                     label="Revoke"
+                    accessibilityLabel={`Revoke '${t.name}'`}
                     variant="destructive-ghost"
                     disabled={!online}
                     accessibilityHint={hint}

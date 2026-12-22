@@ -162,7 +162,11 @@ export function ProfileScreen() {
       {editing !== null ? (
         <LifeEventSheet
           key={editing === "new" ? "new" : editing.id}
-          event={editing === "new" ? null : editing}
+          event={
+            editing === "new"
+              ? null
+              : (profile.data?.lifeEvents.find((e) => e.id === editing.id) ?? editing)
+          }
           pillars={pillars.data ?? []}
           onClose={() => setEditing(null)}
         />

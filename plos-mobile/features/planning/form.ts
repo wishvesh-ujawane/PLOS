@@ -1,5 +1,6 @@
 import { validRange, type BlockKind } from "@/lib/planning";
 import { blockCreateSchema } from "@/lib/validations/planning";
+import { pick } from "~/features/shared/edits";
 import { parseTime, timeText } from "~/features/shell/time";
 import type { Block } from "./schemas";
 
@@ -21,8 +22,15 @@ export function formFromBlock(block: Block | null, nowMin: number): BlockFormVal
   };
 }
 
+interface BlockBody {
+  title: string;
+  kind: BlockKind;
+  startMin: number;
+  endMin: number;
+}
+
 export type BlockFormResult =
-  | { ok: true; body: { title: string; kind: BlockKind; startMin: number; endMin: number } }
+  | { ok: true; body: BlockBody }
   | { ok: false; fields: Partial<Record<keyof BlockFormValues, string>> };
 
 export function checkBlockForm(form: BlockFormValues): BlockFormResult {
@@ -51,4 +59,20 @@ export function checkBlockForm(form: BlockFormValues): BlockFormResult {
     ok: true,
     body: { title: parsed.data.title, kind: parsed.data.kind, startMin, endMin },
   };
+}
+
+/**
+ * The part of an edited block to send. Start and end go together, as the
+ * server checks their order.
+ */
+export function changedBlock(
+  body: BlockBody,
+  changed: readonly (keyof BlockFormValues)[],
+): Partial<BlockBody> {
+  return pick(
+    body,
+    changed.flatMap((key): (keyof BlockBody)[] =>
+      key === "start" || key === "end" ? ["startMin", "endMin"] : [key],
+    ),
+  );
 }

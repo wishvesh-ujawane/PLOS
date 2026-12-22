@@ -112,7 +112,7 @@ export function DiagnosticsSection() {
               AI this month
             </AppText>
             <AppText>
-              {`${countText(d.aiUsageThisMonth.calls)} calls · ${countText(d.aiUsageThisMonth.tokensIn + d.aiUsageThisMonth.tokensOut)} tokens · about US$${d.aiUsageThisMonth.costEstimate}`}
+              {`${countText(d.aiUsageThisMonth.calls)} calls · ${countText(d.aiUsageThisMonth.tokensIn + d.aiUsageThisMonth.tokensOut)} tokens · ${d.aiUsageThisMonth.costMeasured === false ? "cost not measured" : `about US$${d.aiUsageThisMonth.costEstimate}`}`}
             </AppText>
             <Button
               label="AI usage by feature"

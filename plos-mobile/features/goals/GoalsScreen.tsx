@@ -19,6 +19,7 @@ import { Progress } from "~/components/ui/Progress";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
@@ -130,15 +131,18 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
   const { online } = useSyncStatus();
   const changes = useGoalChanges();
   const toast = useToast();
-  const [current, setCurrent] = useState("");
+  // Fields not typed in follow the saved goal, so an old value is never saved back.
+  const {
+    form: { current, title },
+    patch: patchForm,
+    reopened,
+  } = useEdits(
+    { current: String(goal?.currentValue ?? goal?.progress ?? ""), title: goal?.title ?? "" },
+    goal?.id ?? null,
+  );
   const [criterion, setCriterion] = useState("");
-  const [title, setTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [shownFor, setShownFor] = useState<string | null>(null);
-  if (goal && goal.id !== shownFor) {
-    setShownFor(goal.id);
-    setCurrent(goal.currentValue === null ? String(goal.progress) : String(goal.currentValue));
-    setTitle(goal.title);
+  if (reopened) {
     setCriterion("");
     setError(null);
   }
@@ -191,7 +195,7 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
               }
               value={current}
               keyboardType="decimal-pad"
-              onChangeText={setCurrent}
+              onChangeText={(next) => patchForm({ current: next })}
             />
           </View>
           <Button label="Save" variant="secondary" onPress={saveProgress} />
@@ -269,7 +273,12 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
       </View>
       <View style={styles.row}>
         <View style={styles.grow}>
-          <Field label="Title" value={title} maxLength={200} onChangeText={setTitle} />
+          <Field
+            label="Title"
+            value={title}
+            maxLength={200}
+            onChangeText={(next) => patchForm({ title: next })}
+          />
         </View>
         <Button
           label="Rename"
@@ -407,7 +416,12 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
   }
 
   return (
-    <Sheet open={open} title="New goal" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="New goal"
+      onClose={onClose}
+      footer={<Button label="Add goal" fill loading={changes.create.isPending} onPress={save} />}
+    >
       <Field
         label="Title"
         value={form.title}
@@ -472,7 +486,6 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
         Goals measured by a habit, a business KPI, a health metric or the Master Planner are set up
         on the web.
       </AppText>
-      <Button label="Add goal" fill loading={changes.create.isPending} onPress={save} />
     </Sheet>
   );
 }

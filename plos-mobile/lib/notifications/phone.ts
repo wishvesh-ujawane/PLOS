@@ -5,7 +5,7 @@ import { Linking, Platform } from "react-native";
 import { z } from "zod";
 import { ApiError, type ApiClient } from "~/lib/api/client";
 import type { KeyValue } from "~/lib/store/database";
-import { planReminders } from "./plan";
+import { planReminders, reminderChanges } from "./plan";
 import { readReminderInputs } from "./sources";
 
 /**
@@ -62,9 +62,12 @@ export function openAndroidSettings(): Promise<void> {
   return Linking.openSettings();
 }
 
+/** When a held reminder was set for (expo-notifications returns the date trigger's time as `value`). */
+const dateTrigger = z.object({ value: z.number() });
+
 /**
- * Replaces the phone's reminders with the plan for the next days. Without
- * permission there are none. Throws when the inputs can't be read (offline):
+ * Brings the phone's reminders in line with the plan for the next days, leaving
+ * alone the ones that are already right. Without permission there are none. Throws when the inputs can't be read (offline):
  * the reminders already set stay, as they were planned days ahead.
  */
 export async function rebuildReminders(api: ApiClient, now = new Date()): Promise<number> {
@@ -74,8 +77,13 @@ export async function rebuildReminders(api: ApiClient, now = new Date()): Promis
   }
   await setUpNotifications();
   const plan = planReminders(await readReminderInputs(api, now));
-  await Notifications.cancelAllScheduledNotificationsAsync();
-  for (const r of plan) {
+  const held = (await Notifications.getAllScheduledNotificationsAsync()).map((request) => {
+    const trigger = dateTrigger.safeParse(request.trigger);
+    return { key: request.identifier, at: trigger.success ? new Date(trigger.data.value) : null };
+  });
+  const { cancel, set } = reminderChanges(plan, held, now);
+  for (const key of cancel) await Notifications.cancelScheduledNotificationAsync(key);
+  for (const r of set) {
     const content = contentFor(r.type);
     await Notifications.scheduleNotificationAsync({
       identifier: r.key,

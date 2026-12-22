@@ -121,17 +121,20 @@ function PrefsForm({ prefs }: { prefs: Pref[] }) {
             </AppText>
             <SwitchField
               label="Push"
+              accessibilityLabel={`${info.label}: push`}
               value={find(type, "PUSH")?.enabled ?? false}
               onChange={(enabled) => toggle(type, "PUSH", enabled)}
             />
             <SwitchField
               label="Email"
+              accessibilityLabel={`${info.label}: email`}
               value={find(type, "EMAIL")?.enabled ?? false}
               onChange={(enabled) => toggle(type, "EMAIL", enabled)}
             />
             {isScheduledType(type) ? (
               <Field
                 label="Time"
+                accessibilityLabel={`${info.label}: time`}
                 value={shownTime(type)}
                 maxLength={5}
                 keyboardType="numbers-and-punctuation"
@@ -270,6 +273,7 @@ function DevicesCard() {
               <View style={styles.row}>
                 <Button
                   label="Send test"
+                  accessibilityLabel={`Send a test to ${d.deviceLabel}`}
                   variant="ghost"
                   disabled={!online}
                   accessibilityHint={hint}
@@ -282,6 +286,7 @@ function DevicesCard() {
                 />
                 <Button
                   label="Remove"
+                  accessibilityLabel={`Remove ${d.deviceLabel}`}
                   variant="destructive-ghost"
                   disabled={!online}
                   accessibilityHint={hint}

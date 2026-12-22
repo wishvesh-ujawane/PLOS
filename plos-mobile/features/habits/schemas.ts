@@ -54,3 +54,19 @@ export function waitingTicks(waiting: readonly QueuedChange[]): Map<string, bool
   }
   return ticks;
 }
+
+/**
+ * Whether a habit is done on a day: this phone's tick, else the saved answer.
+ * `doneToday` is about the day it was fetched (`asOf`), so after midnight it
+ * still counts for yesterday and says nothing about today. Pure.
+ */
+export function isHabitDone(
+  habit: Pick<Habit, "id" | "doneToday">,
+  day: string,
+  asOf: string,
+  ticks: ReadonlyMap<string, boolean>,
+  logged: ReadonlySet<string>,
+): boolean {
+  const key = `${habit.id}:${day}`;
+  return ticks.get(key) ?? (day === asOf ? habit.doneToday : logged.has(key));
+}

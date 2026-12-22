@@ -10,9 +10,15 @@ export function documentWithWaiting<T extends object>(
   path: string,
   waiting: readonly QueuedChange[],
   empty: T,
-): { value: T | null; waiting: boolean } {
+): {
+  value: T | null;
+  waiting: boolean;
+  /** The version the newest waiting save is based on; null when it named none. */
+  basedOn: string | null;
+} {
   let value: T | null = saved;
   let pending = false;
+  let basedOn: string | null = null;
   for (const change of waiting) {
     if (change.path !== path || change.method !== "PUT") continue;
     const body = change.body;
@@ -22,6 +28,10 @@ export function documentWithWaiting<T extends object>(
     );
     value = { ...(value ?? empty), ...fields };
     pending = true;
+    basedOn =
+      "expectedUpdatedAt" in body && typeof body.expectedUpdatedAt === "string"
+        ? body.expectedUpdatedAt
+        : null;
   }
-  return { value, waiting: pending };
+  return { value, waiting: pending, basedOn };
 }

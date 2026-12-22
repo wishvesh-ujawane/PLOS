@@ -1,5 +1,10 @@
-import { taskCreateSchema, type TaskCreateInput } from "@/lib/validations/task";
+import {
+  taskCreateSchema,
+  type TaskCreateInput,
+  type TaskUpdateInput,
+} from "@/lib/validations/task";
 import type { Priority, RepeatRule } from "@/lib/tasks";
+import { pick } from "~/features/shared/edits";
 import type { Task } from "./schemas";
 
 /**
@@ -87,6 +92,34 @@ export function checkTaskForm(
     }
   }
   return { ok: false, fields };
+}
+
+/**
+ * The body for PATCH /api/tasks/:id: only the fields the owner changed, so an
+ * edit made elsewhere to another field isn't put back (absent = unchanged).
+ */
+export function checkTaskEdit(
+  form: TaskFormValues,
+  changed: readonly (keyof TaskFormValues)[],
+  task: Task,
+  today: string,
+): { ok: true; title: string; patch: TaskUpdateInput } | Extract<TaskFormResult, { ok: false }> {
+  const checked = checkTaskForm(form, task, today);
+  if (!checked.ok) return checked;
+  const keys = changed.map((key) => (key === "today" ? "plannedFor" : key));
+  return { ok: true, title: checked.body.title, patch: pick(checked.body, keys) };
+}
+
+/** The form as the saved task will show it: trimmed, and the estimate as a number. */
+export function storedTaskForm(form: TaskFormValues): TaskFormValues {
+  const estimate = form.estimateMin.trim();
+  return {
+    ...form,
+    title: form.title.trim(),
+    notes: form.notes.trim(),
+    dueDate: form.dueDate.trim(),
+    estimateMin: estimate ? String(Number(estimate)) : "",
+  };
 }
 
 export function estimateLabel(minutes: number | null): string | undefined {

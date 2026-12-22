@@ -1,6 +1,6 @@
 import { addMonths, formatDay, formatMonth, todayIst } from "@/lib/dates";
 import { formatMoney, fromPaise, parseMoneyInput, toPaise } from "@/lib/money";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { ChevronLeft, ChevronRight } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -17,6 +17,7 @@ import { ScrollTabs } from "~/components/ui/ScrollTabs";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { choiceFrom } from "~/features/shell/links";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
@@ -39,6 +40,7 @@ const TABS: readonly { value: Tab; label: string }[] = [
   { value: "investments", label: "Investments & loans" },
   { value: "imports", label: "Imports" },
 ];
+const TAB_VALUES = TABS.map((t) => t.value);
 const NEEDS_CONNECTION = "Needs a connection";
 
 const money = (value: string | null | undefined) =>
@@ -47,7 +49,10 @@ const shiftMonth = (month: string, by: number) => addMonths(`${month}-01`, by).s
 
 /** Finance (PRD §7.10, DESIGN §14.5). Read from the saved copy; imports and loan terms need a connection. */
 export function FinanceScreen() {
-  const [tab, setTab] = useState<Tab>("overview");
+  // The tab is in the route, as on the web, so a link can open one (`/finance?tab=budgets`).
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const tab = choiceFrom(params.tab, TAB_VALUES, "overview");
+  const setTab = (next: Tab) => router.setParams({ tab: next });
   const [month, setMonth] = useState(todayIst().slice(0, 7));
   return (
     <>
@@ -344,7 +349,37 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
     setError(null);
   }
   return (
-    <Sheet open={loan !== null} title={`Loan terms: ${loan?.name ?? ""}`} onClose={onClose}>
+    <Sheet
+      open={loan !== null}
+      title={`Loan terms: ${loan?.name ?? ""}`}
+      onClose={onClose}
+      footer={
+        <Button
+          label="Save terms"
+          fill
+          loading={save.isPending}
+          onPress={() => {
+            if (!loan) return;
+            const r = rate.trim() ? Number(rate) : null;
+            const amount = parseMoneyInput(emi);
+            if (!amount || (r !== null && Number.isNaN(r))) {
+              return setError("Enter the EMI, and the rate as a number.");
+            }
+            save.mutate(
+              { key: loan.liabilityKey, emi: amount, annualRatePct: r },
+              {
+                onSuccess: () => {
+                  toast("Loan terms saved");
+                  onClose();
+                },
+                onError: (err) =>
+                  setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
+              },
+            );
+          }}
+        />
+      }
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Field label="EMI (₹)" value={emi} keyboardType="decimal-pad" onChangeText={setEmi} />
       <Field
@@ -352,30 +387,6 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
         value={rate}
         keyboardType="decimal-pad"
         onChangeText={setRate}
-      />
-      <Button
-        label="Save terms"
-        fill
-        loading={save.isPending}
-        onPress={() => {
-          if (!loan) return;
-          const r = rate.trim() ? Number(rate) : null;
-          const amount = parseMoneyInput(emi);
-          if (!amount || (r !== null && Number.isNaN(r))) {
-            return setError("Enter the EMI, and the rate as a number.");
-          }
-          save.mutate(
-            { key: loan.liabilityKey, emi: amount, annualRatePct: r },
-            {
-              onSuccess: () => {
-                toast("Loan terms saved");
-                onClose();
-              },
-              onError: (err) =>
-                setError(err instanceof ApiError ? err.message : "Couldn't save. Try again."),
-            },
-          );
-        }}
       />
     </Sheet>
   );
@@ -412,7 +423,11 @@ function ImportsTab() {
                 secondary={`${formatDay(b.createdAt.slice(0, 10), { today })} · ${b.counts.new} new, ${b.counts.duplicate} already in PLOS`}
                 trailing={
                   <StatusChip
-                    label={b.status.charAt(0) + b.status.slice(1).toLowerCase()}
+                    label={
+                      b.errorCode === "UNDONE"
+                        ? "Undone"
+                        : b.status.charAt(0) + b.status.slice(1).toLowerCase()
+                    }
                     tone={
                       b.status === "APPLIED"
                         ? "accent"

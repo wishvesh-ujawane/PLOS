@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { APPROVALS_KEY } from "~/features/approvals/hooks";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi } from "~/lib/sync/provider";
 import { memoryListSchema, memorySchema, type Memory } from "./schemas";
 
@@ -42,6 +43,7 @@ type MemoryInput = { content: string; kind: Memory["kind"]; pillarId: string | n
 /** Every memory change refreshes the list and the Approvals count. */
 export function useMemoryChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const onSettled = () =>
     Promise.all([
@@ -51,8 +53,7 @@ export function useMemoryChanges() {
   return {
     create: useMutation({
       mutationFn: async (input: MemoryInput) =>
-        (await api.request("/api/memories", { method: "POST", body: input, schema: memorySchema }))
-          .data,
+        (await create("/api/memories", input, memorySchema)).data,
       onSettled,
     }),
     update: useMutation({

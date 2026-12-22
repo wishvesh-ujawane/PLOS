@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import { inboxItemSchema, inboxListSchema, type InboxView } from "./schemas";
 import { withWaitingInbox } from "./waiting";
@@ -42,15 +43,15 @@ const convertedSchema = z.object({ inboxItem: inboxItemSchema }).passthrough();
  * item is made by the server. Other lists are refreshed afterwards.
  */
 export function useConvertInboxItem() {
-  const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, content, to }: { id: string; content: string; to: "TASK" | "PROJECT" }) =>
-      api.request(`/api/inbox/${id}/convert`, {
-        method: "POST",
-        body: { to, fields: { title: content.slice(0, 200) } },
-        schema: convertedSchema,
-      }),
+      create(
+        `/api/inbox/${id}/convert`,
+        { to, fields: { title: content.slice(0, 200) } },
+        convertedSchema,
+      ),
     onSettled: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: INBOX_KEY }),

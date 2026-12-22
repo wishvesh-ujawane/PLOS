@@ -1,13 +1,12 @@
 import { inboxCreateSchema } from "@/lib/validations/inbox";
 import { useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { Alert } from "react-native";
 import { Button } from "~/components/ui/Button";
 import { Field } from "~/components/ui/Field";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useSyncActions } from "~/lib/sync/provider";
-import { space } from "~/lib/theme";
 import { captureToInbox } from "./offline";
 
 const MAX_LENGTH = 500;
@@ -72,7 +71,12 @@ export function CaptureSheet({
   };
 
   return (
-    <Sheet open={open} title="Capture" onClose={requestClose}>
+    <Sheet
+      open={open}
+      title="Capture"
+      onClose={requestClose}
+      footer={<Button label="Capture" fill loading={busy} onPress={() => void submit()} />}
+    >
       {failed ? <Notice tone="danger">Couldn&apos;t save the capture. Try again.</Notice> : null}
       <Field
         label="What's on your mind?"
@@ -90,13 +94,6 @@ export function CaptureSheet({
           if (error) setError(undefined);
         }}
       />
-      <View style={styles.actions}>
-        <Button label="Capture" loading={busy} onPress={() => void submit()} />
-      </View>
     </Sheet>
   );
 }
-
-const styles = StyleSheet.create({
-  actions: { alignItems: "flex-end", gap: space[2] },
-});

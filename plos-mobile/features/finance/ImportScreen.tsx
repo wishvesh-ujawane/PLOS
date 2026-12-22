@@ -1,3 +1,4 @@
+import { formatDay } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import * as DocumentPicker from "expo-document-picker";
 import { router } from "expo-router";
@@ -6,13 +7,14 @@ import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
-import { ChoiceField } from "~/components/ui/Fields";
+import { ChoiceField, SwitchField } from "~/components/ui/Fields";
+import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { useCategories, useCsvImport } from "./hooks";
-import { CLASS_LABELS, type CsvPreview, type FinanceClass } from "./schemas";
+import { CLASS_LABELS, importCounts, type CsvPreview, type FinanceClass } from "./schemas";
 
 export const MAX_IMPORT_BYTES = 4 * 1024 * 1024;
 
@@ -45,11 +47,14 @@ export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [includeLikely, setIncludeLikely] = useState(false);
+  const counts = preview ? importCounts(preview.counts, includeLikely) : null;
   const busy = flow.upload.isPending || flow.map.isPending || flow.confirm.isPending;
 
   const onUploaded = {
     onSuccess: (p: CsvPreview) => {
       setPreview(p);
+      setIncludeLikely(false);
       setStep(1);
     },
     onError: (err: Error) => setError(errorText(err)),
@@ -109,7 +114,8 @@ export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
   function confirm() {
     if (!preview) return;
     setError(null);
-    flow.confirm.mutate(preview.id, {
+    const input = { id: preview.id, includeLikely: includeLikely && (counts?.likely ?? 0) > 0 };
+    flow.confirm.mutate(input, {
       onSuccess: (r) =>
         setDone(
           r.status === "APPLIED"
@@ -166,12 +172,12 @@ export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
           />
         </Card>
       ) : null}
-      {step >= 1 && preview ? (
+      {step >= 1 && preview && counts ? (
         <Card>
           <AppText variant="heading" strong accessibilityRole="header">
             Preview
           </AppText>
-          <AppText>{`${preview.counts.rows} rows: ${preview.counts.new} new, ${preview.counts.duplicate} already in PLOS, ${preview.counts.invalid} can't be read.`}</AppText>
+          <AppText>{`${preview.counts.rows} rows: ${preview.counts.new} new, ${counts.alreadyIn} already in PLOS,${counts.likely > 0 ? ` ${counts.likely} possible duplicates,` : ""} ${preview.counts.invalid} can't be read.`}</AppText>
           {Object.entries(preview.totals).map(([cls, total]) => (
             <AppText
               key={cls}
@@ -215,9 +221,23 @@ export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
           </AppText>
         </Card>
       ) : null}
-      {step === 3 && preview ? (
+      {step >= 1 && preview && counts && counts.likely > 0 ? (
+        <LikelyDuplicates preview={preview} count={counts.likely} />
+      ) : null}
+      {step === 3 && counts ? (
         <Card>
-          <AppText>{`Ready to import ${preview.counts.new} new transactions.`}</AppText>
+          {counts.likely > 0 ? (
+            <SwitchField
+              label="Import likely duplicates too"
+              description={`${counts.likely} ${counts.likely === 1 ? "row looks" : "rows look"} already imported. Turn this on only if they're separate transactions.`}
+              value={includeLikely}
+              disabled={busy}
+              onChange={setIncludeLikely}
+            />
+          ) : null}
+          <AppText accessibilityLiveRegion="polite">
+            {`Ready to import ${counts.adding} new ${counts.adding === 1 ? "transaction" : "transactions"}.`}
+          </AppText>
         </Card>
       ) : null}
       <View style={styles.nav}>
@@ -240,6 +260,37 @@ export function ImportScreen({ shared }: { shared?: SharedFile | undefined }) {
   );
 }
 
+const LIKELY_SHOWN = 10;
+
+/** Rows that match a stored transaction in all but its category, so the owner can tell. */
+function LikelyDuplicates({ preview, count }: { preview: CsvPreview; count: number }) {
+  const rows = (preview.likelyDuplicates ?? []).slice(0, LIKELY_SHOWN);
+  return (
+    <Card>
+      <AppText variant="heading" strong accessibilityRole="header">
+        {`Possible duplicates (${count})`}
+      </AppText>
+      <AppText variant="small" tone="inkMuted">
+        PLOS already has a transaction with the same date, amount and note under another category.
+        They&apos;re left out unless you choose to import them.
+      </AppText>
+      <View>
+        {rows.map((r, index) => (
+          <ListRow
+            key={r.row}
+            first={index === 0}
+            title={r.note || r.sourceCategory}
+            secondary={`${formatDay(r.occurredOn)} · ${r.sourceCategory}, in PLOS as ${r.existingCategory}`}
+            trailing={<AppText strong>{formatMoney(r.amount)}</AppText>}
+          />
+        ))}
+      </View>
+      {count > rows.length ? (
+        <AppText variant="small" tone="inkMuted">{`And ${count - rows.length} more.`}</AppText>
+      ) : null}
+    </Card>
+  );
+}
 const styles = StyleSheet.create({
   nav: { flexDirection: "row", justifyContent: "flex-end", gap: space[2] },
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { issueReason } from "./issues";
+import { issueReason, keepMineNote } from "./issues";
 
 describe("sync issue reason (DESIGN §17.2)", () => {
   it("says a conflict changed on another device", () => {
@@ -25,5 +25,16 @@ describe("sync issue reason (DESIGN §17.2)", () => {
     expect(issueReason({ kind: "refused", message: "This isn't allowed." })).toBe(
       "This isn't allowed.",
     );
+  });
+
+  it("says a change was set aside after several tries", () => {
+    expect(issueReason({ kind: "stuck", message: "Something went wrong." })).toBe(
+      "PLOS couldn't save this after several tries.",
+    );
+  });
+
+  it("explains Keep mine for a journal entry only", () => {
+    expect(keepMineNote("Journal for 6 Dec")).toMatch(/keeps your text/);
+    expect(keepMineNote("Task: Renew passport")).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "~/lib/api/client";
 import { keyValue, migrate, outboxStore } from "~/lib/store/database";
 import { memoryDb } from "~/tests/memory-db";
+import { acceptedLog } from "./accepted";
 import { OWNER_KEY, runBackgroundWork, type BackgroundDeps } from "./background";
 import { LAST_SYNCED_KEY } from "./runner";
 
@@ -53,6 +54,40 @@ describe("background work (ARCHITECTURE §19.5, §19.6)", () => {
     expect(t.rebuildReminders).toHaveBeenCalledTimes(1);
     expect(t.refreshWidget).toHaveBeenCalledTimes(1);
     expect(t.checkForUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends a day's text by the document rules and keeps it for the app (D-03)", async () => {
+    const t = await setup();
+    const store = outboxStore(t.db);
+    for (const change of await store.list()) await store.remove(change.id);
+    const path = "/api/journal/2026-12-18";
+    const contentJson = { type: "doc", content: [] };
+    // The phone's own earlier save made V2; the screen still knew V1 when it queued this.
+    await keyValue(t.db, "meta").set(`doc:${path}`, "2026-12-18T09:30:00.000Z");
+    await store.add({
+      action: "journal.save",
+      method: "PUT",
+      path,
+      body: { contentJson, expectedUpdatedAt: "2026-12-18T09:00:00.000Z" },
+      label: "Journal for 18 Dec",
+      createsId: null,
+      idempotencyKey: "00000000-0000-4000-8000-000000000002",
+      createdAt: NOW.toISOString(),
+    });
+    const saved = { contentJson, updatedAt: "2026-12-18T10:00:00.000Z" };
+    t.request.mockResolvedValueOnce({ data: saved, meta: undefined });
+    await runBackgroundWork(t.deps);
+
+    expect(t.request).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({
+        body: { contentJson, expectedUpdatedAt: "2026-12-18T09:30:00.000Z" },
+      }),
+    );
+    const meta = keyValue(t.db, "meta");
+    expect(await meta.get(`doc:${path}`)).toBe(saved.updatedAt);
+    const kept = await acceptedLog(meta).read();
+    expect(kept.map((k) => [k.change.path, k.data])).toEqual([[path, saved]]);
   });
 
   it("still checks for an update when reminders or the widget can't be refreshed", async () => {

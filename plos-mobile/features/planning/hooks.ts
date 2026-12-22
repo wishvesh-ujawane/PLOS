@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import { withWaitingBlocks } from "./offline";
 import { daySchema, proposalSchema } from "./schemas";
@@ -26,6 +27,7 @@ export function useDay(date: string) {
 /** The online-only planning changes (PRD FR-MOB-06). Each refreshes the plan and the Board. */
 export function usePlanningChanges(date: string) {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -53,7 +55,7 @@ export function usePlanningChanges(date: string) {
       onSettled: refresh,
     }),
     addBlock: useMutation({
-      mutationFn: (body: unknown) => send("POST", `${day}/blocks`, z.unknown(), body),
+      mutationFn: (body: unknown) => create(`${day}/blocks`, body, z.unknown()),
       onSettled: refresh,
     }),
     removeBlock: useMutation({
@@ -62,7 +64,7 @@ export function usePlanningChanges(date: string) {
     }),
     schedule: useMutation({
       mutationFn: (body: { taskId: string; startMin: number; endMin: number }) =>
-        send("POST", `${day}/schedule-task`, z.unknown(), body),
+        create(`${day}/schedule-task`, body, z.unknown()),
       onSettled: refresh,
     }),
     fill: useMutation({

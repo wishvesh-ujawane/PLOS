@@ -91,6 +91,7 @@ export const diagnosticsSchema: z.ZodType<Diagnostics> = z.object({
     tokensIn: z.number(),
     tokensOut: z.number(),
     costEstimate: z.string(),
+    costMeasured: z.boolean().optional(),
   }),
 });
 
@@ -100,6 +101,7 @@ const usageRowSchema: z.ZodType<UsageRow> = z.object({
   tokensIn: z.number(),
   tokensOut: z.number(),
   costEstimate: z.string(),
+  costMeasured: z.boolean().optional(),
 });
 export const aiUsageSchema = z.object({ month: z.string(), rows: z.array(usageRowSchema) });
 

@@ -9,13 +9,18 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { AppState, Modal, StyleSheet, View } from "react-native";
+import { Alert, AppState, Linking, Modal, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { SwitchField } from "~/components/ui/Fields";
-import { canUseBiometrics, checkBiometrics } from "~/lib/auth/biometrics";
+import { Notice } from "~/components/ui/Notice";
+import { signOut } from "~/features/auth/use-auth";
+import { signOutWarning } from "~/features/sync/summary";
+import { canUseBiometrics, checkOwner } from "~/lib/auth/biometrics";
 import { LOCK_KEY, lockOnReturn } from "~/lib/auth/lock";
-import { useSyncMeta } from "~/lib/sync/provider";
+import { useSyncMeta, useSyncStatus } from "~/lib/sync/provider";
+import { refreshWidgetPrivacy } from "~/lib/widget/refresh";
+import { showsTitles, WIDGET_TITLES_KEY } from "~/lib/widget/privacy";
 import { radius, size, space, useTheme } from "~/lib/theme";
 
 interface AppLock {
@@ -38,7 +43,17 @@ function useAppLock(): AppLock {
   return lock;
 }
 
-function LockScreen({ onUnlock }: { onUnlock?: () => void }) {
+/**
+ * What covers the app. When the phone has no screen lock any more, nothing can
+ * open it, so it says why and offers the two ways on: set one up, or sign out.
+ */
+function LockScreen({
+  onUnlock,
+  noScreenLock = false,
+}: {
+  onUnlock?: () => void;
+  noScreenLock?: boolean;
+}) {
   const { colors } = useTheme();
   return (
     <View style={[StyleSheet.absoluteFill, styles.lock, { backgroundColor: colors.bg }]}>
@@ -52,8 +67,65 @@ function LockScreen({ onUnlock }: { onUnlock?: () => void }) {
       <AppText variant="heading" strong accessibilityRole="header">
         Unlock PLOS
       </AppText>
-      {onUnlock ? <Button label="Unlock" onPress={onUnlock} /> : null}
+      {onUnlock && noScreenLock ? (
+        <View style={styles.stuck}>
+          <Notice tone="attention">
+            This phone has no screen lock any more, so PLOS can&apos;t check that it&apos;s you. Set
+            one up in Android settings, then unlock. Or sign out and sign in again.
+          </Notice>
+          <Button label="Unlock" fill onPress={onUnlock} />
+          <Button
+            label="Open Android settings"
+            variant="secondary"
+            fill
+            onPress={() =>
+              void Linking.sendIntent("android.settings.SECURITY_SETTINGS").catch(() =>
+                Linking.openSettings(),
+              )
+            }
+          />
+          <SignOutButton />
+        </View>
+      ) : onUnlock ? (
+        <Button label="Unlock" onPress={onUnlock} />
+      ) : null}
     </View>
+  );
+}
+
+/** Signing out from the lock: always confirmed, because it erases this phone's copy. */
+function SignOutButton() {
+  const { waiting } = useSyncStatus();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const leave = () => {
+    setBusy(true);
+    setFailed(false);
+    signOut().catch(() => {
+      setFailed(true);
+      setBusy(false);
+    });
+  };
+  return (
+    <>
+      {failed ? <Notice tone="danger">Couldn&apos;t sign out. Try again.</Notice> : null}
+      <Button
+        label="Sign out"
+        variant="destructive-ghost"
+        fill
+        loading={busy}
+        onPress={() =>
+          Alert.alert(
+            "Sign out?",
+            signOutWarning(waiting) ?? "This phone's copy is erased. Your data stays in PLOS.",
+            [
+              { text: "Stay signed in", style: "cancel" },
+              { text: "Sign out", style: "destructive", onPress: leave },
+            ],
+          )
+        }
+      />
+    </>
   );
 }
 
@@ -67,6 +139,7 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const [enabled, setEnabledState] = useState<boolean | null>(null);
   const [locked, setLocked] = useState(true);
   const [away, setAway] = useState(false);
+  const [noScreenLock, setNoScreenLock] = useState(false);
   const leftAt = useRef<number | null>(null);
   // The PIN fallback opens its own screen, so the app briefly leaves and returns mid-check.
   const prompting = useRef(false);
@@ -104,10 +177,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
   const unlock = useCallback(() => {
     if (prompting.current) return;
     prompting.current = true;
-    checkBiometrics()
+    checkOwner("Unlock PLOS")
       .then(
-        (ok) => {
-          if (ok) setLocked(false);
+        (result) => {
+          setNoScreenLock(result === "noScreenLock");
+          if (result === "passed") setLocked(false);
         },
         // The prompt couldn't open; the lock stays and Unlock can be tried again.
         () => undefined,
@@ -129,9 +203,11 @@ export function AppLockGate({ children }: { children: ReactNode }) {
       open: !hidden,
       async setEnabled(on) {
         await meta.set(LOCK_KEY, on ? "on" : "off");
-        // Turning it on follows a fingerprint or face check, so the app stays open.
+        // Changing it follows a check that it's the owner, so the app stays open.
         setLocked(false);
         setEnabledState(on);
+        // Until the owner chooses, the widget hides titles while the lock is on.
+        void refreshWidgetPrivacy().catch(() => undefined);
       },
     }),
     [enabled, hidden, meta],
@@ -155,7 +231,10 @@ export function AppLockGate({ children }: { children: ReactNode }) {
         // Back does nothing: the lock can only be opened with the check.
         onRequestClose={() => undefined}
       >
-        <LockScreen {...(locked && !away ? { onUnlock: unlock } : {})} />
+        <LockScreen
+          {...(locked && !away ? { onUnlock: unlock } : {})}
+          noScreenLock={noScreenLock}
+        />
       </Modal>
     </AppLockContext.Provider>
   );
@@ -175,17 +254,23 @@ export function AppLockSetting() {
     <SwitchField
       label="App lock"
       description={
-        available === false
+        available === false && !lock.enabled
           ? "Set up a screen lock in Android settings first"
           : "Asks for your fingerprint or face when PLOS opens, and after 5 minutes away."
       }
       value={lock.enabled}
-      disabled={busy || available !== true}
+      // It can always be turned off, also when the fingerprints were removed later.
+      disabled={busy || (!lock.enabled && available !== true)}
       onChange={(on) => {
         setBusy(true);
-        // Turning it on asks once, so the owner knows the check works on this phone.
-        (on ? checkBiometrics() : Promise.resolve(true))
-          .then((ok) => (ok ? lock.setEnabled(on) : undefined))
+        // On: so the owner knows the check works on this phone. Off: so only the owner can.
+        // Without any screen lock there's nothing to check with, and nothing left to protect.
+        checkOwner(on ? "Turn on App lock" : "Turn off App lock")
+          .then((result) =>
+            result === "passed" || (!on && result === "noScreenLock")
+              ? lock.setEnabled(on)
+              : undefined,
+          )
           .catch(() => undefined)
           .finally(() => setBusy(false));
       }}
@@ -193,9 +278,61 @@ export function AppLockSetting() {
   );
 }
 
+/**
+ * Settings → This phone: whether the home-screen widget shows titles. Until the
+ * owner chooses, they're hidden while App lock is on (lib/widget/privacy.ts).
+ */
+export function WidgetTitlesSetting() {
+  const lock = useAppLock();
+  const meta = useSyncMeta();
+  const [shown, setShown] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    showsTitles(meta).then(
+      (value) => {
+        if (!cancelled) setShown(value);
+      },
+      // An unreadable setting shows the switch off and leaves the widget as it is.
+      () => {
+        if (!cancelled) setShown(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [meta, lock.enabled]);
+
+  return (
+    <>
+      <SwitchField
+        label="Show titles on the home-screen widget"
+        description="Anyone near your phone can read the widget."
+        value={shown ?? false}
+        disabled={shown === null}
+        onChange={(on) => {
+          setFailed(false);
+          setShown(on);
+          meta
+            .set(WIDGET_TITLES_KEY, on ? "show" : "hide")
+            .then(() => refreshWidgetPrivacy())
+            .catch(() => {
+              setShown(!on);
+              setFailed(true);
+            });
+        }}
+      />
+      {failed ? (
+        <Notice tone="danger">Couldn&apos;t save that on this phone. Try again.</Notice>
+      ) : null}
+    </>
+  );
+}
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   lock: { alignItems: "center", justifyContent: "center", gap: space[4], padding: space[5] },
+  stuck: { width: "100%", maxWidth: size.authCardMax, gap: space[3] },
   mark: {
     width: size.mark * 2,
     height: size.mark * 2,

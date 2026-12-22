@@ -1,7 +1,7 @@
 import { getRandomBytes } from "expo-crypto";
 import * as SQLite from "expo-sqlite";
 import { databaseKeyStore } from "~/lib/auth/keystore";
-import { migrate, type SqlDb } from "./database";
+import { keyValue, migrate, type SqlDb } from "./database";
 
 /**
  * Opens the phone's encrypted database (PRD FR-MOB-13, ARCHITECTURE §19.5):
@@ -31,6 +31,14 @@ async function openWithKey(key: string): Promise<SQLite.SQLiteDatabase> {
   return db;
 }
 
+/** SQLite's answer when the key doesn't open the file (SQLITE_NOTADB, 26). */
+function isWrongKey(error: unknown): boolean {
+  return error instanceof Error && /not a database|NOTADB|code 26\b/i.test(error.message);
+}
+
+/** The `meta` key set when the saved data had to be replaced, so the app can say so. */
+export const RESET_KEY = "savedDataReset";
+
 let opening: Promise<SqlDb> | null = null;
 let open: SQLite.SQLiteDatabase | null = null;
 
@@ -38,15 +46,21 @@ let open: SQLite.SQLiteDatabase | null = null;
 export function appDatabase(): Promise<SqlDb> {
   opening ??= (async () => {
     const key = await databaseKey();
+    let replaced = false;
     try {
       open = await openWithKey(key);
-    } catch {
+    } catch (error) {
+      // Busy, full or another passing failure: the file may hold unsent changes, so
+      // it's never touched. The app offers to try again.
+      if (!isWrongKey(error)) throw error;
       // The key no longer opens the file (the Keystore was reset, e.g. by a restore
       // from backup). Its contents can't be read by anyone, so it's replaced.
       await SQLite.deleteDatabaseAsync(NAME).catch(() => undefined);
       open = await openWithKey(key);
+      replaced = true;
     }
     await migrate(open);
+    if (replaced) await keyValue(open, "meta").set(RESET_KEY, new Date().toISOString());
     return open;
   })().catch((error: unknown) => {
     opening = null;

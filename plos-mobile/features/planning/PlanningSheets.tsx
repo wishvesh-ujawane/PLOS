@@ -10,10 +10,11 @@ import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { useEdits } from "~/features/shared/use-edits";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
-import { checkBlockForm, formFromBlock, type BlockFormValues } from "./form";
+import { changedBlock, checkBlockForm, formFromBlock, type BlockFormValues } from "./form";
 import { usePlanningChanges } from "./hooks";
 import { editBlock } from "./offline";
 import { KIND_LABELS, type Block, type Proposal } from "./schemas";
@@ -42,20 +43,20 @@ export function BlockSheet({
   const { online } = useSyncStatus();
   const changes = usePlanningChanges(date);
   const toast = useToast();
-  const [form, setForm] = useState<BlockFormValues>(() => formFromBlock(null, istMinutes()));
+  const block = target?.block ?? null;
+  // A new block starts at the time the sheet was opened.
+  const [openedAt, setOpenedAt] = useState(() => istMinutes());
+  const { form, changed, patch, reopened } = useEdits(
+    formFromBlock(block, openedAt),
+    target ? (block?.id ?? "new") : null,
+  );
   const [fields, setFields] = useState<Partial<Record<keyof BlockFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    if (target) {
-      setForm(formFromBlock(target.block, istMinutes()));
-      setFields({});
-      setError(null);
-    }
+  if (reopened) {
+    setOpenedAt(istMinutes());
+    setFields({});
+    setError(null);
   }
-  const block = target?.block ?? null;
-  const patch = (p: Partial<BlockFormValues>) => setForm((f) => ({ ...f, ...p }));
 
   async function save() {
     const checked = checkBlockForm(form);
@@ -67,7 +68,7 @@ export function BlockSheet({
         await queueChange(editBlock, {
           id: block.id,
           title: checked.body.title,
-          patch: checked.body,
+          patch: changedBlock(checked.body, changed),
         });
         toast("Saved");
         onClose();
@@ -86,7 +87,21 @@ export function BlockSheet({
   }
 
   return (
-    <Sheet open={target !== null} title={block ? "Edit block" : "New block"} onClose={onClose}>
+    <Sheet
+      open={target !== null}
+      title={block ? "Edit block" : "New block"}
+      onClose={onClose}
+      footer={
+        <Button
+          label={block ? "Save changes" : "Add block"}
+          fill
+          loading={changes.addBlock.isPending}
+          disabled={block ? changed.length === 0 : !online}
+          accessibilityHint={!block && !online ? NEEDS_CONNECTION : undefined}
+          onPress={() => void save()}
+        />
+      }
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <Field
         label="Title"
@@ -125,14 +140,6 @@ export function BlockSheet({
           />
         </View>
       </View>
-      <Button
-        label={block ? "Save changes" : "Add block"}
-        fill
-        loading={changes.addBlock.isPending}
-        disabled={!block && !online}
-        accessibilityHint={!block && !online ? NEEDS_CONNECTION : undefined}
-        onPress={() => void save()}
-      />
       {block ? (
         <Button
           label="Delete block"

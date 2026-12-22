@@ -2,6 +2,7 @@ import type { ReviewPillar, ReviewSummary } from "@/features/reviews/use-reviews
 import { PILLAR_KEYS } from "@/lib/pillars";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi } from "~/lib/sync/provider";
 
 /**
@@ -108,6 +109,7 @@ export function useReview(id: string) {
 
 export function useReviewChanges(id: string | null) {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -117,23 +119,28 @@ export function useReviewChanges(id: string | null) {
   return {
     start: useMutation({
       mutationFn: (weekStart: string) =>
-        api
-          .request("/api/reviews", {
-            method: "POST",
-            body: { weekStart },
-            schema: z.object({ id: z.string() }).passthrough(),
-          })
-          .then((r) => r.data),
+        create("/api/reviews", { weekStart }, z.object({ id: z.string() }).passthrough()).then(
+          (r) => r.data,
+        ),
       onSettled: refresh,
     }),
     savePillar: useMutation({
       mutationFn: ({ pillarId, body }: { pillarId: string; body: Record<string, unknown> }) =>
-        api.request(`/api/reviews/${id}/pillars/${pillarId}`, {
-          method: "PUT",
-          body,
-          schema: z.unknown(),
-        }),
-      onSettled: refresh,
+        api
+          .request(`/api/reviews/${id}/pillars/${pillarId}`, {
+            method: "PUT",
+            body,
+            schema: reviewPillarSchema,
+          })
+          .then((r) => r.data),
+      // The saved pillar shows at once, so the next step doesn't wait for a refresh.
+      onSuccess: (saved) =>
+        client.setQueryData<Review>([...REVIEWS_KEY, "detail", id], (review) =>
+          review
+            ? { ...review, pillars: review.pillars.map((p) => (p.id === saved.id ? saved : p)) }
+            : review,
+        ),
+      onSettled: () => void refresh(),
     }),
     focus: useMutation({
       mutationFn: (focusPillars: string[]) =>
@@ -142,7 +149,7 @@ export function useReviewChanges(id: string | null) {
           body: { focusPillars },
           schema: z.unknown(),
         }),
-      onSettled: refresh,
+      onSettled: () => void refresh(),
     }),
     redraft: useMutation({
       mutationFn: () =>
@@ -152,8 +159,10 @@ export function useReviewChanges(id: string | null) {
     finalise: useMutation({
       mutationFn: () =>
         api.request(`/api/reviews/${id}/finalise`, { method: "POST", schema: z.unknown() }),
-      onSettled: () =>
-        Promise.all([refresh(), client.invalidateQueries({ queryKey: ["pillars"] })]),
+      onSettled: () => {
+        void refresh();
+        void client.invalidateQueries({ queryKey: ["pillars"] });
+      },
     }),
   };
 }

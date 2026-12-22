@@ -48,11 +48,6 @@ export function queueAction<I>(
   return action;
 }
 
-/** Whether a queued change is an autosaved document save. */
-export function isDocumentAction(name: string): boolean {
-  return actions.get(name)?.document ?? false;
-}
-
 /** The change to queue for `action` with `input`, and the temporary id of what it creates. */
 export function changeFor<I>(
   action: QueueAction<I>,

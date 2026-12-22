@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 import { documentWithWaiting } from "~/features/journal/waiting";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
   checkInSchema,
@@ -91,6 +92,7 @@ export function useCheckups() {
 /** Medicines and checkups: added, edited and marked done online (PRD FR-MOB-06). */
 export function useHealthChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: HEALTH_KEY });
   const send = (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
@@ -98,12 +100,16 @@ export function useHealthChanges() {
   return {
     saveMedication: useMutation({
       mutationFn: ({ id, body }: { id: string | null; body: unknown }) =>
-        id ? send("PATCH", `/api/medications/${id}`, body) : send("POST", "/api/medications", body),
+        id
+          ? send("PATCH", `/api/medications/${id}`, body)
+          : create("/api/medications", body, z.unknown()),
       onSettled: refresh,
     }),
     saveCheckup: useMutation({
       mutationFn: ({ id, body }: { id: string | null; body: unknown }) =>
-        id ? send("PATCH", `/api/checkups/${id}`, body) : send("POST", "/api/checkups", body),
+        id
+          ? send("PATCH", `/api/checkups/${id}`, body)
+          : create("/api/checkups", body, z.unknown()),
       onSettled: refresh,
     }),
     checkupDone: useMutation({

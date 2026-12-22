@@ -118,8 +118,8 @@ export function BoardScreen({ top }: { top: ReactNode }) {
       ) : null}
       {b.alerts.length > 0 ? <AlertsCard board={b} /> : null}
       <OneThingCard date={b.date} suggestion={b.oneThingSuggestion} />
-      <ProgressCard board={b} />
       <RankedLists board={b} today={today} />
+      <ProgressCard board={b} />
       <DayCard board={b} isToday={b.date === today} />
       {b.approvals.count > 0 ? <ApprovalsCard board={b} /> : null}
       <KeyDatesCard board={b} />

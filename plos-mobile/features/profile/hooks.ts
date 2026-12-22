@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi } from "~/lib/sync/provider";
 import {
   lifeEventSchema,
@@ -40,6 +41,7 @@ export type LifeEventInput = Omit<LifeEvent, "id">;
 
 export function useProfileChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const onSettled = () => client.invalidateQueries({ queryKey: PROFILE_KEY });
   return {
@@ -80,13 +82,15 @@ export function useProfileChanges() {
       onSettled,
     }),
     saveEvent: useMutation({
-      mutationFn: async ({ id, input }: { id: string | null; input: LifeEventInput }) =>
+      mutationFn: async ({ id, input }: { id: string | null; input: Partial<LifeEventInput> }) =>
         (
-          await api.request(id ? `/api/life-events/${id}` : "/api/life-events", {
-            method: id ? "PATCH" : "POST",
-            body: input,
-            schema: lifeEventSchema,
-          })
+          await (id
+            ? api.request(`/api/life-events/${id}`, {
+                method: "PATCH",
+                body: input,
+                schema: lifeEventSchema,
+              })
+            : create("/api/life-events", input, lifeEventSchema))
         ).data,
       onSettled,
     }),

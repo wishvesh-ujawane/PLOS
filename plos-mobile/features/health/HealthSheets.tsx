@@ -11,6 +11,8 @@ import { DateField, SwitchField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { parseTime, timeText } from "~/features/shell/time";
 import { ApiError } from "~/lib/api/client";
 import { space } from "~/lib/theme";
@@ -37,39 +39,22 @@ export function MedicineSheet({
 }) {
   const changes = useHealthChanges();
   const toast = useToast();
-  const blank = {
-    name: "",
-    dose: "",
-    times: "",
-    days: [] as number[],
-    startDate: today,
-    endDate: "",
-    active: true,
-    notes: "",
-  };
-  const [form, setForm] = useState(blank);
+  const m = target?.medication ?? null;
+  const { form, changed, patch, reopened } = useEdits(
+    {
+      name: m?.name ?? "",
+      dose: m?.dose ?? "",
+      times: (m?.timesMin ?? []).map(timeText).join(", "),
+      days: m?.daysOfWeek ?? [],
+      startDate: m?.startDate ?? today,
+      endDate: m?.endDate ?? "",
+      active: m?.active ?? true,
+      notes: m?.notes ?? "",
+    },
+    target ? (m?.id ?? "new") : null,
+  );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    const m = target?.medication;
-    setForm(
-      m
-        ? {
-            name: m.name,
-            dose: m.dose,
-            times: m.timesMin.map(timeText).join(", "),
-            days: m.daysOfWeek,
-            startDate: m.startDate,
-            endDate: m.endDate ?? "",
-            active: m.active,
-            notes: m.notes ?? "",
-          }
-        : blank,
-    );
-    setFields({});
-  }
-  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  if (reopened) setFields({});
 
   function save() {
     const times = form.times
@@ -89,8 +74,18 @@ export function MedicineSheet({
       notes: form.notes,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
+    // Only what was changed; the two dates go together, as the server checks their order.
+    const keys = changed.flatMap((key): (keyof typeof parsed.data)[] =>
+      key === "times"
+        ? ["timesMin"]
+        : key === "days"
+          ? ["daysOfWeek"]
+          : key === "startDate" || key === "endDate"
+            ? ["startDate", "endDate"]
+            : [key],
+    );
     changes.saveMedication.mutate(
-      { id: target?.medication?.id ?? null, body: parsed.data },
+      { id: m?.id ?? null, body: m ? pick(parsed.data, keys) : parsed.data },
       {
         onSuccess: () => {
           toast("Saved");
@@ -105,8 +100,17 @@ export function MedicineSheet({
   return (
     <Sheet
       open={target !== null}
-      title={target?.medication ? "Edit medicine" : "Add a medicine"}
+      title={m ? "Edit medicine" : "Add a medicine"}
       onClose={onClose}
+      footer={
+        <Button
+          label="Save medicine"
+          fill
+          disabled={m !== null && changed.length === 0}
+          loading={changes.saveMedication.isPending}
+          onPress={save}
+        />
+      }
     >
       <Field
         label="Name"
@@ -181,12 +185,6 @@ export function MedicineSheet({
         error={fields.notes}
         onChangeText={(notes) => patch({ notes })}
       />
-      <Button
-        label="Save medicine"
-        fill
-        loading={changes.saveMedication.isPending}
-        onPress={save}
-      />
     </Sheet>
   );
 }
@@ -203,27 +201,19 @@ export function CheckupSheet({
 }) {
   const changes = useHealthChanges();
   const toast = useToast();
-  const blank = { type: "", interval: "", lastDoneOn: "", nextDueOn: "", notes: "" };
-  const [form, setForm] = useState(blank);
+  const c = target?.checkup ?? null;
+  const { form, changed, patch, reopened } = useEdits(
+    {
+      type: c?.type ?? "",
+      interval: c?.intervalMonths ? String(c.intervalMonths) : "",
+      lastDoneOn: c?.lastDoneOn ?? "",
+      nextDueOn: c?.nextDueOn ?? "",
+      notes: c?.notes ?? "",
+    },
+    target ? (c?.id ?? "new") : null,
+  );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    const c = target?.checkup;
-    setForm(
-      c
-        ? {
-            type: c.type,
-            interval: c.intervalMonths ? String(c.intervalMonths) : "",
-            lastDoneOn: c.lastDoneOn ?? "",
-            nextDueOn: c.nextDueOn ?? "",
-            notes: c.notes ?? "",
-          }
-        : blank,
-    );
-    setFields({});
-  }
-  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  if (reopened) setFields({});
 
   function save() {
     const interval = form.interval.trim();
@@ -237,8 +227,9 @@ export function CheckupSheet({
       notes: form.notes,
     });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
+    const keys = changed.map((key) => (key === "interval" ? "intervalMonths" : key));
     changes.saveCheckup.mutate(
-      { id: target?.checkup?.id ?? null, body: parsed.data },
+      { id: c?.id ?? null, body: c ? pick(parsed.data, keys) : parsed.data },
       {
         onSuccess: () => {
           toast("Saved");
@@ -253,8 +244,17 @@ export function CheckupSheet({
   return (
     <Sheet
       open={target !== null}
-      title={target?.checkup ? "Edit checkup" : "Add a checkup"}
+      title={c ? "Edit checkup" : "Add a checkup"}
       onClose={onClose}
+      footer={
+        <Button
+          label="Save checkup"
+          fill
+          disabled={c !== null && changed.length === 0}
+          loading={changes.saveCheckup.isPending}
+          onPress={save}
+        />
+      }
     >
       <Field
         label="Checkup"
@@ -300,7 +300,6 @@ export function CheckupSheet({
           tone="inkMuted"
         >{`Due ${formatDay(form.nextDueOn, { today })}`}</AppText>
       ) : null}
-      <Button label="Save checkup" fill loading={changes.saveCheckup.isPending} onPress={save} />
     </Sheet>
   );
 }

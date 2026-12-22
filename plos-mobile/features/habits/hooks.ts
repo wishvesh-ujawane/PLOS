@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi } from "~/lib/sync/provider";
 import { habitListSchema, habitLogsSchema } from "./schemas";
 
@@ -19,10 +20,14 @@ export function useHabitList(includeArchived: boolean) {
   });
 }
 
-/** Done days for every habit in a range (≤ 92 days). */
+/**
+ * Done days for every habit in a range (≤ 92 days). On a day whose range was
+ * never loaded (after midnight, offline), what earlier ranges said still shows.
+ */
 export function useHabitLogs(from: string, to: string) {
   const api = useApi();
-  return useQuery({
+  const client = useQueryClient();
+  return useQuery<z.infer<typeof habitLogsSchema>>({
     queryKey: [...HABITS_KEY, "logs", from, to],
     queryFn: async ({ signal }) =>
       (
@@ -31,19 +36,24 @@ export function useHabitLogs(from: string, to: string) {
           signal,
         })
       ).data,
+    placeholderData: () =>
+      client
+        .getQueriesData<z.infer<typeof habitLogsSchema>>({ queryKey: [...HABITS_KEY, "logs"] })
+        .flatMap(([, logs]) => logs ?? []),
   });
 }
 
 /** Creating, editing, archiving and deleting habits (online-only, PRD FR-MOB-06). */
 export function useHabitChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: HABITS_KEY });
-  const send = (method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
+  const send = (method: "PATCH" | "DELETE", path: string, body?: unknown) =>
     api.request(path, { method, ...(body ? { body } : {}), schema: z.unknown() });
   return {
     create: useMutation({
-      mutationFn: (body: unknown) => send("POST", "/api/habits", body),
+      mutationFn: (body: unknown) => create("/api/habits", body, z.unknown()),
       onSettled: refresh,
     }),
     update: useMutation({

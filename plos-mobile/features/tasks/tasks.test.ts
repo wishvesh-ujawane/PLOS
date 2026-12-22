@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor, type QueueAction } from "~/lib/sync/registry";
-import { checkTaskForm, estimateLabel, formFromTask } from "./form";
+import { checkTaskEdit, checkTaskForm, estimateLabel, formFromTask, storedTaskForm } from "./form";
 import {
   addSubtask,
   completeTask,
@@ -143,6 +143,35 @@ describe("task details with waiting changes", () => {
     expect(
       withWaitingDetail(detail(), "a", TODAY, [queued(deleteTask, { id: "a", title: "A" })]),
     ).toBeNull();
+  });
+});
+
+describe("editing a task", () => {
+  it("sends only the fields the owner changed", () => {
+    const saved = task("a", { notes: "Bring photos", dueDate: "2026-12-20" });
+    const form = { ...formFromTask(saved, TODAY), title: " Renew passport ", notes: "" };
+    expect(checkTaskEdit(form, ["title", "notes"], saved, TODAY)).toEqual({
+      ok: true,
+      title: "Renew passport",
+      patch: { title: "Renew passport", notes: null },
+    });
+  });
+
+  it("turns Add to Today into the planned day, and leaves another day's plan alone", () => {
+    const saved = task("a", { plannedFor: TODAY });
+    const off = { ...formFromTask(saved, TODAY), today: false };
+    expect(checkTaskEdit(off, ["today"], saved, TODAY)).toMatchObject({
+      patch: { plannedFor: null },
+    });
+    const other = task("b", { plannedFor: "2026-12-20" });
+    expect(
+      checkTaskEdit({ ...formFromTask(other, TODAY), priority: "P1" }, ["priority"], other, TODAY),
+    ).toEqual({ ok: true, title: "Made-up b", patch: { priority: "P1" } });
+  });
+
+  it("settles on the values as stored", () => {
+    const form = { ...formFromTask(task("a"), TODAY), title: " Renew ", estimateMin: "090" };
+    expect(storedTaskForm(form)).toMatchObject({ title: "Renew", estimateMin: "90" });
   });
 });
 

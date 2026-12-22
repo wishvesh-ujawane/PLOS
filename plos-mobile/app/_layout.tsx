@@ -76,6 +76,13 @@ function SignedInApp({
     (label: string) => toast(`Not sent: "${label}" was deleted elsewhere.`),
     [toast],
   );
+  const savedDataReset = useCallback(
+    () =>
+      toast(
+        "This phone's saved copy had to be replaced. Changes that hadn't been sent from it are gone; everything on the server is safe.",
+      ),
+    [toast],
+  );
   return (
     <SignedInProviders
       ownerId={ownerId}
@@ -83,6 +90,7 @@ function SignedInApp({
       onSignedOut={sessionEnded}
       onUpgradeRequired={upgradeRequired}
       onDropped={dropped}
+      onSavedDataReset={savedDataReset}
       loading={<Blank theme={theme} />}
       failed={(retry) => <SavedDataFailed theme={theme} retry={retry} />}
     >

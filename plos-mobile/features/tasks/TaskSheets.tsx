@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
+import { ErrorState } from "~/components/ui/ErrorState";
 import { Field } from "~/components/ui/Field";
 import { IconButton } from "~/components/ui/IconButton";
 import { Notice } from "~/components/ui/Notice";
@@ -11,9 +12,18 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { useToast } from "~/components/ui/Toast";
+import { useEdits } from "~/features/shared/use-edits";
+import { ApiError } from "~/lib/api/client";
 import { useSyncActions } from "~/lib/sync/provider";
+import { isTempId } from "~/lib/sync/temp-ids";
 import { size, space, useTheme } from "~/lib/theme";
-import { checkTaskForm, formFromTask, type TaskFormValues } from "./form";
+import {
+  checkTaskEdit,
+  checkTaskForm,
+  formFromTask,
+  storedTaskForm,
+  type TaskFormValues,
+} from "./form";
 import { useTask } from "./hooks";
 import {
   addSubtask,
@@ -26,6 +36,7 @@ import {
 import type { TaskDetail } from "./schemas";
 import { TaskFields } from "./TaskFields";
 
+type WaitingTask = TaskDetail & { waiting: boolean };
 type FieldErrors = Partial<Record<keyof TaskFormValues, string>>;
 const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
 
@@ -94,7 +105,12 @@ export function NewTaskSheet({
   }
 
   return (
-    <Sheet open={open} title="New task" onClose={() => void closeIfAllowed(dirty, onClose)}>
+    <Sheet
+      open={open}
+      title="New task"
+      onClose={() => void closeIfAllowed(dirty, onClose)}
+      footer={<Button label="Add task" fill onPress={() => void save()} />}
+    >
       {failed ? <Notice tone="danger">{SAVE_FAILED}</Notice> : null}
       <TaskFields
         form={form}
@@ -102,12 +118,15 @@ export function NewTaskSheet({
         fields={fields}
         onChange={(p) => setForm((f) => ({ ...f, ...p }))}
       />
-      <Button label="Add task" fill onPress={() => void save()} />
     </Sheet>
   );
 }
 
-/** Task details (DESIGN §14.3): a sheet on a phone. */
+/**
+ * Task details (DESIGN §14.3): a sheet on a phone. The form keeps only what the
+ * owner changed: a refreshed task reaches every other field, and Save sends the
+ * changed ones only.
+ */
 export function TaskDetailSheet({
   taskId,
   onClose,
@@ -117,39 +136,28 @@ export function TaskDetailSheet({
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
 }) {
-  const { query, task } = useTask(taskId);
-  return (
-    <Sheet open={taskId !== null} title={task?.title ?? "Task"} onClose={onClose}>
-      {task ? (
-        <TaskEditor key={task.id} task={task} onClose={onClose} onComplete={onComplete} />
-      ) : query.isPending && query.fetchStatus === "fetching" ? (
-        <Skeleton label="Loading the task" rows={4} />
-      ) : query.isPending && query.fetchStatus === "paused" ? (
-        <Notice>Connect once to load this task.</Notice>
-      ) : (
-        <Notice tone="danger">This task doesn&apos;t exist or was deleted.</Notice>
-      )}
-    </Sheet>
-  );
-}
-
-function TaskEditor({
-  task,
-  onClose,
-  onComplete,
-}: {
-  task: TaskDetail & { waiting: boolean };
-  onClose: () => void;
-  onComplete: (task: TaskDetail) => void;
-}) {
   const { colors } = useTheme();
   const today = todayIst();
+  const { query, task: current } = useTask(taskId);
+  // A task made on this phone changes its id when it's sent. Its last details stay
+  // until the server's copy arrives, so what was typed isn't lost on the way.
+  const [last, setLast] = useState<{ openId: string; task: WaitingTask } | null>(null);
+  if (taskId && current && (last?.openId !== taskId || last.task !== current)) {
+    setLast({ openId: taskId, task: current });
+  }
+  const beingSent = isTempId(taskId) && !query.isSuccess && last?.openId === taskId;
+  const task = current ?? (beingSent ? last.task : null);
+
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const [form, setForm] = useState<TaskFormValues>(() => formFromTask(task, today));
+  const edits = useEdits(formFromTask(task, today), taskId);
   const [fields, setFields] = useState<FieldErrors>({});
   const [failed, setFailed] = useState(false);
-  const dirty = JSON.stringify(form) !== JSON.stringify(formFromTask(task, today));
+  if (edits.reopened) {
+    setFields({});
+    setFailed(false);
+  }
+  const dirty = edits.changed.length > 0;
 
   async function run(change: () => Promise<unknown>, done?: string): Promise<boolean> {
     setFailed(false);
@@ -163,52 +171,79 @@ function TaskEditor({
     }
   }
 
-  async function save() {
-    const checked = checkTaskForm(form, task, today);
-    if (!checked.ok) return setFields(checked.fields);
+  async function save(of: WaitingTask): Promise<boolean> {
+    const checked = checkTaskEdit(edits.form, edits.changed, of, today);
+    if (!checked.ok) {
+      setFields(checked.fields);
+      return false;
+    }
     setFields({});
-    await run(
-      () =>
-        queueChange(updateTask, { id: task.id, title: checked.body.title, patch: checked.body }),
-      "Saved",
-    );
+    const { title, patch } = checked;
+    const ok = await run(() => queueChange(updateTask, { id: of.id, title, patch }), "Saved");
+    if (ok) edits.saved(edits.form, storedTaskForm(edits.form));
+    return ok;
   }
 
-  async function remove() {
+  async function complete(of: WaitingTask) {
+    // Marking it done closes the sheet, so what was typed is saved first.
+    if (!dirty || (await save(of))) onComplete(of);
+  }
+
+  async function remove(of: WaitingTask) {
     const yes = await confirm(
-      `Delete '${task.title}'?`,
+      `Delete '${of.title}'?`,
       "Its subtasks are deleted too. This can't be undone.",
       "Delete",
     );
     if (!yes) return;
-    if (
-      await run(() => queueChange(deleteTask, { id: task.id, title: task.title }), "Task deleted")
-    ) {
+    if (await run(() => queueChange(deleteTask, { id: of.id, title: of.title }), "Task deleted")) {
       onClose();
     }
   }
 
   return (
-    <View style={styles.editor}>
-      {task.waiting ? <Notice>Changes to this task are waiting to sync.</Notice> : null}
-      {failed ? <Notice tone="danger">{SAVE_FAILED}</Notice> : null}
-      <TaskFields
-        form={form}
-        today={today}
-        fields={fields}
-        onChange={(p) => setForm((f) => ({ ...f, ...p }))}
-      />
-      <View style={styles.actions}>
-        <Button label="Save changes" disabled={!dirty} onPress={() => void save()} />
-        {task.completedAt === null ? (
-          <Button label="Mark done" variant="secondary" onPress={() => onComplete(task)} />
-        ) : null}
-      </View>
-      <Subtasks task={task} run={run} />
-      <View style={[styles.danger, { borderTopColor: colors.line }]}>
-        <Button label="Delete task" variant="destructive-ghost" onPress={() => void remove()} />
-      </View>
-    </View>
+    <Sheet
+      open={taskId !== null}
+      title={task?.title ?? "Task"}
+      onClose={() => void closeIfAllowed(dirty, onClose)}
+      footer={
+        task ? (
+          <View style={styles.actions}>
+            <Button label="Save changes" disabled={!dirty} onPress={() => void save(task)} />
+            {task.completedAt === null ? (
+              <Button label="Mark done" variant="secondary" onPress={() => void complete(task)} />
+            ) : null}
+          </View>
+        ) : null
+      }
+    >
+      {task ? (
+        <View key={taskId} style={styles.editor}>
+          {task.waiting ? <Notice>Changes to this task are waiting to sync.</Notice> : null}
+          {failed ? <Notice tone="danger">{SAVE_FAILED}</Notice> : null}
+          <TaskFields form={edits.form} today={today} fields={fields} onChange={edits.patch} />
+          <Subtasks task={task} run={run} />
+          <View style={[styles.danger, { borderTopColor: colors.line }]}>
+            <Button
+              label="Delete task"
+              variant="destructive-ghost"
+              onPress={() => void remove(task)}
+            />
+          </View>
+        </View>
+      ) : query.isPending && query.fetchStatus === "fetching" ? (
+        <Skeleton label="Loading the task" rows={4} />
+      ) : query.isPending && query.fetchStatus === "paused" ? (
+        <Notice>Connect once to load this task.</Notice>
+      ) : query.isError && !(query.error instanceof ApiError && query.error.status === 404) ? (
+        <ErrorState
+          message="Couldn't load this task. Nothing was changed."
+          onRetry={() => void query.refetch()}
+        />
+      ) : (
+        <Notice tone="danger">This task doesn&apos;t exist or was deleted.</Notice>
+      )}
+    </Sheet>
   );
 }
 

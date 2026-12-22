@@ -1,10 +1,10 @@
 import type { LucideIcon } from "lucide-react-native";
 import { Menu, Plus } from "lucide-react-native";
-import { useEffect, useState } from "react";
-import { Keyboard, Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { feedback, radius, size, space, useTheme } from "~/lib/theme";
 import { AppText } from "../ui/AppText";
+import { useKeyboardTop } from "../ui/use-keyboard";
 
 /**
  * Bottom tab bar (DESIGN §7.3): Board · Today · Capture · Chat · More, 56 dp
@@ -17,19 +17,6 @@ export interface TabItem {
   icon: LucideIcon;
   active: boolean;
   onPress: () => void;
-}
-
-function useKeyboardOpen(): boolean {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const shown = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
-    const hidden = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
-    return () => {
-      shown.remove();
-      hidden.remove();
-    };
-  }, []);
-  return open;
 }
 
 function Tab({ label, icon: Icon, active, onPress }: Omit<TabItem, "key">) {
@@ -66,7 +53,7 @@ export function TabBar({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  if (useKeyboardOpen()) return null;
+  if (useKeyboardTop() !== null) return null;
   return (
     <View
       accessibilityRole="tablist"

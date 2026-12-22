@@ -6,7 +6,6 @@ import {
   WELLNESS_DISCLAIMER,
   type HealthMetric,
 } from "@/lib/health";
-import { checkInSchema as checkInInput } from "@/lib/validations/health";
 import { Clock } from "lucide-react-native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -15,15 +14,25 @@ import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
 import { StatusChip } from "~/components/ui/Chip";
 import { DayNavigator, ScaleChoice } from "~/components/ui/DayNavigator";
+import { ErrorState } from "~/components/ui/ErrorState";
 import { Field } from "~/components/ui/Field";
 import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
+import { Skeleton } from "~/components/ui/Skeleton";
 import { useToast } from "~/components/ui/Toast";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
+import {
+  checkInChanges,
+  formFromCheckIn,
+  NUMBER_FIELDS,
+  storedCheckIn,
+  type CheckInForm,
+} from "./check-in";
 import { CheckupSheet, MedicineSheet } from "./HealthSheets";
 import {
   useCheckIn,
@@ -36,38 +45,18 @@ import {
 import { recordDose, saveCheckIn, type CheckIn, type Checkup, type Medication } from "./schemas";
 
 const NEEDS_CONNECTION = "Needs a connection";
-const NUMBER_FIELDS = [
-  { key: "sleepHours", label: "Sleep (hours)", pad: "decimal-pad" },
-  { key: "steps", label: "Steps", pad: "number-pad" },
-  { key: "workoutMin", label: "Workout (minutes)", pad: "number-pad" },
-  { key: "weightKg", label: "Weight (kg)", pad: "decimal-pad" },
-  { key: "waterL", label: "Water (litres)", pad: "decimal-pad" },
-] as const;
-type NumberKey = (typeof NUMBER_FIELDS)[number]["key"];
 
 /** Health (PRD FR-HLT-*, DESIGN §14.x): check-in, today's doses, trends, medicines, checkups. */
 export function HealthScreen() {
   const today = todayIst();
   const [date, setDate] = useState(today);
-  const check = useCheckIn(date);
   return (
     <>
       <AppText variant="small" tone="inkMuted">
         {WELLNESS_DISCLAIMER}
       </AppText>
       <DayNavigator date={date} today={today} max={today} onChange={setDate} />
-      <Card>
-        <AppText variant="heading" strong accessibilityRole="header">
-          Check-in
-        </AppText>
-        {check.checkIn ? (
-          <CheckInForm key={date} date={date} checkIn={check.checkIn} waiting={check.waiting} />
-        ) : check.query.isPending && check.query.fetchStatus === "paused" ? (
-          <CheckInForm key={`${date}-new`} date={date} checkIn={null} waiting={false} />
-        ) : (
-          <AppText tone="inkMuted">Loading the check-in…</AppText>
-        )}
-      </Card>
+      <CheckInCard key={date} date={date} />
       <DosesCard date={date} />
       <TrendsCard />
       <MedicinesCard today={today} />
@@ -76,47 +65,66 @@ export function HealthScreen() {
   );
 }
 
-function CheckInForm({
+/**
+ * The day's check-in. It opens blank when the day can't be loaded, and stays
+ * open when it is loaded later, so nothing typed is lost.
+ */
+function CheckInCard({ date }: { date: string }) {
+  const { query, checkIn, waiting } = useCheckIn(date);
+  const unavailable = query.data === undefined && (query.isError || query.fetchStatus === "paused");
+  const [blank, setBlank] = useState(false);
+  if (unavailable && !blank) setBlank(true);
+  return (
+    <Card>
+      <AppText variant="heading" strong accessibilityRole="header">
+        Check-in
+      </AppText>
+      {query.isError && query.data === undefined ? (
+        <ErrorState
+          message="Couldn't load this check-in. Nothing was changed."
+          onRetry={() => void query.refetch()}
+        />
+      ) : null}
+      {checkIn || blank ? (
+        <CheckInFields
+          date={date}
+          checkIn={checkIn}
+          loaded={query.data !== undefined}
+          waiting={waiting}
+        />
+      ) : (
+        <Skeleton label="Loading the check-in" rows={4} />
+      )}
+    </Card>
+  );
+}
+
+function CheckInFields({
   date,
   checkIn,
+  loaded,
   waiting,
 }: {
   date: string;
   checkIn: CheckIn | null;
+  /** Whether the server's copy of this day has been on this phone. */
+  loaded: boolean;
   waiting: boolean;
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const [values, setValues] = useState<Record<NumberKey, string>>(() => ({
-    sleepHours: checkIn?.sleepHours?.toString() ?? "",
-    steps: checkIn?.steps?.toString() ?? "",
-    workoutMin: checkIn?.workoutMin?.toString() ?? "",
-    weightKg: checkIn?.weightKg?.toString() ?? "",
-    waterL: checkIn?.waterL?.toString() ?? "",
-  }));
-  const [workoutType, setWorkoutType] = useState(checkIn?.workoutType ?? "");
-  const [mood, setMood] = useState<number | null>(checkIn?.mood ?? null);
-  const [energy, setEnergy] = useState<number | null>(checkIn?.energy ?? null);
-  const [fields, setFields] = useState<Record<string, string>>({});
+  const { form, changed, patch, saved } = useEdits(formFromCheckIn(checkIn), date);
+  const [errors, setErrors] = useState<Partial<Record<keyof CheckInForm, string>>>({});
   const [failed, setFailed] = useState(false);
 
   async function save() {
-    const numbers: Record<string, number | null> = {};
-    for (const f of NUMBER_FIELDS) {
-      const raw = values[f.key].trim().replace(",", ".");
-      numbers[f.key] = raw ? Number(raw) : null;
-      if (raw && Number.isNaN(numbers[f.key])) return setFields({ [f.key]: "Use a number." });
-    }
-    const parsed = checkInInput.safeParse({ ...numbers, workoutType, mood, energy });
-    if (!parsed.success) {
-      const next: Record<string, string> = {};
-      for (const issue of parsed.error.issues) next[String(issue.path[0])] ??= issue.message;
-      return setFields(next);
-    }
-    setFields({});
+    const checked = checkInChanges(form, changed);
+    if (!checked.ok) return setErrors(checked.errors);
+    setErrors({});
     setFailed(false);
     try {
-      await queueChange(saveCheckIn, { date, fields: parsed.data });
+      await queueChange(saveCheckIn, { date, fields: checked.fields });
+      saved(form, storedCheckIn(form));
       toast("Check-in saved");
     } catch {
       setFailed(true);
@@ -125,6 +133,12 @@ function CheckInForm({
 
   return (
     <View style={styles.form}>
+      {loaded ? null : (
+        <Notice>
+          Showing a blank form: this day hasn&apos;t been loaded on this phone. Only what you enter
+          is saved.
+        </Notice>
+      )}
       {waiting ? <Notice>This check-in is waiting to sync.</Notice> : null}
       {failed ? (
         <Notice tone="danger">Couldn&apos;t save that on this phone. Try again.</Notice>
@@ -133,27 +147,31 @@ function CheckInForm({
         <Field
           key={f.key}
           label={`${f.label} (optional)`}
-          value={values[f.key]}
+          value={form[f.key]}
           keyboardType={f.pad}
           maxLength={7}
-          error={fields[f.key]}
-          onChangeText={(v) => setValues((cur) => ({ ...cur, [f.key]: v }))}
+          error={errors[f.key]}
+          onChangeText={(v) => patch({ [f.key]: v })}
         />
       ))}
       <Field
         label="Workout type (optional)"
-        value={workoutType}
+        value={form.workoutType}
         maxLength={40}
-        error={fields.workoutType}
-        onChangeText={setWorkoutType}
+        error={errors.workoutType}
+        onChangeText={(workoutType) => patch({ workoutType })}
       />
-      <ScaleChoice label="Mood" value={mood} onChange={setMood} />
-      <ScaleChoice label="Energy" value={energy} onChange={setEnergy} />
-      <Button label="Save check-in" onPress={() => void save()} />
+      <ScaleChoice label="Mood" value={form.mood} onChange={(mood) => patch({ mood })} />
+      <ScaleChoice label="Energy" value={form.energy} onChange={(energy) => patch({ energy })} />
+      <Button
+        label="Save check-in"
+        disabled={changed.length === 0}
+        accessibilityHint={changed.length === 0 ? "Change something first" : undefined}
+        onPress={() => void save()}
+      />
     </View>
   );
 }
-
 function DosesCard({ date }: { date: string }) {
   const { colors } = useTheme();
   const { query, doses } = useDoses(date);
@@ -217,6 +235,7 @@ function DosesCard({ date }: { date: string }) {
               {d.status !== "TAKEN" ? (
                 <Button
                   label="Taken"
+                  accessibilityLabel={`Taken: ${d.name}, ${formatMinutes(d.timeMin)}`}
                   variant="secondary"
                   onPress={() => void record(d.medicationId, d.name, d.scheduledFor, "TAKEN")}
                 />
@@ -224,6 +243,7 @@ function DosesCard({ date }: { date: string }) {
               {d.status === null ? (
                 <Button
                   label="Skip"
+                  accessibilityLabel={`Skip: ${d.name}, ${formatMinutes(d.timeMin)}`}
                   variant="ghost"
                   onPress={() => void record(d.medicationId, d.name, d.scheduledFor, "SKIPPED")}
                 />
@@ -260,6 +280,7 @@ function TrendsCard() {
           <Button
             key={m}
             label={METRIC_LABELS[m]}
+            accessibilityState={{ selected: m === metric }}
             variant={m === metric ? "secondary" : "ghost"}
             onPress={() => setMetric(m)}
           />
@@ -338,7 +359,17 @@ function MedicinesCard({ today }: { today: string }) {
         accessibilityHint={online ? undefined : NEEDS_CONNECTION}
         onPress={() => setEditing({ medication: null })}
       />
-      <MedicineSheet target={editing} today={today} onClose={() => setEditing(null)} />
+      <MedicineSheet
+        // The saved medicine as it is now, so an update reaches the open form.
+        target={
+          editing && {
+            medication:
+              meds.data?.find((m) => m.id === editing.medication?.id) ?? editing.medication,
+          }
+        }
+        today={today}
+        onClose={() => setEditing(null)}
+      />
     </Card>
   );
 }
@@ -379,6 +410,7 @@ function CheckupsCard({ today }: { today: string }) {
                 trailing={
                   <Button
                     label="Done"
+                    accessibilityLabel={`Done: ${c.type}`}
                     variant="ghost"
                     disabled={!online}
                     accessibilityHint={online ? "Marks it done today" : NEEDS_CONNECTION}
@@ -408,7 +440,15 @@ function CheckupsCard({ today }: { today: string }) {
         accessibilityHint={online ? undefined : NEEDS_CONNECTION}
         onPress={() => setEditing({ checkup: null })}
       />
-      <CheckupSheet target={editing} today={today} onClose={() => setEditing(null)} />
+      <CheckupSheet
+        target={
+          editing && {
+            checkup: checkups.data?.find((c) => c.id === editing.checkup?.id) ?? editing.checkup,
+          }
+        }
+        today={today}
+        onClose={() => setEditing(null)}
+      />
     </Card>
   );
 }

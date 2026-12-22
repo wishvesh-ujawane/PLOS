@@ -45,6 +45,13 @@ export function PlanYourDay() {
   const date = todayIst();
   const start = useStart(date);
   const { online } = useSyncStatus();
+  // Once the steps are open they stay through a lost connection or a failed
+  // refresh, with everything filled in.
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  if (online && start.data && openedFor !== date) setOpenedFor(date);
+  if (openedFor === date && start.data) {
+    return <Steps key={date} date={date} data={start.data} online={online} />;
+  }
 
   if (!online) {
     return (
@@ -71,11 +78,10 @@ export function PlanYourDay() {
       </Notice>
     );
   }
-  if (!start.data) return <Skeleton label="Getting your day ready" rows={4} />;
-  return <Steps key={date} date={date} data={start.data} />;
+  return <Skeleton label="Getting your day ready" rows={4} />;
 }
 
-function Steps({ date, data }: { date: string; data: StartData }) {
+function Steps({ date, data, online }: { date: string; data: StartData; online: boolean }) {
   const changes = useStartChanges(date);
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<WorkMode>(data.workMode);
@@ -102,6 +108,7 @@ function Steps({ date, data }: { date: string; data: StartData }) {
   };
 
   function changeMode(next: WorkMode) {
+    if (!online) return setModeNote("Changing the day type needs a connection.");
     setModeNote(null);
     changes.workMode.mutate(next, {
       onSuccess: () => setMode(next),
@@ -162,8 +169,15 @@ function Steps({ date, data }: { date: string; data: StartData }) {
     );
   }
 
+  const hint = online ? undefined : "Needs a connection";
   return (
     <>
+      {online ? null : (
+        <Notice>
+          You&apos;re offline. What you&apos;ve filled in stays here; go on when you&apos;re
+          connected.
+        </Notice>
+      )}
       <Card>
         <AppText variant="small" tone="inkMuted">
           {formatDay(date, { weekday: true })}
@@ -202,7 +216,8 @@ function Steps({ date, data }: { date: string; data: StartData }) {
         <Button
           label="Skip for today"
           variant="ghost"
-          disabled={busy}
+          disabled={busy || !online}
+          accessibilityHint={hint}
           onPress={() => finish(true)}
         />
       )}
@@ -248,6 +263,7 @@ function Steps({ date, data }: { date: string; data: StartData }) {
                 <View style={styles.minutes}>
                   <Field
                     label="Minutes"
+                    accessibilityLabel={`Minutes for '${t.title}'`}
                     value={minutes[t.id] ?? (t.estimateMin ? String(t.estimateMin) : "")}
                     keyboardType="number-pad"
                     maxLength={3}
@@ -261,11 +277,13 @@ function Steps({ date, data }: { date: string; data: StartData }) {
               value={quick}
               maxLength={200}
               onChangeText={setQuick}
-              onSubmitEditing={addTask}
+              onSubmitEditing={online ? addTask : undefined}
             />
             <Button
               label="Add task"
               variant="secondary"
+              disabled={!online}
+              accessibilityHint={hint}
               loading={changes.addTask.isPending}
               onPress={addTask}
             />
@@ -309,6 +327,8 @@ function Steps({ date, data }: { date: string; data: StartData }) {
           ) : null}
           <Button
             label={step === 2 ? "Place my tasks" : step === 3 ? "Start my day" : "Continue"}
+            disabled={step >= 2 && !online}
+            accessibilityHint={step >= 2 ? hint : undefined}
             loading={busy}
             onPress={() =>
               step === 2 ? place() : step === 3 ? finish(false) : setStep((s) => s + 1)

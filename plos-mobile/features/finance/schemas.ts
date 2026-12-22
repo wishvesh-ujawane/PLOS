@@ -134,6 +134,7 @@ export const importHistorySchema: z.ZodType<ImportBatchRow[]> = z.array(
       duplicate: z.number(),
       invalid: z.number(),
     }),
+    errorCode: z.string().nullable().optional(),
     appliedAt: z.string().nullable(),
     createdAt: z.string(),
   }),
@@ -147,9 +148,24 @@ export const csvPreviewSchema = z.object({
   counts: z.object({
     rows: z.number(),
     new: z.number(),
+    /** Counts the `likelyDuplicate` rows too. */
     duplicate: z.number(),
+    likelyDuplicate: z.number().optional(),
     invalid: z.number(),
   }),
+  likelyDuplicates: z
+    .array(
+      z.object({
+        row: z.number(),
+        occurredOn: z.string(),
+        amount: money,
+        direction: z.enum(["INCOME", "EXPENSE"]),
+        note: z.string().nullable(),
+        sourceCategory: z.string(),
+        existingCategory: z.string(),
+      }),
+    )
+    .optional(),
   invalidRows: z.array(z.object({ row: z.number(), column: z.string(), reason: z.string() })),
   unmappedSources: z.array(
     z.object({ sourceName: z.string(), rowCount: z.number(), isUnknownCategory: z.boolean() }),
@@ -158,6 +174,20 @@ export const csvPreviewSchema = z.object({
   notices: z.array(z.string()),
 });
 export type CsvPreview = z.infer<typeof csvPreviewSchema>;
+
+/** What an import would add: rows that look already imported only when the owner includes them. */
+export function importCounts(
+  counts: CsvPreview["counts"],
+  includeLikely: boolean,
+): { likely: number; alreadyIn: number; adding: number } {
+  const likely = counts.likelyDuplicate ?? 0;
+  return {
+    likely,
+    alreadyIn: counts.duplicate - likely,
+    adding: counts.new + (includeLikely ? likely : 0),
+  };
+}
+
 export const confirmSchema = z
   .object({
     status: z.string(),

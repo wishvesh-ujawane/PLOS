@@ -8,7 +8,7 @@ import { Card } from "~/components/ui/Card";
 import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { signOut, useAuthState } from "~/features/auth/use-auth";
-import { AppLockSetting } from "~/features/lock/AppLock";
+import { AppLockSetting, WidgetTitlesSetting } from "~/features/lock/AppLock";
 import { AppScreen } from "~/features/shell/AppScreen";
 import { SETTINGS_SECTIONS, type SettingsSectionKey } from "~/features/settings/sections";
 import { signOutWarning, syncSummary } from "~/features/sync/summary";
@@ -133,6 +133,7 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
           onPress={() => router.push("/settings/sync")}
         />
         <AppLockSetting />
+        <WidgetTitlesSetting />
         <ListRow
           title="About"
           secondary={`Version ${build.versionName}`}

@@ -183,7 +183,14 @@ function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void 
     });
   }
   return (
-    <Sheet open={open} title="Add a person" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Add a person"
+      onClose={onClose}
+      footer={
+        <Button label="Add person" fill loading={changes.addPerson.isPending} onPress={save} />
+      }
+    >
       <Field
         label="Name"
         value={form.name}
@@ -211,7 +218,6 @@ function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void 
         error={fields.contactEveryDays}
         onChangeText={(e) => patch({ every: e })}
       />
-      <Button label="Add person" fill loading={changes.addPerson.isPending} onPress={save} />
     </Sheet>
   );
 }
@@ -259,7 +265,14 @@ export function AddKeyDateSheet({
     });
   }
   return (
-    <Sheet open={open} title="Add a key date" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Add a key date"
+      onClose={onClose}
+      footer={
+        <Button label="Add key date" fill loading={changes.addKeyDate.isPending} onPress={save} />
+      }
+    >
       <Field
         label="Title"
         hint="For example: Asha's birthday"
@@ -294,7 +307,6 @@ export function AddKeyDateSheet({
           onChange={(person) => patch({ person })}
         />
       )}
-      <Button label="Add key date" fill loading={changes.addKeyDate.isPending} onPress={save} />
     </Sheet>
   );
 }

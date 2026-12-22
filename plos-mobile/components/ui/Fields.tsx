@@ -12,18 +12,21 @@ export function SwitchField({
   value,
   onChange,
   disabled = false,
+  accessibilityLabel = label,
 }: {
   label: string;
   description?: string | undefined;
   value: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
+  /** For a label that repeats on the screen, e.g. "Morning brief: Push". */
+  accessibilityLabel?: string;
 }) {
   const { colors } = useTheme();
   return (
     <Pressable
       accessibilityRole="switch"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={description}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}

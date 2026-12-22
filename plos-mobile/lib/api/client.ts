@@ -96,6 +96,27 @@ export interface RequestOptions<T> {
   signal?: AbortSignal;
 }
 
+/** A request with no answer by then has failed: a dead connection must not hold the queue. */
+export const REQUEST_TIMEOUT_MS = 45_000;
+/** Files take longer on a slow connection. */
+export const UPLOAD_TIMEOUT_MS = 180_000;
+
+/** Aborts after `ms`, or when the caller's own signal does. `done` ends the wait. */
+function timeLimit(ms: number, outer?: AbortSignal): { signal: AbortSignal; done: () => void } {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, ms);
+  if (outer?.aborted) abort();
+  outer?.addEventListener("abort", abort);
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener("abort", abort);
+    },
+  };
+}
+
 export interface ApiResult<T> {
   data: T;
   meta: Record<string, unknown> | undefined;
@@ -175,7 +196,12 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
       if (options.body !== undefined && !options.form) headers["content-type"] = "application/json";
       if (options.idempotencyKey) headers["idempotency-key"] = options.idempotencyKey;
 
+      const limit = timeLimit(
+        options.form ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+        options.signal,
+      );
       let res: Response;
+      let answer: unknown;
       try {
         res = await config.fetch(`${origin}${path}`, {
           method: options.method ?? "GET",
@@ -185,16 +211,23 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
             : options.body !== undefined
               ? { body: JSON.stringify(options.body) }
               : {}),
-          ...(options.signal ? { signal: options.signal } : {}),
+          signal: limit.signal,
+        });
+        answer = await res.json().catch((cause: unknown) => {
+          // The connection died part-way through; anything else isn't JSON, handled below.
+          if (limit.signal.aborted) throw cause;
+          return null;
         });
       } catch (cause) {
         // A cancelled request is the caller's own doing, not a failure to report.
         if (options.signal?.aborted) throw cause;
         throw new ApiError("NETWORK", CLIENT_MESSAGES.NETWORK, 0);
+      } finally {
+        limit.done();
       }
 
       // Every PLOS API answer is an envelope; anything else came from something in between.
-      const parsed = envelopeSchema.safeParse(await res.json().catch(() => null));
+      const parsed = envelopeSchema.safeParse(answer);
       if (!parsed.success) {
         throw new ApiError("SERVER_UNAVAILABLE", CLIENT_MESSAGES.SERVER_UNAVAILABLE, res.status);
       }

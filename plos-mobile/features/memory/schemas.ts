@@ -18,6 +18,7 @@ export const memorySchema: z.ZodType<Memory> = z.object({
   lastUsedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  replaces: z.object({ id: z.string(), content: z.string() }).nullable().optional(),
 });
 export const memoryListSchema = z.array(memorySchema);
 export type { Memory };

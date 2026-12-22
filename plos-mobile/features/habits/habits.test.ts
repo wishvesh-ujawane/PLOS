@@ -3,7 +3,7 @@ import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor } from "~/lib/sync/registry";
 import { parseTime } from "~/features/shell/time";
 import { checkHabitForm, formFromHabit } from "./form";
-import { setHabitDone, waitingTicks } from "./schemas";
+import { isHabitDone, setHabitDone, waitingTicks } from "./schemas";
 
 const tick = (id: string, date: string, done: boolean, n: number): QueuedChange => ({
   ...changeFor(setHabitDone, { id, title: "Walk", date, done }, () => "u").change,
@@ -28,6 +28,25 @@ describe("habit ticks offline (PRD FR-MOB-04)", () => {
       ["h1:2026-12-18", false],
       ["h2:2026-12-17", true],
     ]);
+  });
+});
+
+describe("habit days after midnight, offline", () => {
+  // Fetched on the 18th, when it was done; it's now the 19th.
+  const habit = { id: "h1", doneToday: true };
+  const on = (day: string, ticks = new Map<string, boolean>()) =>
+    isHabitDone(habit, day, "2026-12-18", ticks, new Set(["h1:2026-12-17"]));
+
+  it("keeps yesterday's tick on yesterday", () => {
+    expect([on("2026-12-17"), on("2026-12-18"), on("2026-12-19")]).toEqual([true, true, false]);
+  });
+
+  it("shows this phone's own tick first", () => {
+    const ticks = new Map([
+      ["h1:2026-12-18", false],
+      ["h1:2026-12-19", true],
+    ]);
+    expect([on("2026-12-18", ticks), on("2026-12-19", ticks)]).toEqual([false, true]);
   });
 });
 

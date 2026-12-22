@@ -1,5 +1,6 @@
 import { todayIst } from "@/lib/dates";
-import { DUE_GROUP_LABELS, dueGroup, type DueGroup, type TaskView } from "@/lib/tasks";
+import { DUE_GROUP_LABELS, dueGroup, TASK_VIEWS, type DueGroup, type TaskView } from "@/lib/tasks";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
@@ -11,6 +12,7 @@ import { MenuSheet } from "~/components/ui/MenuSheet";
 import { Notice } from "~/components/ui/Notice";
 import { ScrollTabs } from "~/components/ui/ScrollTabs";
 import { useToast } from "~/components/ui/Toast";
+import { choiceFrom } from "~/features/shell/links";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -48,7 +50,10 @@ const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
 /** Tasks (PRD §7.5, DESIGN §14.3): the Today tab. Ticking, editing and adding work offline. */
 export function TasksScreen() {
   const today = todayIst();
-  const [view, setView] = useState<TaskView>("TODAY");
+  // The view is in the route, as on the web, so a link can open one (`/tasks?view=OVERDUE`).
+  const params = useLocalSearchParams<{ view?: string }>();
+  const view = choiceFrom(params.view, TASK_VIEWS, "TODAY");
+  const setView = (next: TaskView) => router.setParams({ view: next });
   const [filters, setFilters] = useState<TaskFilters>({});
   const [lingering, setLingering] = useState<ReadonlySet<string>>(new Set());
   const { query, rows } = useTaskList(view, filters, lingering);

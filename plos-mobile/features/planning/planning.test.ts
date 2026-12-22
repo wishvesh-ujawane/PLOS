@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { changeFor, type QueueAction } from "~/lib/sync/registry";
-import { checkBlockForm, formFromBlock } from "./form";
+import { changedBlock, checkBlockForm, formFromBlock } from "./form";
 import { completeBlock, editBlock, withWaitingBlocks } from "./offline";
 import type { Block } from "./schemas";
 
@@ -75,5 +75,13 @@ describe("block form", () => {
     });
     expect(checkBlockForm({ ...form, start: "soon" }).ok).toBe(false);
     expect(checkBlockForm({ ...form, title: " " })).toMatchObject({ ok: false });
+  });
+});
+
+describe("editing a block", () => {
+  it("sends only what changed, with both times when either did", () => {
+    const body = { title: "Focus", kind: "DEEP_WORK" as const, startMin: 540, endMin: 600 };
+    expect(changedBlock(body, ["title"])).toEqual({ title: "Focus" });
+    expect(changedBlock(body, ["end"])).toEqual({ startMin: 540, endMin: 600 });
   });
 });

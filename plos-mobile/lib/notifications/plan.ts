@@ -2,8 +2,9 @@ import { addDays, diffDays, istDayRange, todayIst, weekStart } from "@/lib/dates
 import { daysUntil, doseTimesOn, type MedicationSchedule } from "@/lib/health";
 import {
   checkupDue,
-  inQuietHours,
+  effectiveTimeMin,
   keyDateDue,
+  MEDICATION_WINDOW_MIN,
   SEND_WINDOW_MIN,
   type NotificationType,
   type QuietHours,
@@ -26,7 +27,6 @@ export const PHONE_TYPES = [
 export type PhoneType = (typeof PHONE_TYPES)[number];
 
 export const DAYS_AHEAD = 7;
-const DAY_MIN = 1440;
 
 export interface ReminderInputs {
   now: Date;
@@ -48,42 +48,41 @@ export interface Reminder {
   key: string;
   type: PhoneType;
   at: Date;
+  /** From yesterday's list: kept if it's still set, never set again. */
+  keepOnly: boolean;
 }
 
-/**
- * The minute a scheduled type fires on a day: its time, or when quiet hours
- * end if that's still inside the send window of the same day; null when the
- * whole window is quiet. The first minute `scheduledDue` is true for.
- */
-export function fireMinute(timeMin: number, quiet: QuietHours): number | null {
-  for (let m = timeMin; m < Math.min(timeMin + SEND_WINDOW_MIN, DAY_MIN); m++) {
-    if (!inQuietHours(m, quiet)) return m;
-  }
-  return null;
-}
-
-/** The instant of a minute of an IST calendar day. */
+/** The instant of a minute of an IST calendar day; 1440 and up is the next day. */
 export function istInstant(date: string, minute: number): Date {
   return new Date(istDayRange(date).start.getTime() + minute * 60_000);
 }
 
+/** How long after its time a reminder may still go out: the server's send window. */
+const windowMs = (type: PhoneType) =>
+  (type === "MEDICATION" ? MEDICATION_WINDOW_MIN : SEND_WINDOW_MIN) * 60_000;
+
+/**
+ * Every reminder wanted now: the days ahead, and those due inside their send
+ * window that Android may still be about to show. Yesterday's list is included
+ * because its last reminders can fall after midnight (a dose at 23:50, or a time
+ * inside quiet hours, which waits for them to end).
+ */
 export function planReminders(input: ReminderInputs): Reminder[] {
   const today = todayIst(input.now);
   const out: Reminder[] = [];
   const add = (type: PhoneType, date: string, minute: number, ref?: string) => {
     const at = istInstant(date, minute);
-    // A time already past has fired (or its window is being handled by the server's email).
-    if (at.getTime() > input.now.getTime())
-      out.push({ key: ref ? `${type}:${date}:${ref}` : `${type}:${date}`, type, at });
+    if (at.getTime() + windowMs(type) <= input.now.getTime()) return;
+    const key = ref ? `${type}:${date}:${ref}` : `${type}:${date}`;
+    out.push({ key, type, at, keepOnly: date < today });
   };
 
-  for (let i = 0; i < DAYS_AHEAD; i++) {
+  for (let i = -1; i < DAYS_AHEAD; i++) {
     const date = addDays(today, i);
     const daily = (type: PhoneType, due: boolean) => {
       const p = input.push[type];
       if (!due || !p?.enabled || p.timeMin === null) return;
-      const minute = fireMinute(p.timeMin, input.quiet);
-      if (minute !== null) add(type, date, minute);
+      add(type, date, effectiveTimeMin(p.timeMin, input.quiet));
     };
     daily("MORNING_BRIEF", true);
     daily("EVENING_CHECKIN", !(i === 0 && input.checkedInToday));
@@ -110,4 +109,34 @@ export function planReminders(input: ReminderInputs): Reminder[] {
     }
   }
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
+/** A reminder Android holds: when it was set for, or `null` if that can't be read. */
+export interface SetReminder {
+  key: string;
+  at: Date | null;
+}
+
+/**
+ * What to change so the phone holds the plan. Reminders that are already right
+ * are left alone, including ones that are due but not shown yet: Android can
+ * deliver late, and setting everything again would lose them. Pure.
+ */
+export function reminderChanges(
+  plan: readonly Reminder[],
+  held: readonly SetReminder[],
+  now: Date,
+): { cancel: string[]; set: Reminder[] } {
+  const wanted = new Map(plan.map((r) => [r.key, r]));
+  const current = new Map(held.map((r) => [r.key, r]));
+  const ahead = (r: Reminder) => r.at.getTime() > now.getTime();
+  return {
+    cancel: held.filter((r) => !wanted.has(r.key)).map((r) => r.key),
+    // Setting a key again replaces it. A time already past can't be set.
+    set: plan.filter((r) => {
+      const before = current.get(r.key);
+      if (!ahead(r)) return false;
+      return before ? before.at?.getTime() !== r.at.getTime() : !r.keepOnly;
+    }),
+  };
 }

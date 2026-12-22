@@ -4,6 +4,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useMemo } from "react";
 import { z } from "zod";
 import { isTempId } from "~/lib/sync/temp-ids";
+import { outboxStore } from "~/lib/store/database";
+import { appDatabase } from "~/lib/store/open";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
   aiActionReasonSchema,
@@ -56,8 +58,32 @@ export function useTaskList(view: TaskView, filters: TaskFilters, lingering: Rea
   return { query, rows };
 }
 
-/** A task with its subtasks; a task made on this phone shows before the server has it. */
-export function useTask(id: string | null) {
+/**
+ * The id the server gave an item made on this phone, once it has been sent;
+ * any other id as it is. The temporary id stays valid for changes: the queue
+ * swaps it when it sends them (ARCHITECTURE §19.5).
+ */
+function useServerId(id: string | null): string | null {
+  const waiting = useWaitingChanges();
+  const sent = isTempId(id) && !waiting.some((change) => change.createsId === id);
+  const { data } = useQuery({
+    queryKey: ["sync", "server-id", id],
+    queryFn: async () => {
+      const ids = await outboxStore(await appDatabase()).idMap();
+      return (id && ids.get(id)) || null;
+    },
+    enabled: sent,
+    gcTime: 0,
+  });
+  return (sent && data) || id;
+}
+
+/**
+ * A task with its subtasks; a task made on this phone shows before the server
+ * has it, and is followed to its real id once it's sent.
+ */
+export function useTask(openId: string | null) {
+  const id = useServerId(openId);
   const api = useApi();
   const waiting = useWaitingChanges();
   const query = useQuery({

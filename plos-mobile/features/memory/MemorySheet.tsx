@@ -6,6 +6,8 @@ import { ChoiceField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { useMemoryChanges } from "./hooks";
@@ -27,16 +29,25 @@ export function MemorySheet({
   const { online } = useSyncStatus();
   const { create, update } = useMemoryChanges();
   const toast = useToast();
-  const [content, setContent] = useState(memory?.content ?? "");
-  const [kind, setKind] = useState<Memory["kind"]>(memory?.kind ?? "FACT");
-  const [pillarId, setPillarId] = useState(memory?.pillarId ?? NONE);
+  const { form, changed, patch } = useEdits(
+    {
+      content: memory?.content ?? "",
+      kind: memory?.kind ?? ("FACT" as Memory["kind"]),
+      pillarId: memory?.pillarId ?? NONE,
+    },
+    memory?.id ?? "new",
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const saving = create.isPending || update.isPending;
 
   function save() {
-    if (!content.trim()) return setErrors({ content: "Write what PLOS should remember." });
+    if (!form.content.trim()) return setErrors({ content: "Write what PLOS should remember." });
     setErrors({});
-    const input = { content: content.trim(), kind, pillarId: pillarId === NONE ? null : pillarId };
+    const input = {
+      content: form.content.trim(),
+      kind: form.kind,
+      pillarId: form.pillarId === NONE ? null : form.pillarId,
+    };
     const done = {
       onSuccess: () => {
         toast(memory ? "Memory saved" : "PLOS will remember this");
@@ -49,50 +60,57 @@ export function MemorySheet({
             : { _root: "Couldn't save. Try again." },
         ),
     };
-    if (memory) update.mutate({ id: memory.id, input }, done);
+    if (memory) update.mutate({ id: memory.id, input: pick(input, changed) }, done);
     else create.mutate(input, done);
   }
 
   return (
-    <Sheet open title={memory ? "Edit memory" : "Add a memory"} onClose={onClose}>
+    <Sheet
+      open
+      title={memory ? "Edit memory" : "Add a memory"}
+      onClose={onClose}
+      footer={
+        <Button
+          label="Save"
+          fill
+          disabled={!online || (memory !== null && changed.length === 0)}
+          accessibilityHint={online ? undefined : "Needs a connection"}
+          loading={saving}
+          onPress={save}
+        />
+      }
+    >
       {errors._root ? <Notice tone="danger">{errors._root}</Notice> : null}
       <Field
         label="What should PLOS remember?"
-        value={content}
+        value={form.content}
         multiline
         maxLength={500}
         error={errors.content}
-        onChangeText={setContent}
+        onChangeText={(content) => patch({ content })}
       />
       <ChoiceField
         label="Kind"
-        value={kind}
+        value={form.kind}
         choices={(Object.keys(KIND_LABELS) as Memory["kind"][]).map((k) => ({
           value: k,
           label: KIND_LABELS[k],
         }))}
         error={errors.kind}
-        onChange={setKind}
+        onChange={(kind) => patch({ kind })}
       />
       <AppText variant="small" tone="inkMuted">
         Context is forgotten after 90 days unless pinned.
       </AppText>
       <ChoiceField
         label="Pillar"
-        value={pillarId}
+        value={form.pillarId}
         choices={[
           { value: NONE, label: "None" },
           ...pillars.map((p) => ({ value: p.id, label: p.name })),
         ]}
         error={errors.pillarId}
-        onChange={setPillarId}
-      />
-      <Button
-        label="Save"
-        disabled={!online}
-        accessibilityHint={online ? undefined : "Needs a connection"}
-        loading={saving}
-        onPress={save}
+        onChange={(pillarId) => patch({ pillarId })}
       />
     </Sheet>
   );

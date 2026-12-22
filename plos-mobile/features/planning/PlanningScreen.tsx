@@ -13,7 +13,6 @@ import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
-import { useToast } from "~/components/ui/Toast";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { estimateLabel } from "~/features/tasks/form";
 import { ApiError } from "~/lib/api/client";
@@ -39,7 +38,6 @@ export function PlanningScreen() {
   const changes = usePlanningChanges(date);
   const { queueChange } = useSyncActions();
   const { online } = useSyncStatus();
-  const toast = useToast();
   const [editing, setEditing] = useState<{ block: Block | null } | null>(null);
   const [scheduling, setScheduling] = useState<{
     id: string;
@@ -204,16 +202,16 @@ export function PlanningScreen() {
           ))}
         </Card>
       ) : null}
-      <BlockSheet date={date} target={editing} onClose={() => setEditing(null)} />
-      <ScheduleSheet date={date} task={scheduling} onClose={() => setScheduling(null)} />
-      <ReviewSheet
+      <BlockSheet
         date={date}
-        proposal={proposal}
-        onClose={() => {
-          setProposal(null);
-          toast("Plan review closed");
-        }}
+        // The block as it is now, so an update reaches the open form.
+        target={
+          editing && { block: blocks.find((b) => b.id === editing.block?.id) ?? editing.block }
+        }
+        onClose={() => setEditing(null)}
       />
+      <ScheduleSheet date={date} task={scheduling} onClose={() => setScheduling(null)} />
+      <ReviewSheet date={date} proposal={proposal} onClose={() => setProposal(null)} />
     </>
   );
 }

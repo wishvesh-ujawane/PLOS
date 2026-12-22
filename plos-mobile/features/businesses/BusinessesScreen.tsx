@@ -26,6 +26,8 @@ import { RoundCheck } from "~/components/ui/RoundCheck";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { firstErrors } from "~/features/relations/RelationsScreen";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -166,7 +168,7 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
   const changes = useBusinessChanges(b.id);
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ business: BusinessDetail } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [kpiValues, setKpiValues] = useState<Record<string, string>>({});
   const [newItem, setNewItem] = useState("");
   const upcoming = nextStage(b.stage);
@@ -203,7 +205,7 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
           >{`Last activity ${formatDay(b.lastActivityAt.slice(0, 10), { today })}`}</AppText>
         ) : null}
         <View style={styles.row}>
-          <Button label="Edit" variant="secondary" onPress={() => setEditing({ business: b })} />
+          <Button label="Edit" variant="secondary" onPress={() => setEditing(true)} />
           {upcoming ? (
             <Button
               label={`Move to ${STAGE_LABELS[upcoming]}`}
@@ -297,6 +299,7 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
                   <View style={styles.grow}>
                     <Field
                       label={`This week (${k.unit})`}
+                      accessibilityLabel={`${k.name}, this week (${k.unit})`}
                       value={kpiValues[k.id] ?? (thisWeek ? String(thisWeek.value) : "")}
                       keyboardType="decimal-pad"
                       onChangeText={(v) => setKpiValues((cur) => ({ ...cur, [k.id]: v }))}
@@ -304,6 +307,7 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
                   </View>
                   <Button
                     label="Save"
+                    accessibilityLabel={`Save ${k.name}`}
                     variant="secondary"
                     onPress={() => {
                       const value = Number((kpiValues[k.id] ?? "").replace(",", "."));
@@ -407,38 +411,35 @@ function BusinessBody({ business: b }: { business: BusinessDetail & { waiting: b
           }
         />
       </Card>
-      <EditBusinessSheet target={editing} onClose={() => setEditing(null)} />
+      <EditBusinessSheet open={editing} business={b} onClose={() => setEditing(false)} />
     </>
   );
 }
 
+/** Edits a business. Only the changed fields are sent, so a newer edit to another one stays. */
 function EditBusinessSheet({
-  target,
+  open,
+  business,
   onClose,
 }: {
-  target: { business: BusinessDetail } | null;
+  open: boolean;
+  business: BusinessDetail;
   onClose: () => void;
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const blank = {
-    name: "",
-    url: "",
-    pitch: "",
-    status: "ACTIVE" as (typeof BUSINESS_STATUSES)[number],
-  };
-  const [form, setForm] = useState(blank);
+  const { form, changed, patch, reopened } = useEdits(
+    {
+      name: business.name,
+      url: business.url ?? "",
+      pitch: business.pitch ?? "",
+      status: business.status,
+    },
+    open ? business.id : null,
+  );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    const b = target?.business;
-    setForm(b ? { name: b.name, url: b.url ?? "", pitch: b.pitch ?? "", status: b.status } : blank);
-    setFields({});
-  }
-  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  if (reopened) setFields({});
   async function save() {
-    if (!target) return;
     const parsed = businessUpdateSchema.safeParse({
       name: form.name,
       url: form.url,
@@ -448,9 +449,9 @@ function EditBusinessSheet({
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
     try {
       await queueChange(editBusiness, {
-        id: target.business.id,
+        id: business.id,
         name: form.name.trim(),
-        patch: parsed.data,
+        patch: pick(parsed.data, changed),
       });
       toast("Saved");
       onClose();
@@ -459,7 +460,19 @@ function EditBusinessSheet({
     }
   }
   return (
-    <Sheet open={target !== null} title="Edit business" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Edit business"
+      onClose={onClose}
+      footer={
+        <Button
+          label="Save changes"
+          fill
+          disabled={changed.length === 0}
+          onPress={() => void save()}
+        />
+      }
+    >
       <Field
         label="Name"
         value={form.name}
@@ -489,7 +502,6 @@ function EditBusinessSheet({
         choices={BUSINESS_STATUSES.map((s) => ({ value: s, label: STATUS_LABELS[s] }))}
         onChange={(status) => patch({ status })}
       />
-      <Button label="Save changes" fill onPress={() => void save()} />
     </Sheet>
   );
 }

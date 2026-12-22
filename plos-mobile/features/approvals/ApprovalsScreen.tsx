@@ -34,15 +34,20 @@ export function ApprovalsScreen() {
   const [editing, setEditing] = useState<Approval | null>(null);
   const [error, setError] = useState<string | null>(null);
   const timers = useRef(
-    new Map<string, { timer: ReturnType<typeof setTimeout>; approval: Approval }>(),
+    new Map<
+      string,
+      { timer: ReturnType<typeof setTimeout>; approval: Approval; hideToast: () => void }
+    >(),
   );
 
-  // Rejects still in their undo window are queued at once if the screen closes.
+  // Rejects still in their undo window are queued at once if the screen closes, and
+  // their toast goes with them: its Undo couldn't bring the approval back any more.
   useEffect(() => {
     const pending = timers.current;
     return () => {
-      for (const { timer, approval: a } of pending.values()) {
+      for (const { timer, approval: a, hideToast } of pending.values()) {
         clearTimeout(timer);
+        hideToast();
         // The screen is gone, so there's nowhere to show a failure; the approval
         // then stays pending and shows again next time.
         queueChange(decideApproval, {
@@ -90,8 +95,7 @@ export function ApprovalsScreen() {
       timers.current.delete(a.id);
       void decide(a, "reject").finally(done);
     }, REJECT_UNDO_MS);
-    timers.current.set(a.id, { timer, approval: a });
-    toast(`Rejected: ${a.title}`, {
+    const hideToast = toast(`Rejected: ${a.title}`, {
       label: "Undo",
       onPress: () => {
         clearTimeout(timer);
@@ -99,6 +103,7 @@ export function ApprovalsScreen() {
         done();
       },
     });
+    timers.current.set(a.id, { timer, approval: a, hideToast });
   }
 
   const shown = items.filter((a) => !rejecting.has(a.id));
@@ -144,11 +149,25 @@ export function ApprovalsScreen() {
                     <StatusChip label={ex.label} tone={ex.soon ? "attention" : "neutral"} />
                   </View>
                   <View style={styles.actions}>
-                    <Button label="Approve" onPress={() => void decide(a, "approve")} />
+                    <Button
+                      label="Approve"
+                      accessibilityLabel={`Approve: ${a.title}`}
+                      onPress={() => void decide(a, "approve")}
+                    />
                     {a.kind === "ACTION" ? (
-                      <Button label="Edit" variant="secondary" onPress={() => setEditing(a)} />
+                      <Button
+                        label="Edit"
+                        accessibilityLabel={`Edit: ${a.title}`}
+                        variant="secondary"
+                        onPress={() => setEditing(a)}
+                      />
                     ) : null}
-                    <Button label="Reject" variant="ghost" onPress={() => reject(a)} />
+                    <Button
+                      label="Reject"
+                      accessibilityLabel={`Reject: ${a.title}`}
+                      variant="ghost"
+                      onPress={() => reject(a)}
+                    />
                   </View>
                 </Card>
               );

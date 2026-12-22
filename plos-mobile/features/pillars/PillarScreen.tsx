@@ -14,6 +14,8 @@ import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { Progress } from "~/components/ui/Progress";
 import { useToast } from "~/components/ui/Toast";
+import { ChangedElsewhere } from "~/features/shared/ChangedElsewhere";
+import { useEdits } from "~/features/shared/use-edits";
 import { openLink } from "~/features/shell/links";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
@@ -93,7 +95,13 @@ export function PillarScreen({ pillarKey }: { pillarKey: PillarKey }) {
     queryFn: async ({ signal }) =>
       (await api.request(`/api/pillars/${pillarKey}`, { schema: detailSchema, signal })).data,
   });
-  const [texts, setTexts] = useState<Record<string, string>>({});
+  const pillar = query.data?.pillar;
+  const saved = {
+    nowText: pillar?.nowText ?? "",
+    targetText: pillar?.targetText ?? "",
+    nextText: pillar?.nextText ?? "",
+  };
+  const edits = useEdits(saved, pillar?.id ?? null);
   const [error, setError] = useState<string | null>(null);
   // Status text is a setting, saved online with the version it was based on (API §3.5).
   const save = useMutation({
@@ -144,6 +152,7 @@ export function PillarScreen({ pillarKey }: { pillarKey: PillarKey }) {
                 s.link ? (
                   <Button
                     label="Open"
+                    accessibilityLabel={`Open: ${s.text}`}
                     variant="ghost"
                     onPress={() => void openLink(s.link ?? "")}
                   />
@@ -155,8 +164,8 @@ export function PillarScreen({ pillarKey }: { pillarKey: PillarKey }) {
           ))}
           <Card>
             {FIELDS.map((f) => {
-              const saved = d.pillar[f.key] ?? "";
-              const value = texts[f.key] ?? saved;
+              const value = edits.form[f.key];
+              const ask = edits.changedElsewhere.includes(f.key);
               return (
                 <View key={f.key} style={styles.status}>
                   <Field
@@ -164,33 +173,42 @@ export function PillarScreen({ pillarKey }: { pillarKey: PillarKey }) {
                     value={value}
                     maxLength={500}
                     multiline
-                    onChangeText={(v) => setTexts((t) => ({ ...t, [f.key]: v }))}
+                    onChangeText={(v) => edits.patch({ [f.key]: v })}
                   />
-                  {value !== saved ? (
+                  {ask ? (
+                    <ChangedElsewhere
+                      what={`“${f.label}” text`}
+                      about={d.pillar.name}
+                      latest={saved[f.key]}
+                      disabled={save.isPending}
+                      onKeepMine={() => edits.keepMine(f.key)}
+                      onUseLatest={() => edits.drop(f.key)}
+                    />
+                  ) : null}
+                  {edits.changed.includes(f.key) ? (
                     <Button
                       label={`Save ${f.label}`}
                       variant="secondary"
-                      disabled={!online}
+                      disabled={!online || ask}
                       accessibilityHint={online ? undefined : "Needs a connection"}
                       loading={save.isPending && save.variables?.field === f.key}
-                      onPress={() =>
+                      onPress={() => {
+                        setError(null);
+                        const sent = edits.form;
                         save.mutate(
                           { id: d.pillar.id, field: f.key, value, version: d.pillar.updatedAt },
                           {
                             onSuccess: () => {
                               toast("Saved");
-                              setTexts((t) => {
-                                const { [f.key]: _done, ...rest } = t;
-                                return rest;
-                              });
+                              edits.saved(sent, { ...sent, [f.key]: value.trim() }, [f.key]);
                             },
                             onError: (err) =>
                               setError(
                                 err instanceof ApiError ? err.message : "Couldn't save. Try again.",
                               ),
                           },
-                        )
-                      }
+                        );
+                      }}
                     />
                   ) : null}
                 </View>

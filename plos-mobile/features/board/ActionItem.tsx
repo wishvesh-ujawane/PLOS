@@ -1,5 +1,5 @@
 import { isPillarKey } from "@/lib/pillars";
-import { MoreHorizontal } from "lucide-react-native";
+import { ArrowUpRight, MoreHorizontal } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { IconButton } from "~/components/ui/IconButton";
@@ -36,12 +36,17 @@ export function ActionItem({
       <AppText variant="small" strong tone="inkMuted" style={styles.rank}>
         {String(rank)}
       </AppText>
-      <RoundCheck
-        checked={done}
-        label={item.kind === "TASK" ? `Mark '${item.title}' done` : `Open '${item.title}'`}
-        disabled={done}
-        onChange={onToggle}
-      />
+      {item.kind === "TASK" ? (
+        <RoundCheck
+          checked={done}
+          label={`Mark '${item.title}' done`}
+          disabled={done}
+          onChange={onToggle}
+        />
+      ) : (
+        // Opening a goal, key date or alert completes nothing, so it has no tick.
+        <IconButton icon={ArrowUpRight} label={`Open '${item.title}'`} onPress={onToggle} />
+      )}
       <View style={styles.main}>
         <AppText
           strong

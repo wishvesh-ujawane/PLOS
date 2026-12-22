@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "~/lib/api/client";
 import { keyValue, migrate, outboxStore } from "~/lib/store/database";
 import { memoryDb } from "~/tests/memory-db";
-import { createSyncEngine, retryDelayMs, type QueuedChange, type SyncEngineDeps } from "./outbox";
+import {
+  createSyncEngine,
+  MAX_SERVER_FAILURES,
+  retryDelayMs,
+  type QueuedChange,
+  type SyncEngineDeps,
+} from "./outbox";
 import { changeFor, queueAction } from "./registry";
 import { isTempId, tempIdsIn, withRealIds } from "./temp-ids";
 
@@ -35,7 +41,7 @@ async function setup(answer: (sent: Sent) => unknown = () => ({})) {
           key: options.idempotencyKey,
         };
         sent.push(call);
-        const result = answer(call);
+        const result = await answer(call);
         if (result instanceof Error) throw result;
         return { data: result, meta: undefined };
       },
@@ -309,6 +315,31 @@ describe("changes the server refuses (PRD FR-MOB-05)", () => {
     expect(await t.queued()).toEqual([]);
   });
 
+  it("sets a change PLOS keeps failing on aside, so the ones after it are sent (D-26)", async () => {
+    const t = await setup((sent) =>
+      sent.path.includes("bad") ? new ApiError("INTERNAL", "Something went wrong.", 500) : {},
+    );
+    await t.engine.enqueue(changeFor(complete, { id: "bad", title: "A" }, t.deps.uuid).change);
+    await t.engine.enqueue(changeFor(complete, { id: "good", title: "B" }, t.deps.uuid).change);
+    for (let hour = 1; hour <= MAX_SERVER_FAILURES; hour++) {
+      t.setClock(later(hour * 60 * 60_000));
+      await t.engine.flush();
+    }
+    expect((await t.store.list()).map((c) => [c.path, c.issue?.kind])).toEqual([
+      ["/api/tasks/bad/complete", "stuck"],
+    ]);
+  });
+
+  it("never sets a change aside for being offline or the server being down", async () => {
+    const t = await setup(() => new ApiError("SERVER_UNAVAILABLE", "Not answering.", 502));
+    await t.engine.enqueue(changeFor(complete, { id: "a", title: "A" }, t.deps.uuid).change);
+    for (let hour = 1; hour <= MAX_SERVER_FAILURES + 2; hour++) {
+      t.setClock(later(hour * 60 * 60_000));
+      await t.engine.flush();
+    }
+    expect((await t.store.list())[0]?.issue).toBeNull();
+  });
+
   it("lets a failure that isn't the API's through, and keeps the change", async () => {
     const t = await setup(() => new TypeError("a bug"));
     await queue(t, complete, { id: "task-a", title: "A" });
@@ -338,7 +369,7 @@ describe("autosaved documents (API §3.5)", () => {
     const engine = createSyncEngine({
       ...t.deps,
       documents: {
-        isDocument: (action) => action === "test.entry",
+        isDocument: ({ action }) => action === "test.entry",
         versions: {
           get: async (path) => versions.get(path) ?? null,
           set: async (path, version) => void versions.set(path, version),
@@ -403,6 +434,47 @@ describe("autosaved documents (API §3.5)", () => {
     expect(t.sent.map((s) => s.body)).toEqual([
       { did: "AB", expectedUpdatedAt: "2026-12-18T10:00:01.000Z" },
       { did: "ABC", expectedUpdatedAt: "2026-12-18T10:00:02.000Z" },
+    ]);
+  });
+
+  it("keeps text typed while something is being sent, and sends it in the same run", async () => {
+    const day = "2026-12-18";
+    let typed = false;
+    const t = await documentSetup(async () => {
+      if (!typed) {
+        typed = true;
+        // The owner goes on writing while the first change is on its way.
+        await queue(t, saveEntry, { date: day, did: "First words and more" });
+      }
+      return { updatedAt: "2026-12-18T10:00:05.000Z" };
+    });
+    await queue(t, complete, { id: "task-a", title: "A" });
+    await queue(t, saveEntry, { date: day, did: "First words" });
+    await t.engine.flush();
+    expect(t.sent.at(-1)?.body).toMatchObject({ did: "First words and more" });
+    expect(await t.store.list()).toEqual([]);
+  });
+
+  it("keeps one copy of a day's text while a conflict waits, and tries a stuck one again", async () => {
+    const day = "2026-12-18";
+    const t = await documentSetup((sent) =>
+      sent.method === "PUT" ? conflict() : { did: "Web", updatedAt: "2026-12-18T11:00:00.000Z" },
+    );
+    await queue(t, saveEntry, { date: day, did: "Mine", expectedUpdatedAt: "old" });
+    await t.engine.flush();
+    await queue(t, saveEntry, { date: day, did: "Mine and more", expectedUpdatedAt: "old" });
+    const [row, ...others] = await t.store.list();
+    expect(others).toEqual([]);
+    expect(row).toMatchObject({ issue: { kind: "conflict" }, body: { did: "Mine and more" } });
+
+    await t.store.update(row!.id, { issue: { kind: "stuck", message: "x" }, attempts: 5 });
+    await queue(t, saveEntry, { date: day, did: "Newest", expectedUpdatedAt: "old" });
+    expect(await t.store.list()).toEqual([
+      expect.objectContaining({
+        issue: null,
+        attempts: 0,
+        body: { did: "Newest", expectedUpdatedAt: "old" },
+      }),
     ]);
   });
 

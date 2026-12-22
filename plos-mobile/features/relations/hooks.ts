@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { withWaitingEdit, withWaitingEdits } from "~/lib/sync/overlay";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
@@ -69,6 +70,7 @@ export function useUpcomingKeyDates(days: 14 | 30) {
 /** Adding and deleting people and key dates (online-only, PRD FR-MOB-06). */
 export function useRelationsChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -76,23 +78,22 @@ export function useRelationsChanges() {
       client.invalidateQueries({ queryKey: ["key-dates"] }),
       client.invalidateQueries({ queryKey: ["board"] }),
     ]);
-  const send = (method: "POST" | "DELETE", path: string, body?: unknown) =>
-    api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
+  const remove = (path: string) => api.request(path, { method: "DELETE", schema: z.unknown() });
   return {
     addPerson: useMutation({
-      mutationFn: (body: unknown) => send("POST", "/api/people", body),
+      mutationFn: (body: unknown) => create("/api/people", body, z.unknown()),
       onSettled: refresh,
     }),
     removePerson: useMutation({
-      mutationFn: (id: string) => send("DELETE", `/api/people/${id}`),
+      mutationFn: (id: string) => remove(`/api/people/${id}`),
       onSettled: refresh,
     }),
     addKeyDate: useMutation({
-      mutationFn: (body: unknown) => send("POST", "/api/key-dates", body),
+      mutationFn: (body: unknown) => create("/api/key-dates", body, z.unknown()),
       onSettled: refresh,
     }),
     removeKeyDate: useMutation({
-      mutationFn: (id: string) => send("DELETE", `/api/key-dates/${id}`),
+      mutationFn: (id: string) => remove(`/api/key-dates/${id}`),
       onSettled: refresh,
     }),
   };

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fireMinute, istInstant, planReminders, type ReminderInputs } from "./plan";
+import { istInstant, planReminders, reminderChanges, type ReminderInputs } from "./plan";
 
 // Friday 18 Dec 2026, 06:00 IST. Made-up data throughout.
 const NOW = new Date("2026-12-18T00:30:00.000Z");
@@ -18,18 +18,25 @@ const inputs = (patch: Partial<ReminderInputs> = {}): ReminderInputs => ({
   ...patch,
 });
 
-const keys = (input: ReminderInputs) => planReminders(input).map((r) => r.key);
+/** What a phone holding nothing would set. */
+const keys = (input: ReminderInputs) =>
+  reminderChanges(planReminders(input), [], input.now).set.map((r) => r.key);
 const on = (timeMin: number) => ({ enabled: true, timeMin });
 
 describe("when a scheduled reminder fires (FR-NOT-04)", () => {
-  it("at its time, or when quiet hours end inside the send window", () => {
-    expect(fireMinute(1300, QUIET)).toBe(1300);
-    expect(fireMinute(360, QUIET)).toBe(390);
-    // 23:00 is quiet until midnight, where the server's window also ends.
-    expect(fireMinute(1380, QUIET)).toBeNull();
-    expect(fireMinute(1380, { startMin: 0, endMin: 0 })).toBe(1380);
-  });
+  const first = (timeMin: number, quiet = QUIET) =>
+    planReminders(inputs({ quiet, push: { MORNING_BRIEF: on(timeMin) } }))
+      .find((r) => !r.keepOnly)
+      ?.at.toISOString();
 
+  it("at its time, or when quiet hours end if it falls inside them", () => {
+    // 21:40, outside quiet hours.
+    expect(first(1300)).toBe("2026-12-18T16:10:00.000Z");
+    // 6:00 waits until 6:30 the same day; 23:00 until 6:30 the next morning.
+    expect(first(360)).toBe("2026-12-18T01:00:00.000Z");
+    expect(first(1380)).toBe("2026-12-19T01:00:00.000Z");
+    expect(first(1380, { startMin: 0, endMin: 0 })).toBe("2026-12-18T17:30:00.000Z");
+  });
   it("at IST wall-clock time", () => {
     expect(istInstant("2026-12-18", 390).toISOString()).toBe("2026-12-18T01:00:00.000Z");
   });
@@ -100,5 +107,52 @@ describe("planning the phone's reminders (ARCHITECTURE §19.6)", () => {
     ]);
     expect(planned[0]?.at.toISOString()).toBe("2026-12-18T17:30:00.000Z");
     expect(keys(inputs({ medications }))).toEqual([]);
+  });
+});
+
+describe("changing the reminders the phone holds", () => {
+  // 6:40 IST: the 6:30 brief is due, but Android hasn't shown it yet.
+  const now = new Date("2026-12-18T01:10:00.000Z");
+  const plan = (patch: Partial<ReminderInputs> = {}) =>
+    planReminders(inputs({ now, push: { MORNING_BRIEF: on(390) }, ...patch }));
+  const held = (reminders: ReturnType<typeof plan>) =>
+    reminders.map(({ key, at }) => ({ key, at }));
+
+  it("leaves a due reminder and unchanged ones alone", () => {
+    const before = held(planReminders(inputs({ push: { MORNING_BRIEF: on(390) } })));
+    expect(reminderChanges(plan(), before, now)).toEqual({ cancel: [], set: [] });
+  });
+
+  it("lets go of a due one after the send window, and of types turned off", () => {
+    const before = [{ key: "MORNING_BRIEF:2026-12-18", at: istInstant("2026-12-18", 390) }];
+    const later = new Date("2026-12-18T04:00:00.000Z");
+    expect(reminderChanges(plan({ now: later }), before, later).cancel).toEqual([before[0]?.key]);
+    expect(reminderChanges(plan({ push: {} }), before, now).cancel).toEqual([before[0]?.key]);
+  });
+
+  it("sets a changed time again and never sets a past one", () => {
+    const moved = plan({ push: { MORNING_BRIEF: on(480) } });
+    const change = reminderChanges(moved, held(plan()), now);
+    expect(change.cancel).toEqual([]);
+    expect(change.set[0]).toMatchObject({
+      key: "MORNING_BRIEF:2026-12-18",
+      at: istInstant("2026-12-18", 480),
+    });
+    expect(reminderChanges(plan(), [], now).set[0]?.key).toBe("MORNING_BRIEF:2026-12-19");
+  });
+
+  it("keeps last night's shifted reminder, but doesn't bring back one that was dropped", () => {
+    // 5:00 IST: yesterday's 23:00 check-in waits for 6:30.
+    const early = new Date("2026-12-17T23:30:00.000Z");
+    const night = planReminders(inputs({ now: early, push: { EVENING_CHECKIN: on(1380) } }));
+    const waiting = { key: "EVENING_CHECKIN:2026-12-17", at: istInstant("2026-12-18", 390) };
+    expect(reminderChanges(night, [waiting], early).cancel).toEqual([]);
+    // Dropped yesterday because the day was checked in: it stays dropped.
+    expect(reminderChanges(night, [], early).set.map((r) => r.key)).not.toContain(waiting.key);
+  });
+
+  it("replaces a held reminder whose time can't be read", () => {
+    const tomorrow = { key: "MORNING_BRIEF:2026-12-19", at: null };
+    expect(reminderChanges(plan(), [tomorrow], now).set.map((r) => r.key)).toContain(tomorrow.key);
   });
 });

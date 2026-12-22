@@ -1,5 +1,7 @@
 import type { ApiClient } from "~/lib/api/client";
 import { keyValue, outboxStore, type KeyValue, type SqlDb } from "~/lib/store/database";
+import { acceptedLog } from "./accepted";
+import { documentVersions, isDocumentChange } from "./documents";
 import { createSyncEngine } from "./outbox";
 import { createSyncRunner } from "./runner";
 
@@ -47,7 +49,16 @@ export async function runBackgroundWork(deps: BackgroundDeps): Promise<Backgroun
   if ((await meta.get(OWNER_KEY)) !== ownerId) return "otherAccount";
 
   const store = outboxStore(db);
-  const engine = createSyncEngine({ store, api: deps.api, now: deps.now, uuid: deps.uuid });
+  const accepted = acceptedLog(meta);
+  const engine = createSyncEngine({
+    store,
+    api: deps.api,
+    now: deps.now,
+    uuid: deps.uuid,
+    // The same rules as the app: each save of a day follows the phone's last one.
+    documents: { isDocument: isDocumentChange, versions: documentVersions(meta) },
+    onAccepted: accepted.add,
+  });
   const runner = createSyncRunner({
     engine,
     store,

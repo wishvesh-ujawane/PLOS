@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { withWaitingEdit, withWaitingEdits } from "~/lib/sync/overlay";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
@@ -50,6 +51,7 @@ export function useProject(id: string) {
 /** Creating and deleting projects (online-only, PRD FR-MOB-06). */
 export function useProjectChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -59,11 +61,7 @@ export function useProjectChanges() {
   return {
     create: useMutation({
       mutationFn: (body: unknown) =>
-        api.request("/api/projects", {
-          method: "POST",
-          body,
-          schema: z.object({ id: z.string() }).passthrough(),
-        }),
+        create("/api/projects", body, z.object({ id: z.string() }).passthrough()),
       onSettled: refresh,
     }),
     remove: useMutation({

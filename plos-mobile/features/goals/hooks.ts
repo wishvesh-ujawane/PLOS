@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { withWaitingEdits } from "~/lib/sync/overlay";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import { goalEdits, goalListSchema, withWaitingCriteria } from "./schemas";
@@ -30,26 +31,26 @@ export function useGoals(includeArchived: boolean) {
 /** The goal changes that need a connection (PRD FR-MOB-06). */
 export function useGoalChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: GOALS_KEY });
-  const send = (method: "POST" | "DELETE", path: string, body?: unknown) =>
-    api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
+  const remove = (path: string) => api.request(path, { method: "DELETE", schema: z.unknown() });
   return {
     create: useMutation({
-      mutationFn: (body: unknown) => send("POST", "/api/goals", body),
+      mutationFn: (body: unknown) => create("/api/goals", body, z.unknown()),
       onSettled: refresh,
     }),
     remove: useMutation({
-      mutationFn: (id: string) => send("DELETE", `/api/goals/${id}`),
+      mutationFn: (id: string) => remove(`/api/goals/${id}`),
       onSettled: refresh,
     }),
     addCriterion: useMutation({
       mutationFn: ({ goalId, text }: { goalId: string; text: string }) =>
-        send("POST", `/api/goals/${goalId}/criteria`, { text }),
+        create(`/api/goals/${goalId}/criteria`, { text }, z.unknown()),
       onSettled: refresh,
     }),
     removeCriterion: useMutation({
-      mutationFn: (id: string) => send("DELETE", `/api/goal-criteria/${id}`),
+      mutationFn: (id: string) => remove(`/api/goal-criteria/${id}`),
       onSettled: refresh,
     }),
     plan: useMutation({

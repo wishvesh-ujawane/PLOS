@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSse } from "~/lib/api/sse";
-import { IDLE, onStreamEvent } from "./schemas";
+import { IDLE, onStreamEvent, personaLabel, sessionListSchema } from "./schemas";
 
 describe("a streamed chat reply (API §7.15)", () => {
   it("builds the reply from its events", () => {
@@ -51,5 +51,27 @@ describe("a streamed chat reply (API §7.15)", () => {
       events: [],
       rest: 'event: token\ndata: {"te',
     });
+  });
+});
+
+describe("chat personas", () => {
+  const session = {
+    id: "s1",
+    title: "Next move",
+    persona: "mentor",
+    pinned: false,
+    archived: false,
+    createdAt: "2026-12-22T10:00:00.000Z",
+    updatedAt: "2026-12-22T10:00:00.000Z",
+  };
+
+  it("shows the persona in use, and the older field when that's all there is", () => {
+    expect(personaLabel({ ...session, personaId: "career" })).toBe("Career coach");
+    expect(personaLabel(session)).toBe("Mentor");
+  });
+
+  it("still reads a list with a persona newer than this app", () => {
+    const [read] = sessionListSchema.parse([{ ...session, personaId: "gardener" }]);
+    expect(read && personaLabel(read)).toBe("Assistant");
   });
 });

@@ -7,6 +7,8 @@ import { ChoiceField } from "~/components/ui/Fields";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -33,20 +35,17 @@ export function ProjectSheet({
   const { online } = useSyncStatus();
   const changes = useProjectChanges();
   const toast = useToast();
-  const [form, setForm] = useState<ProjectFormValues>(() => formFromProject(null));
+  const project = target?.project ?? null;
+  const { form, changed, patch, reopened } = useEdits(
+    formFromProject(project),
+    target ? (project?.id ?? "new") : null,
+  );
   const [fields, setFields] = useState<Partial<Record<keyof ProjectFormValues, string>>>({});
   const [error, setError] = useState<string | null>(null);
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    if (target) {
-      setForm(formFromProject(target.project));
-      setFields({});
-      setError(null);
-    }
+  if (reopened) {
+    setFields({});
+    setError(null);
   }
-  const project = target?.project ?? null;
-  const patch = (p: Partial<ProjectFormValues>) => setForm((f) => ({ ...f, ...p }));
 
   async function save() {
     const checked = checkProjectForm(form);
@@ -58,7 +57,8 @@ export function ProjectSheet({
         await queueChange(editProject, {
           id: project.id,
           title: checked.body.title,
-          patch: checked.body,
+          // Only what was changed, so a newer edit to another field stays.
+          patch: pick(checked.body, changed),
         });
         toast("Saved");
         onClose();
@@ -82,6 +82,16 @@ export function ProjectSheet({
       open={target !== null}
       title={project ? "Edit project" : "New project"}
       onClose={onClose}
+      footer={
+        <Button
+          label={project ? "Save changes" : "Add project"}
+          fill
+          loading={changes.create.isPending}
+          disabled={project ? changed.length === 0 : !online}
+          accessibilityHint={!project && !online ? "Needs a connection" : undefined}
+          onPress={() => void save()}
+        />
+      }
     >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <View style={styles.row}>
@@ -148,14 +158,6 @@ export function ProjectSheet({
         multiline
         error={fields.notes}
         onChangeText={(notes) => patch({ notes })}
-      />
-      <Button
-        label={project ? "Save changes" : "Add project"}
-        fill
-        loading={changes.create.isPending}
-        disabled={!project && !online}
-        accessibilityHint={!project && !online ? "Needs a connection" : undefined}
-        onPress={() => void save()}
       />
     </Sheet>
   );

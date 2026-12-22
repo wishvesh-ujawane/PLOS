@@ -9,7 +9,7 @@ import { Notice } from "~/components/ui/Notice";
 import type { IssueSummary } from "~/lib/sync/runner";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
-import { issueReason } from "./issues";
+import { issueReason, keepMineNote } from "./issues";
 
 type Load =
   { status: "loading" } | { status: "failed" } | { status: "ready"; issues: IssueSummary[] };
@@ -32,12 +32,12 @@ function confirmDiscard(label: string): Promise<boolean> {
 /**
  * Sync issues (DESIGN §17.2): each change the server didn't accept, why, and
  * what to do (PRD FR-MOB-05). "Keep mine" sends it again, against the newer
- * version for an autosaved document; "Keep the server's" drops it and refreshes
+ * version for an autosaved document; "Try again" re-sends one that failed; "Keep the server's" drops it and refreshes
  * saved data; "Discard" drops it after a confirmation.
  */
 export function SyncIssues() {
   const { colors } = useTheme();
-  const { issues, discard, keepMine } = useSyncActions();
+  const { issues, discard, keepMine, retryIssue } = useSyncActions();
   const { issues: count } = useSyncStatus();
   const queryClient = useQueryClient();
   const [load, setLoad] = useState<Load>({ status: "loading" });
@@ -54,12 +54,13 @@ export function SyncIssues() {
   // Reads again whenever the number of issues changes (one resolved, one added).
   useEffect(read, [read, count]);
 
-  const resolve = async (issue: IssueSummary, choice: "mine" | "server" | "discard") => {
+  const resolve = async (issue: IssueSummary, choice: "mine" | "server" | "again" | "discard") => {
     if (choice === "discard" && !(await confirmDiscard(issue.label))) return;
     setBusyId(issue.id);
     setActionFailed(false);
     try {
       if (choice === "mine") await keepMine(issue.id);
+      else if (choice === "again") await retryIssue(issue.id);
       else await discard(issue.id);
       if (choice === "server") await queryClient.invalidateQueries();
       read();
@@ -116,25 +117,41 @@ export function SyncIssues() {
           <AppText variant="small" tone="inkMuted">
             {issueReason(issue.issue)}
           </AppText>
+          {issue.issue.kind === "conflict" && keepMineNote(issue.label) ? (
+            <AppText variant="small" tone="inkMuted">
+              {keepMineNote(issue.label)}
+            </AppText>
+          ) : null}
           <View style={styles.actions}>
             {issue.issue.kind === "conflict" ? (
               <>
                 <Button
                   label="Keep mine"
+                  accessibilityLabel={`Keep mine: ${issue.label}`}
                   variant="secondary"
                   disabled={busyId !== null}
                   onPress={() => void resolve(issue, "mine")}
                 />
                 <Button
                   label="Keep the server's"
+                  accessibilityLabel={`Keep the server's: ${issue.label}`}
                   variant="ghost"
                   disabled={busyId !== null}
                   onPress={() => void resolve(issue, "server")}
                 />
               </>
-            ) : null}
+            ) : (
+              <Button
+                label="Try again"
+                accessibilityLabel={`Try again: ${issue.label}`}
+                variant="secondary"
+                disabled={busyId !== null}
+                onPress={() => void resolve(issue, "again")}
+              />
+            )}
             <Button
               label="Discard"
+              accessibilityLabel={`Discard: ${issue.label}`}
               variant="destructive-ghost"
               loading={busyId === issue.id}
               disabled={busyId !== null && busyId !== issue.id}

@@ -69,8 +69,13 @@ describe("Board with waiting changes", () => {
 
 describe("links from the server", () => {
   it("opens screens the app has in the app, and the rest on the website", async () => {
-    const { appRouteFor } = await import("~/features/shell/links");
-    expect(appRouteFor("/tasks?view=OVERDUE")).toBe("/tasks");
+    const { appRouteFor, choiceFrom } = await import("~/features/shell/links");
+    // The query comes along, so the screen opens on what the link is about.
+    expect(appRouteFor("/tasks?view=OVERDUE")).toBe("/tasks?view=OVERDUE");
+    expect(appRouteFor("/finance?tab=budgets#top")).toBe("/finance?tab=budgets");
+    expect(choiceFrom("budgets", ["overview", "budgets"], "overview")).toBe("budgets");
+    expect(choiceFrom("nonsense", ["overview", "budgets"], "overview")).toBe("overview");
+    expect(choiceFrom(undefined, ["overview", "budgets"], "overview")).toBe("overview");
     expect(appRouteFor("/inbox")).toBe("/inbox");
     expect(appRouteFor("/relations/abc")).toBe("/relations/abc");
     expect(appRouteFor("/reviews/r1")).toBe("/reviews/r1");

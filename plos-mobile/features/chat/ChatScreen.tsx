@@ -1,16 +1,8 @@
 import { formatTime } from "@/lib/dates";
-import { PERSONA_OPTIONS, TOOL_LABELS, type PersonaId } from "@/lib/chat";
+import { DEFAULT_PERSONA, PERSONA_OPTIONS, TOOL_LABELS, type PersonaId } from "@/lib/chat";
 import { MessageSquarePlus, Send, Square } from "lucide-react-native";
 import { useMemo, useState } from "react";
-import {
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { StatusChip } from "~/components/ui/Chip";
@@ -26,7 +18,7 @@ import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { radius, size, space, text, useTheme } from "~/lib/theme";
 import { useLiveReply, useMessages, useSessionChanges, useSessions } from "./hooks";
-import type { ActionChip, ChatMessage, ChatSession } from "./schemas";
+import { personaLabel, type ActionChip, type ChatMessage, type ChatSession } from "./schemas";
 
 const MAX_LENGTH = 4000;
 type Row =
@@ -89,7 +81,9 @@ export function ChatScreen() {
     if (!content || !current) return;
     setError(null);
     setDraft("");
-    await reply.send(content);
+    // Not saved (offline, refused, stopped too early): the text comes back, before anything typed since.
+    if (!(await reply.send(content)))
+      setDraft((typed) => (typed.trim() ? `${content}\n${typed}` : content).slice(0, MAX_LENGTH));
   }
 
   function startChat(persona: PersonaId) {
@@ -106,7 +100,7 @@ export function ChatScreen() {
 
   const sendError = live.error && !live.assistantMessageId ? live.error.message : null;
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    <View style={styles.fill}>
       <View style={[styles.top, { borderBottomColor: colors.line }]}>
         <Pressable
           accessibilityRole="button"
@@ -118,9 +112,7 @@ export function ChatScreen() {
             {current?.title ?? "No chat yet"}
           </AppText>
           <AppText variant="small" tone="inkMuted">
-            {current
-              ? `${PERSONA_OPTIONS.find((p) => p.id === current.persona)?.label ?? ""} · all chats`
-              : "Start one to ask PLOS anything"}
+            {current ? `${personaLabel(current)} · all chats` : "Start one to ask PLOS anything"}
           </AppText>
         </Pressable>
         <IconButton
@@ -208,7 +200,7 @@ export function ChatScreen() {
               key={s.id}
               first={index === 0}
               title={`${s.pinned ? "📌 " : ""}${s.title}`}
-              secondary={PERSONA_OPTIONS.find((p) => p.id === s.persona)?.label}
+              secondary={personaLabel(s)}
               onPress={() => {
                 setChosen(s.id);
                 reply.clear();
@@ -217,6 +209,7 @@ export function ChatScreen() {
               trailing={
                 <Button
                   label="More"
+                  accessibilityLabel={`More for '${s.title}'`}
                   variant="ghost"
                   disabled={!online}
                   onPress={() => setMenuFor(s)}
@@ -225,7 +218,21 @@ export function ChatScreen() {
             />
           ))}
       </Sheet>
-      <Sheet open={starting} title="New chat" onClose={() => setStarting(false)}>
+      <Sheet
+        open={starting}
+        title="New chat"
+        onClose={() => setStarting(false)}
+        footer={
+          <Button
+            label={`Start with ${personaLabel({ persona: DEFAULT_PERSONA })}`}
+            fill
+            disabled={!online}
+            accessibilityHint={online ? undefined : "Needs a connection"}
+            loading={changes.create.isPending}
+            onPress={() => startChat(DEFAULT_PERSONA)}
+          />
+        }
+      >
         {PERSONA_OPTIONS.map((p, index) => (
           <ListRow
             key={p.id}
@@ -274,7 +281,7 @@ export function ChatScreen() {
             : []
         }
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -320,6 +327,7 @@ function Bubble({
             </AppText>
             <Button
               label="Retry"
+              accessibilityLabel="Retry this reply"
               variant="ghost"
               disabled={!online}
               onPress={() => row.kind === "message" && onRetry(row.message.id)}
@@ -349,6 +357,7 @@ function Bubble({
             new Date(chip.undoUntil) > new Date() ? (
               <Button
                 label="Undo"
+                accessibilityLabel={`Undo: ${chip.title}`}
                 variant="ghost"
                 disabled={!online}
                 onPress={() => onUndo(chip)}

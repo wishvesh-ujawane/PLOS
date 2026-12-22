@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { withWaitingEdit, withWaitingEdits } from "~/lib/sync/overlay";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
@@ -59,6 +60,7 @@ export function useBusiness(id: string) {
 /** Online-only business changes (PRD FR-MOB-06). */
 export function useBusinessChanges(id: string | null) {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () =>
     Promise.all([
@@ -69,7 +71,7 @@ export function useBusinessChanges(id: string | null) {
     api.request(path, { method, ...(body !== undefined ? { body } : {}), schema: z.unknown() });
   return {
     create: useMutation({
-      mutationFn: (body: unknown) => send("POST", "/api/businesses", body),
+      mutationFn: (body: unknown) => create("/api/businesses", body, z.unknown()),
       onSettled: refresh,
     }),
     stage: useMutation({
@@ -78,12 +80,12 @@ export function useBusinessChanges(id: string | null) {
     }),
     addChecklist: useMutation({
       mutationFn: (body: { stage: string; text: string }) =>
-        send("POST", `/api/businesses/${id}/checklist`, body),
+        create(`/api/businesses/${id}/checklist`, body, z.unknown()),
       onSettled: refresh,
     }),
     addKpi: useMutation({
       mutationFn: (body: { name: string; unit: string; target?: number }) =>
-        send("POST", `/api/businesses/${id}/kpis`, body),
+        create(`/api/businesses/${id}/kpis`, body, z.unknown()),
       onSettled: refresh,
     }),
     nextSteps: useMutation({

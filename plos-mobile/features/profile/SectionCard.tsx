@@ -12,12 +12,19 @@ import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { errorText, useOnline } from "~/features/settings/hooks";
+import { ChangedElsewhere } from "~/features/shared/ChangedElsewhere";
+import { useEdits } from "~/features/shared/use-edits";
 import { openLink } from "~/features/shell/links";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { space } from "~/lib/theme";
 import { useProfileChanges, useRevisions } from "./hooks";
 import type { ProfileSection, Revision } from "./schemas";
+
+interface SectionForm {
+  notes: string;
+  summary: string;
+}
 
 const STALE = "This changed somewhere else. Load the latest to see it.";
 const AUTHOR: Record<Revision["author"], string> = {
@@ -34,27 +41,26 @@ export function SectionCard({ section }: { section: ProfileSection }) {
   const { online, hint } = useOnline();
   const { saveSection, reload } = useProfileChanges();
   const toast = useToast();
-  const [notes, setNotes] = useState(section.ownerNotes ?? "");
-  const [summary, setSummary] = useState<string | null>(null);
+  const saved: SectionForm = { notes: section.ownerNotes ?? "", summary: section.summary ?? "" };
+  // A new version (a restore, an AI update) refreshes what isn't being edited.
+  const edits = useEdits(saved, section.id);
+  const { notes, summary } = edits.form;
+  const [editingSummary, setEditingSummary] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [seenVersion, setSeenVersion] = useState(section.version);
-  // A new version (a save, a restore, an AI update) refreshes the fields.
-  if (section.version !== seenVersion) {
-    setSeenVersion(section.version);
-    setNotes(section.ownerNotes ?? "");
-    setSummary(null);
-    setError(null);
-  }
   const [history, setHistory] = useState(false);
   const today = todayIst();
 
   function save(body: { summary?: string | null; ownerNotes?: string | null }, done: string) {
     setError(null);
+    const sent = edits.form;
     saveSection.mutate(
       { id: section.id, ...body, expectedVersion: section.version },
       {
         onSuccess: () => {
-          setSummary(null);
+          edits.saved(sent, { notes: sent.notes.trim(), summary: sent.summary.trim() }, [
+            body.summary !== undefined ? "summary" : "notes",
+          ]);
+          if (body.summary !== undefined) setEditingSummary(false);
           toast(done);
         },
         onError: (e) => setError(e instanceof ApiError && e.status === 409 ? STALE : errorText(e)),
@@ -106,24 +112,31 @@ export function SectionCard({ section }: { section: ProfileSection }) {
       <AppText variant="eyebrow" tone="inkMuted">
         SUMMARY
       </AppText>
-      {summary !== null ? (
+      {editingSummary ? (
         <>
           <Field
             label={`Summary of ${section.title}`}
             value={summary}
             multiline
             maxLength={10_000}
-            onChangeText={setSummary}
+            onChangeText={(text) => edits.patch({ summary: text })}
           />
           <View style={styles.actions}>
             <Button
               label="Save summary"
-              disabled={!online}
+              disabled={!online || edits.changedElsewhere.includes("summary")}
               accessibilityHint={hint}
               loading={saveSection.isPending}
               onPress={() => save({ summary: summary.trim() || null }, "Summary saved")}
             />
-            <Button label="Cancel" variant="ghost" onPress={() => setSummary(null)} />
+            <Button
+              label="Cancel"
+              variant="ghost"
+              onPress={() => {
+                edits.drop("summary");
+                setEditingSummary(false);
+              }}
+            />
           </View>
         </>
       ) : (
@@ -139,37 +152,55 @@ export function SectionCard({ section }: { section: ProfileSection }) {
           ) : null}
           <Button
             label="Edit summary"
+            accessibilityLabel={`Edit the summary of ${section.title}`}
             variant="ghost"
             disabled={!online}
             accessibilityHint={hint}
-            onPress={() => setSummary(section.summary ?? "")}
+            onPress={() => setEditingSummary(true)}
           />
         </>
       )}
       <Field
         label="My notes (optional)"
+        accessibilityLabel={`My notes about ${section.title} (optional)`}
         hint="Only you write this. PLOS treats it as true and never removes it."
         value={notes}
         multiline
         maxLength={10_000}
-        onChangeText={setNotes}
+        onChangeText={(text) => edits.patch({ notes: text })}
       />
       {error ? (
         <Notice
           tone="danger"
           action={
             error === STALE ? (
-              <Button label="Load the latest" variant="ghost" onPress={() => void reload()} />
+              <Button
+                label="Load the latest"
+                variant="ghost"
+                onPress={() => void reload().then(() => setError(null))}
+              />
             ) : null
           }
         >
           {error}
         </Notice>
       ) : null}
-      {notes !== (section.ownerNotes ?? "") ? (
+      {edits.changedElsewhere.map((key) => (
+        <ChangedElsewhere
+          key={key}
+          what={key}
+          about={section.title}
+          latest={saved[key]}
+          disabled={saveSection.isPending}
+          onKeepMine={() => edits.keepMine(key)}
+          onUseLatest={() => edits.drop(key)}
+        />
+      ))}
+      {edits.changed.includes("notes") ? (
         <Button
           label="Save notes"
-          disabled={!online}
+          accessibilityLabel={`Save notes about ${section.title}`}
+          disabled={!online || edits.changedElsewhere.includes("notes")}
           accessibilityHint={hint}
           loading={saveSection.isPending}
           onPress={() => save({ ownerNotes: notes.trim() || null }, "Notes saved")}
@@ -216,6 +247,7 @@ function HistorySheet({ section, onClose }: { section: ProfileSection; onClose: 
                 ) : (
                   <Button
                     label="Restore"
+                    accessibilityLabel={`Restore version ${r.version}`}
                     variant="ghost"
                     disabled={!online}
                     accessibilityHint={hint}

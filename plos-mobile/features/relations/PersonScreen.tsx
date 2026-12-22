@@ -15,6 +15,8 @@ import { ListRow } from "~/components/ui/ListRow";
 import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
+import { pick } from "~/features/shared/edits";
+import { useEdits } from "~/features/shared/use-edits";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -34,7 +36,7 @@ export function PersonScreen({ id }: { id: string }) {
   const { online } = useSyncStatus();
   const changes = useRelationsChanges();
   const toast = useToast();
-  const [editing, setEditing] = useState<{ person: PersonDetail } | null>(null);
+  const [editing, setEditing] = useState(false);
   const [logging, setLogging] = useState(false);
   const [addingDate, setAddingDate] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export function PersonScreen({ id }: { id: string }) {
             {p.notes ? <AppText>{p.notes}</AppText> : null}
             <View style={styles.row}>
               <Button label="Log contact" onPress={() => setLogging(true)} />
-              <Button label="Edit" variant="secondary" onPress={() => setEditing({ person: p })} />
+              <Button label="Edit" variant="secondary" onPress={() => setEditing(true)} />
               <Button
                 label={p.archivedAt ? "Restore" : "Archive"}
                 variant="ghost"
@@ -185,7 +187,7 @@ export function PersonScreen({ id }: { id: string }) {
               />
             ))}
           </Card>
-          <PersonSheet target={editing} onClose={() => setEditing(null)} />
+          <PersonSheet open={editing} person={p} onClose={() => setEditing(false)} />
           <LogContactSheet open={logging} person={p} onClose={() => setLogging(false)} />
           <AddKeyDateSheet open={addingDate} personId={p.id} onClose={() => setAddingDate(false)} />
         </>
@@ -194,38 +196,31 @@ export function PersonScreen({ id }: { id: string }) {
   );
 }
 
+/** Edits a person. Only the changed fields are sent, so a newer edit to another one stays. */
 function PersonSheet({
-  target,
+  open,
+  person,
   onClose,
 }: {
-  target: { person: PersonDetail } | null;
+  open: boolean;
+  person: PersonDetail;
   onClose: () => void;
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const blank = { name: "", relationship: "", city: "", notes: "", every: "" };
-  const [form, setForm] = useState(blank);
+  const { form, changed, patch, reopened } = useEdits(
+    {
+      name: person.name,
+      relationship: person.relationship ?? "",
+      city: person.city ?? "",
+      notes: person.notes ?? "",
+      every: person.contactEveryDays ? String(person.contactEveryDays) : "",
+    },
+    open ? person.id : null,
+  );
   const [fields, setFields] = useState<Record<string, string>>({});
-  const [shownFor, setShownFor] = useState<typeof target>(null);
-  if (target !== shownFor) {
-    setShownFor(target);
-    const p = target?.person;
-    setForm(
-      p
-        ? {
-            name: p.name,
-            relationship: p.relationship ?? "",
-            city: p.city ?? "",
-            notes: p.notes ?? "",
-            every: p.contactEveryDays ? String(p.contactEveryDays) : "",
-          }
-        : blank,
-    );
-    setFields({});
-  }
-  const patch = (p: Partial<typeof blank>) => setForm((f) => ({ ...f, ...p }));
+  if (reopened) setFields({});
   async function save() {
-    if (!target) return;
     const every = form.every.trim();
     if (every && !/^\d+$/.test(every)) return setFields({ contactEveryDays: "Use whole days." });
     const parsed = personUpdateSchema.safeParse({
@@ -238,9 +233,12 @@ function PersonSheet({
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
     try {
       await queueChange(editPerson, {
-        id: target.person.id,
+        id: person.id,
         name: form.name.trim(),
-        patch: parsed.data,
+        patch: pick(
+          parsed.data,
+          changed.map((key) => (key === "every" ? "contactEveryDays" : key)),
+        ),
       });
       toast("Saved");
       onClose();
@@ -249,7 +247,19 @@ function PersonSheet({
     }
   }
   return (
-    <Sheet open={target !== null} title="Edit person" onClose={onClose}>
+    <Sheet
+      open={open}
+      title="Edit person"
+      onClose={onClose}
+      footer={
+        <Button
+          label="Save changes"
+          fill
+          disabled={changed.length === 0}
+          onPress={() => void save()}
+        />
+      }
+    >
       <Field
         label="Name"
         value={form.name}
@@ -284,7 +294,6 @@ function PersonSheet({
         maxLength={10_000}
         onChangeText={(notes) => patch({ notes })}
       />
-      <Button label="Save changes" fill onPress={() => void save()} />
     </Sheet>
   );
 }
@@ -332,7 +341,12 @@ function LogContactSheet({
     }
   }
   return (
-    <Sheet open={open} title={`Log contact with ${person.name}`} onClose={onClose}>
+    <Sheet
+      open={open}
+      title={`Log contact with ${person.name}`}
+      onClose={onClose}
+      footer={<Button label="Log contact" fill onPress={() => void save()} />}
+    >
       <DateField
         label="When"
         value={date}
@@ -348,7 +362,6 @@ function LogContactSheet({
         error={fields.note}
         onChangeText={setNote}
       />
-      <Button label="Log contact" fill onPress={() => void save()} />
     </Sheet>
   );
 }

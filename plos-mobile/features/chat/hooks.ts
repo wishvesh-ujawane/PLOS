@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { useCallback, useRef, useState } from "react";
 import { z } from "zod";
 import { ApiError } from "~/lib/api/client";
+import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi } from "~/lib/sync/provider";
 import {
   IDLE,
@@ -51,18 +52,13 @@ export function useMessages(sessionId: string | null) {
 
 export function useSessionChanges() {
   const api = useApi();
+  const create = useCreateRequest();
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: SESSIONS_KEY });
   return {
     create: useMutation({
       mutationFn: (persona: PersonaId) =>
-        api
-          .request("/api/chat/sessions", {
-            method: "POST",
-            body: { persona },
-            schema: sessionSchema,
-          })
-          .then((r) => r.data),
+        create("/api/chat/sessions", { persona }, sessionSchema).then((r) => r.data),
       onSuccess: refresh,
     }),
     update: useMutation({
@@ -104,38 +100,48 @@ export function useLiveReply(sessionId: string | null) {
   const abort = useRef<AbortController | null>(null);
 
   const run = useCallback(
-    async (path: string, body: unknown, userText: string | null) => {
-      if (!sessionId) return;
+    async (path: string, body: unknown, userText: string | null): Promise<boolean> => {
+      if (!sessionId) return false;
       abort.current?.abort();
       const controller = new AbortController();
       abort.current = controller;
       setLive({ ...IDLE, userText, streaming: true });
+      // The server's first event says the message is saved (API §7.15).
+      let saved = false;
       try {
-        await api.stream(path, { body, signal: controller.signal }, (event) =>
-          setLive((cur) => onStreamEvent(cur, event)),
-        );
+        await api.stream(path, { body, signal: controller.signal }, (event) => {
+          if (event.event === "message") saved = true;
+          setLive((cur) => onStreamEvent(cur, event));
+        });
         setLive((cur) =>
           cur.streaming ? { ...cur, streaming: false, finish: cur.finish ?? "stop" } : cur,
         );
       } catch (err) {
-        if (controller.signal.aborted)
-          return setLive((cur) => ({ ...cur, streaming: false, finish: "stopped" }));
+        // A message that wasn't saved leaves the conversation: its text goes back to the composer.
+        const text = saved ? userText : null;
+        if (controller.signal.aborted) {
+          setLive((cur) => ({ ...cur, userText: text, streaming: false, finish: "stopped" }));
+          return saved;
+        }
         const error =
           err instanceof ApiError
             ? { code: err.code, message: err.message }
             : { code: "NETWORK", message: "The reply was cut off. Try again." };
-        setLive((cur) => ({ ...cur, streaming: false, error }));
+        setLive((cur) => ({ ...cur, userText: text, streaming: false, error }));
       } finally {
-        await client.invalidateQueries({ queryKey: messagesKey(sessionId) });
+        // Not awaited: offline this waits for a connection, and the composer needs the outcome now.
+        void client.invalidateQueries({ queryKey: messagesKey(sessionId) });
         void client.invalidateQueries({ queryKey: SESSIONS_KEY });
         void client.invalidateQueries({ queryKey: ["approvals"] });
       }
+      return saved;
     },
     [api, client, sessionId],
   );
 
   return {
     live,
+    /** Resolves to whether the server saved the message. */
     send: (content: string) =>
       run(`/api/chat/sessions/${sessionId}/messages`, { content }, content),
     retry: (assistantMessageId: string) =>
