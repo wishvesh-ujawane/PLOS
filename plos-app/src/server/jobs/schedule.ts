@@ -39,6 +39,11 @@ export function chatArchiveKey(ctx: JobContext): string | null {
   return ctx.minutesIst >= UPKEEP_FROM_MINUTES ? `chat_archive:${ctx.today}` : null;
 }
 
+/** The backup reminder is looked at once a day per user, with the upkeep. */
+export function backupTaskKey(ctx: JobContext, userId: string): string | null {
+  return ctx.minutesIst >= UPKEEP_FROM_MINUTES ? `backup_task:${userId}:${ctx.today}` : null;
+}
+
 /** Hourly per user: `nudges:{userId}:{date}T{HH}` (IST hour). */
 export function nudgesKey(ctx: JobContext, userId: string): string {
   const hour = String(Math.floor(ctx.minutesIst / 60)).padStart(2, "0");
