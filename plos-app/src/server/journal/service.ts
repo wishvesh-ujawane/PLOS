@@ -98,9 +98,23 @@ export async function getEntry(userId: string, date: string): Promise<DailyEntry
   return row ? toEntryDto(row) : null;
 }
 
+/** A save based on nothing (no version) that would replace something already written. */
+function replacesWithoutVersion(
+  current: DailyEntry,
+  fields: Partial<Pick<DailyEntry, "oneThing" | "did" | "offTrack" | "mood" | "energy">>,
+  oneThingDone: boolean | undefined,
+): boolean {
+  if (oneThingDone === false && current.oneThingDoneAt) return true;
+  return (["oneThing", "did", "offTrack", "mood", "energy"] as const).some(
+    (key) => fields[key] !== undefined && current[key] !== null && current[key] !== fields[key],
+  );
+}
+
 /**
  * Autosave. Creates the row on the first save. With `expectedUpdatedAt`, the
- * write only happens if the stored row is still that version.
+ * write only happens if the stored row is still that version. Without it, only
+ * empty fields may be filled: a screen that never saw the day can't replace
+ * what was written elsewhere (D-01).
  */
 export async function saveEntry(
   userId: string,
@@ -116,6 +130,9 @@ export async function saveEntry(
   const data: Prisma.DailyEntryUpdateInput = { ...fields };
   if (oneThingDone !== undefined) {
     data.oneThingDoneAt = oneThingDone ? (current?.oneThingDoneAt ?? now) : null;
+  } else if (fields.oneThing !== undefined && fields.oneThing !== current?.oneThing) {
+    // A new One Thing starts not done.
+    data.oneThingDoneAt = null;
   }
 
   if (!current) {
@@ -137,10 +154,13 @@ export async function saveEntry(
     }
   }
 
+  if (!expectedUpdatedAt && replacesWithoutVersion(current, fields, oneThingDone)) {
+    throw new AppError("CONFLICT", STALE);
+  }
   const { count } = await prisma.dailyEntry.updateMany({
     where: {
       id: current.id,
-      ...(expectedUpdatedAt ? { updatedAt: new Date(expectedUpdatedAt) } : {}),
+      updatedAt: expectedUpdatedAt ? new Date(expectedUpdatedAt) : current.updatedAt,
     },
     data: data as Prisma.DailyEntryUpdateManyMutationInput,
   });
@@ -170,7 +190,10 @@ export async function saveJournal(
   const contentJson = input.contentJson as unknown as Prisma.InputJsonValue;
   const contentText = docToText(input.contentJson);
   const key = { userId_date: { userId, date: toDbDate(date) } };
-  const current = await prisma.journal.findUnique({ where: key, select: { id: true } });
+  const current = await prisma.journal.findUnique({
+    where: key,
+    select: { id: true, contentText: true, updatedAt: true },
+  });
 
   if (!current) {
     if (input.expectedUpdatedAt) throw new AppError("CONFLICT", STALE);
@@ -187,10 +210,14 @@ export async function saveJournal(
     }
   }
 
+  // Without a version, only an empty day may be filled (D-01).
+  if (!input.expectedUpdatedAt && current.contentText && current.contentText !== contentText) {
+    throw new AppError("CONFLICT", STALE);
+  }
   const { count } = await prisma.journal.updateMany({
     where: {
       id: current.id,
-      ...(input.expectedUpdatedAt ? { updatedAt: new Date(input.expectedUpdatedAt) } : {}),
+      updatedAt: input.expectedUpdatedAt ? new Date(input.expectedUpdatedAt) : current.updatedAt,
     },
     data: { contentJson, contentText },
   });

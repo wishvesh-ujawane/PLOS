@@ -48,6 +48,21 @@ test.describe("Journal", () => {
       "One Thing: Finish the journal rebuild",
     );
 
+    // D-01: leaving the page and coming back shows the saved day, and adding to it keeps it.
+    await page.getByRole("link", { name: "Tasks", exact: true }).first().click();
+    await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible();
+    await page.goBack();
+    const again = page.getByRole("textbox", { name: "Journal" });
+    await expect(again).toContainText("Calm day. Good focus");
+    await again.click();
+    await page.keyboard.press("Control+End");
+    await page.keyboard.type(" And a walk");
+    await expect(journal.getByRole("status")).toHaveText("Saved");
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: "Journal" })).toContainText(
+      "Calm day. Good focus And a walk",
+    );
+
     await settle(page);
     const results = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])

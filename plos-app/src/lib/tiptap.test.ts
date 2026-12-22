@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docToText, tiptapDocSchema, textToDoc } from "./tiptap";
+import { docToText, joinText, keepBoth, tiptapDocSchema, textToDoc } from "./tiptap";
 
 describe("tiptap documents", () => {
   const doc = {
@@ -46,5 +46,18 @@ describe("tiptap documents", () => {
 
   it("builds a document from plain text", () => {
     expect(docToText(textToDoc("One\n\nTwo"))).toBe("One\nTwo");
+  });
+
+  it("joins two plain texts, without repeating one inside the other", () => {
+    expect(joinText("Walked", "Read a book")).toBe("Walked\nRead a book");
+    expect(joinText("Walked", "Walked and read")).toBe("Walked and read");
+    expect(joinText("Walked and read", "Walked")).toBe("Walked and read");
+    expect(joinText(null, "Mine")).toBe("Mine");
+  });
+
+  it("combines two versions without losing or repeating a line", () => {
+    const both = keepBoth(textToDoc("Morning\nOn the web"), textToDoc("Morning\nOn the phone"));
+    expect(docToText(both)).toBe("On the web\nMorning\nOn the phone");
+    expect(keepBoth({ type: "doc" }, textToDoc("Only mine"))).toEqual(textToDoc("Only mine"));
   });
 });

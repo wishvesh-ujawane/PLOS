@@ -9,9 +9,18 @@ import { Input, Textarea } from "@/components/ui/input";
 import { RoundCheck } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonText } from "@/components/ui/skeleton";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { addDays, formatDay, todayIst } from "@/lib/dates";
+import { joinText } from "@/lib/tiptap";
 import { SaveStatus } from "./SaveStatus";
-import { useAutosave, useEntries, useEntry, useJournalDoc, type DailyEntry } from "./use-journal";
+import {
+  JOURNAL_KEY,
+  useAutosave,
+  useEntries,
+  useEntry,
+  useJournalDoc,
+  type DailyEntry,
+} from "./use-journal";
 
 // The rich-text editor is the largest library in the app; it loads after the daily entry.
 const JournalCard = dynamic(() => import("./JournalEditor").then((m) => m.JournalCard), {
@@ -59,7 +68,7 @@ export function JournalPage() {
 
       {entry.isLoading ? (
         <SkeletonText lines={5} />
-      ) : entry.isError ? (
+      ) : entry.isError && entry.data === undefined ? (
         <Notice tone="danger">
           Couldn&apos;t load this day. Check your connection and try again.
         </Notice>
@@ -69,7 +78,7 @@ export function JournalPage() {
 
       {doc.isLoading ? (
         <SkeletonText lines={4} />
-      ) : doc.isError ? (
+      ) : doc.isError && doc.data === undefined ? (
         <Notice tone="danger">Couldn&apos;t load the journal for this day.</Notice>
       ) : (
         <JournalCard key={`doc-${date}`} date={date} journal={doc.data ?? null} />
@@ -122,21 +131,46 @@ interface EntryForm {
   energy: number | null;
 }
 
+const formOf = (entry: DailyEntry | null): EntryForm => ({
+  oneThing: entry?.oneThing ?? "",
+  oneThingDone: entry?.oneThingDone ?? false,
+  did: entry?.did ?? "",
+  offTrack: entry?.offTrack ?? "",
+  mood: entry?.mood ?? null,
+  energy: entry?.energy ?? null,
+});
+
 function DailyEntryCard({ date, entry }: { date: string; entry: DailyEntry | null }) {
-  const [form, setForm] = React.useState<EntryForm>({
-    oneThing: entry?.oneThing ?? "",
-    oneThingDone: entry?.oneThingDone ?? false,
-    did: entry?.did ?? "",
-    offTrack: entry?.offTrack ?? "",
-    mood: entry?.mood ?? null,
-    energy: entry?.energy ?? null,
-  });
-  const save = useAutosave<EntryForm>(`/api/daily-entries/${date}`, entry?.updatedAt ?? null);
+  const [form, setForm] = React.useState<EntryForm>(() => formOf(entry));
+  /** Only what was changed here is sent, so the rest of the day is never touched. */
+  const touched = React.useRef<Partial<EntryForm>>({});
+  const save = useAutosave<Partial<EntryForm>, DailyEntry>(
+    `/api/daily-entries/${date}`,
+    [...JOURNAL_KEY, "entry", date],
+    entry?.updatedAt ?? null,
+    // Both texts are kept; the One Thing and the ratings hold one value, so the newest wins.
+    (other, mine) => ({
+      ...mine,
+      ...(mine.did !== undefined ? { did: joinText(other.did, mine.did) } : {}),
+      ...(mine.offTrack !== undefined ? { offTrack: joinText(other.offTrack, mine.offTrack) } : {}),
+    }),
+  );
+  useUnsavedGuard(save.state === "conflict" || save.state === "error");
+
+  const show = (next: DailyEntry | null) => {
+    touched.current = {};
+    setForm(formOf(next));
+  };
+  // Changed on another device, and nothing here is unsent: show it.
+  const { adopt } = save;
+  React.useEffect(() => {
+    if (adopt(entry?.updatedAt)) show(entry);
+  }, [adopt, entry]);
 
   const change = (patch: Partial<EntryForm>) => {
-    const next = { ...form, ...patch };
-    setForm(next);
-    save.schedule(next);
+    setForm((form) => ({ ...form, ...patch }));
+    touched.current = { ...touched.current, ...patch };
+    save.schedule(touched.current);
   };
 
   return (
@@ -145,7 +179,15 @@ function DailyEntryCard({ date, entry }: { date: string; entry: DailyEntry | nul
         <CardTitle as="h2" id="daily-entry">
           Daily entry
         </CardTitle>
-        <SaveStatus state={save.state} />
+        <SaveStatus
+          state={save.state}
+          keepLabel="Keep both"
+          onKeepMine={async () => {
+            const result = await save.keepMine();
+            if (result) setForm({ ...formOf(result.other), ...result.kept });
+          }}
+          onUseOther={async () => show(await save.useOther())}
+        />
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-end gap-2">

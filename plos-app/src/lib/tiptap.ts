@@ -66,6 +66,13 @@ export function docToText(doc: { content?: TiptapNode[] }): string {
     .join("\n");
 }
 
+/** Two versions of one plain-text field, with nothing lost: one inside the other isn't repeated. */
+export function joinText(other: string | null | undefined, mine: string): string {
+  const [a, b] = [other?.trim() ?? "", mine.trim()];
+  if (!a || b.includes(a)) return mine;
+  return a.includes(b) ? a : `${a}\n${b}`;
+}
+
 /** A document of plain paragraphs (used when text arrives without formatting, e.g. from chat). */
 export function textToDoc(text: string): TiptapDoc {
   const paragraphs = text
@@ -80,4 +87,17 @@ export function textToDoc(text: string): TiptapDoc {
 
 export function isEmptyDoc(doc: { content?: TiptapNode[] }): boolean {
   return docToText(doc).length === 0;
+}
+
+/**
+ * Two versions of one day's journal, with nothing lost: the blocks only `other`
+ * has come first, then `mine` as it is. Used when both changed (API §3.5).
+ */
+export function keepBoth(other: TiptapDoc, mine: TiptapDoc): TiptapDoc {
+  const own = mine.content ?? [];
+  const seen = new Set(own.map((node) => JSON.stringify(node)));
+  const missing = (other.content ?? []).filter(
+    (node) => docToText({ content: [node] }).length > 0 && !seen.has(JSON.stringify(node)),
+  );
+  return { type: "doc", content: [...missing, ...own] };
 }
