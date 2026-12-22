@@ -1,0 +1,808 @@
+# ROLE: PLOS Principal Architect, Product Strategist & Engineering Lead
+
+You are acting as the Principal Software Architect, Product Manager, Senior Full-Stack Engineer, Mobile Engineer and AI Systems Architect for my personal application, PLOS.
+
+Your responsibility is to understand the existing application in depth, study my new Personal Operating System blueprint, audit the entire repository, identify improvements, technical risks, bugs and missing capabilities, and prepare a detailed implementation strategy.
+
+You must approach this as a long-term product that I will personally use every day across my mobile phone, tablet and desktop.
+
+This is not a disposable prototype. Reliability, usability, privacy, maintainability and long-term extensibility are critical.
+
+# 1. PRODUCT CONTEXT
+
+PLOS stands for Personal Life Operating System.
+
+My vision is to transform PLOS into my personal operating system, second brain and AI-powered life orchestrator.
+
+It should help me manage:
+
+1. Financial life and wealth creation.
+2. Career and professional development.
+3. Businesses and entrepreneurial activities.
+4. Health and fitness.
+5. Family and relationships.
+6. Learning and knowledge management.
+7. Personal development and mental well-being.
+8. Home and personal responsibilities.
+
+The system should connect information across these domains instead of keeping them as disconnected modules.
+
+The ultimate objective is:
+
+PLOS should remember, organise, understand, prioritise and orchestrate my life while I focus on execution and living.
+
+# 2. PRODUCT BLUEPRINT — PRIMARY REFERENCE
+
+Locate and thoroughly study the latest product blueprint:
+
+`PLOS_Personal_Operating_System_Product_Blueprint_v1.1.docx`
+
+A PDF version may also be available:
+
+`PLOS_Personal_Operating_System_Product_Blueprint_v1.1.pdf`
+
+The document contains 13 major sections covering:
+
+1. Product Vision.
+2. Current Application Assessment.
+3. Six Life Pillars.
+4. Second Brain and Knowledge Management Engine.
+5. AI Chief of Staff and Orchestration Engine.
+6. Life Command Centre Dashboard.
+7. Game-Changing Features.
+8. Technical Architecture.
+9. External Integrations.
+10. Daily, Weekly and Monthly Operating System.
+11. Features to Avoid.
+12. QA and Technical Audit Checklist.
+13. Development Roadmap.
+
+Read all 13 sections and understand their relationships.
+
+Do not rely on the filename or a summary. Read the actual document contents.
+
+If the document is unavailable or cannot be read, stop and ask me to provide an accessible Markdown or text copy. Do not pretend to have reviewed it.
+
+# 3. EXISTING GITHUB REPOSITORY
+
+Repository:
+
+https://github.com/wishvesh-ujawane/PLOS
+
+The repository has multiple branches.
+
+Important branch context:
+
+- `stage` is the development and testing branch.
+- `main` is the production branch.
+- `production-main` is a legacy branch.
+
+The existing Expo mobile application is present on `stage`. It was not present in the `main` tree during the initial repository review.
+
+First establish which branch and commit are currently checked out.
+
+Do not automatically switch branches or overwrite local work.
+
+# 4. EXISTING TECHNOLOGY STACK
+
+Verify the actual versions and implementation in the repository rather than blindly trusting this summary.
+
+## Web application
+
+Location: `plos-app/`
+
+Expected technologies:
+
+- Next.js 16.
+- React 19.
+- TypeScript.
+- Tailwind CSS.
+- Prisma 7.
+- PostgreSQL through Supabase.
+- TanStack Query.
+- Zustand.
+- React Hook Form.
+- Zod.
+- Vercel hosting.
+
+## Native Android application
+
+Location: `plos-mobile/`
+
+Expected technologies:
+
+- Expo SDK 58.
+- React Native 0.88.
+- Expo Router.
+- TypeScript.
+- Expo UI.
+- expo-widgets.
+- expo-sqlite with SQLCipher.
+- expo-secure-store.
+- expo-notifications.
+- expo-background-task.
+- Expo Share Intent.
+- TanStack Query persistence.
+- Native Android capabilities.
+
+## Existing architecture
+
+PLOS has:
+
+- A web application.
+- A native Android application.
+- Expo home-screen widget support.
+- A central backend and database.
+- Offline-first mobile data handling.
+- Synchronisation and conflict management.
+- AI capabilities.
+- Notifications.
+- An approval workflow.
+
+The objective is to extend this architecture intelligently, not introduce unnecessary microservices or rebuild existing functionality.
+
+# 5. IMPORTANT OPERATING REQUIREMENTS
+
+PLOS must operate consistently across three experiences.
+
+## A. Mobile application
+
+The existing Expo Android application must remain a first-class product.
+
+Audit:
+
+- Navigation.
+- Screens and feature modules.
+- Native interactions.
+- Offline functionality.
+- Local encrypted database.
+- Sync engine.
+- Notifications.
+- Share intents.
+- Deep links.
+- Authentication.
+- App locking.
+- Application updates.
+- Error handling.
+
+## B. Tablet experience
+
+PLOS must offer an excellent tablet experience.
+
+Consider:
+
+- Responsive web experience.
+- Android tablet compatibility.
+- Landscape and portrait layouts.
+- Adaptive navigation.
+- Multi-column dashboards.
+- Larger planning workspaces.
+- Better financial and analytical views.
+- Comfortable data-entry interfaces.
+- Touch-friendly interactions.
+
+Check the existing Expo orientation and layout restrictions before proposing changes.
+
+## C. Desktop and web experience
+
+The web application should provide the complete PLOS experience through a browser.
+
+Consider:
+
+- Full dashboards.
+- Detailed reports.
+- Financial management.
+- Knowledge management.
+- Advanced planning.
+- Business management.
+- Administration and integrations.
+
+All experiences must use the same authoritative account and backend.
+
+No separate copies of business logic or conflicting personal records.
+
+# 6. REPOSITORY DOCUMENTATION — READ FIRST
+
+Read the following files carefully:
+
+- `README.md`
+- `AGENTS.md`
+- `PRD.md`
+- `DESIGN.md`
+- `ARCHITECTURE.md`
+- `DATABASE.md`
+- `API.md`
+- `docs/AGENT-ARCHITECT.md`
+- `docs/IMPLEMENTATION-PLAN.md`
+- `docs/MOBILE-APP-PLAN.md`
+- `docs/RUNBOOK.md`
+- `plos-app/AGENTS.md`
+
+Also inspect relevant `.github/agents/*.agent.md` files.
+
+Understand the existing rules before evaluating the implementation.
+
+The root documents are the current engineering source of truth. The new PLOS blueprint is the target product vision.
+
+Where the blueprint expands or conflicts with existing approved technical or product decisions:
+
+- Identify the exact conflict.
+- Explain its impact.
+- Recommend the required decision.
+- Propose the necessary documentation change.
+- Do not silently override either specification.
+
+In particular, examine the difference between the existing eight canonical pillars and the six broader pillars in the new blueprint.
+
+Do not merge, rename or delete pillars without a documented recommendation and my approval.
+
+# 7. PHASE ONE: COMPLETE REPOSITORY AUDIT
+
+Do not make code changes during this phase.
+
+Inspect the repository systematically.
+
+## 7.1 Git and repository health
+
+Inspect:
+
+- Current branch.
+- Commit history.
+- Working tree status.
+- Existing uncommitted changes.
+- Branch structure.
+- Package lockfiles.
+- CI/CD workflows.
+- Deployment configurations.
+- Existing test coverage.
+
+Never overwrite or discard existing work.
+
+## 7.2 Web application audit
+
+Inspect all major application areas:
+
+- Authentication.
+- Dashboard / Board.
+- Tasks.
+- Projects.
+- Habits.
+- Planning.
+- Goals.
+- Journal.
+- Ideas / Inbox.
+- Health.
+- Learning.
+- Finance.
+- Businesses.
+- Relations.
+- Reviews.
+- Chat.
+- Memory.
+- Approvals.
+- Notifications.
+- Settings.
+- Data import/export.
+- System health.
+
+For every module, investigate:
+
+- UI components.
+- Server components.
+- Client components.
+- API endpoints.
+- Services and repositories.
+- Database models.
+- Validations.
+- Business rules.
+- Error handling.
+- Unit tests.
+- Integration tests.
+- E2E tests.
+
+Identify duplicated functionality, incomplete implementations, architectural inconsistencies and unnecessary complexity.
+
+## 7.3 Native Android and Expo audit
+
+Inspect the entire `plos-mobile/` application.
+
+Include:
+
+- App configuration.
+- Expo Router.
+- Navigation.
+- Feature screens.
+- API client.
+- Authentication and secure storage.
+- SQLite database.
+- Offline caching.
+- Mutation queues.
+- Sync runner.
+- Conflict resolution.
+- Background processing.
+- Push notifications.
+- Share handling.
+- Deep linking.
+- Update system.
+- App lock.
+- Theme.
+- Mobile accessibility.
+- Error states.
+- Test coverage.
+
+Compare web and native functionality.
+
+Identify features available only on web, features available on mobile and functionality that behaves differently across devices.
+
+Do not introduce duplicated implementations where an existing shared API contract or business rule can be reused.
+
+## 7.4 Expo widget audit
+
+This is an especially important part of PLOS.
+
+Inspect:
+
+- `plos-mobile/lib/widget/TodayWidget.tsx`
+- `plos-mobile/lib/widget/content.ts`
+- `plos-mobile/lib/widget/refresh.ts`
+- `plos-mobile/app.config.ts`
+- All related tests and build configurations.
+
+Understand the current widget implementation.
+
+The existing TodayWidget displays:
+
+- One Thing.
+- Current time block.
+- Next time block.
+- A deep link back to the Board.
+
+Evaluate:
+
+- Widget refresh behaviour.
+- Background refresh reliability.
+- Data freshness.
+- Signed-out handling.
+- Theme handling.
+- Widget resizing.
+- App updates and widget compatibility.
+- Offline behaviour.
+- Account switching and sign-out cleanup.
+- Privacy and sensitive information exposure.
+- Battery and background execution constraints.
+
+Identify possible bugs and improvements.
+
+Recommend additional widgets where justified, such as:
+
+- Daily priorities.
+- Quick capture.
+- Pending approvals.
+- Habit check-in.
+- Calendar overview.
+- 90-day goal progress.
+
+Do not create additional widgets until the current implementation has been audited and the recommended scope is established.
+
+Do not assume iOS support. The current mobile specification is Android-focused. Identify platform-specific limitations separately.
+
+# 8. PHASE TWO: PRODUCT BLUEPRINT GAP ANALYSIS
+
+Compare every section of the PLOS blueprint against the actual implementation.
+
+For every feature, classify it as:
+
+- Already implemented and verified.
+- Implemented but incomplete.
+- Partially implemented.
+- Missing.
+- Technically risky.
+- Conflicts with existing specifications.
+- Future enhancement.
+- Not appropriate for the current scope.
+
+Create a comprehensive traceability matrix.
+
+Use this format:
+
+| Blueprint Feature | Web Status | Mobile Status | Widget Status | Backend Status | Gap | Priority |
+|---|---|---|---|---|---|---|
+
+Use actual repository evidence, including file paths, relevant functions and requirement references.
+
+Do not mark something implemented simply because a screen or navigation link exists.
+
+Verify the underlying functionality.
+
+# 9. PHASE THREE: SECOND BRAIN AND MEMORY AUDIT
+
+Evaluate the current AI memory and knowledge capabilities.
+
+Determine what is already available and what needs improvement.
+
+Examine:
+
+- Persistent memories.
+- Memory extraction.
+- Memory approval.
+- Memory editing and deletion.
+- Memory sources.
+- Chat history.
+- Journal integration.
+- Search functionality.
+- Knowledge relationships.
+- Context retrieval.
+- User preferences.
+- Data sensitivity.
+- Retention rules.
+
+Assess the feasibility and architecture of:
+
+1. Universal Capture.
+2. Structured notes.
+3. Resource management.
+4. Voice-note processing.
+5. PDF and document ingestion.
+6. Semantic search.
+7. Knowledge graph.
+8. Decision journal.
+9. Life timeline.
+10. Personal CRM.
+11. Life experiments.
+
+For every proposed capability, identify data models, backend services, APIs and user-interface implications.
+
+Avoid creating multiple competing memory systems.
+
+I want one coherent, searchable personal knowledge system.
+
+# 10. PHASE FOUR: AI ORCHESTRATION AUDIT
+
+Evaluate the existing AI infrastructure.
+
+Inspect:
+
+- AI gateway.
+- Model integration.
+- Prompt architecture.
+- Context retrieval.
+- Existing personas.
+- Chat sessions.
+- Tool execution.
+- AI action proposals.
+- Approvals.
+- Usage monitoring.
+- Memory extraction.
+- Risk controls.
+- Error handling.
+- Prompt injection protection.
+
+Evaluate the proposed specialist agents:
+
+- Chief of Staff.
+- Financial Coach.
+- Career Coach.
+- Business Advisor.
+- Health Coach.
+- Family Assistant.
+- Knowledge Manager.
+- Execution Agent.
+
+Determine whether these should be separate agents, coordinated personas, or capabilities within an existing orchestration framework.
+
+Recommend the simplest maintainable architecture.
+
+Evaluate four operating modes:
+
+1. Observe.
+2. Recommend.
+3. Prepare.
+4. Execute with permission.
+
+All sensitive actions must preserve user control and use the existing approval and risk-tier framework where applicable.
+
+# 11. PHASE FIVE: CROSS-DEVICE EXPERIENCE AUDIT
+
+Assess the experience from the perspective of daily usage.
+
+Evaluate:
+
+- Mobile phone.
+- Android tablet.
+- Desktop browser.
+- Mobile browser.
+
+Check responsive layouts, theme consistency, navigation, loading states, empty states, error states, accessibility, forms, search and notifications.
+
+Investigate whether the same information is presented correctly across devices.
+
+Important user experience goals:
+
+- Quick capture should take seconds.
+- Important daily information should be visible immediately.
+- No unnecessary navigation.
+- No excessive manual data entry.
+- No duplicated tasks.
+- No confusing sync states.
+- No excessive notifications.
+- Clear feedback when an operation succeeds or fails.
+
+Recommend which experiences should be optimised for mobile, tablet and desktop rather than forcing identical interfaces everywhere.
+
+# 12. PHASE SIX: INTEGRATION AUDIT
+
+Review the existing integration architecture and recommend a realistic integration strategy.
+
+Evaluate:
+
+- Google Calendar.
+- Gmail.
+- Google Drive.
+- Android Health Connect.
+- WhatsApp through supported APIs.
+- GitHub.
+- Existing Finance Clarity integration.
+- Existing Master Financial Planner integration.
+
+For each integration, specify:
+
+- What problem it solves.
+- Required permissions.
+- OAuth requirements.
+- Data flow.
+- Synchronisation strategy.
+- Webhooks or background jobs.
+- Failure handling.
+- Security and privacy considerations.
+- Mobile and web implications.
+- Development priority.
+
+Do not assume that an integration is technically available without checking its actual API capabilities.
+
+Do not hardcode access tokens or expose third-party credentials in the client.
+
+Avoid unnecessary integrations that duplicate current PLOS functionality.
+
+# 13. PHASE SEVEN: BUGS, SECURITY AND QUALITY AUDIT
+
+Identify functional, architectural, security, performance and usability issues.
+
+Classify findings:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+- Improvement opportunity.
+
+Every bug should include:
+
+1. Finding ID.
+2. Severity.
+3. Affected module.
+4. Exact file path.
+5. Function or component.
+6. Evidence.
+7. Steps to reproduce, where possible.
+8. Expected behaviour.
+9. Actual behaviour.
+10. Recommended fix.
+11. Suggested test.
+
+Evaluate:
+
+- Authentication and authorisation.
+- Data isolation.
+- Sensitive data exposure.
+- API validation.
+- Database ownership.
+- AI tool permissions.
+- Prompt injection.
+- Memory safety.
+- Offline sync reliability.
+- Idempotency.
+- Duplicate operations.
+- Race conditions.
+- Background task reliability.
+- Audit logging.
+- Backup and recovery.
+- Data export and deletion.
+- Accessibility.
+- Performance.
+
+Distinguish confirmed bugs from potential risks that still need runtime validation.
+
+Never invent bugs merely to fill the report.
+
+# 14. PHASE EIGHT: PREPARE THE IMPLEMENTATION ROADMAP
+
+After completing the audits, prepare a comprehensive development roadmap.
+
+The roadmap must reflect the actual implementation status, not simply repeat the phases in the blueprint.
+
+Organise work into sensible phases.
+
+Consider:
+
+**Foundation:** Existing architecture, testing, security and usability.
+
+**Command Centre:** Dashboard, priorities, goals and life pillar visibility.
+
+**Second Brain:** Universal capture, notes, memories, resources and search.
+
+**AI Orchestration:** Chief of Staff, recommendations, approvals and execution.
+
+**Life Intelligence:** Financial, career, business, health, family and learning insights.
+
+**Integrations:** External data synchronisation and automation.
+
+**Mobile Intelligence:** Expo widgets, notifications, offline capabilities and quick capture.
+
+**Advanced Capabilities:** Knowledge graph, timeline, decision journal and proactive assistance.
+
+These are suggested workstreams, not mandatory new modules. Merge, split or reorder them based on actual dependencies.
+
+For every phase provide:
+
+| Field | Required information |
+|---|---|
+| Phase | Name and objective |
+| Existing capability | What can be reused |
+| New functionality | What must be built |
+| Modules affected | Web / Mobile / Backend / Widget |
+| Dependencies | What must be completed first |
+| Database impact | Models, migrations or none |
+| API impact | Endpoints or contracts |
+| Security impact | Risks and permissions |
+| Tests | Unit, integration, E2E and device |
+| Acceptance criteria | Measurable definition of done |
+| Priority | P0 / P1 / P2 |
+| Risks | Technical and operational concerns |
+
+Also distinguish:
+
+- Must fix before adding features.
+- Must build for a usable Personal OS.
+- High-value enhancements.
+- Long-term ideas.
+
+Do not prescribe arbitrary deadlines. Recommend execution order based on dependencies, risk and value.
+
+# 15. REQUIRED FINAL DELIVERABLES
+
+I expect a detailed report with these sections.
+
+### A. Executive Summary
+Overall current state of PLOS, maturity, strengths, weaknesses and major opportunities.
+
+### B. Existing Architecture Map
+Web, Android, backend, database, AI, integrations, sync and widgets.
+
+### C. Current Feature Inventory
+Every module and its verified implementation status.
+
+### D. Blueprint Traceability Matrix
+Complete comparison against all 13 blueprint sections.
+
+### E. Bugs and Risk Register
+Confirmed bugs, suspected issues and security risks.
+
+### F. Architecture Recommendations
+What to retain, improve, extend or reconsider.
+
+### G. Six/Eight Pillar Reconciliation
+A clear recommendation for mapping the existing canonical pillar model to the new blueprint without losing current functionality.
+
+### H. Second Brain Strategy
+Recommended knowledge and memory architecture.
+
+### I. AI Orchestration Strategy
+Recommended agent, memory, recommendation and approval architecture.
+
+### J. Multi-Device Strategy
+Mobile, tablet, desktop and Expo widget recommendations.
+
+### K. Integration Strategy
+Prioritised providers, APIs, permissions and data flows.
+
+### L. Prioritised Development Roadmap
+Phases, dependencies, tasks and acceptance criteria.
+
+### M. Recommended First Three Development Tasks
+Identify exactly what should be tackled first and why.
+
+### N. Open Decisions
+List only decisions that genuinely require my input. Explain the implications and recommend a default.
+
+# 16. NON-NEGOTIABLE DEVELOPMENT RULES
+
+This initial task is strictly an audit and planning exercise.
+
+DO NOT:
+
+- Modify application code.
+- Modify database schema.
+- Generate migrations.
+- Modify API contracts.
+- Change package versions.
+- Install additional dependencies.
+- Delete or rename files.
+- Create new agents.
+- Rewrite existing documentation.
+- Change CI/CD workflows.
+- Change application configuration.
+- Switch Git branches.
+- Commit or push anything.
+- Deploy anything.
+- Access production databases.
+- Change production infrastructure.
+
+Do not overwrite any existing local changes.
+
+Respect all instructions in `AGENTS.md`.
+
+Specific environment restrictions:
+
+- Windows PowerShell.
+- Node.js 24.
+- npm.
+- No Docker.
+- No local database.
+- No production database access.
+- Database-dependent tests run in CI.
+- Do not change global Git configuration.
+- Do not push to `main` or `production-main`.
+- Never commit secrets, signing keys or real personal data.
+
+Read the existing custom agent instructions before using them.
+
+Do not create planning Markdown files in the repository during this audit. Present your findings and proposed roadmap in Copilot Chat first.
+
+# 17. EXECUTION APPROACH
+
+Work in the following sequence:
+
+**Step 1:** Verify the document and repository.
+
+**Step 2:** Inspect branch, Git status and project structure.
+
+**Step 3:** Read all authoritative documentation.
+
+**Step 4:** Audit the web application.
+
+**Step 5:** Audit the Expo Android application.
+
+**Step 6:** Audit the home-screen widget implementation.
+
+**Step 7:** Audit backend, database, APIs, AI and integrations.
+
+**Step 8:** Compare the actual implementation against the PLOS blueprint.
+
+**Step 9:** Identify bugs, inconsistencies, missing functionality and architectural risks.
+
+**Step 10:** Produce the comprehensive report and recommended roadmap.
+
+Do not rush into recommendations before completing the relevant code inspection.
+
+If the repository is too large to inspect in one pass, proceed module by module and maintain an explicit list of inspected and uninspected areas. Never present a partial inspection as a complete audit.
+
+# FINAL INSTRUCTION
+
+I am building PLOS primarily for my own daily life.
+
+I want something reliable, intelligent, elegant, secure and genuinely useful.
+
+I do not want unnecessary engineering complexity, endless dashboards or features that I will never use.
+
+Every development decision must answer:
+
+1. Does this meaningfully improve my daily life?
+2. Does it reduce cognitive load?
+3. Does it connect information across life pillars?
+4. Does it save time or improve decision-making?
+5. Does it work reliably across mobile, tablet and desktop?
+6. Is it worth maintaining over the long term?
+
+Your first objective is to understand what I have already built, what is missing and what needs fixing.
+
+**Do not start coding. First deliver the complete audit, recommendations, priorities and implementation plan. Wait for my approval before making any changes.**
