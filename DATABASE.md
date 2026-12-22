@@ -82,7 +82,7 @@
 | `ChatRole` | `USER`, `ASSISTANT` |
 | `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
 | `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
-| `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED` |
+| `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED`, `SUPERSEDED` (replaced by a newer memory the owner approved; kept as history) |
 | `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2), `GOAL_PLAN` (goal planner items, source id = the goal; R2a, always tier 2), `ROUTINE` (routine suggestions; R2a, always tier 2) |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
 | `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
@@ -240,8 +240,8 @@ The "single owner" rule (sign-up only while there are 0 users) is enforced by th
 | user_id | text | no | PK part 1, FK cascade | |
 | key | text | no | PK part 2 | From the `Idempotency-Key` header |
 | request_hash | text | no | | Same key + a different body → `CONFLICT` |
-| response_status | smallint | no | | |
-| response_body | jsonb | no | | Zod: the API envelope; ≤8 KB |
+| response_status | smallint | yes | | NULL while the first request with this key is still running (API §3.6) |
+| response_body | jsonb | yes | | Zod: the API envelope; ≤64 KB |
 | created_at | timestamptz | no | | Purged after 24 h |
 
 ---
@@ -335,6 +335,8 @@ The last contact date is `max(contacted_on)` per person (indexed). It isn't copi
 | planned_for | date | yes | | "Add to Today" for a given date; replaces v1 `todayFlag`, which went stale |
 | estimate_min | smallint | yes | CHECK 1–1440 | |
 | repeat_rule | RepeatRule | no | `NONE` | The next task is created when this one is completed (FR-TSK-03) |
+| repeat_day | smallint | yes | CHECK 1–31 | Day of the month a MONTHLY or YEARLY task repeats on, so 31 stays 31 after a short month |
+| system_key | text | yes | Unique with `user_id` | Set on tasks PLOS creates itself, one per key (`backup:2026-12-22`) |
 | completed_at | timestamptz | yes | | Done = `completed_at IS NOT NULL` |
 | sort_order | integer | no | 0 | |
 | source | TaskSource | no | `MANUAL` | |
@@ -414,7 +416,7 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | target_date | date | yes | | |
 | measure | GoalMeasure | no | `MANUAL` | |
 | unit | text | yes | | For MANUAL |
-| target_value, current_value | numeric(14,2) | yes | CHECK ≥ 0 | For MANUAL |
+| target_value, current_value | numeric(14,2) | yes | CHECK ≥ 0 | For MANUAL; for HEALTH_METRIC `current_value` is the starting value (NULL until the metric is first logged) |
 | progress | smallint | no | 0; CHECK 0–100 | Calculated when the measure isn't MANUAL |
 | planner_goal_key | text | yes | | Planner goal `id` (§7.6) |
 | business_kpi_id | text | yes | FK business_kpis SET NULL | |
@@ -474,7 +476,7 @@ Overlapping blocks are **allowed** and flagged by the app (FR-PLN-04), so there'
 | week_start | date | no | UNIQUE (user_id, week_start) | Monday (IST) |
 | status | ReviewStatus | no | `DRAFT` | |
 | focus_pillars | PillarKey[] | no | `{}` | Next week's focus |
-| ai_draft | jsonb | yes | | Zod `ReviewDraft`: `{ status: PENDING\|READY\|FAILED, requestedAt, generatedAt, pillars: [{ pillarKey, summary, next }], finalStats? }`. `requestedAt` stops an older generation overwriting a newer one; `finalStats` freezes the week's numbers when finalised (FR-REV-04) |
+| ai_draft | jsonb | yes | | Zod `ReviewDraft`: `{ status: PENDING\|READY\|FAILED, requestedAt, generatedAt, pillars: [{ pillarKey, summary, next }], startedFrom?, finalStats? }`. `startedFrom` is each pillar's text when the review started, so finalising writes only what was changed in it; `requestedAt` stops an older generation overwriting a newer one; `finalStats` freezes the week's numbers when finalised (FR-REV-04) |
 | finalised_at | timestamptz | yes | CHECK (status = 'FINAL') = (finalised_at IS NOT NULL) | |
 
 ### 6.19 `review_pillars` [std]
@@ -526,7 +528,7 @@ Only for v1-format CSV files (PRD FR-FIN-03).
 | source | ImportSource | no | | |
 | format_version | text | yes | | e.g. `fc-csv-v2` |
 | content_hash | text | no | | SHA-256 of the normalised content |
-| status | ImportStatus | no | `PREVIEW` | |
+| status | ImportStatus | no | `PREVIEW` | An applied CSV import the owner undid is `EXPIRED` with `error_code` `UNDONE`; its transactions are deleted |
 | preview | jsonb | yes | | Parsed rows + validation results (Zod `ImportPreview`). **Cleared** when the batch is APPLIED or EXPIRED (ARCHITECTURE §5.3) |
 | expires_at | timestamptz | yes | | PREVIEW + 24 h |
 | row_count, new_count, duplicate_count, invalid_count | integer | no | 0; CHECK ≥ 0 | |
@@ -674,6 +676,7 @@ Business profit and loss is calculated from `finance_transactions` where `busine
 | dose | text | no | | Free text as prescribed; **PLOS never calculates or suggests doses** |
 | times_min | smallint[] | no | CHECK cardinality ≥ 1; every value 0–1439 | Times of day |
 | days_of_week | smallint[] | no | `{}`; every value 1–7 | Empty = daily |
+| schedule_from | timestamptz | no | now() | Doses before this moment aren't expected or marked MISSED: when it was added, its times, days or start date last changed, or it was taken up again |
 | start_date | date | no | | |
 | end_date | date | yes | CHECK end_date ≥ start_date | |
 | active | boolean | no | true | |
@@ -721,7 +724,7 @@ Business profit and loss is calculated from `finance_transactions` where `busine
 | Column | Type | Null | Constraint |
 |---|---|---|---|
 | title | text | no | `'New chat'` |
-| persona | text | no | `'coach'` (persona ids live in code) |
+| persona | text | no | `'coach'` (persona ids live in code; new chats are created with `manager`, the default since 22 Dec 2026) |
 | pinned | boolean | no | false |
 | archived_at | timestamptz | yes | |
 
@@ -742,6 +745,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | pillar_id | text | yes | FK pillars SET NULL | |
 | content | text | no | | |
 | salience | smallint | no | 3; CHECK 1–5 | |
+| supersedes_id | text | yes | FK `ai_memories`, SET NULL | The memory this one replaces once approved |
 | sensitivity | Sensitivity | no | `NORMAL` | Assigned by code rules; can only be raised (ARCHITECTURE §9.6) |
 | status | MemoryStatus | no | | ACTIVE / PENDING (needs approval) / REJECTED (**also the "never remember this" list**, FR-MEM-02) |
 | source_type | SourceType | no | | |
@@ -752,7 +756,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | use_count | integer | no | 0 | |
 | decided_at | timestamptz | yes | | When the owner approved or rejected it **as a PENDING proposal** (success metrics, 14.8). "Never remember this" on an ACTIVE memory doesn't set it |
 
-Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row; "Never remember this" sets REJECTED.
+Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row and its earlier versions; "Never remember this" sets REJECTED (and removes earlier versions). A memory the owner replaced stays as SUPERSEDED, linked from the newer one's `supersedes_id`, and is shown only as its earlier version.
 
 ### 9.4 `ai_actions` [std]
 Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5). Tier-3 actions are never stored.
@@ -763,6 +767,7 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | tier | smallint | no | CHECK 0–2 | Assigned by code |
 | status | AiActionStatus | no | | |
 | payload | jsonb | no | | Zod schema per action type; for PENDING actions this is the proposal shown in Approvals |
+| proposed_payload | jsonb | yes | | What the AI proposed, kept when the owner approved an edited version |
 | reason | text | yes | | "Why this?" |
 | source_type | SourceType | no | | |
 | source_id | text | yes | | |
@@ -793,7 +798,7 @@ The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
 | date | date | no | UNIQUE (user_id, date) | |
-| items | jsonb | no | | Zod `RankedItems`: `[{candidateKey, kind, refId, pillarKey, score, reason, firstStep, reasonSource: RULE\|AI}]` |
+| items | jsonb | no | | Zod `RankedItems`: `[{candidateKey, kind, refId, pillarKey, score, reason, firstStep, reasonSource: RULE\|AI, ruleReason?}]`. Reused for at most an hour, and only while everything it lists still exists and is open |
 | computed_at | timestamptz | no | | |
 | brief | text | yes | | AI-written morning brief (Phase 10.6, owner decision 9 Dec 2026); null when the AI hasn't written one. Kept when the items are recomputed |
 
@@ -811,7 +816,7 @@ The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a
 | feature | text | no | | Registry |
 | model | text | no | | |
 | tokens_in, tokens_out | integer | no | CHECK ≥ 0 | |
-| cost_estimate | numeric(10,4) | yes | | USD, as reported or estimated |
+| cost_estimate | numeric(10,4) | yes | | USD, as reported by the provider; NULL = not measured |
 | latency_ms | integer | no | CHECK ≥ 0 | |
 | outcome | text | no | | `OK` or an error code (ARCHITECTURE §12.2) |
 
@@ -875,6 +880,7 @@ Created with defaults at sign-up (PRD FR-NOT-01): push on and email off for ever
 | device_label | text | no | | e.g. "Android · Chrome", "Android app · Pixel" |
 | active | boolean | no | true | false after a 404/410 response (FCM: the token is no longer registered) |
 | failure_count | smallint | no | 0 | |
+| last_seen_at | timestamptz | yes | | FCM: when the app last said it's installed and signed in. Older than 7 days = the phone no longer counts as reached |
 | last_success_at | timestamptz | yes | | |
 
 An `FCM` device receives only `APPROVALS_WAITING` and `TEST` from the server; the Android app schedules the other types itself (ARCHITECTURE §19.6). The app registers a device only while it has Android's notification permission.
@@ -1039,7 +1045,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text |
 | Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
 | Export | `/data/export` includes S1–S3 data but **excludes** every Secret column: `sessions`, `password_reset_tokens`, `api_tokens` and `push_subscriptions` aren't exported, nor the short-lived `idempotency_keys` and `job_runs`; from `users` only the settings travel |
-| Files | Vision images: private bucket, path `{userId}/vision/{id}`; removed with the row and on account deletion |
+| Files | Vision images: private bucket, path `{userId}/vision/{id}`; removed with the row. Account deletion removes everything under `{userId}/` |
 | Test data | Seeds and fixtures contain only made-up data. Production data is never copied into development or test databases |
 
 ---
@@ -1051,11 +1057,11 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `import_batches.preview` | Cleared on APPLIED; batch set to EXPIRED and preview cleared 24 h after creation | Daily upkeep |
 | `sessions` | Deleted after `expires_at`; all of a user's sessions deleted on password reset | Daily upkeep / auth service |
 | `password_reset_tokens` | Deleted 24 h after expiry or use | Daily upkeep |
-| `idempotency_keys` | Deleted after 24 h | Daily upkeep |
+| `idempotency_keys` | Deleted after 7 days | Daily upkeep |
 | `rate_limits` | Deleted once older than their window | Daily upkeep |
 | `nudges` | Deleted 14 days after expiry, dismissal or action | Daily upkeep |
 | `ai_actions` | PENDING → EXPIRED after 7 days; all rows deleted after 12 months | Daily upkeep |
-| `ai_memories` | CONTEXT memories expire after 90 days unless pinned; PENDING proposals are deleted after 7 days; near-duplicate ACTIVE memories are merged; REJECTED kept (blocked list) | Daily upkeep |
+| `ai_memories` | CONTEXT memories expire after 90 days unless pinned; PENDING proposals are deleted after 7 days (the count is logged); near-duplicate ACTIVE memories are merged; REJECTED kept (blocked list); SUPERSEDED kept with the memory that replaced them, deleted with it | Daily upkeep |
 | `daily_rankings` | Kept 30 days | Daily upkeep |
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
 | `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |
@@ -1102,7 +1108,7 @@ Follows ARCHITECTURE §16.5 (AD2: manual, encrypted backups run by the owner thr
 | Restore steps | 1. Decrypt locally.<br>2. Create a new Supabase project (or a local Postgres).<br>3. `pg_restore` the dump.<br>4. `prisma migrate status` must show the dump's migration level; then `prisma migrate deploy` for any newer migrations.<br>5. Run the RLS / privileges CI check against it.<br>6. Re-upload Storage objects.<br>7. Point `DATABASE_URL`/`DIRECT_URL` at it.<br>8. Recreate the `pg_cron` job and Vault secrets.<br>9. Smoke check |
 | After a restore | Delete all `sessions` and `password_reset_tokens` (forces a fresh sign-in). Keep `api_tokens` if `APP_SECRET` is unchanged, otherwise re-create the planner token. Devices may need to re-enable push. Expire any leftover `PREVIEW` import batches |
 | Drill | One full restore into a scratch project before go-live and after any major schema change; record the date in `docs/RUNBOOK.md` |
-| Logical backup | The in-app JSON export (PRD FR-DAT-01) is a second, schema-independent copy; restore through `/data/restore` is all-or-nothing |
+| Logical backup | The in-app JSON export (PRD FR-DAT-01) is a second copy; restore through `/data/restore` is all-or-nothing and accepts this schema version and the compatible earlier ones (`RESTORABLE_VERSIONS`; a migration that isn't purely additive removes the older ones) |
 | Point-in-time recovery | Not available (AD2). Accepted risk, recorded in PRD §9 |
 
 ---

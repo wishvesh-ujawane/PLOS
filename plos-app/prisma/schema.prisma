@@ -159,6 +159,8 @@ enum MemoryStatus {
   ACTIVE
   PENDING
   REJECTED
+  /// Replaced by a newer memory the owner approved; kept as history.
+  SUPERSEDED
 }
 
 enum Severity {
@@ -463,8 +465,9 @@ model IdempotencyKey {
   userId         String   @map("user_id")
   key            String
   requestHash    String   @map("request_hash")
-  responseStatus Int      @map("response_status") @db.SmallInt
-  responseBody   Json     @map("response_body")
+  /// NULL while the first request with this key is still running (API §3.6).
+  responseStatus Int?     @map("response_status") @db.SmallInt
+  responseBody   Json?    @map("response_body")
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -528,6 +531,10 @@ model Task {
   plannedFor  DateTime?  @map("planned_for") @db.Date
   estimateMin Int?       @map("estimate_min") @db.SmallInt
   repeatRule  RepeatRule @default(NONE) @map("repeat_rule")
+  /// Day of the month a MONTHLY/YEARLY task repeats on (31 stays 31 after a short month).
+  repeatDay   Int?       @map("repeat_day") @db.SmallInt
+  /// Set on tasks PLOS creates itself (e.g. "backup:2026-12-22"); one per key.
+  systemKey   String?    @map("system_key")
   completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
   sortOrder   Int        @default(0) @map("sort_order")
   source      TaskSource @default(MANUAL)
@@ -547,6 +554,7 @@ model Task {
   subtasks   Subtask[]
   timeBlocks TimeBlock[]
 
+  @@unique([userId, systemKey])
   @@index([userId, dueDate], map: "tasks_open_due_idx", where: raw("completed_at IS NULL"))
   @@index([userId, plannedFor], map: "tasks_open_planned_idx", where: raw("completed_at IS NULL"))
   @@index([userId, completedAt(sort: Desc)], map: "tasks_done_idx", where: raw("completed_at IS NOT NULL"))
@@ -990,29 +998,34 @@ model ChatMessage {
 /// What the AI remembers (DATABASE §9.3, PRD §8.2). Sensitivity is set by code
 /// rules (src/server/memory/rules.ts) and can only be raised.
 model AiMemory {
-  id          String       @id @default(cuid())
-  userId      String       @map("user_id")
-  kind        MemoryKind
-  pillarId    String?      @map("pillar_id")
-  content     String
-  salience    Int          @default(3) @db.SmallInt
-  sensitivity Sensitivity  @default(NORMAL)
-  status      MemoryStatus
-  sourceType  SourceType   @map("source_type")
-  sourceId    String?      @map("source_id")
-  pinned      Boolean      @default(false)
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  kind         MemoryKind
+  pillarId     String?      @map("pillar_id")
+  content      String
+  salience     Int          @default(3) @db.SmallInt
+  sensitivity  Sensitivity  @default(NORMAL)
+  status       MemoryStatus
+  sourceType   SourceType   @map("source_type")
+  sourceId     String?      @map("source_id")
+  pinned       Boolean      @default(false)
   /// CONTEXT memories: +90 days unless pinned; PENDING ones: +7 days (FR-APR-02).
-  expiresAt   DateTime?    @map("expires_at") @db.Timestamptz(3)
-  lastUsedAt  DateTime?    @map("last_used_at") @db.Timestamptz(3)
-  useCount    Int          @default(0) @map("use_count")
+  expiresAt    DateTime?    @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime?    @map("last_used_at") @db.Timestamptz(3)
+  useCount     Int          @default(0) @map("use_count")
+  /// The memory this one replaces, once approved (PRD FR-AIM-04).
+  supersedesId String?      @map("supersedes_id")
   /// When the owner approved or rejected it as a PENDING proposal (success metrics, 14.8).
-  decidedAt   DateTime?    @map("decided_at") @db.Timestamptz(3)
-  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  decidedAt    DateTime?    @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar       Pillar?    @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  supersedes   AiMemory?  @relation("MemoryHistory", fields: [supersedesId], references: [id], onDelete: SetNull)
+  supersededBy AiMemory[] @relation("MemoryHistory")
 
+  @@index([supersedesId])
   @@index([userId, status, pinned(sort: Desc), salience(sort: Desc), updatedAt(sort: Desc)])
   @@index([userId, pillarId], map: "ai_memories_active_pillar_idx", where: raw("status = 'ACTIVE'"))
   @@map("ai_memories")
@@ -1444,27 +1457,29 @@ model KeyDate {
 /// Every AI write and approval request (DATABASE §9.4, ARCHITECTURE §9.5). Tier 3 is never stored.
 /// CHECKs (raw SQL): tier 0–2; undo_until only for tier 1; PENDING needs expires_at.
 model AiAction {
-  id         String         @id @default(cuid())
-  userId     String         @map("user_id")
+  id              String         @id @default(cuid())
+  userId          String         @map("user_id")
   /// Action registry key, e.g. "task.create".
-  type       String
-  tier       Int            @db.SmallInt
-  status     AiActionStatus
+  type            String
+  tier            Int            @db.SmallInt
+  status          AiActionStatus
   /// Zod schema per action type (src/server/ai/actions/registry.ts).
-  payload    Json
-  reason     String?
-  sourceType SourceType     @map("source_type")
-  sourceId   String?        @map("source_id")
-  targetType String?        @map("target_type")
-  targetId   String?        @map("target_id")
-  undoData   Json?          @map("undo_data")
-  undoUntil  DateTime?      @map("undo_until") @db.Timestamptz(3)
-  expiresAt  DateTime?      @map("expires_at") @db.Timestamptz(3)
-  decidedBy  DecidedBy?     @map("decided_by")
-  decidedAt  DateTime?      @map("decided_at") @db.Timestamptz(3)
-  errorCode  String?        @map("error_code")
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  payload         Json
+  /// What the AI proposed, kept when the owner approves an edited version.
+  proposedPayload Json?          @map("proposed_payload")
+  reason          String?
+  sourceType      SourceType     @map("source_type")
+  sourceId        String?        @map("source_id")
+  targetType      String?        @map("target_type")
+  targetId        String?        @map("target_id")
+  undoData        Json?          @map("undo_data")
+  undoUntil       DateTime?      @map("undo_until") @db.Timestamptz(3)
+  expiresAt       DateTime?      @map("expires_at") @db.Timestamptz(3)
+  decidedBy       DecidedBy?     @map("decided_by")
+  decidedAt       DateTime?      @map("decided_at") @db.Timestamptz(3)
+  errorCode       String?        @map("error_code")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1815,21 +1830,23 @@ enum DoseStatus {
 }
 
 model Medication {
-  id         String    @id @default(cuid())
-  userId     String    @map("user_id")
-  name       String
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  name         String
   /// Free text as prescribed; PLOS never calculates or suggests doses.
-  dose       String
+  dose         String
   /// Times of day, minutes from midnight (IST).
-  timesMin   Int[]     @map("times_min") @db.SmallInt
+  timesMin     Int[]     @map("times_min") @db.SmallInt
   /// ISO weekdays 1–7; empty = daily.
-  daysOfWeek Int[]     @default([]) @map("days_of_week") @db.SmallInt
-  startDate  DateTime  @map("start_date") @db.Date
-  endDate    DateTime? @map("end_date") @db.Date
-  active     Boolean   @default(true)
-  notes      String?
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  daysOfWeek   Int[]     @default([]) @map("days_of_week") @db.SmallInt
+  startDate    DateTime  @map("start_date") @db.Date
+  endDate      DateTime? @map("end_date") @db.Date
+  active       Boolean   @default(true)
+  /// Doses before this moment aren't expected: when it was added, or its times last changed.
+  scheduleFrom DateTime  @default(now()) @map("schedule_from") @db.Timestamptz(3)
+  notes        String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user  User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   doses MedicationDose[]
@@ -1937,6 +1954,8 @@ model PushSubscription {
   active        Boolean   @default(true)
   failureCount  Int       @default(0) @map("failure_count") @db.SmallInt
   lastSuccessAt DateTime? @map("last_success_at") @db.Timestamptz(3)
+  /// FCM: when the app last said it's installed and signed in.
+  lastSeenAt    DateTime? @map("last_seen_at") @db.Timestamptz(3)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
