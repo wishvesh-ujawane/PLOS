@@ -45,7 +45,9 @@ test.describe("Library", () => {
     await page.goto("/inbox");
     await page.getByText("Read about tides").first().click();
     await page.getByRole("button", { name: "To Library" }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Add to Library" }).click();
+    const filing = page.getByRole("dialog", { name: "New Library item" });
+    await filing.getByRole("button", { name: "Add to Library" }).click();
+    await expect(filing).toBeHidden();
     await page.goto("/library");
     await expect(page.getByText("Read about tides")).toBeVisible();
   });
