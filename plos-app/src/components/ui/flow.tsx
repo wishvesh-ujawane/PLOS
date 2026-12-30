@@ -109,6 +109,11 @@ export function DayNavigator({
     missed: "missed",
     none: "no entry",
   };
+  const statusBox: Record<DayStatus, string> = {
+    done: "border-accent bg-accent text-on-accent",
+    missed: "border-attention bg-attention-soft text-ink",
+    none: "border-line-strong bg-surface text-ink",
+  };
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-1">
@@ -145,25 +150,56 @@ export function DayNavigator({
         ) : null}
       </div>
       {strip ? (
-        <ul className="flex gap-1.5" aria-label="Last 7 days">
-          {strip.map((day) => (
-            <li key={day.date}>
-              <button
-                type="button"
-                onClick={() => onChange(day.date)}
-                aria-label={`${formatDay(day.date, { weekday: true, today })}: ${statusWord[day.status]}`}
-                aria-current={day.date === date ? "date" : undefined}
-                className={cn(
-                  "size-[34px] rounded-sm border-2",
-                  day.status === "done" && "border-accent bg-accent",
-                  day.status === "missed" && "border-attention bg-attention-soft",
-                  day.status === "none" && "border-line-strong bg-surface",
-                  day.date === date && "outline-2 outline-offset-2 outline-ink",
-                )}
-              />
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-1.5">
+          <p className="text-small font-semibold text-ink-muted">Your One Thing, last 7 days</p>
+          <ul className="flex gap-1.5" aria-label="Last 7 days">
+            {strip.map((day) => (
+              <li key={day.date}>
+                <button
+                  type="button"
+                  onClick={() => onChange(day.date)}
+                  aria-current={day.date === date ? "date" : undefined}
+                  className="group flex min-w-[38px] flex-col items-center gap-1 rounded-sm"
+                >
+                  {/* The name is read from this text: "Tue 2 Dec: done". */}
+                  <span className="text-small text-ink-muted">
+                    {formatDay(day.date, { weekday: true, today }).slice(0, 3)}
+                  </span>{" "}
+                  <span
+                    className={cn(
+                      "flex size-[34px] items-center justify-center rounded-sm border-2 text-small font-semibold tabular",
+                      statusBox[day.status],
+                      day.date === date && "outline-2 outline-offset-2 outline-ink",
+                    )}
+                  >
+                    {Number(day.date.slice(8))}
+                  </span>
+                  <span className="sr-only">
+                    {" "}
+                    {formatDay(day.date, { today }).replace(/^\d+ /, "")}: {statusWord[day.status]}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <ul aria-label="Colour key" className="flex flex-wrap gap-3 text-small text-ink-muted">
+            {(
+              [
+                ["done", "Done"],
+                ["missed", "Missed"],
+                ["none", "Nothing yet"],
+              ] as const
+            ).map(([status, words]) => (
+              <li key={status} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className={cn("size-3 rounded-[3px] border-2", statusBox[status])}
+                />
+                {words}
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );

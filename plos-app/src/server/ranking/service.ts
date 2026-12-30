@@ -9,7 +9,7 @@ import { nextOccurrence } from "@/lib/relations";
 import { listGoals } from "@/server/goals/service";
 import { toPlanBlock } from "@/server/planning/service";
 import { carryWording, wordRanking } from "./ai";
-import { DO_NOW_LIMIT, rank, type Candidate, type RankedItem } from "./rules";
+import { rank, splitRanking, type Candidate, type RankedItem } from "./rules";
 import { rankedItemsSchema } from "./schema";
 
 /**
@@ -208,8 +208,7 @@ async function gather(userId: string, date: string, now: Date) {
 function toDayRanking(date: string, items: RankedItem[], computedAt: Date): DayRanking {
   return {
     date,
-    doNow: items.slice(0, DO_NOW_LIMIT),
-    today: items.slice(DO_NOW_LIMIT),
+    ...splitRanking(items),
     computedAt: computedAt.toISOString(),
   };
 }

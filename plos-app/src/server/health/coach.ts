@@ -79,7 +79,7 @@ export function fallbackSteps(h: RangeHealth): Step[] {
   if (h.checkInDays < 4) {
     steps.push({
       title: "Do the evening check-in",
-      details: "Thirty seconds after dinner: sleep, steps, workout, mood.",
+      details: "Thirty seconds after dinner: steps, workout, mood.",
       timesPerWeek: 7,
       minutes: 5,
       reason: "A few days of logs let the coach tailor its suggestions.",

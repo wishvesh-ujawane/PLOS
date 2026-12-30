@@ -37,9 +37,10 @@ import {
 } from "@/lib/goals";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import { GoalCriteriaDialog, type GoalCriterion } from "./GoalCriteria";
+import { ProgressDialog } from "./ProgressDialog";
 
 /** Mirrors `GoalDto` (src/server/goals/service.ts, API §7.6). */
-interface Goal {
+export interface Goal {
   id: string;
   title: string;
   description: string | null;
@@ -81,6 +82,7 @@ export function GoalsPage() {
   });
   const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<Goal | null>(null);
+  const [updating, setUpdating] = React.useState<Goal | null>(null);
   const [deleting, setDeleting] = React.useState<Goal | null>(null);
   const [criteriaFor, setCriteriaFor] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -195,6 +197,16 @@ export function GoalsPage() {
               behind={g.status === "AT_RISK" || g.status === "OFF_TRACK"}
               className="w-full"
             />
+            {!done && g.archivedAt === null ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-label={`Update progress for '${g.title}'`}
+                onClick={() => setUpdating(g)}
+              >
+                Update progress
+              </Button>
+            ) : null}
           </div>
         }
         actions={
@@ -325,6 +337,7 @@ export function GoalsPage() {
         {showArchived ? "Hide archived" : "Show archived"}
       </Button>
 
+      <ProgressDialog goal={updating} onClose={() => setUpdating(null)} />
       <GoalFormDialog open={creating} onOpenChange={setCreating} />
       <GoalFormDialog
         open={editing !== null}
@@ -440,21 +453,26 @@ function bodyFrom(form: GoalForm) {
   };
 }
 
-function GoalFormDialog({
+export function GoalFormDialog({
   open,
   onOpenChange,
   goal,
+  defaultPillarId = "",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   goal?: Goal | null;
+  /** The pillar a new goal starts in, e.g. when added from a pillar page. */
+  defaultPillarId?: string;
 }) {
   const client = useQueryClient();
   const pillars = usePillarOptions();
   const habits = useHabitList();
   const plan = useHoldings();
   const kpis = useKpiOptions(open);
-  const edit = useEditForm(open, goal, formFrom);
+  const edit = useEditForm(open, goal, (g) =>
+    g ? formFrom(g) : { ...formFrom(), pillarId: defaultPillarId },
+  );
   const { form, patch, dirty } = edit;
   const { fields, saving, save } = useDialogSave({
     open,

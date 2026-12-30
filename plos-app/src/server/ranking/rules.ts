@@ -242,8 +242,19 @@ export function rank(candidates: readonly Candidate[], ctx: RankContext): Rankin
   });
 
   scored.sort((a, b) => b.score - a.score || a.candidateKey.localeCompare(b.candidateKey));
-  return {
-    doNow: scored.slice(0, DO_NOW_LIMIT),
-    today: scored.slice(DO_NOW_LIMIT, DO_NOW_LIMIT + TODAY_LIMIT),
-  };
+  const { doNow, today } = splitRanking(scored);
+  return { doNow, today: today.slice(0, TODAY_LIMIT) };
+}
+
+/** A goal, or a reminder about one: something to think about, not something to do now. */
+function aboutGoal(item: { kind: string; linkUrl?: string | null }): boolean {
+  return item.kind === "GOAL_GAP" || (item.kind === "NUDGE" && item.linkUrl === "/goals");
+}
+
+/** Splits ranked items into "Do now" (never goals, PRD FR-PRI-02) and the rest of "Today". */
+export function splitRanking<T extends { kind: string; linkUrl?: string | null }>(
+  items: readonly T[],
+): { doNow: T[]; today: T[] } {
+  const doNow = items.filter((i) => !aboutGoal(i)).slice(0, DO_NOW_LIMIT);
+  return { doNow, today: items.filter((i) => !doNow.includes(i)) };
 }

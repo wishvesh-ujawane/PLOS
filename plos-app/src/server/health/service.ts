@@ -56,7 +56,9 @@ export async function getCheckIn(userId: string, date: string): Promise<CheckInD
     waterL: value("WATER_L"),
     mood: entry?.mood ?? null,
     energy: entry?.energy ?? null,
-    logged: logs.length > 0 || entry?.mood != null || entry?.energy != null,
+    // Sleep is asked in the morning, so on its own it doesn't count as the day's check-in.
+    logged:
+      logs.some((l) => l.metric !== "SLEEP_HOURS") || entry?.mood != null || entry?.energy != null,
   };
 }
 

@@ -9,6 +9,7 @@ import {
   urgency,
   type Candidate,
   type RankContext,
+  splitRanking,
 } from "./rules";
 
 const TODAY = "2026-12-12";
@@ -125,7 +126,40 @@ describe("rank (PRD §8.3)", () => {
       entity: { type: "habit", id: "h" },
     };
     const out = rank([goal, nudge, other], ctx());
-    expect(out.doNow.map((i) => i.candidateKey)).toEqual(["goal-gap:g1", "nudge:n2"]);
+    expect([...out.doNow, ...out.today].map((i) => i.candidateKey)).toEqual([
+      "nudge:n2",
+      "goal-gap:g1",
+    ]);
+  });
+
+  it("never puts a goal, or a reminder about goals, in Do now", () => {
+    const goal: Candidate = {
+      key: "goal-gap:g1",
+      kind: "GOAL_GAP",
+      refId: "g1",
+      title: "Run 10k",
+      pillarKey: "HEALTH",
+      goalStatus: "OFF_TRACK",
+      linkUrl: "/goals",
+    };
+    const reminder: Candidate = {
+      key: "nudge:n1",
+      kind: "NUDGE",
+      refId: "n1",
+      title: "A goal has gone quiet",
+      pillarKey: "HEALTH",
+      severity: "ALERT",
+      linkUrl: "/goals",
+    };
+    const only = rank([goal, reminder], ctx());
+    expect(only.doNow).toEqual([]);
+    expect(only.today).toHaveLength(2);
+
+    const withTask = rank([goal, reminder, task("a")], ctx());
+    expect(withTask.doNow.map((i) => i.candidateKey)).toEqual(["task:a"]);
+    // The stored list, read back in order, splits the same way.
+    const stored = [...withTask.doNow, ...withTask.today];
+    expect(splitRanking(stored)).toEqual({ doNow: withTask.doNow, today: withTask.today });
   });
 });
 

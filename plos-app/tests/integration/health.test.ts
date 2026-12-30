@@ -129,6 +129,13 @@ describe("evening check-in (FR-HLT-01)", () => {
     expect(theirs.json.data.logged).toBe(false);
   });
 
+  it("doesn't count last night's sleep as the day's check-in", async () => {
+    const morning = await putCheckIn(today, { sleepHours: 7 });
+    expect(morning.json.data).toMatchObject({ sleepHours: 7, logged: false });
+    const evening = await putCheckIn(today, { steps: 5000 });
+    expect(evening.json.data).toMatchObject({ sleepHours: 7, steps: 5000, logged: true });
+  });
+
   it("rejects future days and implausible values, writing nothing", async () => {
     const future = await putCheckIn(addDays(today, 1), { steps: 100 });
     expect(future.json.error?.code).toBe("VALIDATION_FAILED");

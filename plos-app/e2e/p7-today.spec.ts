@@ -75,6 +75,47 @@ test.describe("Plan your day", () => {
     await expect(page).toHaveURL(/\/board$/);
   });
 
+  test("a task added in the flow stays listed when edited, and goes when deleted", async ({
+    authedPage: page,
+    e2eUserId,
+  }) => {
+    await markDayStarted(e2eUserId, false);
+    await page.goto("/today");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByLabel("Add a task for today").fill("Water plants");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    const ticked = page.getByRole("checkbox", { name: "Plan 'Water plants' today" });
+    await ticked.check();
+
+    // Opened and closed with nothing changed.
+    await page.getByRole("button", { name: "Edit 'Water plants'" }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit task" });
+    await expect(dialog.getByLabel("Title")).toHaveValue("Water plants");
+    const read = page.waitForResponse((r) => r.url().includes("/api/tasks/"));
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await read;
+    await expect(dialog).toBeHidden();
+    await expect(ticked).toBeChecked();
+
+    await page.getByRole("button", { name: "Edit 'Water plants'" }).click();
+    await dialog.getByLabel("Title").fill("Water the ferns");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "Close" }).click();
+    const renamed = page.getByRole("checkbox", { name: "Plan 'Water the ferns' today" });
+    await expect(renamed).toBeChecked();
+    await expect(ticked).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Edit 'Water the ferns'" }).click();
+    await dialog.getByRole("button", { name: "Delete task" }).click();
+    await page
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete", exact: true })
+      .click();
+    await expect(renamed).toHaveCount(0);
+  });
+
   test("Skip for today goes to the Board and records the skip", async ({
     authedPage: page,
     e2eUserId,

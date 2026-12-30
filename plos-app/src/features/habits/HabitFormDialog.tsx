@@ -69,14 +69,19 @@ export function HabitFormDialog({
   open,
   onOpenChange,
   habit,
+  defaultPillarId = "",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   habit?: Habit | null;
+  /** The pillar a new habit starts in, e.g. when added from a pillar page. */
+  defaultPillarId?: string;
 }) {
   const refresh = useRefreshHabits();
   const pillars = usePillarOptions();
-  const edit = useEditForm(open, habit, formFrom);
+  const edit = useEditForm(open, habit, (h) =>
+    h ? formFrom(h) : { ...formFrom(), pillarId: defaultPillarId },
+  );
   const { form, patch, dirty } = edit;
   const onClose = () => onOpenChange(false);
   const { fields, saving, save } = useDialogSave({ open, onClose, refresh });

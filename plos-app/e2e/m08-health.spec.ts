@@ -5,6 +5,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { todayIst } from "../src/lib/dates";
 import { settle } from "./support/settle";
 
 test.describe("M8 — Health", () => {
@@ -18,7 +19,12 @@ test.describe("M8 — Health", () => {
     await expect(page.getByText("General wellness guidance, not medical advice.")).toBeVisible();
 
     const checkIn = page.getByRole("region", { name: "Today's check-in" });
-    await checkIn.getByLabel("Sleep").fill("7.5");
+    // Sleep is asked in "Plan your day" (U-06); it is logged here through the same request.
+    await expect(checkIn.getByRole("spinbutton", { name: /Sleep/ })).toHaveCount(0);
+    await page.request.put(`/api/health/check-in/${todayIst()}`, {
+      headers: { origin: new URL(page.url()).origin },
+      data: { sleepHours: 7.5 },
+    });
     await checkIn.getByLabel("Steps").fill("8000");
     await checkIn.getByLabel("Workout", { exact: true }).fill("30");
     await checkIn.getByLabel("Workout type").fill("Run");
@@ -89,8 +95,8 @@ test.describe("M8 — Health", () => {
   test("check-in on a phone @mobile", async ({ authedPage: page }) => {
     await page.goto("/health");
     const checkIn = page.getByRole("region", { name: "Today's check-in" });
-    await checkIn.getByLabel("Sleep").fill("6");
+    await checkIn.getByLabel("Steps").fill("6000");
     await checkIn.getByRole("button", { name: "Save check-in" }).click();
-    await expect(checkIn.getByText("Sleep 6 hrs")).toBeVisible();
+    await expect(checkIn.getByText("6,000 steps")).toBeVisible();
   });
 });

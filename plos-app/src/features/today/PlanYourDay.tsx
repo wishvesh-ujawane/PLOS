@@ -3,19 +3,25 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarCheck, Plus } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CalendarCheck, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
+import { isEmpty } from "@/components/ui/changed-fields";
 import { Card, CardContent } from "@/components/ui/card";
-import { Field, SegmentedControl } from "@/components/ui/field";
+import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
+import { Field, NumberUnitInput, SegmentedControl } from "@/components/ui/field";
 import { Stepper } from "@/components/ui/flow";
 import { Input } from "@/components/ui/input";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { SessionNotice } from "@/components/ui/session-notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
+import { notify } from "@/components/ui/toast";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { useCheckIn } from "@/features/health/use-health";
+import { BlockDialog } from "@/features/planning/BlockDialog";
 import { DayTimeline } from "@/features/planning/DayTimeline";
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
 import { ReviewPanel } from "@/features/planning/ReviewPanel";
@@ -23,12 +29,14 @@ import {
   useDay,
   useNowMinutes,
   useRefreshPlanning,
+  type Block,
   type Proposal,
 } from "@/features/planning/use-planning";
+import { TaskDetailContent } from "@/features/tasks/TaskDetailSheet";
 import type { Task } from "@/features/tasks/use-tasks";
 import { formatDay, formatMinutes } from "@/lib/dates";
 import { DEFAULT_TASK_MINUTES, WORK_MODES, type WorkMode } from "@/lib/planning";
-import { ApiError, apiFetch, newIdempotencyKey, queryKeys } from "@/lib/query";
+import { ApiError, apiFetch, newIdempotencyKey, queryKeys, refreshAfter } from "@/lib/query";
 import { AiText } from "@/components/ui/AiText";
 
 /** Mirrors `StartDto` (src/server/planning/start.ts, API §7.8). */
@@ -55,6 +63,16 @@ interface StartData {
 const STEPS = ["Day type", "One Thing", "Today's tasks", "Your day"];
 const PRESELECT = 5;
 const chip = "rounded-full bg-surface-sunken px-2.5 py-1";
+/** The block form's values while no block is being edited. */
+const NO_BLOCK = {
+  title: "",
+  kind: "FLEX",
+  startMin: 0,
+  endMin: 60,
+  locked: false,
+  movable: true,
+  notes: null,
+} as const;
 
 function greeting(minutes: number): string {
   if (minutes < 12 * 60) return "Good morning";
@@ -86,6 +104,8 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
     queryFn: () => apiFetch<StartData>(`/api/planning/days/${date}/start`),
   });
   const day = useDay(date);
+  const client = useQueryClient();
+  const checkIn = useCheckIn(date);
   const nowMin = useNowMinutes(date === today);
 
   const [step, setStep] = React.useState(0);
@@ -102,6 +122,13 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [switching, setSwitching] = React.useState(false);
+  /** Last night's sleep as typed; null until touched. */
+  const [sleep, setSleep] = React.useState<string | null>(null);
+  const [editingTask, setEditingTask] = React.useState<Task | null>(null);
+  const [taskDirty, setTaskDirty] = React.useState(false);
+  const [editingBlock, setEditingBlock] = React.useState<Block | null>(null);
+  const [deletingBlock, setDeletingBlock] = React.useState<Block | null>(null);
   /** A proposal can be applied once; "Start my day" again after a failure skips it. */
   const apply = React.useRef<{ id: string; done: boolean } | null>(null);
 
@@ -112,12 +139,14 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
   const chosen = picked ?? new Set((data?.candidates ?? []).slice(0, PRESELECT).map((t) => t.id));
   const currentMode = mode ?? data?.workMode ?? "WFH";
   const thing = oneThing ?? data?.oneThing ?? data?.oneThingSuggestion ?? "";
+  const savedSleep = checkIn.data?.sleepHours?.toString() ?? "";
 
   const begun =
     step > 0 || oneThing !== null || picked !== null || added.length > 0 || quickAdd.trim() !== "";
   useUnsavedGuard(
     oneThing !== null ||
       picked !== null ||
+      sleep !== null ||
       quickAdd.trim() !== "" ||
       Object.keys(minutes).length > 0,
   );
@@ -128,20 +157,52 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
   }, [newDay, begun]);
 
   async function changeMode(next: WorkMode) {
+    const previous = mode;
     setModeNote(null);
+    // Shown at once: a tap that only changes after the server answers looks ignored.
+    setMode(next);
+    setSwitching(true);
     try {
       await apiFetch(`/api/planning/days/${date}/work-mode`, {
         method: "PUT",
         body: { workMode: next },
       });
-      setMode(next);
       await refresh();
     } catch (err) {
+      setMode(previous);
       setModeNote(
         err instanceof ApiError && err.status === 409
           ? "You've already changed today's plan, so its type stays as it is. You can reset the day on the Planning page."
           : message(err),
       );
+    } finally {
+      setSwitching(false);
+    }
+  }
+
+  /** Saves last night's sleep if it was changed here. `false`: not saved, and why is shown. */
+  async function saveSleep(): Promise<boolean> {
+    if (sleep === null || sleep === savedSleep) return true;
+    const hours = sleep.trim() === "" ? null : Number(sleep);
+    if (hours !== null && !(hours >= 0 && hours <= 24)) {
+      setError("Use 0 to 24 hours of sleep.");
+      return false;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await apiFetch(`/api/health/check-in/${date}`, {
+        method: "PUT",
+        body: { sleepHours: hours },
+      });
+      await refreshAfter(client, "health");
+      setSleep(null);
+      return true;
+    } catch (err) {
+      setError(message(err));
+      return false;
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -173,31 +234,128 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
     }
   }
 
+  /** Asks where the ticked tasks fit. Tasks unticked in an earlier answer stay unticked. */
+  async function fill() {
+    const list = tasks.filter((t) => chosen.has(t.id));
+    const typed = (t: Task) => (minutes[t.id] ? Number(minutes[t.id]) : null);
+    const unticked = new Set(
+      (proposal?.changes ?? []).filter((c) => !selected.has(c.changeId)).map((c) => c.taskId),
+    );
+    // An estimate typed here is saved on the task too.
+    await Promise.all(
+      list
+        .filter((t) => typed(t) !== null && typed(t) !== t.estimateMin)
+        .map((t) =>
+          apiFetch(`/api/tasks/${t.id}`, { method: "PATCH", body: { estimateMin: typed(t) } }),
+        ),
+    );
+    const p = await apiFetch<Proposal>(`/api/planning/days/${date}/fill`, {
+      method: "POST",
+      body: { tasks: list.map((t) => ({ taskId: t.id, minutes: typed(t) ?? t.estimateMin })) },
+    });
+    setProposal(p);
+    setSelected(new Set(p.changes.filter((c) => !unticked.has(c.taskId)).map((c) => c.changeId)));
+  }
+
   async function placeTasks() {
     setBusy(true);
     setError(null);
     try {
-      const list = tasks.filter((t) => chosen.has(t.id));
-      const typed = (t: Task) => (minutes[t.id] ? Number(minutes[t.id]) : null);
-      // An estimate typed here is saved on the task too.
-      await Promise.all(
-        list
-          .filter((t) => typed(t) !== null && typed(t) !== t.estimateMin)
-          .map((t) =>
-            apiFetch(`/api/tasks/${t.id}`, { method: "PATCH", body: { estimateMin: typed(t) } }),
-          ),
-      );
-      const p = await apiFetch<Proposal>(`/api/planning/days/${date}/fill`, {
-        method: "POST",
-        body: { tasks: list.map((t) => ({ taskId: t.id, minutes: typed(t) ?? t.estimateMin })) },
-      });
-      setProposal(p);
-      setSelected(new Set(p.changes.map((c) => c.changeId)));
+      await fill();
       setStep(3);
     } catch (err) {
       setError(message(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** After a block changes, the tasks are placed again around the new times. */
+  async function replace() {
+    setBusy(true);
+    setError(null);
+    try {
+      await refresh();
+      await fill();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeBlock(id: string, init: { method: "PATCH" | "DELETE"; body?: object }) {
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/planning/blocks/${id}`, init);
+      await replace();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+
+  function editTask(task: Task) {
+    // Keeps the ticks as they are, even if the edit reorders the list.
+    setPicked(new Set(chosen));
+    setTaskDirty(false);
+    setEditingTask(task);
+  }
+
+  /**
+   * Closes the editor. The task stays listed, as saved, while it's still open and due or
+   * planned that day: a task added here isn't in the fetched list until that is read again.
+   */
+  async function closeTask() {
+    const before = editingTask;
+    setEditingTask(null);
+    setTaskDirty(false);
+    if (!before) return;
+    let after: Task;
+    try {
+      after = await apiFetch<Task>(`/api/tasks/${before.id}`);
+    } catch (err) {
+      // Deleted elsewhere. Any other failure leaves the row as it was.
+      if (err instanceof ApiError && err.status === 404) dropTask(before.id);
+      return;
+    }
+    const thatDay =
+      after.completedAt === null &&
+      ((after.dueDate !== null && after.dueDate <= date) || after.plannedFor === date);
+    if (!thatDay) return dropTask(after.id);
+    setAdded((prev) =>
+      prev.some((t) => t.id === after.id)
+        ? prev.map((t) => (t.id === after.id ? after : t))
+        : [...prev, after],
+    );
+    if (after.estimateMin !== before.estimateMin) {
+      setMinutes((m) => ({ ...m, [after.id]: "" }));
+    }
+  }
+
+  function dropTask(id: string) {
+    setAdded((prev) => prev.filter((t) => t.id !== id));
+  }
+
+  /** The editor deleted the task. */
+  function taskDeleted() {
+    if (editingTask) dropTask(editingTask.id);
+    setEditingTask(null);
+    setTaskDirty(false);
+  }
+
+  async function completeTask(id: string) {
+    setError(null);
+    try {
+      await apiFetch(`/api/tasks/${id}/complete`, { method: "POST" });
+      await refreshAfter(client, "tasks");
+      dropTask(id);
+      setEditingTask(null);
+      notify("Done");
+    } catch (err) {
+      setEditingTask(null);
+      setError(message(err));
     }
   }
 
@@ -220,6 +378,7 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
   }
 
   async function finish(skip: boolean) {
+    if (!(await saveSleep())) return;
     setBusy(true);
     setError(null);
     try {
@@ -241,7 +400,8 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
     }
   }
 
-  function onContinue() {
+  async function onContinue() {
+    if (step === 0 && !(await saveSleep())) return;
     if (step === 2) return void placeTasks();
     if (step === 3) return void finish(false);
     setStep((s) => s + 1);
@@ -353,9 +513,9 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
         steps={STEPS}
         current={step}
         onBack={() => setStep((s) => Math.max(0, s - 1))}
-        onContinue={onContinue}
+        onContinue={() => void onContinue()}
         continueLabel={step === 2 ? "Place my tasks" : step === 3 ? "Start my day" : undefined}
-        continueLoading={busy}
+        continueLoading={busy || switching}
       >
         {step === 0 ? (
           <section aria-label="Day type" className="space-y-3">
@@ -367,6 +527,21 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
               options={WORK_MODES.map((m) => ({ value: m, label: WORK_MODE_LABELS[m] }))}
             />
             {modeNote ? <Notice tone="attention">{modeNote}</Notice> : null}
+            <div className="max-w-[16rem] pt-2">
+              <Field label="How long did you sleep last night?" optional>
+                {(p) => (
+                  <NumberUnitInput
+                    {...p}
+                    unit="hrs"
+                    min={0}
+                    max={24}
+                    step="0.25"
+                    value={sleep ?? savedSleep}
+                    onChange={(e) => setSleep(e.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
           </section>
         ) : null}
 
@@ -424,7 +599,7 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
                       }}
                       aria-label={`Plan '${t.title}' today`}
                     />
-                    <span className="min-w-0 flex-1 truncate text-body">
+                    <span className="min-w-0 flex-1 break-words text-body">
                       {t.title}
                       {t.isOverdue ? (
                         <span className="ml-2 text-small font-semibold text-attention">
@@ -446,6 +621,14 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
                       />
                       min
                     </label>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Edit '${t.title}'`}
+                      onClick={() => editTask(t)}
+                    >
+                      <Pencil aria-hidden="true" />
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -509,6 +692,10 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
               containerTitle={containerTitle}
               unplacedTitles={proposal.unplaced.map((id) => titleOf.get(id) ?? "A task")}
             />
+            <p className="text-small text-ink-muted">
+              To change a time, use a block&apos;s menu or drag it. Your tasks are then placed
+              again.
+            </p>
             {day.data ? (
               <DayTimeline
                 blocks={day.data.blocks}
@@ -522,11 +709,83 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
                 }))}
                 label="Your day with the proposed tasks"
                 nowMin={nowMin}
+                onMove={(b, startMin, endMin) =>
+                  void changeBlock(b.id, { method: "PATCH", body: { startMin, endMin } })
+                }
+                renderMenu={(b) => {
+                  const block = day.data?.blocks.find((x) => x.id === b.id);
+                  if (!block) return null;
+                  return (
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`More for '${block.title}'`}
+                        >
+                          <MoreHorizontal aria-hidden="true" />
+                        </Button>
+                      </MenuTrigger>
+                      <MenuContent>
+                        <MenuItem onSelect={() => setEditingBlock(block)}>Edit…</MenuItem>
+                        <MenuItem destructive onSelect={() => setDeletingBlock(block)}>
+                          Delete
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  );
+                }}
               />
             ) : null}
           </section>
         ) : null}
       </Stepper>
+
+      <Dialog
+        open={editingTask !== null}
+        onOpenChange={(open) => !open && void closeTask()}
+        title="Edit task"
+        dirty={taskDirty}
+      >
+        {editingTask ? (
+          <TaskDetailContent
+            taskId={editingTask.id}
+            onClose={taskDeleted}
+            onComplete={(t) => void completeTask(t.id)}
+            onDirtyChange={setTaskDirty}
+          />
+        ) : null}
+      </Dialog>
+      <BlockDialog
+        open={editingBlock !== null}
+        onOpenChange={(open) => !open && setEditingBlock(null)}
+        title="Edit block"
+        submitLabel="Save"
+        initial={editingBlock ?? NO_BLOCK}
+        refresh={replace}
+        onSubmit={async (_values, changes, send) => {
+          if (editingBlock && !isEmpty(changes)) {
+            await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
+              method: "PATCH",
+              body: changes,
+              signal: send.signal,
+            });
+          }
+          notify("Saved");
+        }}
+      />
+      <ConfirmDialog
+        open={deletingBlock !== null}
+        onOpenChange={(open) => !open && setDeletingBlock(null)}
+        title={`Delete '${deletingBlock?.title ?? ""}'?`}
+        description="It's removed from today only. Your routine stays the same."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          const b = deletingBlock;
+          setDeletingBlock(null);
+          if (b) void changeBlock(b.id, { method: "DELETE" });
+        }}
+      />
     </Shell>
   );
 }

@@ -310,7 +310,7 @@ describe("dispatcher (12.4, fixed clock)", () => {
     const quiet = { quietStartMin: 22 * 60, quietEndMin: 6 * 60 + 30 };
     await prisma.user.update({ where: { id: userId }, data: quiet });
     await prisma.healthLog.create({
-      data: { userId, date: toDbDate(DAY), metric: "SLEEP_HOURS", value: 7 },
+      data: { userId, date: toDbDate(DAY), metric: "STEPS", value: 7000 },
     });
     await prisma.medication.create({
       data: {
@@ -413,6 +413,20 @@ describe("dispatcher (12.4, fixed clock)", () => {
     expect(await dispatch(at(6, 30, "2026-12-10"))).toMatchObject({ due: 1, email: 1 });
     expect(await dispatch(at(6, 45, "2026-12-10"))).toMatchObject({ email: 0 });
     expect((await logs()).map((l) => l.key)).toContain(`EVENING_CHECKIN:${userId}:${DAY}:EMAIL`);
+  });
+
+  it("still sends the evening reminder when only sleep was logged that morning", async () => {
+    await prisma.notificationPref.createMany({
+      data: defaultPrefs().map((p) => ({
+        userId,
+        ...p,
+        enabled: p.type === "EVENING_CHECKIN",
+      })),
+    });
+    await prisma.healthLog.create({
+      data: { userId, date: toDbDate(DAY), metric: "SLEEP_HOURS", value: 7 },
+    });
+    expect(await dispatch(at(21, 5))).toMatchObject({ due: 1 });
   });
 
   it("reminds of a dose just before midnight on the next day's first tick (D-29)", async () => {

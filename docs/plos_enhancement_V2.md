@@ -485,13 +485,13 @@ Life timeline, annual report, experiments, opportunities, semantic search, visua
 
 Ongoing usability and functional issues noted by the owner on **23 Dec 2026** for future user stories.
 
-| ID | Area | Issue / user need | Suggested phase |
-|---|---|---|---|
-| **U-01** | Goals | Cannot update the progress of goals (both on the Goals screen and for goals created inside a Pillar). Need a clear, working way to log or edit goal progress | Phase 4 (or bug-fix pass) |
-| **U-02** | Planning | Cannot update time blocks during "Plan my day" on the first attempt | Bug-fix pass |
-| **U-03** | Morning briefing / Tasks | A task added earlier cannot be edited or updated during the Morning Briefing flow | Phase 4 (or bug-fix pass) |
-| **U-04** | Board ("Do now") | Goals are appearing under the "Do now" section. A goal isn't directly doable in the moment; "Do now" should surface actionable tasks or next steps rather than raw goals | Phase 4 (Goal → task flow) |
-| **U-05** | Journal | Seven large, unlabeled rounded square boxes appear below the day navigator with only colour fills/borders and no day labels, dates or legend, making their purpose unclear. Redesign or label clearly (or remove if redundant) | UI polish / Phase 1–2 |
-| **U-06** | Routines (Morning & Evening) | Sleep and morning-readiness questions ("how was my sleep", etc.) should be asked only in the Morning Briefing, not in the Evening Check-in. The Evening Check-in should focus on journaling and end-of-day reflection ("how was my day", etc.) | Phase 4 (Routines) |
-| **U-07** | Pillars | Unclear how to make progress in a pillar: the screen only shows three inputs (*Now*, *Target*, *Next*) and a goal creator (whose progress cannot be updated, see U-01), while *Signal* and *Score history* have no clear explanation or obvious use. Make pillars more interactive, self-explanatory, and visibly connected to goals and daily actions | Phase 4 (Orchestration & Pillars) |
+| ID | Area | Issue / user need | Suggested phase | Status |
+|---|---|---|---|---|
+| **U-01** | Goals | Cannot update the progress of goals (both on the Goals screen and for goals created inside a Pillar). Need a clear, working way to log or edit goal progress | Phase 4 (or bug-fix pass) | Fixed 30 Dec 2026: "Update progress" on each goal and on pillar pages |
+| **U-02** | Planning | Cannot update time blocks during "Plan my day" on the first attempt | Bug-fix pass | Changed 30 Dec 2026: blocks can be edited in Plan your day and the day-type buttons respond at once. No failing save could be reproduced; owner to confirm |
+| **U-03** | Morning briefing / Tasks | A task added earlier cannot be edited or updated during the Morning Briefing flow | Phase 4 (or bug-fix pass) | Fixed 30 Dec 2026: Edit on each task in Plan your day (web) |
+| **U-04** | Board ("Do now") | Goals are appearing under the "Do now" section. A goal isn't directly doable in the moment; "Do now" should surface actionable tasks or next steps rather than raw goals | Phase 4 (Goal → task flow) | Fixed 30 Dec 2026: goals are never in Do now |
+| **U-05** | Journal | Seven large, unlabeled rounded square boxes appear below the day navigator with only colour fills/borders and no day labels, dates or legend, making their purpose unclear. Redesign or label clearly (or remove if redundant) | UI polish / Phase 1–2 | Fixed 30 Dec 2026: weekday, date and colour key |
+| **U-06** | Routines (Morning & Evening) | Sleep and morning-readiness questions ("how was my sleep", etc.) should be asked only in the Morning Briefing, not in the Evening Check-in. The Evening Check-in should focus on journaling and end-of-day reflection ("how was my day", etc.) | Phase 4 (Routines) | Fixed on the website 30 Dec 2026; the Android app is unchanged |
+| **U-07** | Pillars | Unclear how to make progress in a pillar: the screen only shows three inputs (*Now*, *Target*, *Next*) and a goal creator (whose progress cannot be updated, see U-01), while *Signal* and *Score history* have no clear explanation or obvious use. Make pillars more interactive, self-explanatory, and visibly connected to goals and daily actions | Phase 4 (Orchestration & Pillars) | Fixed 30 Dec 2026: add buttons, progress updates and explanations on pillar pages |
 

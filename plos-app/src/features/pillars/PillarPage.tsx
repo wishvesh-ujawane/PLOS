@@ -3,10 +3,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Flame, UserRound } from "lucide-react";
+import { ArrowLeft, Flame, Plus, UserRound } from "lucide-react";
 import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { useToday } from "@/components/layout/use-today";
 import { StatusChip } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ClashNotice } from "@/components/ui/clash-notice";
 import { LineChart } from "@/components/ui/charts/charts";
@@ -17,6 +18,10 @@ import { SkeletonRegion } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { sameValue, useSyncedForm } from "@/components/ui/use-synced-form";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { GoalFormDialog, type Goal } from "@/features/goals/GoalsPage";
+import { ProgressDialog } from "@/features/goals/ProgressDialog";
+import { HabitFormDialog } from "@/features/habits/HabitFormDialog";
+import { NewTaskDialog } from "@/features/tasks/NewTaskDialog";
 import { formatDay } from "@/lib/dates";
 import { PILLARS, type PillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
@@ -39,7 +44,7 @@ interface Detail {
     severity: "INFO" | "WARN" | "ALERT";
     link: string | null;
   }>;
-  goals: Array<{ id: string; title: string; progress: number; targetDate: string | null }>;
+  goals: Goal[];
   habits: Array<{
     id: string;
     title: string;
@@ -62,21 +67,39 @@ const TONE = { INFO: "neutral", WARN: "attention", ALERT: "danger" } as const;
 function Section({
   id,
   title,
+  explain,
+  action,
   children,
 }: {
   id: string;
   title: string;
+  /** One line saying what the section is for. */
+  explain?: React.ReactNode;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <Card as="section" aria-labelledby={id}>
-      <CardHeader>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <CardTitle as="h2" id={id}>
           {title}
         </CardTitle>
+        {action}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="space-y-3">
+        {explain ? <p className="text-small text-ink-muted">{explain}</p> : null}
+        {children}
+      </CardContent>
     </Card>
+  );
+}
+
+function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <Button variant="secondary" size="sm" onClick={onClick}>
+      <Plus aria-hidden="true" />
+      {label}
+    </Button>
   );
 }
 
@@ -90,6 +113,9 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
   });
   const d = query.data;
   const today = useToday();
+  const [adding, setAdding] = React.useState<"goal" | "task" | "habit" | null>(null);
+  const [updating, setUpdating] = React.useState<Goal | null>(null);
+  const closeAdd = (open: boolean) => !open && setAdding(null);
 
   if (!d) {
     return query.isError ? (
@@ -135,21 +161,24 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
           What PLOS knows about this
         </Link>
       </header>
+      <p className="text-body">
+        To move this pillar forward: set a goal, add the tasks and habits that get you there, and
+        update the goal&apos;s progress as you go.
+      </p>
 
       <div className="grid gap-4 desktop:grid-cols-2">
         <div className="space-y-4">
           <StatusCard key={d.pillar.id} detail={d} />
 
-          <Section id="pillar-goals" title="Goals">
+          <Section
+            id="pillar-goals"
+            title="Goals"
+            action={<AddButton label="Add goal" onClick={() => setAdding("goal")} />}
+          >
             {d.goals.length === 0 ? (
-              <p className="text-body text-ink-muted">
-                No goals in this pillar.{" "}
-                <Link href="/goals" className="text-accent underline">
-                  Add one
-                </Link>
-              </p>
+              <p className="text-body text-ink-muted">No goals in this pillar yet.</p>
             ) : (
-              <ul className="space-y-3">
+              <ul aria-label="Goals" className="space-y-4">
                 {d.goals.map((g) => (
                   <li key={g.id} className="space-y-1">
                     <p className="flex items-center justify-between gap-2 text-body font-semibold">
@@ -165,13 +194,32 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
                       label={`${g.title} progress`}
                       valueText={`${g.progress}%`}
                     />
+                    {g.completedAt === null ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Update progress for '${g.title}'`}
+                        onClick={() => setUpdating(g)}
+                      >
+                        Update progress
+                      </Button>
+                    ) : (
+                      <StatusChip tone="ok">Done</StatusChip>
+                    )}
                   </li>
                 ))}
               </ul>
             )}
+            <Link href="/goals" className="text-small font-semibold text-accent hover:underline">
+              Edit or complete goals on the Goals page
+            </Link>
           </Section>
 
-          <Section id="pillar-tasks" title="Open tasks">
+          <Section
+            id="pillar-tasks"
+            title="Open tasks"
+            action={<AddButton label="Add task" onClick={() => setAdding("task")} />}
+          >
             {d.openTasks.length === 0 ? (
               <p className="text-body text-ink-muted">No open tasks.</p>
             ) : (
@@ -198,7 +246,11 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
         </div>
 
         <div className="space-y-4">
-          <Section id="pillar-signals" title="Signals">
+          <Section
+            id="pillar-signals"
+            title="Signals"
+            explain="What needs attention here: overdue tasks, goals at risk or off track, and reminders. Select one to act on it."
+          >
             {d.signals.length === 0 ? (
               <p className="text-body text-ink-muted">Nothing to flag here.</p>
             ) : (
@@ -218,7 +270,19 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
             )}
           </Section>
 
-          <Section id="pillar-history" title="Score history">
+          <Section
+            id="pillar-history"
+            title="Score history"
+            explain={
+              <>
+                Your own rating of this pillar out of 10, one point for each{" "}
+                <Link href="/reviews" className="text-accent underline">
+                  weekly review
+                </Link>{" "}
+                you finish. It isn&apos;t worked out from goals or tasks.
+              </>
+            }
+          >
             {d.scoreHistory.length === 0 ? (
               <p className="text-body text-ink-muted">
                 Scores appear here once you rate this pillar in a weekly review.
@@ -239,7 +303,11 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
             )}
           </Section>
 
-          <Section id="pillar-habits" title="Habits">
+          <Section
+            id="pillar-habits"
+            title="Habits"
+            action={<AddButton label="Add habit" onClick={() => setAdding("habit")} />}
+          >
             {d.habits.length === 0 ? (
               <p className="text-body text-ink-muted">No habits in this pillar.</p>
             ) : (
@@ -258,6 +326,23 @@ export function PillarPage({ pillarKey }: { pillarKey: PillarKey }) {
           </Section>
         </div>
       </div>
+
+      <ProgressDialog goal={updating} onClose={() => setUpdating(null)} />
+      <GoalFormDialog
+        open={adding === "goal"}
+        onOpenChange={closeAdd}
+        defaultPillarId={d.pillar.id}
+      />
+      <NewTaskDialog
+        open={adding === "task"}
+        onOpenChange={closeAdd}
+        defaults={{ pillarId: d.pillar.id }}
+      />
+      <HabitFormDialog
+        open={adding === "habit"}
+        onOpenChange={closeAdd}
+        defaultPillarId={d.pillar.id}
+      />
     </div>
   );
 }

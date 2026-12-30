@@ -77,6 +77,7 @@ describe("ranking", () => {
       expect.arrayContaining(["File taxes", "Save for a car", "Mum's birthday"]),
     );
     expect(all.find((i) => i.refId === goal.id)?.reason).toBe("Goal is off track");
+    expect(r.doNow.map((i) => i.kind)).not.toContain("GOAL_GAP");
     expect(all.map((i) => i.title)).not.toContain("Snoozed");
     expect(all.map((i) => i.title)).not.toContain("Done");
     expect(all.map((i) => i.title)).not.toContain("Not mine");

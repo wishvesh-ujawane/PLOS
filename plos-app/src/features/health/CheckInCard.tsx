@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,6 @@ import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import { useCheckIn, type CheckIn } from "./use-health";
 
 interface Form {
-  sleepHours: string;
   steps: string;
   workoutMin: string;
   workoutType: string;
@@ -30,7 +30,6 @@ const text = (v: number | null) => (v === null ? "" : String(v));
 
 function formOf(c: CheckIn): Form {
   return {
-    sleepHours: text(c.sleepHours),
     steps: text(c.steps),
     workoutMin: text(c.workoutMin),
     workoutType: c.workoutType ?? "",
@@ -44,7 +43,6 @@ function formOf(c: CheckIn): Form {
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
 const bodyOf = (f: Form) => ({
-  sleepHours: num(f.sleepHours),
   steps: num(f.steps),
   workoutMin: num(f.workoutMin),
   workoutType: f.workoutType,
@@ -79,7 +77,7 @@ function Summary({ c }: { c: CheckIn }) {
 
 /**
  * Today's check-in (DESIGN §14.7, FR-HLT-01): a one-screen form, or a summary
- * with Edit once something is logged. Mood and energy are saved on the day's
+ * with Edit once something is logged. Sleep is asked in "Plan your day", not here. Mood and energy are saved on the day's
  * entry in the same request. Numbers typed before midnight stay on their own day.
  */
 export function CheckInCard({ date: today }: { date: string }) {
@@ -130,6 +128,13 @@ export function CheckInCard({ date: today }: { date: string }) {
         <p className="text-small text-ink-muted">{formatDay(date, { weekday: true })}</p>
       </CardHeader>
       <CardContent className="space-y-4">
+        <p className="text-small text-ink-muted">
+          Last night&apos;s sleep is asked in the morning, in{" "}
+          <Link href="/today" className="text-accent underline">
+            Plan your day
+          </Link>
+          .{c?.sleepHours != null && editing ? ` You logged ${c.sleepHours} hrs.` : ""}
+        </p>
         {c && query.isError ? <StaleNotice query={query} /> : null}
         {!c && query.isError ? (
           <Notice tone="danger">
@@ -155,19 +160,6 @@ export function CheckInCard({ date: today }: { date: string }) {
           >
             {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
             <div className="grid gap-4 tablet:grid-cols-3">
-              <Field label="Sleep" error={fields.sleepHours}>
-                {(p) => (
-                  <NumberUnitInput
-                    {...p}
-                    unit="hrs"
-                    min={0}
-                    max={24}
-                    step="0.25"
-                    value={current.sleepHours}
-                    onChange={(e) => set({ sleepHours: e.target.value })}
-                  />
-                )}
-              </Field>
               <Field label="Steps" error={fields.steps}>
                 {(p) => (
                   <NumberUnitInput

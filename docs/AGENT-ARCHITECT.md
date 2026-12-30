@@ -1168,3 +1168,10 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Status:** Accepted (owner request, 30 Dec 2026). Brings the web part of V2 §10.1 step 2 (Speak) forward from Phase 6.
 - **Decision:** Web Speech API for listening (ADL #64) and speech synthesis for reading replies, preferring an on-device voice. It takes turns: the microphone is off while PLOS speaks. No new package, endpoint or AI cost.
 - **Consequences:** where a browser has only online voices, reply text goes to that voice's maker. One voice for every persona for now; per-persona voices stay in Phase 6, real-time conversation with interruptions in Phase 8.
+
+
+### ADL #66 — Goals stay out of "Do now"; sleep is asked in the morning (2026-12-30)
+- **Status:** Accepted (owner's reports U-04 and U-06 of 23 Dec 2026).
+- **Context:** off-track goals and reminders about goals ranked into "Do now" (FR-BRD-04), where nothing can be done with them. The evening check-in asked about last night's sleep.
+- **Decision:** ranking keeps every candidate, but "Do now" skips goal items; they can show under "Today". Sleep is entered in Plan your day and left out of the check-in form. A sleep value alone doesn't count as a check-in, so the evening reminder is still sent.
+- **Consequences:** "Do now" can be empty while goals are off track. The Android app still asks sleep in its check-in until it gets its own change. PRD J4 and FR-HLT-01 still list sleep in the evening check-in; changing the PRD waits for the owner.

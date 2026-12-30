@@ -478,7 +478,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - Optional per-row remove: a small ghost icon button (`trash`, label "Remove '…'") at the end of the row, used where items are the owner's own (goal criteria, F7).
 
 ### 8.25 Day navigator
-- Earlier · date (opens a date picker) · Later, plus a "Today" button when you aren't on today. A 7-day strip of small squares (34 px, Life-Board style): filled `accent` = done, `attention-soft` with a rust border = missed, outline = no entry. Each square has an accessible label ("Tue 2 Dec: done").
+- Earlier · date (opens a date picker) · Later, plus a "Today" button when you aren't on today. A 7-day strip of small squares (34 px, Life-Board style): filled `accent` = done, `attention-soft` with a rust border = missed, outline = no entry. Each square has an accessible label ("Tue 2 Dec: done"). Each square shows its date with the weekday above it, under the line "Your One Thing, last 7 days" and over a colour key: Done, Missed, Nothing yet (30 Dec 2026).
 
 ### 8.26 Time block (Planning)
 - **Anatomy:** a block in the day timeline, as tall as its duration (minimum 32 px so the text fits; 15 minutes = 16 px on desktop, 20 px on mobile). It shows title, time range (`small`), type icon, and a link to its task, habit or project.
@@ -740,6 +740,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
 - **On tablets (700–1023 px)** the side column sits beside the main column, as on desktop, in 3/5 and 2/5 (V2 Phase 1, 22 Dec 2026).
 - **On phones (<700 px)** Do now comes directly after One Thing, and Today's progress after Today: One Thing → Do now → Today → Today's progress → the side column, starting with Your day. Reading and focus order follow it. Tablet and desktop keep the order in the table (22 Dec 2026).
+- **Goals are never in Do now** (nor reminders about goals): they can appear under Today (30 Dec 2026).
 - **Do now and Today items that aren't tasks** (a goal, a key date, a nudge) show their kind's icon and an "Open" button instead of the tick, because they can't be completed here. Snooze offers Tomorrow, Next week and Pick a date; "Not relevant" confirms with "Shown less for 14 days". Each Approvals row opens Approvals at that proposal (22 Dec 2026).
 - **Approvals are decided in place** (FR-APR-03) (V2 Phase 1, 22 Dec 2026). A row is a compact proposal (§3.5): dashed border, `AI` badge and type eyebrow, the title (a link to it on Approvals), its reason, then **Approve** (secondary, `sm`) and **Reject** (ghost, `sm`). Money, health and people proposals show **Review** (opens it on Approvals) instead of Approve. Deciding works as on Approvals: the row goes at once, a reject waits 10 s behind Undo, and an error shows in the card. The focus moves to the next row, else the one before, else "Review all". After the last one the card stays for this visit and says "Nothing else is waiting for you."
 - When the Board's `aiStatus` is `FALLBACK`, a neutral notice under the header says "AI is paused. Showing rule-based suggestions." (§3.5). Action items always show the stored reasons; AI wording replaces them when it arrives.
@@ -754,6 +755,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
   - Habits (with streak squares)
   - Open tasks
   - Related memories (collapsed by default)
+- **Making progress (30 Dec 2026):** one line under the header says how (goal → tasks and habits → update progress). Goals, Open tasks and Habits each have an "Add …" button whose form starts in this pillar. Signals and Score history each open with a line saying what they are.
+- **Update progress (30 Dec 2026):** on each open goal here and on the Goals page. The dialog asks for the current value, or a percentage when the goal has no target. A goal measured by a habit, health metric, planner goal or KPI says so and links to that screen instead.
 - **Desktop:** 2 columns: left = Now/Target/Next + goals + tasks; right = signals + score history + habits + memories.
 
 ### 14.3 Lists: Tasks, Projects, Goals, Habits, Inbox
@@ -796,8 +799,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 ### 14.4b Plan your day (`/today`)
 - **Full screen** (no sidebar), reading width 720 px, shown on the first open of the home page each day until finished or skipped (FR-PLN-10). "Skip for today" (ghost) sits in the header.
 - **Morning brief card** at the top: greeting and date, day type, the AI-written summary when there is one (2–3 sentences, plain text), first fixed commitment, and chips for overdue tasks, habits due and key dates; up to 3 nudge titles.
-- **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun) → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field; quick add with an optional minutes field, and a task added here starts unticked; a skeleton shows while the day loads and while tasks are placed) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list).
-- **Finish:** "Start my day" (primary) applies the ticked changes and opens the dashboard. Back is always available; nothing is saved until "Start my day", except a day-type change.
+- **Steps** (progress "Step 2 of 4"): Day type (segmented WFH / WFO / Sat / Sun, the choice shown at once; optional "How long did you sleep last night?") → One Thing (suggestion + text field) → Today's tasks (checkbox rows with an estimate field; quick add with an optional minutes field, and a task added here starts unticked; a skeleton shows while the day loads and while tasks are placed; each row has Edit, which opens the task's details in a dialog) → Your day (the timeline in review mode, a checkbox per placed task, a "didn't fit" list; blocks can be dragged, edited or deleted, and the tasks are then placed again, keeping what was unticked).
+- **Finish:** "Start my day" (primary) applies the ticked changes and opens the dashboard. Back is always available; nothing is saved until "Start my day", except a day-type change, the night's sleep, and edits to tasks or blocks.
 
 ### 14.5 Finance (`/finance`)
 - **Tabs:** Overview · Transactions · Budgets · Investments & loans · Imports.
@@ -822,7 +825,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
     - Right: KPIs (chart per KPI + "Enter this week's numbers" form), profit and loss by month, linked projects.
 
 ### 14.7 Health (`/health`)
-- **Top:** "Today's check-in" card (one-screen form, or a summary with Edit once done).
+- **Top:** "Today's check-in" card (one-screen form, or a summary with Edit once done). It doesn't ask about sleep, which is asked in Plan your day (§14.4b); a sleep value alone doesn't count as checked in (30 Dec 2026).
 - **Below:**
   - Trends: tabs per metric, 7d/30d segmented control, line chart + averages.
   - Medicines: list with today's doses as checkable rows.

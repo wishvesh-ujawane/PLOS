@@ -101,8 +101,9 @@ async function scheduled(
   if (at("MORNING_BRIEF")) due.push(userLevel("MORNING_BRIEF"));
 
   if (at("EVENING_CHECKIN")) {
+    // Last night's sleep, logged in the morning, doesn't close the day.
     const checkedIn = await prisma.healthLog.count({
-      where: { userId, date: toDbDate(date) },
+      where: { userId, date: toDbDate(date), metric: { not: "SLEEP_HOURS" } },
     });
     if (checkedIn === 0) due.push(userLevel("EVENING_CHECKIN"));
   }
