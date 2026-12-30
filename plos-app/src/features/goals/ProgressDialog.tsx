@@ -136,7 +136,9 @@ export function ProgressDialog({ goal, onClose }: { goal: Goal | null; onClose: 
           {hasTarget ? (
             <Field
               label="Where are you now?"
-              hint={`Target: ${goal.targetValue}${goal.unit ? ` ${goal.unit}` : ""}`}
+              hint={`${
+                goal.startValue !== null ? `Started at ${goal.startValue} · ` : ""
+              }Target: ${goal.targetValue}${goal.unit ? ` ${goal.unit}` : ""}`}
               error={fields.currentValue}
             >
               {(p) => (

@@ -740,6 +740,8 @@ model Goal {
   unit           String?
   targetValue    Decimal?      @map("target_value") @db.Decimal(14, 2)
   currentValue   Decimal?      @map("current_value") @db.Decimal(14, 2)
+  /// Manual goals: where the number began, so a lower target counts down.
+  startValue     Decimal?      @map("start_value") @db.Decimal(14, 2)
   progress       Int           @default(0) @db.SmallInt
   plannerGoalKey String?       @map("planner_goal_key")
   habitId        String?       @map("habit_id")

@@ -1175,3 +1175,9 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Context:** off-track goals and reminders about goals ranked into "Do now" (FR-BRD-04), where nothing can be done with them. The evening check-in asked about last night's sleep.
 - **Decision:** ranking keeps every candidate, but "Do now" skips goal items; they can show under "Today". Sleep is entered in Plan your day and left out of the check-in form. A sleep value alone doesn't count as a check-in, so the evening reminder is still sent.
 - **Consequences:** "Do now" can be empty while goals are off track. The Android app still asks sleep in its check-in until it gets its own change. PRD J4 and FR-HLT-01 still list sleep in the evening check-in; changing the PRD waits for the owner.
+
+### ADL #67 — Manual goals can count down (2026-12-31)
+- **Status:** Accepted (owner, after asking how a weight-loss goal updates).
+- **Context:** a manual goal measured only `current / target`, so "80 kg now, target 70" showed 100% (FR-GOL-01).
+- **Decision:** an optional `goals.start_value` for manual goals. A target below it measures `(start − current) / (start − target)`, the rule health goals already use. Without it, nothing changes.
+- **Consequences:** an additive column. Existing goals need the starting value filled in to count down. The Android app shows the server's progress and can't set the starting value yet.

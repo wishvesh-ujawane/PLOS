@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalStatus, healthProgress, valueProgress } from "./goals";
+import { goalStatus, healthProgress, manualProgress, valueProgress } from "./goals";
 
 describe("valueProgress", () => {
   it("is current / target, clamped to 0–100", () => {
@@ -23,6 +23,23 @@ describe("healthProgress", () => {
     expect(healthProgress(75, 80, 82)).toBe(0);
     expect(healthProgress(8, 6, 7)).toBe(88);
     expect(healthProgress(8, 6, null)).toBeNull();
+  });
+});
+
+describe("manualProgress", () => {
+  it("counts down from the starting value to a lower target", () => {
+    expect(manualProgress(70, 80, 80)).toBe(0);
+    expect(manualProgress(70, 80, 75)).toBe(50);
+    expect(manualProgress(70, 80, 68)).toBe(100);
+    expect(manualProgress(70, 80, 85)).toBe(0);
+    expect(manualProgress(0, 500, 125)).toBe(75);
+    expect(manualProgress(70, 80, null)).toBeNull();
+  });
+
+  it("counts up as before without a start, or with one below the target", () => {
+    expect(manualProgress(12, null, 3)).toBe(25);
+    expect(manualProgress(12, 2, 3)).toBe(25);
+    expect(manualProgress(null, 80, 75)).toBeNull();
   });
 });
 

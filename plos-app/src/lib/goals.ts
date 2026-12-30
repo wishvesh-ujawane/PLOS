@@ -44,6 +44,20 @@ export function valueProgress(target: number | null, current: number | null): nu
 }
 
 /**
+ * Progress of a manual goal (FR-GOL-01). With a starting value above the target
+ * (e.g. 80 kg to 70 kg) it measures the way down; otherwise it counts up.
+ */
+export function manualProgress(
+  target: number | null,
+  start: number | null,
+  current: number | null,
+): number | null {
+  return start !== null && target !== null && target < start
+    ? healthProgress(target, start, current)
+    : valueProgress(target, current);
+}
+
+/**
  * Progress of a goal measured by a health metric (FR-GOL-01). `start` is the
  * metric's value when the goal began; until there is one, nothing can have
  * been gained, so progress is 0. A target below the start (e.g. weight)

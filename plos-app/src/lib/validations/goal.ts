@@ -43,6 +43,7 @@ const goalFields = {
     .optional(),
   targetValue: value,
   currentValue: value,
+  startValue: value,
   progress: z.number().int().min(0, "Use 0 to 100.").max(100, "Use 0 to 100.").optional(),
   habitId: id.nullable().optional(),
   businessKpiId: id.nullable().optional(),

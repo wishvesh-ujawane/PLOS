@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors";
 import {
   goalStatus,
   healthProgress,
+  manualProgress,
   valueProgress,
   type GoalMeasure,
   type GoalStatus,
@@ -36,6 +37,8 @@ export interface GoalDto {
   unit: string | null;
   targetValue: number | null;
   currentValue: number | null;
+  /** Manual goals only: where the number began. */
+  startValue: number | null;
   progress: number;
   habitId: string | null;
   plannerGoalKey: string | null;
@@ -144,6 +147,7 @@ function toGoalDto(g: GoalRow, m: Measures, today: string): GoalDto {
     unit: g.unit,
     targetValue: values.target,
     currentValue: values.current,
+    startValue: num(g.startValue),
     progress,
     habitId: g.habitId,
     plannerGoalKey: g.plannerGoalKey,
@@ -241,6 +245,7 @@ interface MeasureFields {
   healthMetric: HealthMetric | null;
   targetValue: number | null;
   currentValue: number | null;
+  startValue: number | null;
   progress: number;
 }
 
@@ -257,6 +262,7 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
       businessKpiId: null,
       healthMetric: null,
       currentValue: null,
+      startValue: null,
     };
   }
   if (next.measure === "PLANNER_GOAL") {
@@ -270,21 +276,35 @@ function resolveMeasure(next: MeasureFields): MeasureFields {
       healthMetric: null,
       targetValue: null,
       currentValue: null,
+      startValue: null,
     };
   }
   if (next.measure === "BUSINESS_KPI") {
     if (!next.businessKpiId) invalid("businessKpiId", "Pick the KPI that measures this goal.");
     // The current value comes from the KPI's latest week; a target here overrides the KPI's.
-    return { ...next, habitId: null, plannerGoalKey: null, healthMetric: null, currentValue: null };
+    return {
+      ...next,
+      habitId: null,
+      plannerGoalKey: null,
+      healthMetric: null,
+      currentValue: null,
+      startValue: null,
+    };
   }
   if (next.measure === "HEALTH_METRIC") {
     if (!next.healthMetric)
       invalid("healthMetric", "Pick the health metric that measures this goal.");
     if (!next.targetValue) invalid("targetValue", "Enter the value to reach.");
     // current_value holds the starting value, so goals that go down can be measured.
-    return { ...next, habitId: null, plannerGoalKey: null, businessKpiId: null };
+    return {
+      ...next,
+      habitId: null,
+      plannerGoalKey: null,
+      businessKpiId: null,
+      startValue: null,
+    };
   }
-  const fromValues = valueProgress(next.targetValue, next.currentValue);
+  const fromValues = manualProgress(next.targetValue, next.startValue, next.currentValue);
   return {
     ...next,
     habitId: null,
@@ -315,6 +335,7 @@ export async function createGoal(userId: string, input: GoalCreateInput): Promis
       measure === "HEALTH_METRIC"
         ? await healthStart(userId, input.healthMetric)
         : (input.currentValue ?? null),
+    startValue: input.startValue ?? null,
     progress: input.progress ?? 0,
   });
   const goal = await prisma.goal.create({
@@ -354,6 +375,7 @@ export async function updateGoal(
     healthMetric,
     targetValue,
     currentValue,
+    startValue,
     progress,
     expectedUpdatedAt,
     ...rest
@@ -385,6 +407,7 @@ export async function updateGoal(
           : current.measure === "HEALTH_METRIC"
             ? null // It held the starting value, not a current one.
             : num(current.currentValue),
+    startValue: startValue !== undefined ? startValue : num(current.startValue),
     progress: progress ?? progressNow,
   });
   const { count } = await prisma.goal.updateMany({

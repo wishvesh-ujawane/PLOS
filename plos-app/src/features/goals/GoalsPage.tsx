@@ -51,6 +51,7 @@ export interface Goal {
   unit: string | null;
   targetValue: number | null;
   currentValue: number | null;
+  startValue: number | null;
   progress: number;
   habitId: string | null;
   plannerGoalKey: string | null;
@@ -156,6 +157,10 @@ export function GoalsPage() {
       return g.currentValue === null
         ? "KPI: no weekly value yet"
         : `KPI: ${g.currentValue}${g.targetValue !== null ? ` of ${g.targetValue}` : ""}`;
+    }
+    if (g.targetValue !== null && g.startValue !== null && g.targetValue < g.startValue) {
+      const unit = g.unit ? ` ${g.unit}` : "";
+      return `${g.currentValue ?? g.startValue}${unit} now · from ${g.startValue} to ${g.targetValue}`;
     }
     if (g.targetValue !== null) {
       return `${g.currentValue ?? 0} of ${g.targetValue}${g.unit ? ` ${g.unit}` : ""}`;
@@ -384,6 +389,7 @@ interface GoalForm {
   unit: string;
   targetValue: string;
   currentValue: string;
+  startValue: string;
   progress: string;
   description: string;
   /** New goals only: "done when" criteria, one per line (F7). */
@@ -416,6 +422,7 @@ function formFrom(g?: Goal | null): GoalForm {
       g?.measure === "MANUAL" && g?.currentValue !== null && g?.currentValue !== undefined
         ? String(g.currentValue)
         : "",
+    startValue: g?.startValue != null ? String(g.startValue) : "",
     progress: g ? String(g.progress) : "0",
     description: g?.description ?? "",
     criteria: "",
@@ -447,6 +454,7 @@ function bodyFrom(form: GoalForm) {
     unit: form.measure === "MANUAL" ? form.unit : null,
     targetValue: form.measure === "PLANNER_GOAL" ? null : number(form.targetValue),
     currentValue: form.measure === "MANUAL" ? number(form.currentValue) : null,
+    startValue: form.measure === "MANUAL" ? number(form.startValue) : null,
     ...(form.measure === "MANUAL" && number(form.targetValue) === null
       ? { progress: Number(form.progress) || 0 }
       : {}),
@@ -550,6 +558,7 @@ export function GoalFormDialog({
             unit: "Unit",
             targetValue: "Target value",
             currentValue: "Current value",
+            startValue: "Starting value",
             progress: "Progress (%)",
             description: "Why it matters",
             criteria: "Done when",
@@ -754,7 +763,7 @@ export function GoalFormDialog({
             </Field>
           </div>
         ) : (
-          <div className="grid gap-4 tablet:grid-cols-3">
+          <div className="grid gap-4 tablet:grid-cols-2">
             <Field
               label="Target value"
               optional
@@ -769,6 +778,23 @@ export function GoalFormDialog({
                   min={0}
                   value={form.targetValue}
                   onChange={(e) => patch({ targetValue: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field
+              label="Starting value"
+              optional
+              hint="For a number going down, like weight."
+              error={fields.startValue}
+            >
+              {(p) => (
+                <Input
+                  {...p}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  value={form.startValue}
+                  onChange={(e) => patch({ startValue: e.target.value })}
                 />
               )}
             </Field>

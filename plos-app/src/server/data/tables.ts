@@ -170,7 +170,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202612301330_inbox_source";
+export const EXPORT_SCHEMA_VERSION = "202612310100_goal_start_value";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which
@@ -181,6 +181,8 @@ export const RESTORABLE_VERSIONS: readonly string[] = [
   "202612112100_autopilot_r2a",
   "202612172330_session_kind",
   "202612180130_push_kind",
+  "202612221930_trust_fixes",
+  "202612301330_inbox_source",
   EXPORT_SCHEMA_VERSION,
 ];
 export const EXPORT_FORMAT = "plos-export";

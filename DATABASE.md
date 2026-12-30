@@ -417,6 +417,7 @@ One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-0
 | measure | GoalMeasure | no | `MANUAL` | |
 | unit | text | yes | | For MANUAL |
 | target_value, current_value | numeric(14,2) | yes | CHECK ≥ 0 | For MANUAL; for HEALTH_METRIC `current_value` is the starting value (NULL until the metric is first logged) |
+| start_value | numeric(14,2) | yes | CHECK ≥ 0 | MANUAL only: where the number began; a target below it counts down |
 | progress | smallint | no | 0; CHECK 0–100 | Calculated when the measure isn't MANUAL |
 | planner_goal_key | text | yes | | Planner goal `id` (§7.6) |
 | business_kpi_id | text | yes | FK business_kpis SET NULL | |

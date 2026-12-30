@@ -61,6 +61,7 @@ interface Goal {
   measure: string;
   progress: number;
   status: string | null;
+  startValue: number | null;
   currentValue: number | null;
   targetValue: number | null;
   habitId: string | null;
@@ -107,6 +108,24 @@ describe("goals", () => {
     });
     const later = await call<Goal>(goalGet, "/x", { params: { id: dated.id } });
     expect(later.json.data.status).toBe("OFF_TRACK");
+  });
+
+  it("a manual goal with a starting value counts down to a lower target", async () => {
+    const goal = await add({
+      title: "Get to 70 kg",
+      startValue: 80,
+      targetValue: 70,
+      currentValue: 75,
+      unit: "kg",
+    });
+    expect(goal).toMatchObject({ startValue: 80, progress: 50 });
+
+    const done = await call<Goal>(goalPatch, "/x", {
+      method: "PATCH",
+      body: { currentValue: 70 },
+      params: { id: goal.id },
+    });
+    expect(done.json.data).toMatchObject({ startValue: 80, progress: 100 });
   });
 
   it("habit-streak goals follow the habit's streak", async () => {

@@ -60,6 +60,8 @@ describe("versions", () => {
       "202612112100_autopilot_r2a",
       "202612172330_session_kind",
       "202612180130_push_kind",
+      "202612221930_trust_fixes",
+      "202612301330_inbox_source",
       EXPORT_SCHEMA_VERSION,
     ]) {
       expect(parseExport(JSON.stringify(file({ schemaVersion }))).schemaVersion).toBe(
