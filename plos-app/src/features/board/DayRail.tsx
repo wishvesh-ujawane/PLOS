@@ -40,13 +40,15 @@ export function DayRail({
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const anchorRef = React.useRef<HTMLLIElement>(null);
 
+  // The line appears once the browser knows the time, just after the first render.
+  const hasNow = nowMin !== undefined;
   React.useEffect(() => {
     const box = scrollRef.current;
     const anchor = anchorRef.current;
     if (!box || !anchor) return;
     box.scrollTop = Math.max(0, anchor.offsetTop - box.clientHeight / 3);
     // Only when the day opens, so the minute tick never moves the scroll.
-  }, [date]);
+  }, [date, hasNow]);
 
   const nowLine =
     nowMin !== undefined ? (

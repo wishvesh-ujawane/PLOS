@@ -30,8 +30,9 @@ import { notify } from "@/components/ui/toast";
 import type { Approval } from "@/features/approvals/use-approvals";
 import { FocusCard, VisionBoard } from "@/features/focus/FocusAndVisions";
 import { useMe } from "@/features/onboarding/use-onboarding";
+import { useNowMinutes } from "@/features/planning/use-planning";
 import { durationLabel, nowAndNext } from "@/features/planning/timeline";
-import { addDays, formatDay, formatMinutes, istMinutes, todayIst } from "@/lib/dates";
+import { addDays, formatDay, formatMinutes, todayIst } from "@/lib/dates";
 import { isPillarKey } from "@/lib/pillars";
 import { ApiError, apiFetch, queryKeys, refreshAfter } from "@/lib/query";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -117,6 +118,7 @@ export function BoardPage() {
   const router = useRouter();
   const today = useToday();
   const phone = useMediaQuery(PHONE);
+  const nowMin = useNowMinutes(true);
   const board = useQuery({
     queryKey: queryKeys.board(today),
     queryFn: () => apiFetch<Board>(`/api/board?date=${today}`),
@@ -227,9 +229,8 @@ export function BoardPage() {
 
   const keyDates = b.keyDates.filter((k) => k.daysAway <= KEY_DATE_DAYS);
   const isToday = b.date === today;
-  const { now: current, next: upcoming } = isToday
-    ? nowAndNext(b.dayBlocks, istMinutes())
-    : { now: null, next: null };
+  const { now: current, next: upcoming } =
+    isToday && nowMin !== undefined ? nowAndNext(b.dayBlocks, nowMin) : { now: null, next: null };
 
   const progress = (
     <div key="progress" className="max-tablet:order-last">

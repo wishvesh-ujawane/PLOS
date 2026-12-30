@@ -95,13 +95,19 @@ export function useRefreshPlanning() {
   return () => refreshAfter(client, "planning");
 }
 
-/** Minutes since IST midnight, refreshed every minute while shown. */
+function everyMinute(onChange: () => void) {
+  const timer = window.setInterval(onChange, 60_000);
+  return () => window.clearInterval(timer);
+}
+
+const getMinutes = () => istMinutes();
+const noMinutes = () => undefined;
+
+/**
+ * Minutes since IST midnight, refreshed every minute while shown. Undefined while the
+ * server renders and during hydration: its clock isn't the browser's.
+ */
 export function useNowMinutes(enabled: boolean): number | undefined {
-  const [now, setNow] = React.useState(() => istMinutes());
-  React.useEffect(() => {
-    if (!enabled) return;
-    const timer = window.setInterval(() => setNow(istMinutes()), 60_000);
-    return () => window.clearInterval(timer);
-  }, [enabled]);
+  const now = React.useSyncExternalStore(everyMinute, getMinutes, noMinutes);
   return enabled ? now : undefined;
 }
