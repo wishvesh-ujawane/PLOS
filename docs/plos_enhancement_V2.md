@@ -8,7 +8,7 @@
 | **Status** | Approved by the owner on 22 Dec 2026. The decisions are in §2 |
 | **Rules** | The root documents still govern (AGENTS §1). A phase's requirements are added to PRD, DESIGN, ARCHITECTURE, DATABASE and API in the same change that builds them |
 
-**Contents:** 1 North star · 2 Decisions · 3 Summary · 4 Architecture · 5 Features · 6 Blueprint matrix · 7 Bugs · 8 Pillars · 9 Second brain · 10 AI team and voice · 11 Devices and widgets · 12 Integrations · 13 Socials · 14 Roadmap · 15 How we work · 16 What the owner sets up · 17 Coverage
+**Contents:** 1 North star · 2 Decisions · 3 Summary · 4 Architecture · 5 Features · 6 Blueprint matrix · 7 Bugs · 8 Pillars · 9 Second brain · 10 AI team and voice · 11 Devices and widgets · 12 Integrations · 13 Socials · 14 Roadmap · 15 How we work · 16 What the owner sets up · 17 Coverage · 18 Owner-reported issues
 
 ---
 
@@ -478,3 +478,20 @@ Life timeline, annual report, experiments, opportunities, semantic search, visua
 | Skimmed | About 140 simple route files, migrations, parts of the long documents, many test bodies, the custom agent files |
 | Not inspected | Some web sub-screens (investments, KPI dialogs, person detail, several settings pages), nudge wording, seed data |
 | Not verified | Anything on a real device, live hosting settings, performance, contrast |
+
+---
+
+## 18. Owner-reported issues (backlog)
+
+Ongoing usability and functional issues noted by the owner on **23 Dec 2026** for future user stories.
+
+| ID | Area | Issue / user need | Suggested phase |
+|---|---|---|---|
+| **U-01** | Goals | Cannot update the progress of goals (both on the Goals screen and for goals created inside a Pillar). Need a clear, working way to log or edit goal progress | Phase 4 (or bug-fix pass) |
+| **U-02** | Planning | Cannot update time blocks during "Plan my day" on the first attempt | Bug-fix pass |
+| **U-03** | Morning briefing / Tasks | A task added earlier cannot be edited or updated during the Morning Briefing flow | Phase 4 (or bug-fix pass) |
+| **U-04** | Board ("Do now") | Goals are appearing under the "Do now" section. A goal isn't directly doable in the moment; "Do now" should surface actionable tasks or next steps rather than raw goals | Phase 4 (Goal → task flow) |
+| **U-05** | Journal | Seven large, unlabeled rounded square boxes appear below the day navigator with only colour fills/borders and no day labels, dates or legend, making their purpose unclear. Redesign or label clearly (or remove if redundant) | UI polish / Phase 1–2 |
+| **U-06** | Routines (Morning & Evening) | Sleep and morning-readiness questions ("how was my sleep", etc.) should be asked only in the Morning Briefing, not in the Evening Check-in. The Evening Check-in should focus on journaling and end-of-day reflection ("how was my day", etc.) | Phase 4 (Routines) |
+| **U-07** | Pillars | Unclear how to make progress in a pillar: the screen only shows three inputs (*Now*, *Target*, *Next*) and a goal creator (whose progress cannot be updated, see U-01), while *Signal* and *Score history* have no clear explanation or obvious use. Make pillars more interactive, self-explanatory, and visibly connected to goals and daily actions | Phase 4 (Orchestration & Pillars) |
+
