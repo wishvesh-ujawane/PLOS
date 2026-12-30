@@ -1,5 +1,6 @@
 "use client";
 
+import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search } from "lucide-react";
@@ -21,6 +22,8 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const captureOpen = useAppStore((s) => s.captureOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
+  // A stray click outside must not throw away what was typed or pasted.
+  const [captureDirty, setCaptureDirty] = React.useState(false);
 
   return (
     <header className="sticky top-0 z-10 hidden h-16 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md tablet:flex desktop:px-8">
@@ -48,15 +51,27 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
         </kbd>
       </Button>
       {showCapture ? (
-        <Popover open={captureOpen} onOpenChange={setCaptureOpen}>
+        <Popover
+          open={captureOpen}
+          onOpenChange={(open) => {
+            setCaptureDirty(false);
+            setCaptureOpen(open);
+          }}
+        >
           <PopoverTrigger asChild>
             <Button aria-keyshortcuts="C">
               <Plus aria-hidden="true" />
               Capture
             </Button>
           </PopoverTrigger>
-          <PopoverContent aria-label="Capture" className="w-[360px]">
-            <CaptureForm onDone={() => setCaptureOpen(false)} />
+          <PopoverContent
+            aria-label="Capture"
+            className="w-[360px]"
+            onInteractOutside={(e) => {
+              if (captureDirty) e.preventDefault();
+            }}
+          >
+            <CaptureForm onDone={() => setCaptureOpen(false)} onDirtyChange={setCaptureDirty} />
           </PopoverContent>
         </Popover>
       ) : null}

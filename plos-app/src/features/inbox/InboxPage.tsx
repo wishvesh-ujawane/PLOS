@@ -1,19 +1,21 @@
 "use client";
 
 import * as React from "react";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
+import { submitOnEnter } from "@/components/layout/submit-on-enter";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
+import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
@@ -21,6 +23,8 @@ import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } fro
 interface InboxItem {
   id: string;
   content: string;
+  /** `content` is only the start: a long note. */
+  truncated: boolean;
   state: "NEW" | "PARKED" | "CONVERTED";
   createdAt: string;
 }
@@ -46,6 +50,7 @@ export function InboxPage() {
   // What is being done to which item: its other actions wait until it has left the list.
   const [sorting, setSorting] = React.useState<ReadonlyMap<string, Sorting>>(new Map());
   const today = todayIst();
+  useUnsavedGuard(text.trim() !== "");
 
   const list = useInfiniteQuery({
     queryKey: [...INBOX_KEY, "list", view],
@@ -115,7 +120,7 @@ export function InboxPage() {
     }
   }
 
-  const title = (item: InboxItem) => item.content.slice(0, 200);
+  const title = (item: InboxItem) => item.content.replace(/\s+/g, " ").trim().slice(0, 200);
   const convert = (item: InboxItem, to: "TASK" | "PROJECT") =>
     run(
       item,
@@ -145,6 +150,11 @@ export function InboxPage() {
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const open = items.find((item) => item.id === selection.id);
   const now = open && sorting.get(open.id);
+  const full = useQuery({
+    queryKey: [...INBOX_KEY, "item", open?.id],
+    enabled: open?.truncated === true,
+    queryFn: () => apiFetch<InboxItem>(`/api/inbox/${open!.id}`),
+  });
   const busy = (kind: Sorting) => ({ loading: now === kind, disabled: now !== undefined });
 
   const page = (
@@ -164,13 +174,14 @@ export function InboxPage() {
         }}
       >
         <div className="flex-1">
-          <Input
+          <Textarea
+            rows={1}
             aria-label="Capture a thought"
             aria-invalid={captureError ? true : undefined}
-            placeholder="Capture a thought, task or idea"
+            placeholder="Capture anything"
             value={text}
-            maxLength={500}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={submitOnEnter}
           />
           {captureError ? (
             <p role="alert" className="mt-1 text-small text-danger">
@@ -223,23 +234,28 @@ export function InboxPage() {
               {items.map((item) => (
                 <ListRow
                   key={item.id}
-                  title={item.content}
+                  title={item.truncated ? `${item.content}…` : item.content}
                   secondary={<span>{captured(item)}</span>}
-                  onOpen={selection.wide ? () => selection.open(item.id) : undefined}
+                  // A long note opens on a phone too: the row shows only its start.
+                  onOpen={
+                    selection.wide || item.truncated ? () => selection.open(item.id) : undefined
+                  }
                   actions={
                     selection.wide ? (
                       <SplitRow id={item.id} current={item.id === selection.current} />
                     ) : (
                       <>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          loading={sorting.get(item.id) === "TASK"}
-                          disabled={sorting.has(item.id)}
-                          onClick={() => void convert(item, "TASK")}
-                        >
-                          To task
-                        </Button>
+                        {item.truncated ? null : (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={sorting.get(item.id) === "TASK"}
+                            disabled={sorting.has(item.id)}
+                            onClick={() => void convert(item, "TASK")}
+                          >
+                            To task
+                          </Button>
+                        )}
                         <Menu>
                           <MenuTrigger asChild>
                             <Button
@@ -253,9 +269,11 @@ export function InboxPage() {
                             </Button>
                           </MenuTrigger>
                           <MenuContent>
-                            <MenuItem onSelect={() => void convert(item, "PROJECT")}>
-                              To project idea
-                            </MenuItem>
+                            {item.truncated ? null : (
+                              <MenuItem onSelect={() => void convert(item, "PROJECT")}>
+                                To project idea
+                              </MenuItem>
+                            )}
                             <MenuItem onSelect={() => void park(item)}>{parkLabel}</MenuItem>
                             <MenuSeparator />
                             <MenuItem destructive onSelect={() => setDeleting(item)}>
@@ -288,7 +306,7 @@ export function InboxPage() {
     <>
       <SplitView
         selection={selection}
-        phone="list"
+        phone="sheet"
         listLabel="Inbox list"
         list={page}
         title={open ? captured(open) : list.data ? "Inbox item" : undefined}
@@ -296,18 +314,34 @@ export function InboxPage() {
       >
         {open ? (
           <div className="space-y-6">
-            <p className="whitespace-pre-wrap break-words text-body">{open.content}</p>
+            {open.truncated ? (
+              <QueryRegion query={full} loadingLabel="Loading note">
+                {(item) => (
+                  <p className="whitespace-pre-wrap break-words text-body">{item.content}</p>
+                )}
+              </QueryRegion>
+            ) : (
+              <p className="whitespace-pre-wrap break-words text-body">{open.content}</p>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button {...busy("TASK")} onClick={() => void convert(open, "TASK")}>
-                To task
-              </Button>
-              <Button
-                variant="secondary"
-                {...busy("PROJECT")}
-                onClick={() => void convert(open, "PROJECT")}
-              >
-                To project idea
-              </Button>
+              {open.truncated ? (
+                <p className="w-full text-small text-ink-muted">
+                  A long note can&apos;t be turned into one task or project.
+                </p>
+              ) : (
+                <>
+                  <Button {...busy("TASK")} onClick={() => void convert(open, "TASK")}>
+                    To task
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    {...busy("PROJECT")}
+                    onClick={() => void convert(open, "PROJECT")}
+                  >
+                    To project idea
+                  </Button>
+                </>
+              )}
               <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
                 {parkLabel}
               </Button>

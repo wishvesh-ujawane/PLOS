@@ -4,17 +4,15 @@ import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/input";
+import { submitOnEnter } from "./submit-on-enter";
 import { notify } from "@/components/ui/toast";
 import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
-
-/** The server's limit (`inboxCreateSchema`). */
-const MAX_LENGTH = 500;
 
 /**
  * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01, FR-BRD-09): the capture sheet
  * and popover, and `inline` for the Board's one-line box. Saves to the Inbox for
- * sorting later. One idempotency key per capture, so a retry never creates a duplicate.
+ * sorting later. The box grows for a long paste; Enter saves, Shift+Enter breaks a line. One idempotency key per capture, so a retry never creates a duplicate.
  */
 export function CaptureForm({
   onDone,
@@ -40,8 +38,7 @@ export function CaptureForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const content = text.trim();
-    if (!content) {
+    if (!text.trim()) {
       setError("Type what you want to capture.");
       return;
     }
@@ -50,7 +47,7 @@ export function CaptureForm({
     try {
       await apiFetch("/api/inbox", {
         method: "POST",
-        body: { content },
+        body: { content: text },
         idempotencyKey: key.current,
       });
       key.current = newIdempotencyKey();
@@ -74,15 +71,17 @@ export function CaptureForm({
   const field = (
     <Field label={inline ? "Capture to Inbox" : "What's on your mind?"} error={error}>
       {(p) => (
-        <Input
+        // No `maxLength`: it would silently cut a long paste; the server says so instead.
+        <Textarea
           {...p}
+          rows={1}
           value={text}
-          maxLength={MAX_LENGTH}
           autoComplete="off"
           placeholder={
             inline ? "Add a thought, task or idea…" : "e.g. Call the bank about the loan"
           }
           onChange={(e) => change(e.target.value)}
+          onKeyDown={submitOnEnter}
         />
       )}
     </Field>

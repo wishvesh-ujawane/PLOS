@@ -376,7 +376,7 @@ Tier-2 (approval-needed) tasks **don't exist as rows** until they're approved. T
 ### 6.12 `inbox_items` [std]
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
-| content | text | no | | |
+| content | text | no | | ≤ 100,000 characters, checked by the app |
 | state | InboxState | no | `NEW` | |
 | converted_type | text | yes | CHECK (state = 'CONVERTED') = (converted_type IS NOT NULL) | `task` \| `project` |
 | converted_id | text | yes | | Provenance only |

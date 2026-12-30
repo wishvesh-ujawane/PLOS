@@ -1,7 +1,11 @@
 import { NextRequest, type NextResponse } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { POST as convertRoute } from "@/app/api/inbox/[id]/convert/route";
-import { DELETE as itemDelete, PATCH as itemPatch } from "@/app/api/inbox/[id]/route";
+import {
+  DELETE as itemDelete,
+  GET as itemGet,
+  PATCH as itemPatch,
+} from "@/app/api/inbox/[id]/route";
 import { GET as inboxGet, POST as inboxPost } from "@/app/api/inbox/route";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
@@ -120,6 +124,29 @@ describe("inbox", () => {
     });
     expect(await prisma.project.findFirst({ where: { userId } })).toMatchObject({ stage: "IDEA" });
     expect((await call<Item[]>(inboxGet, "/api/inbox")).json.data).toEqual([]);
+  });
+
+  it("keeps a long note word for word, previews it in lists and won't convert it", async () => {
+    const text = `  Made-up dump\n\n${"zebra ".repeat(16_000)}end  \n`;
+    const a = await capture(text);
+    expect(a.content).toHaveLength(500);
+
+    const listed = await call<Array<Item & { truncated: boolean }>>(inboxGet, "/api/inbox");
+    expect(listed.json.data[0]).toMatchObject({ truncated: true, content: text.slice(0, 500) });
+    const params = { id: a.id };
+    expect((await call<Item>(itemGet, "/x", { params })).json.data.content).toBe(text);
+    expect((await call(itemGet, "/x", { params, as: "other" })).status).toBe(404);
+
+    const converted = await call(convertRoute, "/x", {
+      method: "POST",
+      body: { to: "TASK", fields: { title: "x" } },
+      params,
+    });
+    expect(converted.status).toBe(409);
+    expect(await prisma.inboxItem.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      state: "NEW",
+      content: text,
+    });
   });
 
   it("a failed convert leaves the item where it was", async () => {

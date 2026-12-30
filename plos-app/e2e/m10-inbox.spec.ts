@@ -4,6 +4,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { expectNoA11yViolations } from "./support/a11y";
 import { settle } from "./support/settle";
 
 test.describe("Inbox", () => {
@@ -54,5 +55,20 @@ test.describe("Inbox", () => {
 
     await page.goto("/tasks?view=INBOX");
     await expect(page.getByText("Renew passport")).toBeVisible();
+  });
+
+  test("a long note keeps its lines and opens in full @mobile", async ({ authedPage: page }) => {
+    await page.goto("/inbox");
+    const note = `Made-up dump\n${"thought ".repeat(100)}\nlast line`;
+    const field = page.getByLabel("Capture a thought");
+    await field.fill(note);
+    await field.press("Enter");
+
+    await page.getByRole("button", { name: /^Made-up dump/ }).click();
+    await expect(page.getByText("last line")).toBeVisible();
+    await expect(
+      page.getByText("A long note can't be turned into one task or project."),
+    ).toBeVisible();
+    await expectNoA11yViolations(page);
   });
 });

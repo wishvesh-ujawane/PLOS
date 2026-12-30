@@ -3,11 +3,23 @@ import { projectCreateSchema } from "./project";
 import { taskCreateSchema } from "./task";
 
 /** Inbox (API §7.6, PRD FR-INB-01..02). Unknown fields are rejected. */
+export const INBOX_MAX_LENGTH = 100_000;
+/** Longer items are "brain dumps": lists carry this much, and they can't be converted. */
+export const INBOX_PREVIEW_LENGTH = 500;
+
+/**
+ * V2 §9.1: long or multi-line text is kept exactly as written. A short single
+ * line is trimmed, as before.
+ */
 const content = z
   .string()
-  .trim()
-  .min(1, "Write something to capture.")
-  .max(500, "Keep it under 500 characters.");
+  .max(INBOX_MAX_LENGTH, "Keep it under 100,000 characters.")
+  .refine((text) => text.trim() !== "", "Write something to capture.")
+  // Postgres text can't hold the NUL character.
+  .refine((text) => !text.includes("\u0000"), "Remove the unreadable characters.")
+  .transform((text) =>
+    text.length > INBOX_PREVIEW_LENGTH || text.includes("\n") ? text : text.trim(),
+  );
 
 export const inboxCreateSchema = z.object({ content }).strict();
 

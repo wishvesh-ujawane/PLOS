@@ -1088,6 +1088,24 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #61 — Brain dumps are long inbox items (2026-12-30)
+
+**Context.** V2 §9.1 asks for pasting up to 100,000 characters, keeping the original word for word.
+
+**Decision.**
+- A brain dump is an `inbox_items` row; the `text` column already holds it, so there is no migration.
+- Lists and write responses carry a 500-character preview; `GET /api/inbox/:id` carries the whole text (Vercel limits a response to 4.5 MB).
+- Items over 500 characters can't be converted to one task or project, which would cut and hide the original.
+
+**Consequences.**
+- The installed Android app still captures up to 500 characters and shows a long note's preview.
+- AI splitting is a later change.
+- Requirement ids: FR-INB-01, FR-INB-02.
+
+**Status.** Proposed, for the owner to accept.
+
+---
+
 ---
 
 | File | Status |

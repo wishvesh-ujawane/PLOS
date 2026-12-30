@@ -2,7 +2,11 @@ import "server-only";
 import type { InboxItem } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import type { InboxConvertInput, InboxUpdateInput } from "@/lib/validations/inbox";
+import {
+  INBOX_PREVIEW_LENGTH,
+  type InboxConvertInput,
+  type InboxUpdateInput,
+} from "@/lib/validations/inbox";
 import { createProject, type ProjectDto } from "@/server/projects/service";
 import { createTask, type TaskDto } from "@/server/tasks/service";
 
@@ -15,7 +19,9 @@ const DEFAULT_LIMIT = 50;
 
 export interface InboxItemDto {
   id: string;
+  /** At most the first 500 characters; `GET /api/inbox/:id` has the rest. */
   content: string;
+  truncated: boolean;
   state: InboxItem["state"];
   convertedType: string | null;
   convertedId: string | null;
@@ -26,7 +32,9 @@ export interface InboxItemDto {
 function toDto(i: InboxItem): InboxItemDto {
   return {
     id: i.id,
-    content: i.content,
+    // Never end on half of a two-unit character.
+    content: i.content.slice(0, INBOX_PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, ""),
+    truncated: i.content.length > INBOX_PREVIEW_LENGTH,
     state: i.state,
     convertedType: i.convertedType,
     convertedId: i.convertedId,
@@ -64,6 +72,13 @@ export async function captureItem(userId: string, content: string): Promise<Inbo
   return toDto(await prisma.inboxItem.create({ data: { userId, content } }));
 }
 
+/** One item with all of its text. */
+export async function getItem(userId: string, id: string): Promise<InboxItemDto> {
+  const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
+  if (!item) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
+  return { ...toDto(item), content: item.content, truncated: false };
+}
+
 async function openItem(userId: string, id: string): Promise<InboxItem> {
   const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
   if (!item) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
@@ -99,6 +114,10 @@ export async function convertItem(
   input: InboxConvertInput,
 ): Promise<{ inboxItem: InboxItemDto; created: TaskDto | ProjectDto }> {
   const item = await openItem(userId, id);
+  // A task or project can't hold it all, and a converted item leaves the lists.
+  if (item.content.length > INBOX_PREVIEW_LENGTH) {
+    throw new AppError("CONFLICT", "A long note can't be turned into one task or project.");
+  }
   const convertedType = input.to === "TASK" ? "task" : "project";
   const claimed = await prisma.inboxItem.updateMany({
     where: { id, userId, state: item.state },

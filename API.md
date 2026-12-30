@@ -279,9 +279,10 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `POST /api/habits` · `PATCH/DELETE /api/habits/:id` | CRUD (`DELETE` removes the history; `archived: true` keeps it) | `{ title, description?, pillarId?, workModes?, ritualType?, daysOfWeek? (ISO 1–7, each once; [] = every day), timeMin? (0–1439 or null), sortOrder?, archived? }` (FR-HAB-02); PATCH adds `expectedUpdatedAt?` (§3.5) | `Habit` (with `daysOfWeek`, `timeMin`) |
 | `GET /api/habits/logs` | Logs for a range | `?from&to` (≤ 92 days) | `[{ habitId, date }]` |
 | `PUT /api/habits/:id/logs/:date` · `DELETE …` | Mark done / undone (repeat-safe; no future days) | `{ note? }` | `HabitLog` / `null` |
-| `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]` |
-| `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }` | `InboxItem` |
-| `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }` |
+| `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]`; `content` is at most the first 500 characters, with `truncated: true` when there is more |
+| `GET /api/inbox/:id` | One item with all of its text | — | `InboxItem` |
+| `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }`. `content` ≤ 100,000 characters; multi-line or over 500 is kept exactly, a shorter single line is trimmed | `InboxItem` (preview, as in the list) |
+| `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }`. `409` for an item over 500 characters |
 
 ### 7.6a Search
 | Method & path | Purpose | Request | Response |
