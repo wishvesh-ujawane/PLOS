@@ -1,6 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // `next dev` only: lets the Replit preview host load dev resources, or pages never hydrate.
+  allowedDevOrigins: process.env.REPLIT_DEV_DOMAIN ? [process.env.REPLIT_DEV_DOMAIN] : [],
   experimental: {
     // Reuse a visited page's server payload for 30 s on back-and-forth navigation,
     // the same freshness window as TanStack Query (src/lib/query.ts). Without it the
