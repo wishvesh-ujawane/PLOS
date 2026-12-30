@@ -56,6 +56,12 @@ enum FocusStatus {
   ABANDONED
 }
 
+enum NoteKind {
+  NOTE
+  DECISION
+  RESOURCE
+}
+
 enum InboxState {
   NEW
   PARKED
@@ -410,6 +416,7 @@ model User {
   notificationPrefs NotificationPref[]
   pushSubscriptions PushSubscription[]
   notificationLogs  NotificationLog[]
+  notes Note[]
 
   @@map("users")
 }
@@ -1343,6 +1350,7 @@ model Pillar {
   lifeEvents      LifeEvent[]
   memories        AiMemory[]
   reviewPillars   ReviewPillar[]
+  notes Note[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
@@ -1988,4 +1996,29 @@ model NotificationLog {
 
   @@index([userId, createdAt(sort: Desc)])
   @@map("notification_logs")
+}
+
+/// Library items (PRD FR-LIB-01..05).
+model Note {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  kind      NoteKind  @default(NOTE)
+  title     String
+  body      String    @default("")
+  url       String?
+  pillarId  String?   @map("pillar_id")
+  /// Decisions only.
+  options   String?
+  reasoning String?
+  expected  String?
+  reviewOn  DateTime? @map("review_on") @db.Date
+  useWithAi Boolean   @default(true) @map("use_with_ai")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@map("notes")
 }

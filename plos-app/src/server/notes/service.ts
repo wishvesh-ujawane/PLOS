@@ -1,0 +1,150 @@
+import "server-only";
+import type { Note } from "@/generated/prisma/client";
+import { fromDbDate, toDbDate } from "@/lib/dates";
+import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
+import type { NoteCreateInput, NoteUpdateInput } from "@/lib/validations/note";
+import { assertSaved, atVersion } from "@/lib/versions";
+import { searchWords } from "@/server/ai/search";
+import { matching } from "@/server/search/rules";
+
+/**
+ * The Library (PRD FR-LIB-01..05, API §7.6b): notes, decisions and resources.
+ * Every id is looked up with the owner.
+ */
+const NOT_FOUND = "This Library item doesn't exist.";
+const DEFAULT_LIMIT = 50;
+const SEARCHED = ["title", "body", "url", "options", "reasoning", "expected"] as const;
+
+export interface NoteDto {
+  id: string;
+  kind: NoteKind;
+  title: string;
+  /** In lists, at most the first 300 characters. */
+  body: string;
+  truncated: boolean;
+  url: string | null;
+  pillarId: string | null;
+  options: string | null;
+  reasoning: string | null;
+  expected: string | null;
+  reviewOn: string | null;
+  useWithAi: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function toDto(n: Note): NoteDto {
+  return {
+    id: n.id,
+    kind: n.kind,
+    title: n.title,
+    body: n.body,
+    truncated: false,
+    url: n.url,
+    pillarId: n.pillarId,
+    options: n.options,
+    reasoning: n.reasoning,
+    expected: n.expected,
+    reviewOn: n.reviewOn ? fromDbDate(n.reviewOn) : null,
+    useWithAi: n.useWithAi,
+    createdAt: n.createdAt.toISOString(),
+    updatedAt: n.updatedAt.toISOString(),
+  };
+}
+
+function toPreview(n: Note): NoteDto {
+  return {
+    ...toDto(n),
+    // Never end on half of a two-unit character.
+    body: n.body.slice(0, NOTE_PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, ""),
+    truncated: n.body.length > NOTE_PREVIEW_LENGTH,
+  };
+}
+
+/** Newest change first; every word of `q` must be somewhere in the item. */
+export async function listNotes(
+  userId: string,
+  query: { kind?: NoteKind; q?: string; cursor?: string; limit?: number },
+): Promise<{ items: NoteDto[]; nextCursor: string | null }> {
+  const limit = query.limit ?? DEFAULT_LIMIT;
+  const offset = query.cursor ? Number(query.cursor) : 0;
+  const words = searchWords(query.q ?? "");
+  // Words too short or common to search for match nothing, rather than everything.
+  if (query.q && words.length === 0) return { items: [], nextCursor: null };
+  const rows = await prisma.note.findMany({
+    where: {
+      userId,
+      ...(query.kind ? { kind: query.kind } : {}),
+      AND: matching(words, SEARCHED),
+    },
+    orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+    skip: offset,
+    take: limit + 1,
+  });
+  return {
+    items: rows.slice(0, limit).map(toPreview),
+    nextCursor: rows.length > limit ? String(offset + limit) : null,
+  };
+}
+
+async function owned(userId: string, id: string): Promise<Note> {
+  const note = await prisma.note.findFirst({ where: { id, userId } });
+  if (!note) throw new AppError("NOT_FOUND", NOT_FOUND);
+  return note;
+}
+
+export async function getNote(userId: string, id: string): Promise<NoteDto> {
+  return toDto(await owned(userId, id));
+}
+
+async function checkPillar(userId: string, pillarId: string | null | undefined) {
+  if (!pillarId) return;
+  const found = await prisma.pillar.count({ where: { id: pillarId, userId } });
+  if (!found) throw new AppError("NOT_FOUND", "This pillar doesn't exist.");
+}
+
+/** The fields only a decision has (FR-LIB-02); other kinds keep none. */
+const NO_DECISION = { options: null, reasoning: null, expected: null, reviewOn: null };
+
+export async function createNote(userId: string, input: NoteCreateInput): Promise<NoteDto> {
+  await checkPillar(userId, input.pillarId);
+  const { reviewOn, ...rest } = input;
+  return toDto(
+    await prisma.note.create({
+      data: {
+        ...rest,
+        userId,
+        reviewOn: reviewOn ? toDbDate(reviewOn) : null,
+        ...(input.kind === "DECISION" ? {} : NO_DECISION),
+      },
+    }),
+  );
+}
+
+export async function updateNote(
+  userId: string,
+  id: string,
+  input: NoteUpdateInput,
+): Promise<NoteDto> {
+  const current = await owned(userId, id);
+  await checkPillar(userId, input.pillarId);
+  const { reviewOn, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.note.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
+    data: {
+      ...rest,
+      ...(reviewOn === undefined ? {} : { reviewOn: reviewOn ? toDbDate(reviewOn) : null }),
+      ...((input.kind ?? current.kind) === "DECISION" ? {} : NO_DECISION),
+    },
+  });
+  assertSaved(count, expectedUpdatedAt, "Library item");
+  return getNote(userId, id);
+}
+
+export async function deleteNote(userId: string, id: string): Promise<null> {
+  const { count } = await prisma.note.deleteMany({ where: { id, userId } });
+  if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
+  return null;
+}

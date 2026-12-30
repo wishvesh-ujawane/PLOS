@@ -1181,3 +1181,9 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Context:** a manual goal measured only `current / target`, so "80 kg now, target 70" showed 100% (FR-GOL-01).
 - **Decision:** an optional `goals.start_value` for manual goals. A target below it measures `(start − current) / (start − target)`, the rule health goals already use. Without it, nothing changes.
 - **Consequences:** an additive column. Existing goals need the starting value filled in to count down. The Android app shows the server's progress and can't set the starting value yet.
+
+### ADL #68 — The Library is one `notes` table (2026-12-31)
+- **Status:** Accepted (owner started V2 Phase 3 with the Library).
+- **Context:** V2 §9 asks for notes, resources and decisions that can be found again.
+- **Decision:** one `notes` table with a kind; decision fields are nullable columns. Search is the existing Postgres text match. Each row has `use_with_ai`; no AI feature reads the Library yet, and any that does must skip rows where it is false.
+- **Consequences:** an additive table, and `inbox_items.converted_type` also allows `note`. Exports include it. Links between items, attachments, review reminders and the Android app are not part of this step.

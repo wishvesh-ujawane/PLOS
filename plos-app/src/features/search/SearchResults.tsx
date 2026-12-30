@@ -8,6 +8,7 @@ import {
   CheckSquare,
   FolderKanban,
   Inbox,
+  Library,
   Target,
   User,
   type LucideIcon,
@@ -24,6 +25,7 @@ const KINDS: Record<SearchType, { label: string; icon: LucideIcon }> = {
   memory: { label: "Memory", icon: Brain },
   journal: { label: "Journal", icon: BookOpen },
   inbox: { label: "Inbox", icon: Inbox },
+  note: { label: "Library", icon: Library },
 };
 
 /** The "Search results" section of the command palette (DESIGN §7.4). */

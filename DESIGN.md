@@ -842,6 +842,9 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 ### 14.9 Learning (`/learning`)
 Segmented: Active / Certifications / Completed. Certification rows show exam date and voucher expiry, and the countdown turns `attention` per the PRD thresholds.
 
+### 14.9a Library (`/library`)
+Segmented: All / Notes / Decisions / Resources, then a search field and the items, newest change first: title, kind, date changed and the first line. A decision whose review date has come shows an `attention` "Review due" chip. A row opens the form dialog, which also deletes; the Decision type adds its four fields. From the Inbox, "To Library" opens the same dialog filled in with the item's text.
+
 ### 14.10 Weekly review (`/reviews`)
 - **Full-screen stepper:**
   1. Overview (week stats)

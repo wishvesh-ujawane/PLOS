@@ -20,7 +20,7 @@ export async function search(userId: string, query: string): Promise<SearchResul
   const words = searchWords(query);
   if (words.length === 0) return [];
 
-  const [tasks, projects, goals, people, businesses, memories, journals, entries, inbox] =
+  const [tasks, projects, goals, people, businesses, memories, journals, entries, inbox, notes] =
     await Promise.all([
       prisma.task.findMany({
         where: { userId, AND: matching(words, ["title", "notes"]) },
@@ -66,6 +66,14 @@ export async function search(userId: string, query: string): Promise<SearchResul
       // A sorted item already shows as the task or project it became.
       prisma.inboxItem.findMany({
         where: { userId, state: { not: "CONVERTED" }, AND: matching(words, ["content"]) },
+        ...newest,
+      }),
+      prisma.note.findMany({
+        where: {
+          userId,
+          AND: matching(words, ["title", "body", "url", "options", "reasoning", "expected"]),
+        },
+        include: withPillar,
         ...newest,
       }),
     ]);
@@ -144,6 +152,14 @@ export async function search(userId: string, query: string): Promise<SearchResul
       excerpt: i.content.length > titleOf(i.content).length ? excerptOf(words, i.content) : null,
       href: `/inbox?item=${i.id}`,
       pillarKey: null,
+    })),
+    ...notes.map((n) => ({
+      type: "note" as const,
+      id: n.id,
+      title: n.title,
+      excerpt: excerptOf(words, n.body, n.reasoning, n.options, n.expected, n.url),
+      href: `/library?item=${n.id}`,
+      pillarKey: n.pillar?.key ?? null,
     })),
   ];
 }

@@ -339,6 +339,15 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-LRN-02 | Alert when a voucher expires within 30 days or an exam target date is within 14 days | MUST |
 | FR-LRN-03 | Career goals (e.g. an architect path) are ordinary goals in the Career pillar linked to learning items; no separate career module | MUST |
 
+### 7.13a Library (`/library`) (added 31 Dec 2026, V2 Phase 3, owner approval)
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-LIB-01 | **Library items:** notes, decisions and resources. Each has a title, text, and optionally a pillar; a resource can have a web link. They can be listed by kind, searched, edited and deleted | MUST |
+| FR-LIB-02 | **Decisions** also record the other options, the reasoning, the expected outcome and a review date. From that date the item shows "Review due" | MUST |
+| FR-LIB-03 | An Inbox item, including a long note, can be turned into a Library item. Its text is kept word for word | MUST |
+| FR-LIB-04 | Library items are part of universal search and of data export and restore | MUST |
+| FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on | MUST |
+
 ### 7.14 Mind/Self and Home
 - These pillars **reuse** goals, habits, tasks and the journal. No new modules. **[A2]**
 - Home: recurring maintenance tasks use a repeat rule on tasks (FR-TSK-03 below).
@@ -551,6 +560,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | `/health` | Health | Check-in, trends, medicines, checkups (lab reports in R2) | MVP |
 | `/relations` | People and key dates | People list, upcoming dates, log contact | MVP |
 | `/learning` | Learning | Items, certifications, voucher/exam alerts | MVP |
+| `/library` | Library | Notes, decisions and resources (§7.13a) | V2 |
 | `/reviews`, `/reviews/[id]` | Weekly review | Draft → finalise; history | MVP |
 | `/approvals` | Approvals | §7.16 | MVP |
 | `/chat` | Chat | Sessions, personas, action chips | MVP |
@@ -560,7 +570,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 
 **Navigation:**
 - **Mobile:** bottom bar with Board · Today (tasks) · Capture (+) · Chat · More.
-- **Desktop:** sidebar grouped as Board · Pillars · Do (Tasks, Planning, Projects, Habits, Inbox) · Life (Finance, Businesses, Health, Relations, Learning) · Reflect (Journal, Reviews) · AI (Chat, Approvals) · Settings.
+- **Desktop:** sidebar grouped as Board · Pillars · Do (Tasks, Planning, Projects, Habits, Inbox) · Life (Finance, Businesses, Health, Relations, Learning) · Reflect (Journal, Reviews, Library) · AI (Chat, Approvals) · Settings.
 - The command palette is kept.
 - **Android app (§7.22):** the same screens and the mobile navigation above.
 

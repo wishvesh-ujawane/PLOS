@@ -378,7 +378,7 @@ Tier-2 (approval-needed) tasks **don't exist as rows** until they're approved. T
 |---|---|---|---|---|
 | content | text | no | | ≤ 100,000 characters, checked by the app |
 | state | InboxState | no | `NEW` | |
-| converted_type | text | yes | CHECK (state = 'CONVERTED') = (converted_type IS NOT NULL) | `task` \| `project` |
+| converted_type | text | yes | CHECK (state = 'CONVERTED') = (converted_type IS NOT NULL) | `task` \| `project` \| `note` (CHECK) |
 | converted_id | text | yes | | Provenance only |
 
 ### 6.13 `daily_entries` [std]
@@ -438,6 +438,22 @@ CHECK: the reference matching `measure` is present and the others are NULL. For 
 | sort_order | smallint | no | 0 | |
 
 Adding, ticking or removing a criterion also sets `goals.updated_at` (activity on the goal).
+
+### 6.15b `notes` [std]
+Library items (PRD FR-LIB-01..05, V2 Phase 3).
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| kind | NoteKind (`NOTE`, `DECISION`, `RESOURCE`) | no | `NOTE` | |
+| title | text | no | | 1–200 characters (app rule) |
+| body | text | no | `''` | ≤100,000 characters (app rule) |
+| url | text | yes | | http(s) only (app rule) |
+| pillar_id | text | yes | FK pillars SET NULL | |
+| options, reasoning, expected | text | yes | | Decisions only |
+| review_on | date | yes | | Decisions only |
+| use_with_ai | boolean | no | true | False: no AI feature reads the item |
+
+Index: `(user_id, updated_at DESC)`.
 
 ### 6.16 `template_blocks` [std]
 These are the routine (FR-PLN-02). Each row is a block in one work mode's default day. They replace v1 `TimeBlockTemplate.slots` JSON, so links to habits and projects are real foreign keys.

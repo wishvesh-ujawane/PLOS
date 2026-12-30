@@ -93,7 +93,7 @@ export async function sortItem(
 ): Promise<Suggestion[]> {
   const item = await ownedItem(userId, id);
   if (item.state === "CONVERTED") {
-    throw new AppError("CONFLICT", "This item was already turned into a task or project.");
+    throw new AppError("CONFLICT", "This item was already sorted.");
   }
   const sorted = await askAi(userId, item.content);
 

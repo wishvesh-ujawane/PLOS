@@ -7,6 +7,7 @@ import {
   type InboxConvertInput,
   type InboxUpdateInput,
 } from "@/lib/validations/inbox";
+import { createNote, type NoteDto } from "@/server/notes/service";
 import { createProject, type ProjectDto } from "@/server/projects/service";
 import { createTask, type TaskDto } from "@/server/tasks/service";
 
@@ -104,7 +105,7 @@ async function openItem(userId: string, id: string): Promise<InboxItem> {
   const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
   if (!item) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
   if (item.state === "CONVERTED") {
-    throw new AppError("CONFLICT", "This item was already turned into a task or project.");
+    throw new AppError("CONFLICT", "This item was already sorted.");
   }
   return item;
 }
@@ -125,7 +126,7 @@ export async function deleteItem(userId: string, id: string): Promise<null> {
 }
 
 /**
- * Turns an item into a task or a project. The item is claimed first, so two
+ * Turns an item into a task, a project or a Library item. The item is claimed first, so two
  * parallel converts create one target; if creating the target fails, the
  * item goes back to its previous state.
  */
@@ -133,26 +134,28 @@ export async function convertItem(
   userId: string,
   id: string,
   input: InboxConvertInput,
-): Promise<{ inboxItem: InboxItemDto; created: TaskDto | ProjectDto }> {
+): Promise<{ inboxItem: InboxItemDto; created: TaskDto | ProjectDto | NoteDto }> {
   const item = await openItem(userId, id);
   // A task or project can't hold it all, and a converted item leaves the lists.
-  if (item.content.length > INBOX_PREVIEW_LENGTH) {
+  if (input.to !== "NOTE" && item.content.length > INBOX_PREVIEW_LENGTH) {
     throw new AppError("CONFLICT", "A long note can't be turned into one task or project.");
   }
-  const convertedType = input.to === "TASK" ? "task" : "project";
+  const convertedType = { TASK: "task", PROJECT: "project", NOTE: "note" }[input.to];
   const claimed = await prisma.inboxItem.updateMany({
     where: { id, userId, state: item.state },
     data: { state: "CONVERTED", convertedType },
   });
   if (claimed.count !== 1) {
-    throw new AppError("CONFLICT", "This item was already turned into a task or project.");
+    throw new AppError("CONFLICT", "This item was already sorted.");
   }
-  let created: TaskDto | ProjectDto;
+  let created: TaskDto | ProjectDto | NoteDto;
   try {
     created =
       input.to === "TASK"
         ? await createTask(userId, input.fields)
-        : await createProject(userId, input.fields);
+        : input.to === "PROJECT"
+          ? await createProject(userId, input.fields)
+          : await createNote(userId, input.fields);
   } catch (err) {
     await prisma.inboxItem.update({
       where: { id },

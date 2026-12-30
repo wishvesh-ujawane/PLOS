@@ -21,6 +21,7 @@ const PAGES = [
   "/reviews",
   "/health",
   "/learning",
+  "/library",
   "/finance",
   "/finance/import",
   "/businesses",

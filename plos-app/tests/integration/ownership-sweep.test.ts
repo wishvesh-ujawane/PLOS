@@ -69,6 +69,7 @@ const RESOURCE_BY_PREFIX: [RegExp, string][] = [
   [/^life-events\/\[id\]/, "lifeEvent"],
   [/^medications\/\[id\]/, "medication"],
   [/^memories\/\[id\]/, "memory"],
+  [/^notes\/\[id\]/, "note"],
   [/^nudges\/\[id\]/, "nudge"],
   [/^people\/\[id\]/, "person"],
   [/^pillars\/\[id\]/, "pillar"],
@@ -150,6 +151,7 @@ const SNAPSHOT: Record<string, () => Promise<unknown>> = {
       include: { messages: true },
     }),
   memory: () => prisma.aiMemory.findUnique({ where: { id: ids.memory } }),
+  note: () => prisma.note.findUnique({ where: { id: ids.note } }),
   nudge: () => prisma.nudge.findUnique({ where: { id: ids.nudge } }),
   aiAction: () => prisma.aiAction.findUnique({ where: { id: ids.aiAction } }),
   category: () => prisma.financeCategory.findUnique({ where: { id: ids.category } }),
@@ -196,6 +198,7 @@ async function seedOwnerA(userId: string) {
   ).id;
   ids.habit = (await prisma.habit.create({ data: { ...u, title: "A habit" } })).id;
   ids.inboxItem = (await prisma.inboxItem.create({ data: { ...u, content: "A idea" } })).id;
+  ids.note = (await prisma.note.create({ data: { ...u, title: "A note" } })).id;
   ids.backlogItem = (await prisma.backlogItem.create({ data: { ...u, title: "A backlog" } })).id;
   ids.learningItem = (await prisma.learningItem.create({ data: { ...u, title: "A course" } })).id;
   ids.business = (
@@ -412,6 +415,7 @@ describe("linked ids in request bodies (API §2.2 rule 3)", () => {
     ["habits", { title: "x", pillarId: "pillar" }, "pillarId"],
     ["learning", { title: "x", pillarId: "pillar" }, "pillarId"],
     ["key-dates", { title: "x", date: "2026-12-24", personId: "person" }, "personId"],
+    ["notes", { title: "x", pillarId: "pillar" }, "pillarId"],
     ["memories", { content: "x", kind: "FACT", pillarId: "pillar" }, "pillarId"],
     ["finance/aliases", { sourceName: "Groceries", categoryId: "category" }, "categoryId"],
   ] as const)("POST /api/%s refuses A's %s", async (route, template, field) => {

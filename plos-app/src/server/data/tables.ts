@@ -74,6 +74,12 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
   },
   { table: "learning_items", model: "learningItem", refs: { pillarId: "pillars" } },
   { table: "inbox_items", model: "inboxItem" },
+  {
+    table: "notes",
+    model: "note",
+    since: "202612311200_library_notes",
+    refs: { pillarId: "pillars" },
+  },
   { table: "daily_entries", model: "dailyEntry" },
   { table: "journals", model: "journal", json: ["contentJson"] },
   { table: "daily_rankings", model: "dailyRanking", json: ["items"] },
@@ -170,7 +176,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202612310100_goal_start_value";
+export const EXPORT_SCHEMA_VERSION = "202612311200_library_notes";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which
@@ -183,6 +189,7 @@ export const RESTORABLE_VERSIONS: readonly string[] = [
   "202612180130_push_kind",
   "202612221930_trust_fixes",
   "202612301330_inbox_source",
+  "202612310100_goal_start_value",
   EXPORT_SCHEMA_VERSION,
 ];
 export const EXPORT_FORMAT = "plos-export";

@@ -285,12 +285,18 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `POST /api/inbox/import` | Add a batch of notes read from exported files (V2 §9.1) | `{ items: string[] }` (1–50, each as for capture, ≤ 1,000,000 characters together) | `{ added, skipped }`. Added as `PARKED`; a text already in the inbox is skipped |
 | `POST /api/inbox/:id/sort` | Ask the AI to sort the note into suggestions (V2 §9.1) | — | `[{ id, kind: "ACTION"\|"MEMORY", type, title }]`. All wait for approval (source `INBOX`); the note is unchanged; asking again replaces the undecided actions. `503 AI_UNAVAILABLE` without the AI. Counts towards the AI rate limit (§11) |
 | `GET /api/inbox/:id/sort` | Suggestions from the note still waiting | — | same list |
-| `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }`. `409` for an item over 500 characters |
+| `POST /api/inbox/:id/convert` | Convert to a task, project or Library item | `{ to: "TASK"\|"PROJECT"\|"NOTE", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project \| Note }`. `409` for an item over 500 characters, except to `NOTE` |
 
 ### 7.6a Search
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/search` | One text search across the owner's records (V2 Phase 2) | `?q` (2–100 characters) | `[{ type, id, title, excerpt, href, pillarKey }]`. `type`: `task\|project\|goal\|person\|business\|memory\|journal\|inbox`. Up to 5 per type, newest first. Every word of `q` must appear in the record (case-insensitive; common words are ignored). Only `ACTIVE` memories; converted inbox items are left out; a day's journal and daily entry are one result (`id` = the date) |
+| `GET /api/search` | One text search across the owner's records (V2 Phase 2) | `?q` (2–100 characters) | `[{ type, id, title, excerpt, href, pillarKey }]`. `type`: `task\|project\|goal\|person\|business\|memory\|journal\|inbox\|note`. Up to 5 per type, newest first. Every word of `q` must appear in the record (case-insensitive; common words are ignored). Only `ACTIVE` memories; converted inbox items are left out; a day's journal and daily entry are one result (`id` = the date) |
+
+### 7.6b Library
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/notes` | List, newest change first (FR-LIB-01) | `?kind=NOTE\|DECISION\|RESOURCE&q&cursor&limit` | `{ items: Note[], nextCursor }`. `body` holds at most 300 characters, with `truncated` |
+| `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only | `Note` |
 
 ### 7.7 Daily entries and journal
 | Method & path | Purpose | Request | Response |

@@ -43,6 +43,8 @@ export const REFRESHES = {
   inbox: ["inbox", "board", "tasks", "planning", "projects", "pillars"],
   relations: ["people", "key-dates", "board", "tasks", "pillars"],
   learning: ["learning", "board", "pillars"],
+  // Adding one from the Inbox also changes the Inbox and what counts as waiting there.
+  notes: ["notes", "inbox", "board", "pillars"],
   health: ["health", "board", "goals", "journal", "pillars"],
   businesses: ["businesses", "board", "goals", "projects", "tasks", "pillars"],
   dailyEntry: ["board", "journal", "planning"],

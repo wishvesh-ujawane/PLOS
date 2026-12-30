@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { NoteFormDialog, type NoteSource } from "@/features/library/NoteFormDialog";
 import { ImportNotes } from "@/components/layout/ImportNotes";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
 import { submitOnEnter } from "@/components/layout/submit-on-enter";
@@ -139,6 +140,19 @@ export function InboxPage() {
   }
 
   const title = (item: InboxItem) => item.content.replace(/\s+/g, " ").trim().slice(0, 200);
+  const [filing, setFiling] = React.useState<NoteSource | null>(null);
+  /** A long note's row has only its start, so all of it is fetched first. */
+  async function toLibrary(item: InboxItem) {
+    setError(null);
+    try {
+      const { content } = item.truncated
+        ? await apiFetch<InboxItem>(`/api/inbox/${item.id}`)
+        : item;
+      setFiling({ id: item.id, content });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't open it. Try again.");
+    }
+  }
   const convert = (item: InboxItem, to: "TASK" | "PROJECT") =>
     run(
       item,
@@ -299,6 +313,7 @@ export function InboxPage() {
                                 To project idea
                               </MenuItem>
                             )}
+                            <MenuItem onSelect={() => void toLibrary(item)}>To Library</MenuItem>
                             <MenuItem onSelect={() => void park(item)}>{parkLabel}</MenuItem>
                             <MenuSeparator />
                             <MenuItem destructive onSelect={() => setDeleting(item)}>
@@ -358,6 +373,13 @@ export function InboxPage() {
                   </Button>
                 </>
               )}
+              <Button
+                variant="secondary"
+                disabled={now !== undefined}
+                onClick={() => void toLibrary(open)}
+              >
+                To Library
+              </Button>
               <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
                 {open.state === "NEW" ? "Park" : "Move back to New"}
               </Button>
@@ -389,6 +411,15 @@ export function InboxPage() {
         ) : null}
       </SplitView>
 
+      <NoteFormDialog
+        open={filing !== null}
+        onOpenChange={(next) => !next && setFiling(null)}
+        onSaved={() => {
+          // Like the other actions: the item has left the list, so the next one opens.
+          if (filing) selection.advance(filing.id, selection.peek(filing.id));
+        }}
+        source={filing}
+      />
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}

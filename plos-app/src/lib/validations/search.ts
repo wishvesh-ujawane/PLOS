@@ -24,6 +24,7 @@ export const SEARCH_TYPES = [
   "memory",
   "journal",
   "inbox",
+  "note",
 ] as const;
 export type SearchType = (typeof SEARCH_TYPES)[number];
 

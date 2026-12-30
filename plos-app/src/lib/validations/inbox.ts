@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { noteCreateSchema } from "./note";
 import { projectCreateSchema } from "./project";
 import { taskCreateSchema } from "./task";
 
@@ -50,6 +51,7 @@ export const inboxQuerySchema = z
 export const inboxConvertSchema = z.discriminatedUnion("to", [
   z.object({ to: z.literal("TASK"), fields: taskCreateSchema }).strict(),
   z.object({ to: z.literal("PROJECT"), fields: projectCreateSchema }).strict(),
+  z.object({ to: z.literal("NOTE"), fields: noteCreateSchema }).strict(),
 ]);
 
 /** One suggestion from a sorted note, still waiting (API §7.6). */

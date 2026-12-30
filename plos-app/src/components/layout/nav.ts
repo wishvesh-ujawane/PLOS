@@ -17,6 +17,7 @@ import {
   Users,
   Wallet,
   type LucideIcon,
+  Library,
 } from "lucide-react";
 import { GROUPED_PILLAR_KEYS } from "@/lib/pillar-groups";
 import { PILLARS, type PillarKey } from "@/lib/pillars";
@@ -99,6 +100,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/journal", label: "Journal", icon: BookText },
       { href: "/reviews", label: "Reviews", icon: ClipboardCheck },
+      { href: "/library", label: "Library", icon: Library },
     ],
   },
   {
