@@ -282,6 +282,7 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]`; `content` is at most the first 500 characters, with `truncated: true` when there is more |
 | `GET /api/inbox/:id` | One item with all of its text | — | `InboxItem` |
 | `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }`. `content` ≤ 100,000 characters; multi-line or over 500 is kept exactly, a shorter single line is trimmed | `InboxItem` (preview, as in the list) |
+| `POST /api/inbox/import` | Add a batch of notes read from exported files (V2 §9.1) | `{ items: string[] }` (1–50, each as for capture, ≤ 1,000,000 characters together) | `{ added, skipped }`. Added as `PARKED`; a text already in the inbox is skipped |
 | `POST /api/inbox/:id/sort` | Ask the AI to sort the note into suggestions (V2 §9.1) | — | `[{ id, kind: "ACTION"\|"MEMORY", type, title }]`. All wait for approval (source `INBOX`); the note is unchanged; asking again replaces the undecided actions. `503 AI_UNAVAILABLE` without the AI. Counts towards the AI rate limit (§11) |
 | `GET /api/inbox/:id/sort` | Suggestions from the note still waiting | — | same list |
 | `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }`. `409` for an item over 500 characters |

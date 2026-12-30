@@ -7,6 +7,7 @@ import {
   PATCH as itemPatch,
 } from "@/app/api/inbox/[id]/route";
 import { GET as sortGet, POST as sortPost } from "@/app/api/inbox/[id]/sort/route";
+import { POST as importPost } from "@/app/api/inbox/import/route";
 import { GET as inboxGet, POST as inboxPost } from "@/app/api/inbox/route";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
@@ -172,6 +173,24 @@ describe("inbox", () => {
     expect((await call<unknown[]>(sortGet, "/x", { params })).json.data).toHaveLength(3);
     expect((await call(sortGet, "/x", { params, as: "other" })).status).toBe(404);
     expect((await call(sortPost, "/x", { method: "POST", params, as: "other" })).status).toBe(404);
+  });
+
+  it("imports notes into Parked once, for this owner only", async () => {
+    await capture("already here");
+    const body = { items: ["already here", "made-up note\nline two", "made-up note\nline two"] };
+    const res = await call(importPost, "/x", { method: "POST", body });
+    expect(res.json.data).toEqual({ added: 1, skipped: 2 });
+    expect((await call(importPost, "/x", { method: "POST", body })).json.data).toEqual({
+      added: 0,
+      skipped: 3,
+    });
+    expect((await call(importPost, "/x", { method: "POST", body, as: "other" })).json.data).toEqual(
+      {
+        added: 2,
+        skipped: 1,
+      },
+    );
+    expect(await prisma.inboxItem.count({ where: { userId, state: "PARKED" } })).toBe(1);
   });
 
   it("a failed convert leaves the item where it was", async () => {

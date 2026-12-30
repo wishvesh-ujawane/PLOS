@@ -23,6 +23,15 @@ const content = z
 
 export const inboxCreateSchema = z.object({ content }).strict();
 
+/** A batch of imported notes (API §7.6); the client keeps a batch under these limits. */
+export const inboxImportSchema = z
+  .object({ items: z.array(content).min(1).max(50) })
+  .strict()
+  .refine(({ items }) => items.reduce((sum, item) => sum + item.length, 0) <= 1_000_000, {
+    message: "That's too much at once.",
+    path: ["items"],
+  });
+
 export const inboxUpdateSchema = z
   .object({ content: content.optional(), state: z.enum(["NEW", "PARKED"]).optional() })
   .strict();

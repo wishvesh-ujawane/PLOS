@@ -142,8 +142,7 @@ export async function search(userId: string, query: string): Promise<SearchResul
       title: titleOf(i.content),
       // A long note can match far below its first line.
       excerpt: i.content.length > titleOf(i.content).length ? excerptOf(words, i.content) : null,
-      // Parked items are on their own tab, which has no link of its own.
-      href: i.state === "NEW" ? `/inbox?item=${i.id}` : "/inbox",
+      href: `/inbox?item=${i.id}`,
       pillarKey: null,
     })),
   ];

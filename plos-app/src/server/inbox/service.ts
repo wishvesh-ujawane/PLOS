@@ -79,6 +79,27 @@ export async function getItem(userId: string, id: string): Promise<InboxItemDto>
   return { ...toDto(item), content: item.content, truncated: false };
 }
 
+/**
+ * Imported notes go to Parked, so they don't flood the New list or its reminder.
+ * A text already in the inbox is skipped, which makes a repeated import safe.
+ */
+export async function importItems(
+  userId: string,
+  items: string[],
+): Promise<{ added: number; skipped: number }> {
+  const unique = [...new Set(items)];
+  const existing = await prisma.inboxItem.findMany({
+    where: { userId, content: { in: unique } },
+    select: { content: true },
+  });
+  const known = new Set(existing.map((e) => e.content));
+  const fresh = unique.filter((content) => !known.has(content));
+  await prisma.inboxItem.createMany({
+    data: fresh.map((content) => ({ userId, content, state: "PARKED" as const })),
+  });
+  return { added: fresh.length, skipped: items.length - fresh.length };
+}
+
 async function openItem(userId: string, id: string): Promise<InboxItem> {
   const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
   if (!item) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);

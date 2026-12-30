@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { ImportNotes } from "@/components/layout/ImportNotes";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
 import { submitOnEnter } from "@/components/layout/submit-on-enter";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
@@ -12,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
+import { NoteBody } from "@/components/ui/NoteBody";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
@@ -19,6 +22,8 @@ import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
+import { plainPreview } from "@/lib/note-format";
+import { INBOX_PREVIEW_LENGTH } from "@/lib/validations/inbox";
 import { SortSuggestions } from "./SortSuggestions";
 
 interface InboxItem {
@@ -42,7 +47,9 @@ export const INBOX_KEY = ["inbox"] as const;
 export function InboxPage() {
   const client = useQueryClient();
   const selection = useSplitSelection();
-  const [view, setView] = React.useState<View>("NEW");
+  // A link can open the Parked list (after an import).
+  const asked = useSearchParams().get("view") === "PARKED" ? "PARKED" : "NEW";
+  const [view, setView] = React.useState<View>(asked);
   const [text, setText] = React.useState("");
   const [captureError, setCaptureError] = React.useState<string | undefined>();
   const [saving, setSaving] = React.useState(false);
@@ -140,22 +147,26 @@ export function InboxPage() {
       () =>
         apiFetch(`/api/inbox/${item.id}`, {
           method: "PATCH",
-          body: { state: view === "NEW" ? "PARKED" : "NEW" },
+          body: { state: item.state === "NEW" ? "PARKED" : "NEW" },
         }),
-      view === "NEW" ? "Parked" : "Moved back to New",
+      item.state === "NEW" ? "Parked" : "Moved back to New",
     );
   const parkLabel = view === "NEW" ? "Park" : "Move back to New";
   const captured = (item: InboxItem) =>
     `Captured ${relativeDayInText(todayIst(new Date(item.createdAt)), today)}`;
 
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
-  const open = items.find((item) => item.id === selection.id);
-  const now = open && sorting.get(open.id);
+  const listed = items.find((item) => item.id === selection.id);
+  // All of a long note, or an item a link points to that this list doesn't show.
   const full = useQuery({
-    queryKey: [...INBOX_KEY, "item", open?.id],
-    enabled: open?.truncated === true,
-    queryFn: () => apiFetch<InboxItem>(`/api/inbox/${open!.id}`),
+    queryKey: [...INBOX_KEY, "item", selection.id],
+    enabled: selection.id !== null && list.data !== undefined && listed?.truncated !== false,
+    queryFn: () => apiFetch<InboxItem>(`/api/inbox/${selection.id}`),
   });
+  const fetched = full.data?.state === "CONVERTED" ? undefined : full.data;
+  const open = listed ?? fetched;
+  const long = open !== undefined && (open.truncated || open.content.length > INBOX_PREVIEW_LENGTH);
+  const now = open && sorting.get(open.id);
   const busy = (kind: Sorting) => ({ loading: now === kind, disabled: now !== undefined });
 
   const page = (
@@ -194,6 +205,8 @@ export function InboxPage() {
           Capture
         </Button>
       </form>
+
+      <ImportNotes />
 
       <SegmentedControl
         label="Inbox list"
@@ -235,7 +248,7 @@ export function InboxPage() {
               {items.map((item) => (
                 <ListRow
                   key={item.id}
-                  title={item.truncated ? `${item.content}…` : item.content}
+                  title={`${plainPreview(item.content)}${item.truncated ? "…" : ""}`}
                   secondary={<span>{captured(item)}</span>}
                   // A long note opens on a phone too: the row shows only its start.
                   onOpen={
@@ -315,17 +328,8 @@ export function InboxPage() {
       >
         {open ? (
           <div className="space-y-6">
-            {open.truncated ? (
-              <QueryRegion query={full} loadingLabel="Loading note">
-                {(item) => (
-                  <p className="whitespace-pre-wrap break-words text-body">{item.content}</p>
-                )}
-              </QueryRegion>
-            ) : (
-              <p className="whitespace-pre-wrap break-words text-body">{open.content}</p>
-            )}
             <div className="flex flex-wrap gap-2">
-              {open.truncated ? (
+              {long ? (
                 <p className="w-full text-small text-ink-muted">
                   A long note can&apos;t be turned into one task or project.
                 </p>
@@ -344,11 +348,8 @@ export function InboxPage() {
                 </>
               )}
               <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
-                {parkLabel}
+                {open.state === "NEW" ? "Park" : "Move back to New"}
               </Button>
-            </div>
-            <SortSuggestions key={open.id} itemId={open.id} />
-            <div className="border-t border-line pt-4">
               <Button
                 variant="destructive-ghost"
                 {...busy("DELETE")}
@@ -357,6 +358,16 @@ export function InboxPage() {
                 <Trash2 aria-hidden="true" />
                 Delete item
               </Button>
+            </div>
+            <SortSuggestions key={open.id} itemId={open.id} />
+            <div className="border-t border-line pt-4">
+              {listed?.truncated ? (
+                <QueryRegion query={full} loadingLabel="Loading note">
+                  {(item) => <NoteBody key={item.id} text={item.content} />}
+                </QueryRegion>
+              ) : (
+                <NoteBody key={`note-${open.id}`} text={open.content} />
+              )}
             </div>
           </div>
         ) : list.data ? (

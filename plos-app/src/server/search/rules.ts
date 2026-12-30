@@ -1,4 +1,5 @@
 import "server-only";
+import { plainPreview } from "@/lib/note-format";
 import { excerptAround } from "@/server/ai/search";
 
 /** Pure rules for universal search (API §7.6a). */
@@ -21,7 +22,7 @@ export function matching<F extends string>(words: string[], fields: readonly F[]
 
 /** A one-line title for records that have only a body. */
 export function titleOf(text: string): string {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flat = plainPreview(text).replace(/\s+/g, " ").trim();
   return flat.length <= TITLE_MAX ? flat : `${flat.slice(0, TITLE_MAX - 1).trimEnd()}…`;
 }
 

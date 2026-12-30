@@ -523,6 +523,9 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - **Keyboard and focus:** ↑ ↓ Home End move between rows, Enter opens, Esc closes. Focus goes to the item's name when it opens, back to its row when it closes, and to the next row (or the page's h1) when the item is gone.
 - **Landmarks:** each pane is a named region ("Task list", then the item's name).
 
+### 8.31 Note body
+A saved note is shown by its format: JSON is laid out; anything else is read as Markdown (headings, lists, check lists, quotes, code, bold, italic, web links; tables keep their spacing; no images or HTML). Plain text keeps its line breaks. When the formatted view differs, **Show original** gives the text as written.
+
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
 - **Before the browser's own permission dialog**, an inline notice explains: "Allow notifications on this device to get reminders. You can turn them off anytime." Then **Allow** (primary) and **Not now** (ghost).
@@ -754,9 +757,10 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Below the header:** segmented view control (Tasks: Today / Week / Overdue / Inbox / All / Done) + filter chips (pillar, source) + sort.
 - **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
 - **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
-- **Inbox item** (from 700 px): "Captured today" as the heading, the full text, then To task (primary), To project idea, Park, and Delete item below a divider.
+- **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
 - **Long notes** (over 500 characters): the capture boxes grow with the text (Enter saves, Shift+Enter breaks a line). The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
 - **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people and memories with **Accept all** and **Edit or reject in Approvals**. Nothing is saved until accepted.
+- **Import notes** (inbox and Board): choose Markdown, text or JSON files, including Google Keep and ChatGPT exports; a dialog gives the count before they are added to Parked.
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 - **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).
 - **Goal planner** (R2a, FR-GOL-04): the row menu of an open goal has **Plan this goal**. While it runs, a neutral Notice with a spinner says "Planning '<goal>'…"; then a success Notice says how many suggestions are waiting, with a **Review in Approvals** link (or "Nothing new to suggest"). When the AI is paused it adds "AI is paused, so this is a simple starter plan."

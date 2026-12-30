@@ -1124,6 +1124,24 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #63 — Note files are read in the browser (2026-12-30)
+
+**Context.** V2 §9.1 "Import once". Exports can be larger than a Vercel request may be.
+
+**Decision.**
+- `lib/notes-import` (pure) reads the files in the browser; only the texts are sent, in batches.
+- Any other valid JSON file is one note. Notes are shown by format (DESIGN §8.31) with a small local Markdown reader, no new package.
+- Notes are ordinary inbox items in `PARKED`; an identical text is skipped. No migration, no new package.
+
+**Consequences.**
+- Zip files must be unpacked first. Source dates and attachments aren't kept.
+- A text over 100,000 characters becomes several items, cut at line ends.
+- Requirement ids: D16, FR-INB-01.
+
+**Status.** Proposed, for the owner to accept.
+
+---
+
 ---
 
 | File | Status |

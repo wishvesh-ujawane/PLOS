@@ -22,6 +22,7 @@ import { ActionItem, type SnoozeChoice } from "@/components/ui/list-row";
 import { StatusChip } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { CaptureForm } from "@/components/layout/CaptureForm";
+import { ImportNotes } from "@/components/layout/ImportNotes";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useToday } from "@/components/layout/use-today";
 import { SkeletonRegion } from "@/components/ui/skeleton";
@@ -312,9 +313,13 @@ export function BoardPage() {
           {b.alerts.length > 0 ? <AlertsCard board={b} onChange={() => void refresh()} /> : null}
           <OneThingHero board={b} onChange={() => void refreshAfter(client, "dailyEntry")} />
           {phone ? null : progress}
-          <Card key="capture" className="hidden tablet:block">
-            <CardContent>
-              <CaptureForm inline />
+          {/* Phones capture from the tab bar; uploading is here on every size. */}
+          <Card key="capture">
+            <CardContent className="space-y-3">
+              <div className="hidden tablet:block">
+                <CaptureForm inline />
+              </div>
+              <ImportNotes />
             </CardContent>
           </Card>
 
