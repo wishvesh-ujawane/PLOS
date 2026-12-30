@@ -25,7 +25,7 @@ const nextConfig = {
           // Disable unnecessary browser features
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), payment=()",
+            value: "camera=(), microphone=(self), geolocation=(), payment=()",
           },
           // HTTPS-only for 1 year (Vercel sets this too, but be explicit)
           {

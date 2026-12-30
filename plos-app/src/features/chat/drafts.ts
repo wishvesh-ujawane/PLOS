@@ -1,3 +1,6 @@
+/** The longest message the server takes. */
+export const MESSAGE_MAX = 4_000;
+
 /**
  * Unsent messages by chat (DESIGN §14.12): they stay while another chat is open, and a
  * message that couldn't be sent comes back to its own chat, also when that one is closed.

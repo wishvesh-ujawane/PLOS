@@ -1156,3 +1156,15 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 | `AGENT-TEST-E2E.md` | created just-in-time |
 | `AGENT-TEST-MODULE.md` | created just-in-time |
 | `AGENT-BUILDER.md` | created just-in-time |
+
+### ADL #64 — Speaking a capture uses the browser's speech-to-text (2026-12-30)
+- **Status:** Accepted (owner chose voice capture next, 30 Dec 2026).
+- **Context:** V2 §9.1 and §10.1 step 1 (Listen), Phase 2, web.
+- **Decision:** the Web Speech API, `en-IN`, on the capture boxes. No new package, endpoint, table or AI cost. `Permissions-Policy` allows the microphone to PLOS's own pages only.
+- **Consequences:** the browser's maker may receive the audio, so PLOS asks before the first use and stores only the text. Browsers without it show no button (the phone keyboard's dictation still works). The Android app's voice stays in Phase 6.
+
+
+### ADL #65 — Voice mode in chat uses the browser's own voices (2026-12-30)
+- **Status:** Accepted (owner request, 30 Dec 2026). Brings the web part of V2 §10.1 step 2 (Speak) forward from Phase 6.
+- **Decision:** Web Speech API for listening (ADL #64) and speech synthesis for reading replies, preferring an on-device voice. It takes turns: the microphone is off while PLOS speaks. No new package, endpoint or AI cost.
+- **Consequences:** where a browser has only online voices, reply text goes to that voice's maker. One voice for every persona for now; per-persona voices stay in Phase 6, real-time conversation with interruptions in Phase 8.

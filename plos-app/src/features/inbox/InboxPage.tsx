@@ -8,6 +8,8 @@ import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { ImportNotes } from "@/components/layout/ImportNotes";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
 import { submitOnEnter } from "@/components/layout/submit-on-enter";
+import { useDictation } from "@/components/layout/use-dictation";
+import { VoiceInput } from "@/components/layout/VoiceInput";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
@@ -21,6 +23,7 @@ import { EmptyState } from "@/components/ui/states";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
+import { appendSpoken } from "@/lib/dictation";
 import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
 import { INBOX_PREVIEW_LENGTH } from "@/lib/validations/inbox";
@@ -104,7 +107,14 @@ export function InboxPage() {
     }
   }
 
+  const voice = useDictation((words) => {
+    setText((cur) => appendSpoken(cur, words));
+    setCaptureError(undefined);
+  });
+
   async function capture() {
+    // Words still being heard would be left behind.
+    if (voice.listening) return;
     if (!text.trim()) {
       setCaptureError("Write something to capture.");
       return;
@@ -201,11 +211,12 @@ export function InboxPage() {
             </p>
           ) : null}
         </div>
-        <Button type="submit" loading={saving}>
+        <Button type="submit" loading={saving} disabled={voice.listening}>
           Capture
         </Button>
       </form>
 
+      <VoiceInput voice={voice} />
       <ImportNotes />
 
       <SegmentedControl

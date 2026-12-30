@@ -461,7 +461,8 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
   - Assistant messages: aligned left, no background, full reading width (max 72 characters).
 - **Action chips** below an assistant message: "Saved task: …" (accent-soft, link to item, Undo), "Needs approval: …" (dashed, link to Approvals).
 - **Composer:** multi-line input (grows up to 6 lines), Send (primary icon button), persona switcher on the left. Enter sends on desktop; Shift+Enter adds a new line. On mobile, Enter adds a new line.
-- **Streaming:** text appears progressively; a "Stop" button replaces Send while the reply is being written.
+- **Streaming:** text appears progressively, as if being written (it keeps an even pace even when the whole reply arrives at once; action chips follow it); a "Stop" button replaces Send while the reply is being written.
+- **Speaking:** **Speak** (§8.32) puts what's heard into the message box. **Voice mode** (a toggle beside it, per open chat) sends after a short pause, reads each sentence of the reply aloud as it arrives, then listens again. Silence stops the listening; Speak starts it again and interrupts the reading. Voice never approves anything: approvals stay a tap.
 
 ### 8.22 Approval card
 - Dashed border (§3.5). **Anatomy:** type eyebrow ("NEW GOAL", "MEMORY", "SPENDING TASK") → proposal text (editable via Edit) → "Why:" reason line → "From:" source link → expiry ("Expires in 5 days") → actions **Approve** (primary) · **Edit** (secondary) · **Reject** (ghost).
@@ -525,6 +526,9 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 
 ### 8.31 Note body
 A saved note is shown by its format: JSON is laid out; anything else is read as Markdown (headings, lists, check lists, quotes, code, bold, italic, web links; tables keep their spacing; no images or HTML). Plain text keeps its line breaks. When the formatted view differs, **Show original** gives the text as written.
+
+### 8.32 Speak a capture
+Under every capture box, a ghost **Speak** button, only where the browser can turn speech into text. The first press explains that the browser may send the audio to its maker and asks before starting; the answer is remembered on the device. While listening it reads **Stop**, "Listening…" shows the words being heard, finished phrases join the box, and Save waits. Silence stops it. Nothing is saved until you press Save or Capture; what was heard can be edited first.
 
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).

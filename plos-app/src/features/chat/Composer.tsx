@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import { ArrowUp, Square } from "lucide-react";
+import { VoiceInput } from "@/components/layout/VoiceInput";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
 import { isPersonaId, PERSONA_OPTIONS, type PersonaId } from "@/lib/chat";
 import { useMediaQuery } from "@/lib/use-media-query";
-import type { Drafts } from "./drafts";
+import { MESSAGE_MAX, type Drafts } from "./drafts";
+import type { VoiceChat } from "./use-voice-chat";
 
-const MAX = 4_000;
 const MAX_LINES = 6;
 
 /**
@@ -24,6 +25,7 @@ export function Composer({
   onSend,
   onStop,
   streaming,
+  voice,
 }: {
   chatId: string;
   /** Holds the text, so it outlives this chat being closed. */
@@ -33,6 +35,7 @@ export function Composer({
   onSend: (text: string) => void;
   onStop: () => void;
   streaming: boolean;
+  voice: VoiceChat;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   const read = () => drafts.get(chatId);
@@ -51,7 +54,8 @@ export function Composer({
 
   const send = () => {
     const value = text.trim();
-    if (!value || streaming || value.length > MAX) return;
+    // Words still being heard would be left behind.
+    if (!value || streaming || voice.input.listening || value.length > MESSAGE_MAX) return;
     write("");
     onSend(value);
   };
@@ -76,7 +80,7 @@ export function Composer({
         ref={ref}
         rows={1}
         value={text}
-        maxLength={MAX}
+        maxLength={MESSAGE_MAX}
         placeholder="Ask anything, or say what to add"
         className="min-h-11 w-full resize-none border-0 bg-transparent px-1 tablet:min-h-10"
         onChange={(e) => write(e.target.value)}
@@ -87,6 +91,7 @@ export function Composer({
           }
         }}
       />
+      <VoiceInput voice={voice.input} mode={voice.mode} />
       <div className="flex items-center justify-between gap-2">
         <label className="sr-only" htmlFor="chat-persona">
           Persona
@@ -108,7 +113,12 @@ export function Composer({
             <Square aria-hidden="true" />
           </Button>
         ) : (
-          <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()}>
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Send"
+            disabled={!text.trim() || voice.input.listening}
+          >
             <ArrowUp aria-hidden="true" />
           </Button>
         )}

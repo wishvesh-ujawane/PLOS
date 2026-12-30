@@ -393,7 +393,7 @@ The Android app can't use a cookie, so it signs in to the same session module an
 | `Strict-Transport-Security` | Long `max-age`, `includeSubDomains` |
 | `X-Content-Type-Options` | `nosniff` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` |
-| `Permissions-Policy` | Camera, microphone and location off |
+| `Permissions-Policy` | Camera and location off; microphone for PLOS's own pages only, for speaking a capture (ADL #64) |
 
 ### 7.5 Authentication verification checklist (AD3)
 The in-house module is accepted only when **every** case below has an automated test that passes. Step 0 (§16.3) isn't complete until it does.

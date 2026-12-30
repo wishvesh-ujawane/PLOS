@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { submitOnEnter } from "./submit-on-enter";
+import { useDictation } from "./use-dictation";
+import { VoiceInput } from "./VoiceInput";
 import { notify } from "@/components/ui/toast";
+import { appendSpoken } from "@/lib/dictation";
 import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
 
 /**
@@ -36,8 +39,16 @@ export function CaptureForm({
     onDirtyChange?.(next.trim() !== "");
   }
 
+  const voice = useDictation((words) => {
+    setText((cur) => appendSpoken(cur, words));
+    setError(undefined);
+    onDirtyChange?.(true);
+  });
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    // Words still being heard would be left behind.
+    if (voice.listening) return;
     if (!text.trim()) {
       setError("Type what you want to capture.");
       return;
@@ -89,9 +100,12 @@ export function CaptureForm({
   if (inline) {
     return (
       <form onSubmit={submit} noValidate className="flex items-start gap-3">
-        <div className="flex-1">{field}</div>
+        <div className="min-w-0 flex-1">
+          {field}
+          <VoiceInput voice={voice} />
+        </div>
         {/* Level with the input: the label's line above it. */}
-        <Button type="submit" loading={busy} className="mt-6">
+        <Button type="submit" loading={busy} disabled={voice.listening} className="mt-6">
           Save
         </Button>
       </form>
@@ -100,8 +114,9 @@ export function CaptureForm({
   return (
     <form onSubmit={submit} noValidate className="space-y-3">
       {field}
+      <VoiceInput voice={voice} />
       <div className="flex justify-end">
-        <Button type="submit" loading={busy}>
+        <Button type="submit" loading={busy} disabled={voice.listening}>
           Capture
         </Button>
       </div>

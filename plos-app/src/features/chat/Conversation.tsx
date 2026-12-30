@@ -22,6 +22,8 @@ import {
   type ChatMessage,
   type ChatSession,
 } from "./use-chat";
+import { useTypedReply } from "./use-typed-reply";
+import { useVoiceChat } from "./use-voice-chat";
 
 /** One chat: history (oldest first), the reply being written, and the composer. */
 export function Conversation({
@@ -54,10 +56,18 @@ export function Conversation({
     live.streaming && !(live.assistantMessageId && shown.has(live.assistantMessageId));
   const last = list.at(-1);
   const lastFailed = last?.role === "ASSISTANT" && last.errorCode ? last : undefined;
+  const reply = useTypedReply(live, list);
+  const voice = useVoiceChat({
+    chatId: session.id,
+    drafts,
+    reply,
+    streaming: live.streaming,
+    send,
+  });
 
   React.useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
-  }, [list.length, live.text, live.userText]);
+  }, [list.length, reply.shown, live.userText]);
 
   const changePersona = (persona: PersonaId) =>
     update.mutate(
@@ -77,7 +87,7 @@ export function Conversation({
       <div
         className="min-h-0 flex-1 overflow-y-auto pr-1"
         aria-live="polite"
-        aria-busy={live.streaming}
+        aria-busy={live.streaming || reply.shown !== null}
       >
         <div className="mx-auto flex max-w-[760px] flex-col gap-4 pb-4">
           <QueryRegion
@@ -115,6 +125,7 @@ export function Conversation({
                     message={m}
                     sessionId={session.id}
                     persona={session.persona}
+                    typed={m.id === reply.id ? reply.shown : null}
                     onRetry={
                       m.id === lastFailed?.id && !live.streaming
                         ? () => void retry(m.id)
@@ -128,7 +139,7 @@ export function Conversation({
           {liveUser && live.userText ? <UserBubble text={live.userText} /> : null}
           {liveReply ? (
             <AssistantFrame persona={session.persona}>
-              {live.text ? <AiText text={live.text} /> : null}
+              {reply.shown ? <AiText text={reply.shown} /> : null}
               <p className="mt-1 flex items-center gap-2 text-small text-ink-muted">
                 <Loader2 aria-hidden="true" className="size-4 animate-spin" />
                 {live.tool ? (TOOL_LABELS[live.tool] ?? "Looking something up…") : "Writing…"}
@@ -146,8 +157,13 @@ export function Conversation({
           persona={session.persona}
           onPersonaChange={changePersona}
           onSend={(text) => void send(text)}
-          onStop={stop}
+          onStop={() => {
+            reply.finish();
+            voice.hush();
+            stop();
+          }}
           streaming={live.streaming}
+          voice={voice}
         />
         <p className="text-center text-small text-ink-muted">Double-check important details.</p>
       </div>
@@ -189,18 +205,21 @@ function Message({
   message: m,
   sessionId,
   persona,
+  typed,
   onRetry,
 }: {
   message: ChatMessage;
   sessionId: string;
   persona: string;
+  /** The part written so far, while this reply is still appearing. */
+  typed: string | null;
   onRetry: (() => void) | undefined;
 }) {
   if (m.role === "USER") return <UserBubble text={m.content} />;
   return (
     <AssistantFrame persona={persona}>
       <div className={cn(m.errorCode && "space-y-2")}>
-        {m.content ? <AiText text={m.content} /> : null}
+        {m.content ? <AiText text={typed ?? m.content} /> : null}
         {m.errorCode ? (
           <Notice
             tone="attention"
@@ -217,7 +236,7 @@ function Message({
               : "This reply didn't finish."}
           </Notice>
         ) : null}
-        <ActionChips chips={m.actions} sessionId={sessionId} />
+        {typed === null ? <ActionChips chips={m.actions} sessionId={sessionId} /> : null}
       </div>
     </AssistantFrame>
   );
