@@ -1070,6 +1070,24 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #60 — Phase 2 starts with text search over existing records (2026-12-30)
+
+**Context.** V2 Phase 2 asks for one search across everything saved, text search first.
+
+**Decision.**
+- `server/search` reads the owner's records directly, in one read-only service, instead of asking each module for its own search.
+- Matching is Prisma case-insensitive `contains`; no migration, index or new package (DATABASE §12). Full-text indexes come when a measured query needs them.
+- The web shows results in the command palette (DESIGN §7.4).
+
+**Consequences.**
+- Finance, learning, habits, health, reviews, profile and chat are not searched yet.
+- The Android app is unchanged.
+- Requirement ids: D16.
+
+**Status.** Proposed, for the owner to accept.
+
+---
+
 ---
 
 | File | Status |

@@ -280,7 +280,7 @@ Follows PRD §10. Groups and order are fixed:
 
 ### 7.4 Command palette
 - **Opens with:** Ctrl/⌘ K, or the top-bar search.
-- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories).
+- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories, journal days, inbox items). Search results start at 2 characters; while they load, or if they fail, a line says so and the other sections keep working.
 - Results show their icon and pillar dot. Fully usable by keyboard (arrow keys, Enter, Esc).
 
 ### 7.4a Top bar and page header

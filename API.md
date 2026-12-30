@@ -283,6 +283,11 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }` | `InboxItem` |
 | `POST /api/inbox/:id/convert` | Convert to a task or project | `{ to: "TASK"\|"PROJECT", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project }` |
 
+### 7.6a Search
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/search` | One text search across the owner's records (V2 Phase 2) | `?q` (2–100 characters) | `[{ type, id, title, excerpt, href, pillarKey }]`. `type`: `task\|project\|goal\|person\|business\|memory\|journal\|inbox`. Up to 5 per type, newest first. Every word of `q` must appear in the record (case-insensitive; common words are ignored). Only `ACTIVE` memories; converted inbox items are left out; a day's journal and daily entry are one result (`id` = the date) |
+
 ### 7.7 Daily entries and journal
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|

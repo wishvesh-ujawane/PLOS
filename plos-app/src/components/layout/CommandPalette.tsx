@@ -4,6 +4,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Keyboard, Plus, Search } from "lucide-react";
+import { SearchResults } from "@/features/search/SearchResults";
+import { useSearch } from "@/features/search/use-search";
 import { useAppStore } from "@/store/useAppStore";
 import { pillarGroupLabel } from "@/lib/pillar-groups";
 import { leavePage } from "./leave-guard";
@@ -13,8 +15,8 @@ import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Command palette (DESIGN §7.4): Ctrl/⌘ K or the top-bar search. Sections:
- * Go to · Pillars · Create · Help ("?" lists shortcuts). Fully keyboard operable.
- * Entity search results join when the search API exists (Phase 5).
+ * Go to · Pillars · Create · Help · Search results ("?" lists shortcuts). Fully
+ * keyboard operable.
  */
 const itemClass =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 text-body text-ink data-[selected=true]:bg-surface-sunken tablet:min-h-10";
@@ -29,6 +31,7 @@ export function CommandPalette() {
   const [search, setSearch] = React.useState("");
   const showHelp = search.trim() === "?";
   const destinations = allDestinations(useNavGroups());
+  const { results, searching, failed } = useSearch(search);
 
   const close = () => {
     setOpen(false);
@@ -71,9 +74,11 @@ export function CommandPalette() {
           </Command.Group>
         ) : (
           <>
-            <Command.Empty className="px-3 py-6 text-body text-ink-muted">
-              No matches.
-            </Command.Empty>
+            {searching || failed ? null : (
+              <Command.Empty className="px-3 py-6 text-body text-ink-muted">
+                No matches.
+              </Command.Empty>
+            )}
             <Command.Group heading="Go to" className={groupClass}>
               {destinations
                 .filter((item) => !item.pillar)
@@ -137,6 +142,18 @@ export function CommandPalette() {
                 Keyboard shortcuts
               </Command.Item>
             </Command.Group>
+            <SearchResults
+              results={results}
+              keyword={search}
+              className={groupClass}
+              itemClassName={itemClass}
+              onOpen={go}
+            />
+            {searching || failed ? (
+              <p role="status" className="px-3 py-3 text-small text-ink-muted">
+                {failed ? "Couldn't search your records. Try again." : "Searching your records…"}
+              </p>
+            ) : null}
           </>
         )}
       </Command.List>
