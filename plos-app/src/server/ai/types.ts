@@ -20,6 +20,7 @@ export const AI_FEATURES = [
   "model_check",
   "goal_plan",
   "routine_suggest",
+  "inbox_sort",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

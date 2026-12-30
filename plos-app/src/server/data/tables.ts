@@ -170,7 +170,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202612221930_trust_fixes";
+export const EXPORT_SCHEMA_VERSION = "202612301330_inbox_source";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which

@@ -39,6 +39,8 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   // R2a: the goal or the routine is the data; the profile says how the owner works.
   goal_plan: 1_500,
   routine_suggest: 1_500,
+  // The note being sorted is the whole input.
+  inbox_sort: 0,
 };
 
 /** Section title for approved lessons from weekly reviews (F9). */

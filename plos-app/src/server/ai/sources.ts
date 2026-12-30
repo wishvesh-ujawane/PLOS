@@ -16,5 +16,6 @@ export function sourceLink(type: SourceType, sourceId?: string | null): string |
   if (type === "COACH") return sourceId ? `/businesses/${sourceId}` : "/health";
   if (type === "GOAL_PLAN") return "/goals";
   if (type === "ROUTINE") return "/settings/routine";
+  if (type === "INBOX") return sourceId ? `/inbox?item=${sourceId}` : "/inbox";
   return SOURCE_LINKS[type] ?? null;
 }

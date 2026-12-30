@@ -13,6 +13,7 @@ export const MEMORY_SOURCES = [
   "JOB",
   "MANUAL",
   "LIFE_EVENT",
+  "INBOX",
 ] as const;
 
 const content = z

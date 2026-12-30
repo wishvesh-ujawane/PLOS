@@ -152,6 +152,7 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
       ],
     }),
   model_check: () => "OK",
+  inbox_sort: (req) => fakeSort(lastUserText(req)),
   goal_plan: (req) => fakeGoalPlan(lastUserText(req)),
   routine_suggest: (req) => fakeRoutine(lastUserText(req)),
   profile_import: () =>
@@ -198,6 +199,39 @@ function fakeCoach(prompt: string): string {
       effortMin: i === 0 ? 45 : 90,
       slot: i === 0 ? "WEEKNIGHT" : "WEEKEND",
       reason: "It moves this stage's checklist forward.",
+    })),
+  });
+}
+
+/**
+ * Sorting a note: `idea:`, `person:` and `remember:` lines become those; the
+ * first five other lines become tasks. Predictable, not intelligent.
+ */
+function fakeSort(prompt: string): string {
+  const note = /<data name="note">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1] ?? "";
+  const lines = note
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const after = (prefix: string) =>
+    lines
+      .filter((l) => l.toLowerCase().startsWith(prefix))
+      .map((l) => l.slice(prefix.length).trim())
+      .filter((l) => l.length > 2)
+      .slice(0, 5);
+  return JSON.stringify({
+    tasks: lines
+      .filter((l) => !/^(idea|person|remember):/i.test(l))
+      .slice(0, 5)
+      .map((l) => ({ title: l.slice(0, 200), pillar: null })),
+    ideas: after("idea:").map((text) => ({ text: text.slice(0, 2000) })),
+    people: after("person:").map((name) => ({ name: name.slice(0, 100), relationship: null })),
+    memories: after("remember:").map((content) => ({
+      kind: "FACT",
+      pillar: null,
+      content: content.slice(0, 300),
+      salience: 3,
+      sensitivity: "NORMAL",
     })),
   });
 }

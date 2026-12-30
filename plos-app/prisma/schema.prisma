@@ -314,6 +314,8 @@ enum SourceType {
   GOAL_PLAN
   /// Routine suggestions (R2a, FR-PLN-11). Always tier 2.
   ROUTINE
+  /// Suggestions from sorting an inbox note (V2 §9.1); `source_id` is the item. Always tier 2.
+  INBOX
 }
 
 enum ThemePref {

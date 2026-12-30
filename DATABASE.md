@@ -83,7 +83,7 @@
 | `MemoryKind` | `FACT`, `PREFERENCE`, `CONTEXT`, `GOAL` |
 | `Sensitivity` | `NORMAL`, `PERSONAL`, `SENSITIVE` |
 | `MemoryStatus` | `ACTIVE`, `PENDING`, `REJECTED`, `SUPERSEDED` (replaced by a newer memory the owner approved; kept as history) |
-| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2), `GOAL_PLAN` (goal planner items, source id = the goal; R2a, always tier 2), `ROUTINE` (routine suggestions; R2a, always tier 2) |
+| `SourceType` | `CHAT_MESSAGE`, `JOURNAL`, `DAILY_ENTRY`, `REVIEW`, `PROFILE_IMPORT`, `IMPORT_BATCH`, `JOB`, `MANUAL`, `LIFE_EVENT` (follow-ups proposed after a life event, Phase 10.9), `COACH` (next steps from a domain coach, Phase 11.3; always tier 2), `GOAL_PLAN` (goal planner items, source id = the goal; R2a, always tier 2), `ROUTINE` (routine suggestions; R2a, always tier 2), `INBOX` (sorted inbox note, source id = the item; V2 §9.1, always tier 2) |
 | `AiActionStatus` | `APPLIED`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `UNDONE`, `FAILED` |
 | `ProfileSectionKey` | `BASICS`, `PILLAR`, `WORK_STYLE`, `GOALS`, `PEOPLE`, `PATTERNS` |
 | `ProfileAuthor` | `RULES`, `AI`, `OWNER` |

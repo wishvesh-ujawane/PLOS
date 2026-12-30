@@ -43,6 +43,14 @@ export const inboxConvertSchema = z.discriminatedUnion("to", [
   z.object({ to: z.literal("PROJECT"), fields: projectCreateSchema }).strict(),
 ]);
 
+/** One suggestion from a sorted note, still waiting (API §7.6). */
+export interface Suggestion {
+  id: string;
+  kind: "ACTION" | "MEMORY";
+  type: string;
+  title: string;
+}
+
 export const inboxParamsSchema = z.object({ id: z.string().min(1) });
 
 export type InboxUpdateInput = z.infer<typeof inboxUpdateSchema>;

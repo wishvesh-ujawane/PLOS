@@ -19,6 +19,7 @@ import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
+import { SortSuggestions } from "./SortSuggestions";
 
 interface InboxItem {
   id: string;
@@ -346,6 +347,7 @@ export function InboxPage() {
                 {parkLabel}
               </Button>
             </div>
+            <SortSuggestions key={open.id} itemId={open.id} />
             <div className="border-t border-line pt-4">
               <Button
                 variant="destructive-ghost"

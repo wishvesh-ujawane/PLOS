@@ -36,6 +36,7 @@ const SOURCE_LABELS: Record<string, string> = {
   COACH: "Coach",
   GOAL_PLAN: "Goal plan",
   ROUTINE: "Routine suggestions",
+  INBOX: "Inbox note",
 };
 
 export function sourceLabel(type: string): string {

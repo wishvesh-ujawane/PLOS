@@ -6,6 +6,7 @@ import {
   GET as itemGet,
   PATCH as itemPatch,
 } from "@/app/api/inbox/[id]/route";
+import { GET as sortGet, POST as sortPost } from "@/app/api/inbox/[id]/sort/route";
 import { GET as inboxGet, POST as inboxPost } from "@/app/api/inbox/route";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
@@ -147,6 +148,30 @@ describe("inbox", () => {
       state: "NEW",
       content: text,
     });
+  });
+
+  it("sorts a note into suggestions that all wait, and leaves the note alone", async () => {
+    const text = "Book the campsite\nidea: A made-up podcast\nremember: Likes early starts";
+    const a = await capture(text);
+    const params = { id: a.id };
+    const sorted = await call<Array<{ type: string }>>(sortPost, "/x", { method: "POST", params });
+    expect(sorted.json.data.map((s) => s.type)).toEqual([
+      "task.create",
+      "idea.create",
+      "memory.create",
+    ]);
+    expect(await prisma.task.count({ where: { userId } })).toBe(0);
+    expect(await prisma.aiMemory.count({ where: { userId, status: "ACTIVE" } })).toBe(0);
+    expect(await prisma.inboxItem.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({
+      content: text,
+      state: "NEW",
+    });
+
+    // Sorting again replaces the waiting ones instead of doubling them.
+    await call(sortPost, "/x", { method: "POST", params });
+    expect((await call<unknown[]>(sortGet, "/x", { params })).json.data).toHaveLength(3);
+    expect((await call(sortGet, "/x", { params, as: "other" })).status).toBe(404);
+    expect((await call(sortPost, "/x", { method: "POST", params, as: "other" })).status).toBe(404);
   });
 
   it("a failed convert leaves the item where it was", async () => {

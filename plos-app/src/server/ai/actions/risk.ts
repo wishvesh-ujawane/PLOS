@@ -20,7 +20,8 @@ export type ActionSource =
   | "LIFE_EVENT"
   | "COACH"
   | "GOAL_PLAN"
-  | "ROUTINE";
+  | "ROUTINE"
+  | "INBOX";
 
 /** Tier 3: never available to the AI, whatever the payload. */
 const NEVER = [
@@ -60,7 +61,13 @@ const APPROVAL = new Set([
 ]);
 
 /** Proposals from these sources always wait for the owner, whatever the action. */
-const APPROVAL_SOURCES = new Set<ActionSource>(["REVIEW", "LIFE_EVENT", "GOAL_PLAN", "ROUTINE"]);
+const APPROVAL_SOURCES = new Set<ActionSource>([
+  "REVIEW",
+  "LIFE_EVENT",
+  "GOAL_PLAN",
+  "ROUTINE",
+  "INBOX",
+]);
 
 /** Low-risk creations: tier 1 unless the content raises them to tier 2. */
 const UNDOABLE = new Set(["task.create", "idea.create", "today.add", "learning.task"]);

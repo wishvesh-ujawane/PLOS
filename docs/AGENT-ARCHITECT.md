@@ -1106,6 +1106,24 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 
 ---
 
+### ADL #62 — Sorting a note reuses Approvals (2026-12-30)
+
+**Context.** V2 §9.1: the AI splits a dump into items the owner accepts or changes.
+
+**Decision.**
+- Suggestions are ordinary proposals (`ai_actions`, and pending memories), with the new source `INBOX`; all are tier 2.
+- One migration adds the enum value. AI feature: `inbox_sort` (large model).
+- "Accept all" uses the existing bulk endpoint; single edits happen in Approvals.
+
+**Consequences.**
+- Notes and decisions aren't suggested: those records don't exist yet (Phase 3). Links between suggestions aren't made either.
+- The note's text goes to the AI provider when the owner presses the button.
+- Requirement ids: D16, FR-APR-01.
+
+**Status.** Proposed, for the owner to accept.
+
+---
+
 ---
 
 | File | Status |
