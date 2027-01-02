@@ -4,33 +4,27 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
+import { CaptureForm } from "@/components/layout/CaptureForm";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { NoteFormDialog, type NoteSource } from "@/features/library/NoteFormDialog";
 import { ImportNotes } from "@/components/layout/ImportNotes";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
-import { submitOnEnter } from "@/components/layout/submit-on-enter";
-import { useDictation } from "@/components/layout/use-dictation";
-import { VoiceInput } from "@/components/layout/VoiceInput";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { NoteBody } from "@/components/ui/NoteBody";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/states";
-import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
-import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { FileCount } from "@/features/attachments/FileCount";
 import { useFilesEnabled } from "@/features/attachments/files-enabled";
 import { ItemFiles } from "@/features/attachments/ItemFiles";
 import type { Attachment } from "@/features/attachments/upload";
 import { relativeDayInText, todayIst } from "@/lib/dates";
-import { appendSpoken } from "@/lib/dictation";
 import { findLink } from "@/lib/links";
 import { ApiError, apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
@@ -65,16 +59,11 @@ export function InboxPage() {
   // A link can open the Parked list (after an import).
   const asked = useSearchParams().get("view") === "PARKED" ? "PARKED" : "NEW";
   const [view, setView] = React.useState<View>(asked);
-  const [text, setText] = React.useState("");
-  const [captureError, setCaptureError] = React.useState<string | undefined>();
-  const [saving, setSaving] = React.useState(false);
-  const captureKey = useIdempotencyKeys();
   const [deleting, setDeleting] = React.useState<InboxItem | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   // What is being done to which item: its other actions wait until it has left the list.
   const [sorting, setSorting] = React.useState<ReadonlyMap<string, Sorting>>(new Map());
   const today = todayIst();
-  useUnsavedGuard(text.trim() !== "");
 
   const list = useInfiniteQuery({
     queryKey: [...INBOX_KEY, "list", view],
@@ -117,35 +106,6 @@ export function InboxPage() {
         left.delete(item.id);
         return left;
       });
-    }
-  }
-
-  const voice = useDictation((words) => {
-    setText((cur) => appendSpoken(cur, words));
-    setCaptureError(undefined);
-  });
-
-  async function capture() {
-    // Words still being heard would be left behind; Enter still submits while saving.
-    if (voice.listening || saving) return;
-    if (!text.trim()) {
-      setCaptureError("Write something to capture.");
-      return;
-    }
-    const sent = text;
-    setSaving(true);
-    setCaptureError(undefined);
-    try {
-      const body = { content: sent };
-      await apiFetch("/api/inbox", { method: "POST", body, idempotencyKey: captureKey(body) });
-      captureKey.reset();
-      // Keep anything typed while this capture was saving.
-      setText((cur) => (cur === sent ? "" : cur));
-      await refresh();
-    } catch (err) {
-      setCaptureError(err instanceof ApiError ? err.message : "Couldn't capture. Try again.");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -238,36 +198,7 @@ export function InboxPage() {
         <p className="text-body text-ink-muted">Capture now, sort later.</p>
       </div>
 
-      <form
-        noValidate
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void capture();
-        }}
-      >
-        <div className="flex-1">
-          <Textarea
-            rows={1}
-            aria-label="Capture a thought"
-            aria-invalid={captureError ? true : undefined}
-            placeholder="Capture anything"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={submitOnEnter}
-          />
-          {captureError ? (
-            <p role="alert" className="mt-1 text-small text-danger">
-              {captureError}
-            </p>
-          ) : null}
-        </div>
-        <Button type="submit" loading={saving} disabled={voice.listening}>
-          Capture
-        </Button>
-      </form>
-
-      <VoiceInput voice={voice} />
+      <CaptureForm inline="inbox" />
       <ImportNotes />
 
       <SegmentedControl

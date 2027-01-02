@@ -23,6 +23,7 @@ export function useDiscardGuard({
   dirty,
   busy = false,
   guardsPage = true,
+  keptOnThisPage = false,
   onOpenChange,
 }: {
   open: boolean;
@@ -30,6 +31,8 @@ export function useDiscardGuard({
   busy?: boolean;
   /** `false` when the page already holds for this text, as `SplitView`'s does. */
   guardsPage?: boolean;
+  /** What is held stays through moves within the page, so only leaving the page asks. */
+  keptOnThisPage?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
@@ -51,10 +54,11 @@ export function useDiscardGuard({
     const stop = holdPage(
       (leave) => ask(leave),
       (path) => router.push(path),
+      keptOnThisPage,
     );
     release.current = stop;
     return stop;
-  }, [holds, router]);
+  }, [holds, keptOnThisPage, router]);
 
   const close = () => onOpenChange(false);
   return {

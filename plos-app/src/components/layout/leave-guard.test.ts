@@ -146,6 +146,46 @@ describe("Back with more than one holder", () => {
   });
 });
 
+describe("a box that stays while items open and close beside it", () => {
+  function box() {
+    const asked: Array<Parameters<Parameters<typeof guard.holdPage>[0]>[0]> = [];
+    guard.holdPage((leave) => asked.push(leave), vi.fn(), true);
+    return asked;
+  }
+
+  it("lets Back move within the page and asks only when the page would be left", () => {
+    const asked = box();
+    page.history.back();
+    expect(page.url()).toBe("/tasks");
+    expect(asked).toHaveLength(0);
+
+    page.history.back();
+    expect(asked).toHaveLength(1);
+    expect(page.url()).toBe("/tasks");
+  });
+
+  it("is not in the way of a newer item with unsaved text", () => {
+    const asked = box();
+    const pane = holder();
+    page.history.back();
+    expect(pane.asked).toHaveLength(1);
+    pane.discard();
+    expect(page.url()).toBe("/tasks");
+    expect(asked).toHaveLength(0);
+  });
+
+  it("is asked about for another page only", () => {
+    const asked = box();
+    const within = vi.fn();
+    guard.leavePage(within, "/tasks");
+    expect(within).toHaveBeenCalledOnce();
+    const away = vi.fn();
+    guard.leavePage(away, "/board");
+    expect(asked).toHaveLength(1);
+    expect(away).not.toHaveBeenCalled();
+  });
+});
+
 describe("a link or a shortcut with more than one holder", () => {
   it("asks each unsaved text in turn, then goes", () => {
     const pane = holder();

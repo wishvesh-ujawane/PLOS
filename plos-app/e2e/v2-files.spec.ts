@@ -318,6 +318,42 @@ test.describe("Files", () => {
     expect(storage.objects.size).toBe(0);
   });
 
+  test("the Inbox's own box takes a file and stays while items open beside it", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    await create(authedRequest, "/api/inbox", { content: "Read about tides" });
+    await page.goto("/inbox");
+    const field = page.getByLabel("Capture a thought");
+    const card = page.locator("form").filter({ has: field });
+    await field.fill("Lease to sign");
+    await choose(page, card, [pdf("lease.pdf")]);
+
+    // Opening and closing an item loses nothing, so it doesn't ask.
+    await page.getByRole("button", { name: /^Read about tides/ }).click();
+    const item = page.getByRole("region", { name: "Captured today" });
+    await item.getByRole("button", { name: "Close details" }).click();
+    await expect(page.getByText("No item selected.")).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await expect(filesIn(card).getByText("lease.pdf")).toBeVisible();
+
+    // Leaving the page does.
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Habits" })
+      .click();
+    await page
+      .getByRole("alertdialog", { name: "Discard changes?" })
+      .getByRole("button", { name: "Keep editing" })
+      .click();
+
+    await field.press("Enter");
+    await expect(page.getByText("Captured to Inbox")).toBeVisible();
+    await expect(field).toHaveValue("");
+    await expect(filesIn(card)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Lease to sign.*1 file/ })).toBeVisible();
+  });
+
   test("the Library takes files with a new item and on a saved one", async ({
     authedPage: page,
   }) => {

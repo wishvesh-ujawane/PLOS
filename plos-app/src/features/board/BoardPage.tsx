@@ -318,7 +318,7 @@ export function BoardPage() {
           <Card key="capture">
             <CardContent className="space-y-3">
               <div className="hidden tablet:block">
-                <CaptureForm inline />
+                <CaptureForm inline="board" />
               </div>
               <ImportNotes />
             </CardContent>

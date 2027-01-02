@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
-import { useDiscardGuard } from "@/components/ui/use-unsaved-guard";
+import { useDiscardGuard, useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { AttachFiles } from "@/features/attachments/AttachFiles";
 import { captureText } from "@/features/attachments/rules";
 import { useFileQueue } from "@/features/attachments/use-file-queue";
@@ -18,10 +18,34 @@ import { VoiceInput } from "./VoiceInput";
 import { notify } from "@/components/ui/toast";
 import { appendSpoken } from "@/lib/dictation";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
+import { cn } from "@/lib/utils";
+
+/** What each place calls the box. */
+const COPY = {
+  sheet: {
+    label: "What's on your mind?",
+    placeholder: "e.g. Call the bank about the loan",
+    send: "Capture",
+    empty: "Type what you want to capture.",
+  },
+  board: {
+    label: "Capture to Inbox",
+    placeholder: "Add a thought, task or idea…",
+    send: "Save",
+    empty: "Type what you want to capture.",
+  },
+  inbox: {
+    label: "Capture a thought",
+    placeholder: "Capture anything",
+    send: "Capture",
+    empty: "Write something to capture.",
+  },
+};
 
 /**
  * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01, FR-BRD-09): the capture sheet
- * and popover, and `inline` for the Board's one-line box. Saves to the Inbox for
+ * and popover, and `inline` for the one-line box of the Board and of the Inbox (whose
+ * label is not shown: its heading says what the box is for). Saves to the Inbox for
  * sorting later. The box grows for a long paste. With a keyboard Enter saves and
  * Shift+Enter breaks a line; on a touch keyboard Enter breaks the line (`submitOnEnter`).
  * A retry of the same text never creates a duplicate (API §3.6).
@@ -31,7 +55,7 @@ import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 export function CaptureForm({
   onDone,
   onDirtyChange,
-  inline = false,
+  inline,
 }: {
   onDone?: () => void;
   /**
@@ -39,8 +63,9 @@ export function CaptureForm({
    * `files`: a file is among it.
    */
   onDirtyChange?: (dirty: boolean, files: boolean) => void;
-  inline?: boolean;
+  inline?: "board" | "inbox";
 }) {
+  const copy = COPY[inline ?? "sheet"];
   const client = useQueryClient();
   const [text, setText] = React.useState("");
   const [error, setError] = React.useState<string | undefined>();
@@ -70,12 +95,16 @@ export function CaptureForm({
   // A closed box keeps nothing, so it has nothing left to ask about.
   React.useEffect(() => () => report(false, false), []);
 
-  // The popover and the sheet ask before they let go of a file; the Board's box asks here.
+  // The popover and the sheet ask before they let go of a file; an inline box asks here.
   const guard = useDiscardGuard({
-    open: inline,
-    dirty: inline && queue.pending,
+    open: inline !== undefined,
+    dirty: inline !== undefined && queue.pending,
+    // On the Inbox, opening and closing items beside the box loses nothing.
+    keptOnThisPage: true,
     onOpenChange: () => queue.clear(),
   });
+  // Closing the Inbox's tab with something typed asks too.
+  useUnsavedGuard(inline === "inbox" && text.trim() !== "");
 
   function change(next: string) {
     setText(next);
@@ -93,7 +122,7 @@ export function CaptureForm({
     if (voice.listening || busy || queue.preparing) return;
     const names = queue.waitingNames();
     if (!text.trim() && names.length === 0) {
-      setError("Type what you want to capture.");
+      setError(copy.empty);
       return;
     }
     setError(undefined);
@@ -128,25 +157,35 @@ export function CaptureForm({
   }
 
   const waiting = voice.listening || queue.preparing;
-  const field = (onPaste: (event: React.ClipboardEvent) => void) => (
-    <Field label={inline ? "Capture to Inbox" : "What's on your mind?"} error={error}>
-      {(p) => (
-        // No `maxLength`: it would silently cut a long paste; the server says so instead.
+  const box = (onPaste: (event: React.ClipboardEvent) => void) => ({
+    rows: 1,
+    value: text,
+    autoComplete: "off",
+    placeholder: copy.placeholder,
+    // No `maxLength`: it would silently cut a long paste; the server says so instead.
+    onChange: (e: React.ChangeEvent<HTMLTextAreaElement>) => change(e.target.value),
+    onKeyDown: submitOnEnter,
+    onPaste,
+  });
+  const field = (onPaste: (event: React.ClipboardEvent) => void) =>
+    inline === "inbox" ? (
+      <>
         <Textarea
-          {...p}
-          rows={1}
-          value={text}
-          autoComplete="off"
-          placeholder={
-            inline ? "Add a thought, task or idea…" : "e.g. Call the bank about the loan"
-          }
-          onChange={(e) => change(e.target.value)}
-          onKeyDown={submitOnEnter}
-          onPaste={onPaste}
+          {...box(onPaste)}
+          aria-label={copy.label}
+          aria-invalid={error ? true : undefined}
         />
-      )}
-    </Field>
-  );
+        {error ? (
+          <p role="alert" className="mt-1 text-small text-danger">
+            {error}
+          </p>
+        ) : null}
+      </>
+    ) : (
+      <Field label={copy.label} error={error}>
+        {(p) => <Textarea {...p} {...box(onPaste)} />}
+      </Field>
+    );
   // Only after the item is saved is a file uploaded, so a failed one has its item.
   const notUploaded = queue.files.some((f) => f.status === "failed") ? (
     <Notice tone="attention">Saved to the Inbox, but a file wasn&apos;t uploaded.</Notice>
@@ -158,13 +197,18 @@ export function CaptureForm({
         {({ button, list, onPaste }) =>
           inline ? (
             <form onSubmit={submit} noValidate className="space-y-2">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">{field(onPaste)}</div>
-                {/* Level with the input: the label's line above it. */}
-                <div className="mt-6 flex gap-1">
+              {/* In the Inbox's narrow list the buttons go under the box, not squeeze it. */}
+              <div
+                className={cn("flex flex-wrap items-start", inline === "board" ? "gap-3" : "gap-2")}
+              >
+                <div className={cn("flex-1", inline === "inbox" ? "min-w-36" : "min-w-0")}>
+                  {field(onPaste)}
+                </div>
+                {/* Level with the input: below the label's line, where one is shown. */}
+                <div className={cn("ml-auto flex gap-1", inline === "board" && "mt-6")}>
                   {button}
                   <Button type="submit" loading={busy} disabled={waiting}>
-                    Save
+                    {copy.send}
                   </Button>
                 </div>
               </div>
@@ -181,7 +225,7 @@ export function CaptureForm({
               <div className="flex items-center gap-2">
                 {button}
                 <Button type="submit" loading={busy} disabled={waiting} className="ml-auto">
-                  Capture
+                  {copy.send}
                 </Button>
               </div>
             </form>

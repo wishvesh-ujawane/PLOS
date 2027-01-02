@@ -14,10 +14,14 @@ type Ask = (leave: Leave) => void;
 interface Holder {
   ask: Ask;
   navigate: (path: string) => void;
+  /** The page it survives moves within, such as opening an item; `null` when any move loses it. */
+  keptOn: string | null;
 }
 
 const holders: Holder[] = [];
 const newest = () => holders[holders.length - 1];
+/** The newest holder that a move to this page would lose. */
+const losing = (pathname: string) => holders.findLast((holder) => holder.keptOn !== pathname);
 /** The history entry with the unsaved text in it. */
 let held: { path: string; pathname: string; search: string; state: object | null } | null = null;
 
@@ -36,10 +40,12 @@ function remember() {
  * left is put back at once; pressing Back again only asks again.
  */
 function onPop(event: PopStateEvent) {
-  const holder = newest();
   const to = window.location;
   // A jump to a heading on this page is reported too.
-  if (!holder || !held || (to.pathname === held.pathname && to.search === held.search)) return;
+  if (!newest() || !held || (to.pathname === held.pathname && to.search === held.search)) return;
+  const destination = to.pathname;
+  const holder = losing(destination);
+  if (!holder) return remember();
   event.stopImmediatePropagation();
   const depth =
     itemOf(held.search) === null
@@ -50,7 +56,7 @@ function onPop(event: PopStateEvent) {
   window.history.pushState({ ...held.state, ...depthState(depth) }, "", held.path);
   holder.ask((close) => {
     // While something below still has unsaved text, Back only closes what was on top of it.
-    if (newest()) return close?.();
+    if (losing(destination)) return close?.();
     // Added after the router's listener, so it runs once the page has moved.
     if (close) window.addEventListener("popstate", () => close(), { once: true });
     window.history.back();
@@ -60,13 +66,16 @@ function onPop(event: PopStateEvent) {
 // a Back that didn't happen. So this is added when the app loads (see `banners.tsx`).
 if (typeof window !== "undefined") window.addEventListener("popstate", onPop);
 
-/** Goes on at once, or after the owner chose to discard everything that holds the page. */
-export function leavePage(proceed: () => void): void {
-  const holder = newest();
+/**
+ * Goes on at once, or after the owner chose to discard everything that holds the page.
+ * With `pathname`, what survives a move there isn't asked about.
+ */
+export function leavePage(proceed: () => void, pathname?: string): void {
+  const holder = pathname === undefined ? newest() : losing(pathname);
   if (!holder) return proceed();
   holder.ask((close) => {
     close?.();
-    leavePage(proceed);
+    leavePage(proceed, pathname);
   });
 }
 
@@ -88,22 +97,31 @@ export const isPlainClick = (e: {
 }) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 
 function onClick(event: MouseEvent) {
-  const holder = newest();
-  if (!holder || event.defaultPrevented || !isPlainClick(event)) return;
+  if (!newest() || event.defaultPrevented || !isPlainClick(event)) return;
   const link = event.target instanceof Element ? event.target.closest("a") : null;
   const path = link?.href ? appPath(link, window.location) : null;
   if (path === null) return;
+  const pathname = new URL(path, window.location.href).pathname;
+  const holder = losing(pathname);
+  if (!holder) return;
   event.preventDefault();
   event.stopPropagation();
-  leavePage(() => holder.navigate(path));
+  leavePage(() => holder.navigate(path), pathname);
 }
 
 /**
  * Holds the page until the returned function is called: links, Back and Forward ask first.
  * Releasing gives the page back to the holder below and never moves through the history.
+ * `keptOnThisPage`: what is held stays through moves within the page (a box beside a list),
+ * so only leaving the page asks.
  */
-export function holdPage(ask: Ask, navigate: (path: string) => void): () => void {
-  const holder: Holder = { ask, navigate };
+export function holdPage(
+  ask: Ask,
+  navigate: (path: string) => void,
+  keptOnThisPage = false,
+): () => void {
+  const keptOn = keptOnThisPage ? window.location.pathname : null;
+  const holder: Holder = { ask, navigate, keptOn };
   holders.push(holder);
   remember();
   if (holders.length === 1) document.addEventListener("click", onClick, true);
