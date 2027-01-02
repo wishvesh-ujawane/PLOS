@@ -20,12 +20,16 @@ import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { completeTask } from "~/features/tasks/offline";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
-import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
+import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { usePerson, useRelationsChanges } from "./hooks";
+import { PromiseChoices, PromisesCard } from "./Promises";
 import { AddKeyDateSheet, firstErrors } from "./RelationsScreen";
 import { editPerson, logContact, type PersonDetail } from "./schemas";
+import { withWaitingPromises } from "./waiting";
 
 const NEEDS_CONNECTION = "Needs a connection";
 const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
@@ -110,7 +114,7 @@ export function PersonScreen({ id }: { id: string }) {
                 onPress={() =>
                   Alert.alert(
                     `Delete '${p.name}'?`,
-                    "Their contact history is deleted; key dates stay. This can't be undone.",
+                    "Their contact history is deleted; key dates and tasks stay. This can't be undone.",
                     [
                       { text: "Cancel", style: "cancel" },
                       {
@@ -137,6 +141,7 @@ export function PersonScreen({ id }: { id: string }) {
             </View>
           </View>
           {error ? <Notice tone="danger">{error}</Notice> : null}
+          {p.promises ? <PromisesCard key={p.id} person={p} promises={p.promises} /> : null}
           <Card>
             <AppText variant="heading" strong accessibilityRole="header">
               Key dates
@@ -190,7 +195,12 @@ export function PersonScreen({ id }: { id: string }) {
             ))}
           </Card>
           <PersonSheet open={editing} person={p} onClose={() => setEditing(false)} />
-          <LogContactSheet open={logging} person={p} onClose={() => setLogging(false)} />
+          <LogContactSheet
+            open={logging}
+            person={p}
+            onClose={() => setLogging(false)}
+            onNotTicked={setError}
+          />
           <AddKeyDateSheet open={addingDate} personId={p.id} onClose={() => setAddingDate(false)} />
         </>
       )}
@@ -323,21 +333,27 @@ function PersonSheet({
   );
 }
 
+/** Logs being in touch, and offers the promises to tick at the same time (FR-REL-04, FR-REL-06). */
 function LogContactSheet({
   open,
   person,
   onClose,
+  onNotTicked,
 }: {
   open: boolean;
   person: PersonDetail;
   onClose: () => void;
+  /** The contact is logged but a tick wasn't saved: said on the person's screen. */
+  onNotTicked: (message: string) => void;
 }) {
   const today = todayIst();
   const { queueChange } = useSyncActions();
+  const waiting = useWaitingChanges();
   const toast = useToast();
   const saving = useSaving(open ? person.id : null);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [fields, setFields] = useState<Record<string, string>>({});
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
@@ -345,26 +361,46 @@ function LogContactSheet({
     if (open) {
       setDate(today);
       setNote("");
+      setChosen(new Set());
       setFields({});
     }
   }
+  const promised = person.promises
+    ? withWaitingPromises(person.promises, person.id, waiting, today).open
+    : [];
   function save() {
     const parsed = contactCreateSchema.safeParse({ contactedOn: date, note });
     if (!parsed.success) return setFields(firstErrors(parsed.error.issues));
     if (parsed.data.contactedOn > today)
       return setFields({ contactedOn: "Pick today or an earlier day." });
     const { contactedOn, note: text } = parsed.data;
+    const ticks = promised.filter((p) => chosen.has(p.id));
     saving.run(
-      () =>
-        queueChange(logContact, {
+      async () => {
+        await queueChange(logContact, {
           personId: person.id,
           name: person.name,
           contactedOn,
           note: text ?? null,
-        }),
+        });
+        const failed: string[] = [];
+        for (const { id, title } of ticks) {
+          try {
+            await queueChange(completeTask, { id, title });
+          } catch {
+            failed.push(title);
+          }
+        }
+        return failed;
+      },
       {
-        saved: () => {
-          toast("Contact logged");
+        saved: (failed) => {
+          if (failed.length > 0) {
+            const what = failed.length === 1 ? `'${failed[0]}'` : `${failed.length} promises`;
+            onNotTicked(
+              `The contact is logged, but ${what} couldn't be ticked off. Tick it under Promised.`,
+            );
+          } else toast("Contact logged");
           onClose();
         },
         failed: () => setFields({ note: SAVE_FAILED }),
@@ -375,7 +411,7 @@ function LogContactSheet({
     <Sheet
       open={open}
       title={`Log contact with ${person.name}`}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(note.trim() !== "" || chosen.size > 0, onClose)}
       busy={saving.pending}
       footer={<Button label="Log contact" fill loading={saving.pending} onPress={save} />}
     >
@@ -393,6 +429,12 @@ function LogContactSheet({
         multiline
         error={fields.note}
         onChangeText={setNote}
+      />
+      <PromiseChoices
+        open={promised}
+        chosen={chosen}
+        onChange={setChosen}
+        disabled={saving.pending}
       />
     </Sheet>
   );

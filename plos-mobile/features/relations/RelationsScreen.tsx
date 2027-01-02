@@ -1,4 +1,5 @@
 import { addDays, formatDay, todayIst } from "@/lib/dates";
+import { openPromisesText } from "@/lib/relations";
 import { keyDateCreateSchema, personCreateSchema } from "@/lib/validations/relations";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -130,6 +131,7 @@ export function RelationsScreen() {
                   p.lastContactOn
                     ? `Last contact ${formatDay(p.lastContactOn, { today })}`
                     : "No contact logged",
+                  p.openPromises ? openPromisesText(p.openPromises) : null,
                   p.waiting ? "Waiting to sync" : null,
                 ]
                   .filter(Boolean)

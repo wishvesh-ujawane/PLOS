@@ -1,3 +1,4 @@
+import { todayIst } from "@/lib/dates";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
@@ -12,11 +13,13 @@ import {
   withWaitingContacts,
   type PersonDetail,
 } from "./schemas";
+import { waitingOpenPromises } from "./waiting";
 
 export const PEOPLE_KEY = ["people"] as const;
 
 export function usePeople(archived: boolean) {
   const api = useApi();
+  const client = useQueryClient();
   const waiting = useWaitingChanges();
   const query = useQuery({
     queryKey: [...PEOPLE_KEY, "list", { archived }],
@@ -28,12 +31,19 @@ export function usePeople(archived: boolean) {
         })
       ).data,
   });
+  const today = todayIst();
   const people = useMemo(
     () =>
-      withWaitingEdits(query.data ?? [], waiting, personEdits).map((p) =>
-        withWaitingContacts(p, waiting),
-      ),
-    [query.data, waiting],
+      withWaitingEdits(query.data ?? [], waiting, personEdits).map((p) => ({
+        ...withWaitingContacts(p, waiting),
+        openPromises: waitingOpenPromises(
+          p,
+          client.getQueryData<PersonDetail>([...PEOPLE_KEY, "detail", p.id]),
+          waiting,
+          today,
+        ),
+      })),
+    [query.data, waiting, client, today],
   );
   return { query, people };
 }
