@@ -337,6 +337,33 @@ describe("a deleted item never comes back (C-07)", () => {
     expect(memories).toEqual([{ status: "REJECTED" }]);
   });
 
+  it("doesn't suggest a deleted note again when its Inbox item is sorted again", async () => {
+    const item = await captureItem(userId, "Keep the made-up bench");
+    const answer = {
+      tasks: [],
+      decisions: [],
+      notes: [{ title: "Keep the bench", body: "It is made-up", pillar: null }],
+      ideas: [],
+      people: [],
+      memories: [],
+    };
+    const asked: string[] = [];
+    setAiProviderForTesting({
+      ...fakeProvider,
+      async complete(request) {
+        asked.push(JSON.stringify(request.messages));
+        return { ...(await fakeProvider.complete(request)), content: JSON.stringify(answer) };
+      },
+    });
+    const first = await sortItem(userId, item.id);
+    expect(first.suggestions.map((s) => s.title)).toEqual(["Keep the bench"]);
+    const { target } = await approveAction(userId, first.suggestions[0]!.id, undefined);
+    await deleteNote(userId, target!.id);
+
+    expect((await sortItem(userId, item.id)).suggestions).toEqual([]);
+    expect(asked[1]).not.toContain("Keep the bench");
+  });
+
   it("leaves nothing waiting when the item is deleted while the AI reads it", async () => {
     const item = await captureItem(userId, "Water the made-up ferns");
     setAiProviderForTesting({

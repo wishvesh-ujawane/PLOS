@@ -380,7 +380,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-LIB-02 | **Decisions** also record the other options, the reasoning, the expected outcome and a review date. From that date the item shows "Review due" and a reminder "Time to look back: <title>" opens it (§8.6). **Review it** asks what happened and whether you would decide the same again (yes, no or partly), and offers a new review date; earlier outcomes are kept. A reviewed decision is due again only on a newer date, and one without a date is never brought back | MUST |
 | FR-LIB-03 | An Inbox item, including a long note, can be turned into a Library item. Its text is kept word for word | MUST |
 | FR-LIB-04 | Library items are part of universal search and of data export and restore | MUST |
-| FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on: not its title, text or files, nor the Inbox text it was made from. One exception, said at the switch: what an earlier chat reply already quoted stays in that chat, and the AI can still see it there | MUST |
+| FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on: not its title, text or files, nor the Inbox text it was made from (a later "To Library" of that same text starts with the switch on). One exception, said at the switch: what an earlier chat reply already quoted stays in that chat, and the AI can still see it there | MUST |
 
 ### 7.13b Related items (added 2 Jan 2027, V2 Phase 3)
 | ID | Requirement | Pri |

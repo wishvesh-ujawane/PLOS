@@ -16,7 +16,19 @@ export interface TableSpec {
   /** The migration that added the table, when older exports that restore don't have it. */
   since?: string;
   refs?: Readonly<Record<string, string>>;
+  /** What the file holds of a row, when that isn't all of it. */
+  exported?: (row: Record<string, unknown>) => Record<string, unknown>;
 }
+
+/**
+ * A PDF's text is read from the file again after a restore: a few dozen long PDFs would
+ * make the export too big to restore (4 MB) or even to download. What AI read or the owner
+ * corrected is kept.
+ */
+const withoutPdfText = (row: Record<string, unknown>) =>
+  row.textSource === "PDF"
+    ? { ...row, text: null, textStatus: "NONE", textSource: null, textPartial: false, textTries: 0 }
+    : row;
 
 export const EXPORT_TABLES: readonly TableSpec[] = [
   { table: "pillars", model: "pillar" },
@@ -85,6 +97,7 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
     model: "attachment",
     since: "202701021800_attachments",
     refs: { inboxItemId: "inbox_items", noteId: "notes" },
+    exported: withoutPdfText,
   },
   { table: "daily_entries", model: "dailyEntry" },
   { table: "journals", model: "journal", json: ["contentJson"] },

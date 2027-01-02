@@ -72,10 +72,11 @@ export async function exportData(userId: string, now = new Date()): Promise<Expo
       if (!settings) throw new AppError("NOT_FOUND");
       const tables: ExportFile["tables"] = {};
       for (const spec of EXPORT_TABLES) {
-        tables[spec.table] = await delegate(tx, spec.model).findMany({
+        const rows = await delegate(tx, spec.model).findMany({
           where: { userId },
           orderBy: { id: "asc" },
         });
+        tables[spec.table] = spec.exported ? rows.map(spec.exported) : rows;
       }
       return {
         format: EXPORT_FORMAT,

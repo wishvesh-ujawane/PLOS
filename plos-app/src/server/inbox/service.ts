@@ -18,6 +18,7 @@ import {
   moveToNote,
   type AttachmentDto,
 } from "@/server/attachments/service";
+import { madePrivateItem } from "@/server/notes/private";
 import { createNote, type NoteDto } from "@/server/notes/service";
 import { createProject, type ProjectDto } from "@/server/projects/service";
 import { createTask, type TaskDto } from "@/server/tasks/service";
@@ -174,7 +175,10 @@ async function convertToNote(
       data: { state: "CONVERTED", convertedType: "note" },
     });
     if (claimed.count !== 1) throw new AppError("CONFLICT", ALREADY_SORTED);
-    const note = await createNote(userId, fields, tx);
+    // Sorting already made a private item from this text, so the whole of it is private too
+    // (FR-LIB-05). The owner can turn the switch off afterwards.
+    const isPrivate = await madePrivateItem(userId, item.id, tx);
+    const note = await createNote(userId, isPrivate ? { ...fields, useWithAi: false } : fields, tx);
     const attachmentCount = await moveToNote(tx, userId, item.id, note.id);
     const updated = await tx.inboxItem.update({
       where: { id: item.id },

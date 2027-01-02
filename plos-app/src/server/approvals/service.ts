@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { runAfterResponse } from "@/lib/http";
 import { logger } from "@/lib/logger";
+import { lockFiles } from "@/server/attachments/service";
 import { getAction, type ApprovalType } from "@/server/ai/actions/registry";
 import { assessTier } from "@/server/ai/actions/risk";
 import { sourceLink } from "@/server/ai/sources";
@@ -320,6 +321,8 @@ export async function undoAction(userId: string, id: string, now = new Date()): 
   if (!def?.undo) throw new AppError("CONFLICT", "This action can't be undone.");
 
   const row = await prisma.$transaction(async (tx) => {
+    // First, as when an item is deleted: undoing an idea deletes one, and both change the log.
+    await lockFiles(tx, userId);
     const claimed = await tx.aiAction.updateMany({
       where: { id, userId, status: "APPLIED" },
       data: { status: "UNDONE", decidedBy: "OWNER", decidedAt: now },

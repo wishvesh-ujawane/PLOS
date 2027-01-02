@@ -818,7 +818,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row and its earlier versions, and leaves a hash per source in `forgotten_memories` (§9.3a); "Never remember this" sets REJECTED (and removes earlier versions). A memory the owner replaced stays as SUPERSEDED, linked from the newer one's `supersedes_id`, and is shown only as its earlier version.
 
 ### 9.3a `forgotten_memories` [std-ro]
-What is left of a deleted memory so it isn't proposed again from the same source (C-07, ADL #73). It never holds the words. Migration `202701021850_forgotten_memories`.
+What is left of a deleted memory so it isn't proposed again from the same source (C-07, ADL #73). The same for a note or idea that "Sort with AI" suggested from an Inbox item and the owner then deleted. It never holds the words. Migration `202701021850_forgotten_memories`.
 
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|

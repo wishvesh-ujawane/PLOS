@@ -16,6 +16,7 @@ import { fakeProvider, fakeResult } from "@/server/ai/providers/fake";
 import { AiError } from "@/server/ai/types";
 import { approveAction, proposeAction, rejectAction } from "@/server/approvals/service";
 import { createSession } from "@/server/auth/session";
+import { convertItem } from "@/server/inbox/service";
 
 /** IMPLEMENTATION-PLAN 6.4: inbox (API §7.6, PRD FR-INB-01..02). */
 const ORIGIN = "http://localhost:3000";
@@ -447,6 +448,14 @@ describe("inbox", () => {
       await prisma.note.update({ where: { id: target!.id }, data: { useWithAi: true } });
       expect((await sort(a.id)).status).toBe(200);
       expect(asked).toBe(1);
+
+      // "To Library" keeps all of that text, so it starts private too, whatever the form says.
+      await prisma.note.update({ where: { id: target!.id }, data: { useWithAi: false } });
+      const { created } = await convertItem(userId, a.id, {
+        to: "NOTE",
+        fields: { title: "The whole thought", useWithAi: true },
+      });
+      expect(created).toMatchObject({ useWithAi: false });
     });
 
     it("can't be told by a note to save anything without approval", async () => {

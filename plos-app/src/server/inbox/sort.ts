@@ -13,7 +13,9 @@ import {
   proposeAction,
 } from "@/server/approvals/service";
 import { withdrawSuggestions } from "@/server/approvals/withdraw";
+import { forgottenFrom } from "@/server/memory/forget";
 import { proposeMemories } from "@/server/memory/propose";
+import { contentKey } from "@/server/memory/rules";
 import { madePrivateItem } from "@/server/notes/private";
 import {
   actionsFrom,
@@ -144,7 +146,10 @@ async function alreadySuggested(userId: string, id: string, part: number, now: D
   return {
     keys: actions.map((a) => suggestionKey(a.type, a.proposal)),
     lines: [
-      ...actions.map((a) => `${a.type.split(".")[0]}: ${a.title}`),
+      // One whose words were deleted has only its type left.
+      ...actions
+        .filter((a) => a.title !== a.type)
+        .map((a) => `${a.type.split(".")[0]}: ${a.title}`),
       ...memories.map((m) => `memory: ${m.content}`),
     ]
       .slice(-ALREADY_LINES)
@@ -183,7 +188,12 @@ export async function sortItem(
   const sorted = await askAi(userId, text, already.lines);
 
   if (part === 1) await expireSourceProposals(userId, "INBOX", id, now);
-  for (const action of unseen(actionsFrom(sorted, text), already.keys)) {
+  // Made from this note before and then deleted by the owner (C-07).
+  const forgotten = await forgottenFrom(userId, { type: "INBOX", id });
+  const fresh = unseen(actionsFrom(sorted, text), already.keys).filter(
+    (a) => !forgotten.has(contentKey(suggestionKey(a.type, a.payload))),
+  );
+  for (const action of fresh) {
     await proposeAction(userId, { ...action, sourceType: "INBOX", sourceId: id }, now).catch(
       (error: unknown) => {
         if (!(error instanceof AppError)) throw error;

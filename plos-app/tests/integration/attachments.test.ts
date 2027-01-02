@@ -637,16 +637,22 @@ describe("text in files (FR-ATT-05..07)", () => {
     expect(await readUnreadPdfs(later)).toBe(0);
   });
 
-  it("exports the text, and restores it or an export from before it", async () => {
+  it("exports what was corrected, and leaves a PDF's own text to be read again", async () => {
     const noteId = await newNote();
-    await keep({ noteId }, makePdf(["Numbat"]), "application/pdf", "a.pdf");
-    const backup = await exportData(userId);
-    expect(backup.tables.attachments).toMatchObject([{ textStatus: "DONE", textSource: "PDF" }]);
+    const { id } = await keep({ noteId }, makePdf(["Numbat"]), "application/pdf", "a.pdf");
     const restore = (file: object) =>
       restoreData(userId, sessionId, new TextEncoder().encode(JSON.stringify(file)), "RESTORE");
 
+    // Many long PDFs would make the file too big to restore.
+    const backup = await exportData(userId);
+    expect(JSON.stringify(backup)).not.toContain("Numbat");
     await restore(backup);
+    expect(await readUnreadPdfs(new Date(Date.now() + 3_600_000))).toBe(1);
     expect((await prisma.attachment.findFirstOrThrow()).text).toContain("Numbat");
+
+    await prisma.attachment.update({ where: { id }, data: { text: "Mine", textSource: null } });
+    await restore(await exportData(userId));
+    expect((await prisma.attachment.findFirstOrThrow()).text).toBe("Mine");
 
     const older = Object.fromEntries(
       Object.entries(backup.tables.attachments![0]!).filter(([key]) => !key.startsWith("text")),
