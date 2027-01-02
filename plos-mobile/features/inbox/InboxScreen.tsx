@@ -17,6 +17,7 @@ import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
 import { CaptureSheet } from "./CaptureSheet";
+import { fileCountText } from "./files";
 import { useConvertInboxItem, useInboxItem, useInboxList } from "./hooks";
 import { ItemSheet, LinkedStatus } from "./ItemSheet";
 import { linkedItem } from "./linked";
@@ -50,8 +51,8 @@ function confirmDelete(message: string): Promise<boolean> {
 /**
  * Inbox (PRD FR-INB-01..02, DESIGN §14.3): New and Parked. Capture, park and
  * delete work offline; turning an item into a task or project idea needs a
- * connection and an item the server already has. A long note opens from its row,
- * and any item opens from a link to it.
+ * connection and an item the server already has. A long note and an item with files
+ * open from their rows, and any item opens from a link to it.
  */
 export function InboxScreen() {
   const { colors } = useTheme();
@@ -199,15 +200,19 @@ export function InboxScreen() {
             <View accessibilityLabel={view === "NEW" ? "New items" : "Parked items"}>
               {list.map((row, index) => {
                 const title = rowTitle(row);
+                const count = row.attachmentCount ?? 0;
+                const captured = `Captured ${formatRelativeDay(todayIst(new Date(row.createdAt)), today).toLowerCase()}`;
                 return (
                   <ListRow
                     key={row.id}
                     first={index === 0}
                     title={title}
-                    secondary={`Captured ${formatRelativeDay(todayIst(new Date(row.createdAt)), today).toLowerCase()}`}
-                    accessibilityHint="Opens the whole note"
+                    secondary={count > 0 ? `${captured} · ${fileCountText(count)}` : captured}
+                    accessibilityHint={
+                      count > 0 ? "Opens the item and its files" : "Opens the whole note"
+                    }
                     onPress={
-                      isLongNote(row)
+                      isLongNote(row) || count > 0
                         ? () => {
                             setError(null);
                             setOpened(row);

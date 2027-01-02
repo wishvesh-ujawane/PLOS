@@ -80,8 +80,22 @@ const config: ExpoConfig = {
       "expo-notifications",
       { icon: "./assets/android-icon-monochrome.png", defaultChannel: "reminders" },
     ],
-    // Share text, a link or a CSV file into PLOS (DESIGN §17.7). Android only.
-    ["expo-share-intent", { androidIntentFilters: ["text/*"], disableIOS: true }],
+    // Share text, links, CSV files, pictures and PDFs into PLOS (DESIGN §17.7). Android only.
+    [
+      "expo-share-intent",
+      {
+        // One file (ACTION_SEND) and several (ACTION_SEND_MULTIPLE) are separate filters.
+        androidIntentFilters: [
+          "text/*",
+          "image/jpeg",
+          "image/png",
+          "image/webp",
+          "application/pdf",
+        ],
+        androidMultiIntentFilters: ["image/jpeg", "image/png", "image/webp", "application/pdf"],
+        disableIOS: true,
+      },
+    ],
     // The home-screen widget (DESIGN §17.8), built from Expo UI's Compose components.
     [
       "expo-widgets",

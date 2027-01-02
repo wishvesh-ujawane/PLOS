@@ -11,6 +11,7 @@ import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
 import { useInboxItem } from "./hooks";
+import { ItemFiles } from "./ItemFiles";
 import { LONG_NOTE_REASON, noteChunks, noteText } from "./long-note";
 import type { InboxView } from "./schemas";
 import type { InboxRow } from "./waiting";
@@ -88,6 +89,13 @@ function FullText({ note }: { note: InboxRow }) {
       // Clipped rows lose text selection on Android.
       removeClippedSubviews={false}
       contentContainerStyle={styles.text}
+      ListHeaderComponent={
+        (note.attachmentCount ?? 0) > 0 ? (
+          <View style={styles.files}>
+            <ItemFiles key={note.id} item={note} />
+          </View>
+        ) : undefined
+      }
       ListFooterComponent={
         missing === null ? undefined : (
           <View style={styles.missing}>
@@ -111,5 +119,6 @@ function FullText({ note }: { note: InboxRow }) {
 const styles = StyleSheet.create({
   text: { paddingHorizontal: space[4], paddingBottom: space[1] },
   missing: { marginTop: space[3] },
+  files: { marginBottom: space[4] },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space[2] },
 });

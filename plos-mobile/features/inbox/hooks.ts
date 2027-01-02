@@ -38,15 +38,15 @@ export function useInboxList(view: InboxView) {
 }
 
 /**
- * All of the text of an item the list holds only the start of (API §7.6), or of
- * one a link names that the list doesn't have. The answer is saved with the
+ * All of the text of an item the list holds only the start of (API §7.6), its files,
+ * or one a link names that the list doesn't have. The answer is saved with the
  * others, so a note opened once reads offline.
  */
-export function useInboxItem(item: Pick<InboxRow, "id" | "truncated">) {
+export function useInboxItem(item: Pick<InboxRow, "id" | "truncated" | "attachmentCount">) {
   const api = useApi();
   return useQuery({
     queryKey: [...INBOX_KEY, "item", item.id],
-    enabled: item.truncated === true,
+    enabled: item.truncated === true || (item.attachmentCount ?? 0) > 0,
     queryFn: async ({ signal }) =>
       (await api.request(`/api/inbox/${item.id}`, { schema: inboxItemSchema, signal })).data,
   });

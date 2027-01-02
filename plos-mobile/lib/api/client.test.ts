@@ -232,6 +232,36 @@ describe("isRetryable (API §13.3)", () => {
   });
 });
 
+describe("uploading to a signed Storage link (API §7.4)", () => {
+  const LINK = "https://files.example.test/object/upload/sign/a?token=t";
+  const bytes = new Blob(["made up"]);
+
+  it("puts the bytes with their type, and never the session or app headers", async () => {
+    const { client, sent } = clientWith(async () => respond(200, {}));
+    await client.upload(LINK, bytes, "image/png");
+    expect(sent().url).toBe(LINK);
+    expect(sent().init).toMatchObject({ method: "PUT", body: bytes, credentials: "omit" });
+    expect(sent().headers).toEqual({ "content-type": "image/png" });
+  });
+
+  it("reports a refusal or no connection, and ends no session", async () => {
+    const onSessionEnded = vi.fn();
+    const refused = clientWith(async () => respond(401, "no"), { onSessionEnded });
+    const error = await failure(refused.client.upload(LINK, bytes, "image/png"));
+    expect(error).toMatchObject({ code: "STORAGE_FAILED", status: 401 });
+    expect(onSessionEnded).not.toHaveBeenCalled();
+
+    const offline = clientWith(async () => {
+      throw new TypeError("Network request failed");
+    });
+    const lost = await failure(offline.client.upload(LINK, bytes, "image/png"));
+    expect(lost.code).toBe("NETWORK");
+    await expect(
+      offline.client.upload("http://files.example.test/a", bytes, "image/png"),
+    ).rejects.toThrow(/https/);
+  });
+});
+
 describe("streamed replies (API §7.15)", () => {
   function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
     const encoder = new TextEncoder();

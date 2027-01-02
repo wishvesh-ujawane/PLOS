@@ -14,6 +14,7 @@ export function ListRow({
   title,
   secondary,
   icon: Icon,
+  leading,
   trailing,
   onPress,
   accessibilityLabel = secondary ? `${title}, ${secondary}` : title,
@@ -24,6 +25,8 @@ export function ListRow({
   title: string;
   secondary?: string | undefined;
   icon?: LucideIcon | undefined;
+  /** Something other than an icon before the title, e.g. a picture's preview. */
+  leading?: ReactNode;
   trailing?: ReactNode;
   onPress?: (() => void) | undefined;
   /** Replaces the name read out when the row's trailing part matters, e.g. a count. */
@@ -39,6 +42,7 @@ export function ListRow({
     <>
       {selected ? <OpenMark /> : null}
       {Icon ? <Icon size={size.iconLg} color={colors.inkMuted} /> : null}
+      {leading}
       <View style={styles.main}>
         <AppText strong numberOfLines={2}>
           {title}

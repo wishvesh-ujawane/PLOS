@@ -1009,8 +1009,15 @@ No celebration after an update. The next launch shows nothing special.
 - Turning it off asks for the fingerprint, face or PIN once. If the phone's screen lock was removed while app lock is on, the lock screen says so and offers **Sign out**, so the owner is never locked out.
 
 ### 17.7 Share into PLOS
-- Sharing text or a link to PLOS opens the Capture sheet (§14.3) filled in, with **Save to Inbox** (primary). It works offline.
+- Sharing text or a link to PLOS opens the Capture sheet (§14.3) filled in, with **Capture** (primary). It works offline.
 - Sharing a `.csv` file opens the import wizard at its preview step (§9.5). Offline: "Importing needs a connection. Share the file again when you're online."
+- Sharing pictures (JPEG, PNG, WebP) or PDFs, one or several, opens Capture with the files listed under an optional text, without the keyboard: a small preview for a picture, a document icon for a PDF, then the name, the size and **Remove**. With no text, the first file's name is the item's text. In a share that also holds a CSV, the pictures and PDFs are captured and the CSV is named as left out ("CSV files are imported on their own. Share it by itself.").
+- **Add file** (secondary, every Capture sheet) picks pictures and PDFs with Android's picker, several at once. Offline it is switched off with "Needs a connection".
+- **Refused before upload**, with the reason, as a notice in the sheet (a toast when nothing in the share can be kept): another type, HEIC included ("Use a JPEG, PNG or WebP picture, or a PDF."), a picture over 5 MB, a PDF over 10 MB, an empty or unreadable file, more than 10 files.
+- **Offline with files:** "Files need a connection. Nothing is saved yet: keep this open until you're online, or remove the files to capture only the text." **Capture** is switched off; the text and files stay.
+- **Saving:** the item first, then the files one after another, with a progress bar and "Uploading file 2 of 3" (announced politely) and **Close**. Each row says "Waiting", "Uploading…", "Saved" or "Not uploaded", the last with the reason and **Try again**. "Saved" means the server answered that it has the file. When all are saved the sheet closes with "Captured to Inbox". Closing earlier asks first.
+- **One share at a time:** a share that arrives while a sheet is open waits ("Another share is waiting. It opens after this one."), so nothing typed is replaced. The sheet stays when you leave the app and come back.
+- **In the Inbox:** a row says "2 files" and opens the item, with its files (name and size); tapping one opens it in the browser or viewer. Offline the names show, "Opening a file needs a connection." An item with files can't be turned into a task or project ("An item with files can't be turned into a task or project."), and deleting it says its files go too.
 
 ### 17.8 Home-screen widget
 - One size (4 × 2 cells). `surface` background, `radius-lg`.
@@ -1035,7 +1042,7 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - **Capture:** a text area that grows with the text, then scrolls inside. Enter starts a new line; **Capture** saves. Up to 100,000 characters, offline too. Over the limit it says so, with how much is over, and keeps all of it: a paste is never cut.
 - **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason.
 - **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
-- **Delete:** the confirmation says "This deletes the whole note."
+- **Delete:** the confirmation says "This deletes the whole note." ("… and its files." when it has any, §17.7).
 - **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.
 
 ### 17.12 Search

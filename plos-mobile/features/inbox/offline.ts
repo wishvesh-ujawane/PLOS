@@ -9,6 +9,10 @@ const named = (content: string) => startOf(content, LABEL_LENGTH);
  * Inbox changes that work offline (ARCHITECTURE §19.5, PRD FR-MOB-04): capture,
  * park or move back, and delete wait in the queue and are sent when the phone
  * is online. Turning an item into a task or project is online-only.
+ *
+ * Keeping photos and PDFs with an item is online-only too (FR-MOB-06, upload.ts): the
+ * server signs each upload and checks the bytes, and a file can't wait in the queue.
+ * So a capture with files creates its item online, and says so when offline.
  */
 export const captureToInbox = queueAction<{ content: string }>("inbox.create", {
   creates: true,

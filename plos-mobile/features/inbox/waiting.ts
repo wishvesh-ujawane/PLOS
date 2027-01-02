@@ -1,6 +1,7 @@
 import { inboxCreateSchema, inboxUpdateSchema } from "@/lib/validations/inbox";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { isTempId } from "~/lib/sync/temp-ids";
+import { FILES_CONVERT_REASON } from "./files";
 import { isLongNote, LONG_NOTE_REASON } from "./long-note";
 import { captureToInbox, deleteInboxItem, setInboxState } from "./offline";
 import type { InboxItem, InboxView } from "./schemas";
@@ -19,6 +20,7 @@ function itemId(change: QueuedChange): string | null {
 /** Why "To task" and "To project idea" are switched off, or nothing when they work. */
 export function convertBlocked(row: InboxRow, online: boolean): string | undefined {
   if (isLongNote(row)) return LONG_NOTE_REASON;
+  if ((row.attachmentCount ?? 0) > 0) return FILES_CONVERT_REASON;
   // A capture the server doesn't have yet can't be turned into anything there.
   if (isTempId(row.id)) return "Waiting to sync";
   return online ? undefined : "Needs a connection";

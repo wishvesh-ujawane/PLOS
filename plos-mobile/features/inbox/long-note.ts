@@ -50,7 +50,11 @@ export function titleFrom(content: string): string {
   return cut(oneLine(content), TITLE_LENGTH);
 }
 
-export function deleteMessage(note: Note): string {
+export function deleteMessage(note: Note & { attachmentCount?: number | undefined }): string {
+  const what = isLongNote(note) ? "the whole note" : "the item";
+  if ((note.attachmentCount ?? 0) > 0) {
+    return `This deletes ${what} and its files. This can't be undone.`;
+  }
   return isLongNote(note)
     ? "This deletes the whole note. This can't be undone."
     : "This can't be undone.";

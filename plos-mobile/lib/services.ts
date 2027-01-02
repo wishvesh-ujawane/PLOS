@@ -4,6 +4,7 @@ import { keystoreSessionStore } from "~/lib/auth/keystore";
 import { createAuth, type Auth } from "~/lib/auth/session";
 import { build } from "~/lib/build";
 import { cancelReminders } from "~/lib/notifications/phone";
+import { removeAllCopies } from "~/lib/store/temp-files";
 import { createUpgradeRequired, type UpgradeRequired } from "~/lib/updates/required";
 import { clearWidget } from "~/lib/widget/refresh";
 
@@ -30,8 +31,14 @@ function createServices(): Services | null {
     });
     // Signed out here, or ended by the server (a password change, a lost phone): the
     // home screen and the reminders show nothing of the account any more (FR-MOB-07).
+    let signedIn = false;
     auth.subscribe(() => {
-      if (auth.getState().status !== "signedOut") return;
+      const { status } = auth.getState();
+      if (status === "signedIn") signedIn = true;
+      if (status !== "signedOut") return;
+      // Only after a sign-in: a share still waiting for one keeps its copy.
+      if (signedIn) removeAllCopies();
+      signedIn = false;
       clearWidget();
       void cancelReminders().catch(() => undefined);
     });

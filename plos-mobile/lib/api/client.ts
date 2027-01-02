@@ -140,6 +140,11 @@ export interface ApiClientConfig {
 export interface ApiClient {
   request<T>(path: string, options: RequestOptions<T>): Promise<ApiResult<T>>;
   /**
+   * PUTs a file to a signed Storage link (API §7.4). The link is its own permission:
+   * the session token and app headers never go to Storage.
+   */
+  upload(url: string, file: Blob, contentType: string, signal?: AbortSignal): Promise<void>;
+  /**
    * A streamed reply (`text/event-stream`, API §7.15): each event as it arrives.
    * Errors before the stream starts are ApiErrors, as for `request`.
    */
@@ -252,6 +257,29 @@ export function createApiClient(config: ApiClientConfig): ApiClient {
         throw new ApiError("BAD_RESPONSE", CLIENT_MESSAGES.BAD_RESPONSE, res.status);
       }
       return { data: data.data, meta: envelope.meta };
+    },
+
+    async upload(url, file, contentType, signal) {
+      if (new URL(url).protocol !== "https:") throw new Error("Upload links must use https.");
+      const limit = timeLimit(UPLOAD_TIMEOUT_MS, signal);
+      let res: Response;
+      try {
+        res = await config.fetch(url, {
+          method: "PUT",
+          headers: { "content-type": contentType },
+          body: file,
+          credentials: "omit",
+          signal: limit.signal,
+        });
+      } catch (cause) {
+        if (signal?.aborted) throw cause;
+        throw new ApiError("NETWORK", CLIENT_MESSAGES.NETWORK, 0);
+      } finally {
+        limit.done();
+      }
+      if (!res.ok) {
+        throw new ApiError("STORAGE_FAILED", "Couldn't upload this file. Try again.", res.status);
+      }
     },
 
     async stream(path, options, onEvent) {

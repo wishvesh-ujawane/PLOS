@@ -9,11 +9,12 @@ import { Sheet } from "~/components/ui/Sheet";
 import { Skeleton } from "~/components/ui/Skeleton";
 import { space } from "~/lib/theme";
 import type { Linked } from "./linked";
+import { ItemFiles } from "./ItemFiles";
 import type { InboxRow } from "./waiting";
 
 /**
- * A short item opened from a link: its text, and what its row's menu offers.
- * (A long one opens in `NoteSheet`.)
+ * A short item opened from its row or a link: its text, its files and what its row's
+ * menu offers. (A long one opens in `NoteSheet`.)
  */
 export function ItemSheet({
   item,
@@ -60,6 +61,7 @@ export function ItemSheet({
       }
     >
       <AppText selectable>{item?.content}</AppText>
+      {item ? <ItemFiles key={item.id} item={item} /> : null}
     </Sheet>
   );
 }
