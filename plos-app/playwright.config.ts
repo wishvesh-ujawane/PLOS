@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { BASE_URL, STATE_FILE } from "./e2e/helpers/paths";
+import { BASE_URL, STATE_FILE, STORAGE_URL } from "./e2e/helpers/paths";
 
 /**
  * PLOS E2E configuration — owned by AGENT-TEST-E2E.
@@ -86,6 +86,10 @@ export default defineConfig({
     env: {
       // Force the server into the test DB even if started by Playwright.
       NODE_ENV: process.env.CI ? "production" : "test",
+      // A fake Storage on this machine, so files can be added (no real key is involved).
+      SUPABASE_URL: STORAGE_URL,
+      SUPABASE_SERVICE_ROLE_KEY: "e2e-fake-storage-key",
+      STORAGE_BUCKET: "e2e-files",
     },
   },
 });

@@ -14,6 +14,7 @@ import { ErrorState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
 import { useBusyFocus, useDialogSave } from "@/components/ui/use-dialog-save";
 import { useEditForm } from "@/components/ui/use-synced-form";
+import { ItemFiles } from "@/features/attachments/ItemFiles";
 import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
@@ -64,6 +65,14 @@ function NoteView({
   onDirtyChange: (dirty: boolean) => void;
 }) {
   const [editing, setEditing] = React.useState(false);
+  // Unsaved text in the editor, or a file not uploaded yet: either one holds the item.
+  const [unsavedText, setUnsavedText] = React.useState(false);
+  const [unsentFiles, setUnsentFiles] = React.useState(false);
+  const unsaved = unsavedText || unsentFiles;
+  React.useEffect(() => {
+    onDirtyChange(unsaved);
+    return () => onDirtyChange(false);
+  }, [unsaved, onDirtyChange]);
   const editRef = React.useRef<HTMLButtonElement>(null);
   const wasEditing = React.useRef(false);
   React.useEffect(() => {
@@ -71,15 +80,27 @@ function NoteView({
     wasEditing.current = editing;
   }, [editing]);
 
-  return editing ? (
-    <NoteEditor note={note} onDone={() => setEditing(false)} onDirtyChange={onDirtyChange} />
-  ) : (
-    <NoteReading
-      note={note}
-      editRef={editRef}
-      onEdit={() => setEditing(true)}
-      onDeleted={onDeleted}
-    />
+  return (
+    <div className="space-y-4">
+      {editing ? (
+        <NoteEditor note={note} onDone={() => setEditing(false)} onDirtyChange={setUnsavedText} />
+      ) : (
+        <NoteReading
+          note={note}
+          editRef={editRef}
+          onEdit={() => setEditing(true)}
+          onDeleted={onDeleted}
+        />
+      )}
+      <ItemFiles
+        parent={{ noteId: note.id }}
+        files={note.attachments ?? []}
+        onBusyChange={setUnsentFiles}
+      />
+      {editing ? null : (
+        <RelatedPanel type="note" id={note.id} className="border-t border-line pt-4" />
+      )}
+    </div>
   );
 }
 
@@ -185,7 +206,6 @@ function NoteReading({
           <p className="text-body">{formatDay(note.reviewOn, { today })}</p>
         </div>
       ) : null}
-      <RelatedPanel type="note" id={note.id} className="border-t border-line pt-4" />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

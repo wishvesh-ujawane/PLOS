@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { EmptyState } from "@/components/ui/states";
+import { FileCount } from "@/features/attachments/FileCount";
 import { formatDay, todayIst } from "@/lib/dates";
 import { siteName } from "@/lib/links";
 import { NOTE_KIND_LABELS, reviewDue, type NoteKind } from "@/lib/notes";
@@ -127,6 +128,7 @@ export function LibraryPage() {
                         {n.kind === "RESOURCE" && n.url ? (
                           <span className="min-w-0 wrap-anywhere">{siteName(n.url)}</span>
                         ) : null}
+                        <FileCount count={n.attachmentCount} />
                         <span>Changed {formatDay(todayIst(new Date(n.updatedAt)), { today })}</span>
                         {n.body ? (
                           <span className="line-clamp-1 w-full">{plainPreview(n.body)}</span>

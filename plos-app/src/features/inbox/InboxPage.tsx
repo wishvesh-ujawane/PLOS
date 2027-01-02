@@ -20,10 +20,15 @@ import { ListRow } from "@/components/ui/list-row";
 import { NoteBody } from "@/components/ui/NoteBody";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
-import { EmptyState } from "@/components/ui/states";
+import { SkeletonRegion } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/ui/states";
 import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
+import { FileCount } from "@/features/attachments/FileCount";
+import { useFilesEnabled } from "@/features/attachments/files-enabled";
+import { ItemFiles } from "@/features/attachments/ItemFiles";
+import type { Attachment } from "@/features/attachments/upload";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { appendSpoken } from "@/lib/dictation";
 import { findLink } from "@/lib/links";
@@ -40,6 +45,9 @@ interface InboxItem {
   truncated: boolean;
   state: "NEW" | "PARKED" | "CONVERTED";
   createdAt: string;
+  attachmentCount: number;
+  /** In `GET /api/inbox/:id` only. */
+  attachments?: Attachment[];
 }
 
 type View = "NEW" | "PARKED";
@@ -142,7 +150,21 @@ export function InboxPage() {
   }
 
   const title = (item: InboxItem) => item.content.replace(/\s+/g, " ").trim().slice(0, 200);
+  const filesEnabled = useFilesEnabled();
+  const [filesPending, setFilesPending] = React.useState(false);
+  const { setDirty } = selection;
+  // Choosing another item or leaving asks first while a file isn't uploaded yet.
+  const onFilesPending = React.useCallback(
+    (pending: boolean) => {
+      setFilesPending(pending);
+      setDirty(pending);
+    },
+    [setDirty],
+  );
+  const reasonId = React.useId();
   const [filing, setFiling] = React.useState<NoteSource | null>(null);
+  // Noted before it is filed: the dialog can stay open for the upload of more files.
+  const nextAfterFiling = React.useRef<string | null>(null);
   /** A long note's row has only its start, so all of it is fetched first. */
   async function toLibrary(item: InboxItem) {
     setError(null);
@@ -150,6 +172,7 @@ export function InboxPage() {
       const { content } = item.truncated
         ? await apiFetch<InboxItem>(`/api/inbox/${item.id}`)
         : item;
+      nextAfterFiling.current = selection.peek(item.id);
       setFiling({ id: item.id, content });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't open it. Try again.");
@@ -183,10 +206,13 @@ export function InboxPage() {
 
   const items = list.data?.pages.flatMap((p) => p.items) ?? [];
   const listed = items.find((item) => item.id === selection.id);
-  // All of a long note, or an item a link points to that this list doesn't show.
+  // All of a long note, an item's files, or an item a link points to that this list doesn't show.
   const full = useQuery({
     queryKey: [...INBOX_KEY, "item", selection.id],
-    enabled: selection.id !== null && list.data !== undefined && listed?.truncated !== false,
+    enabled:
+      selection.id !== null &&
+      list.data !== undefined &&
+      (listed?.truncated !== false || listed.attachmentCount > 0),
     queryFn: () => apiFetch<InboxItem>(`/api/inbox/${selection.id}`),
   });
   const fetched = full.data?.state === "CONVERTED" ? undefined : full.data;
@@ -195,7 +221,14 @@ export function InboxPage() {
   const link = findLink((listed?.truncated ? full.data?.content : open?.content) ?? "");
   const long = open !== undefined && (open.truncated || open.content.length > INBOX_PREVIEW_LENGTH);
   const now = open && sorting.get(open.id);
-  const busy = (kind: Sorting) => ({ loading: now === kind, disabled: now !== undefined });
+  // Sorting the item while a file is still going up would leave the file behind.
+  const blocked = now !== undefined || filesPending;
+  const busy = (kind: Sorting) => ({ loading: now === kind, disabled: blocked });
+  const hasFiles = (open?.attachmentCount ?? 0) > 0;
+  const noTask = {
+    disabled: blocked || hasFiles,
+    "aria-describedby": hasFiles ? reasonId : undefined,
+  };
 
   const page = (
     <div className="space-y-4">
@@ -284,11 +317,19 @@ export function InboxPage() {
                       {item.truncated ? "…" : ""}
                     </span>
                   }
-                  secondary={<span>{captured(item)}</span>}
+                  secondary={
+                    <>
+                      <span>{captured(item)}</span>
+                      <FileCount count={item.attachmentCount} />
+                    </>
+                  }
                   // On a phone only what the row can't do opens: reading all of a long
-                  // note, and "Open link".
+                  // note, "Open link" and its files.
                   onOpen={
-                    selection.wide || item.truncated || findLink(item.content)
+                    selection.wide ||
+                    item.truncated ||
+                    item.attachmentCount > 0 ||
+                    findLink(item.content)
                       ? () => selection.open(item.id)
                       : undefined
                   }
@@ -297,7 +338,7 @@ export function InboxPage() {
                       <SplitRow id={item.id} current={item.id === selection.current} />
                     ) : (
                       <>
-                        {item.truncated ? null : (
+                        {item.truncated || item.attachmentCount > 0 ? null : (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -321,12 +362,17 @@ export function InboxPage() {
                             </Button>
                           </MenuTrigger>
                           <MenuContent>
-                            {item.truncated ? null : (
+                            {item.truncated || item.attachmentCount > 0 ? null : (
                               <MenuItem onSelect={() => void convert(item, "PROJECT")}>
                                 To project idea
                               </MenuItem>
                             )}
                             <MenuItem onSelect={() => void toLibrary(item)}>To Library</MenuItem>
+                            {filesEnabled && item.attachmentCount === 0 ? (
+                              <MenuItem onSelect={() => selection.open(item.id)}>
+                                Add a file
+                              </MenuItem>
+                            ) : null}
                             <MenuItem onSelect={() => void park(item)}>{parkLabel}</MenuItem>
                             <MenuSeparator />
                             <MenuItem destructive onSelect={() => setDeleting(item)}>
@@ -374,23 +420,20 @@ export function InboxPage() {
                 </p>
               ) : (
                 <>
-                  <Button {...busy("TASK")} onClick={() => void convert(open, "TASK")}>
+                  <Button {...busy("TASK")} {...noTask} onClick={() => void convert(open, "TASK")}>
                     To task
                   </Button>
                   <Button
                     variant="secondary"
                     {...busy("PROJECT")}
+                    {...noTask}
                     onClick={() => void convert(open, "PROJECT")}
                   >
                     To project idea
                   </Button>
                 </>
               )}
-              <Button
-                variant="secondary"
-                disabled={now !== undefined}
-                onClick={() => void toLibrary(open)}
-              >
+              <Button variant="secondary" disabled={blocked} onClick={() => void toLibrary(open)}>
                 To Library
               </Button>
               <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
@@ -404,8 +447,33 @@ export function InboxPage() {
                 <Trash2 aria-hidden="true" />
                 Delete item
               </Button>
+              {hasFiles && !long ? (
+                <p id={reasonId} className="w-full text-small text-ink-muted">
+                  This item has files. Move it to the Library to keep them.
+                </p>
+              ) : null}
             </div>
             <SortSuggestions key={open.id} itemId={open.id} />
+            {filesEnabled || hasFiles ? (
+              <div className="space-y-2">
+                {hasFiles && !full.data?.attachments ? (
+                  full.isError ? (
+                    <ErrorState
+                      message="Couldn't load the files. Your data is safe. Try again."
+                      onRetry={() => void full.refetch()}
+                    />
+                  ) : (
+                    <SkeletonRegion label="Loading files" lines={2} />
+                  )
+                ) : null}
+                <ItemFiles
+                  key={open.id}
+                  parent={{ inboxItemId: open.id }}
+                  files={(hasFiles && full.data?.attachments) || []}
+                  onBusyChange={onFilesPending}
+                />
+              </div>
+            ) : null}
             <div className="space-y-3 border-t border-line pt-4">
               {link ? (
                 <p>
@@ -457,7 +525,7 @@ export function InboxPage() {
         onOpenChange={(next) => !next && setFiling(null)}
         onSaved={() => {
           // Like the other actions: the item has left the list, so the next one opens.
-          if (filing) selection.advance(filing.id, selection.peek(filing.id));
+          if (filing) selection.advance(filing.id, nextAfterFiling.current);
         }}
         source={filing}
       />

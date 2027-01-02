@@ -9,3 +9,10 @@ export const BASE_URL =
  * directly in the test database, so specs never hit the sign-in rate limits.
  */
 export const STATE_FILE = path.join(__dirname, "..", ".auth", "session.json");
+
+/**
+ * The fake Supabase Storage (`support/fake-storage.ts`). The web server is pointed at it,
+ * so it keeps files as the hosted one would; it only runs while `v2-files.spec.ts` does.
+ */
+export const STORAGE_PORT = 54399;
+export const STORAGE_URL = `http://127.0.0.1:${STORAGE_PORT}`;

@@ -10,6 +10,7 @@ export const MAX_PDF_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_PER_ITEM = 10;
 export const MAX_TOTAL_FILE_BYTES = 500 * 1024 * 1024;
 export const ATTACHMENT_NAME_MAX = 200;
+export const TOO_MANY_FILES = `An item can hold ${MAX_FILES_PER_ITEM} files. Remove one first.`;
 
 export interface AttachmentProblem {
   code: "UNSUPPORTED_MEDIA_TYPE" | "PAYLOAD_TOO_LARGE";

@@ -534,6 +534,20 @@ A saved note is shown by its format: JSON is laid out; anything else is read as 
 ### 8.32 Speak a capture
 Under every capture box, a ghost **Speak** button, only where the browser can turn speech into text. The first press explains that the browser may send the audio to its maker and asks before starting; the answer is remembered on the device. While listening it reads **Stop listening**, "Listening…" shows the words being heard, finished phrases join the box, and Save waits. Silence stops it. Nothing is saved until you press Save or Capture; what was heard can be edited first.
 
+### 8.34 Attach files
+`AttachFiles` (`features/attachments`): photos and PDFs of one item (B-02, PRD FR-ATT-01..04). Used in the capture popover and sheet, the Board's capture box, the Inbox detail and the Library detail and form.
+- **Adding:** **Add file** with a `paperclip`: an icon button beside Save or Capture in capture boxes, a ghost `sm` button in details and forms. It takes several files; a phone browser also offers the camera. Files can be dragged onto the box or form (a dashed `accent` outline while over it). In a capture box a pasted screenshot is added; pasted text stays text.
+- **Calm:** without files there is only the button. The list appears with the first one. Without Storage settings there is no button.
+- **List** (§8.3), in this order: the item's files, then the chosen ones that aren't on it yet.
+  - A chosen file: type icon, name, size and state: "Preparing…", "Uploads when you save", "Uploading…" with a progress bar (§8.10), "Finishing…", "Attached", or "Not uploaded. <reason>" in `danger` with **Try again**. "Remove '<name>'" (`x`) until every byte is sent.
+  - A saved picture: a 44 px preview that opens it large in a dialog (§8.15), with **Open full size** (new tab).
+  - A saved PDF: its name is a link that opens in a new tab (`noopener noreferrer`) and says so, then the size.
+  - A saved file: "Remove '<name>'" (`trash`) asks first, because it can't be undone, and a toast says it was removed.
+- **Refused** files (type, size, a picture the browser can't read, HEIC, an 11th file) aren't listed; a danger notice above the list says why, with the file's name.
+- **Leaving** while a chosen file isn't attached asks "Discard changes?" (§8.15): closing the popover, sheet, dialog or detail, choosing another item, Back, links and closing the tab. A popover or dialog with a failed file stays open.
+- **Keyboard and screen reader:** every action is a button or link. After removing, focus goes to the next file, else the one before, else **Add file**. A polite live region says when a file is added, starts, is half up, is attached, fails or is removed, not every percent.
+- **In a list row**, an item with files shows a `paperclip` and "2 files".
+
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
 - **Before the browser's own permission dialog**, an inline notice explains: "Allow notifications on this device to get reminders. You can turn them off anytime." Then **Allow** (primary) and **Not now** (ghost).
@@ -749,7 +763,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 | 10 | Pillars | Pillar card grid (§8.8) | Full width |
 | 11 | Vision | Vision cards (§8.23) | Full width |
 
-- **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab.
+- **Capture box:** on desktop, an inline single-line input at the top of the main column; on mobile, the centre tab. Both take photos and PDFs (§8.34); a capture whose file failed stays open and says "Saved to the Inbox, but a file wasn't uploaded."
 - Sections with no content are **hidden** on the Board (except One Thing, Today's progress, Your day and Pillars). The Board never shows empty-state cards for optional sections. Your day with no blocks shows "No plan for today yet" + "Plan your day".
 - **On tablets (700–1023 px)** the side column sits beside the main column, as on desktop, in 3/5 and 2/5 (V2 Phase 1, 22 Dec 2026).
 - **On phones (<700 px)** Do now comes directly after One Thing, and Today's progress after Today: One Thing → Do now → Today → Today's progress → the side column, starting with Your day. Reading and focus order follow it. Tablet and desktop keep the order in the table (22 Dec 2026).
@@ -780,6 +794,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it. An item already sorted, opened from a Related panel (§8.33), says so and shows its text, without actions.
 - **Long notes** (over 500 characters): the capture boxes grow with the text. The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
 - **Saved links** (B-03): an item whose text has an `http` or `https` address shows **Open link · example.com** above the text, a secondary button that opens the first address in a new tab (`noopener noreferrer`) and says so to screen readers. The site name is shown without "www." and wraps, never cut short. Punctuation and brackets around an address aren't part of it; other kinds of address stay plain text. On a phone such an item opens in a sheet, like a long note. PLOS never opens the address itself.
+- **Files** (B-02, §8.34): a row shows "2 files". The detail has the files and **Add file** between Sort with AI and the text. On a phone an item with files opens in a sheet; one without gets **Add a file** in its row menu. An item with files can't become a task or project: in the detail both buttons are disabled with "This item has files. Move it to the Library to keep them.", and the row doesn't offer them (as for a long note). **To Library** takes the files with it. While a file is uploading, the item's other actions wait.
 - **Enter in a capture box** follows chat's rule (§8.21): from 1024 px Enter saves and Shift+Enter breaks a line; narrower (a touch keyboard) Enter breaks the line and the **Capture** or **Save** button saves.
 - **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people, memories, notes and decisions, each labelled with its kind. Nothing is saved until accepted.
   - The button accepts only what needs no look first and says how many ("Accept 4") (FR-INB-06).
@@ -873,6 +888,7 @@ Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then 
 - **Delete** asks first, then closes the detail and moves the focus to the next row.
 - **Saved links** (B-03): a resource's row shows its site name ("example.com") after the kind. From the Inbox, an item that is only a link, or a title line and a link line (the phone's share), opens as a Resource with the link and the title filled in (for a link alone, the title is the site name). Text with a link inside stays a Note, word for word. A link over 2,000 characters doesn't fit the Link field, so that item stays a Note.
 - An item that doesn't exist says "This item doesn't exist or was deleted." in the detail.
+- **Files** (B-02, §8.34): a row shows "2 files". The detail ends with the item's files and **Add file**, also while editing; added files upload at once. The new-item form takes files too: after "Add to Library" the dialog stays only while they upload, and if one fails it says so, with **Try again** and **Close**.
 
 ### 14.10 Weekly review (`/reviews`)
 - **Full-screen stepper:**

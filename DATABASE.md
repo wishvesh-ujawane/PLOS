@@ -174,7 +174,7 @@ erDiagram
 **Polymorphic provenance** (by design, no foreign key):
 - `ai_memories.source_*`, `ai_actions.source_*`, `ai_actions.target_*`, `nudges.entity_*`, `inbox_items.converted_*` and `notification_logs.ref_*` hold `(type, id)` pairs that point at different tables.
 - They're used for traceability only. They're never joined for authorisation, and they're always read together with `user_id`.
-- `links.from_*` and `links.to_*` (§6.15c) are `(type, id)` pairs too, without foreign keys: both are looked up with `user_id`, and every delete of a linkable record removes its links in the same transaction.
+- `links.from_*` and `links.to_*` (§6.15d) are `(type, id)` pairs too, without foreign keys: both are looked up with `user_id`, and every delete of a linkable record removes its links in the same transaction.
 
 **Planner keys** (also no foreign key):
 - `finance_categories.plan_line_key`, `finance_categories.planner_goal_key`, `goals.planner_goal_key` and `liability_terms.liability_key` point at the planner's own stable item `id`, not at one snapshot's row. The link therefore survives every new snapshot (§7.6).
@@ -991,7 +991,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `ai_actions` undo/expiry rules
   - `push_subscriptions` keys match the kind (Web Push has keys, FCM has none)
   - `attachments` exactly one parent, and a path under the owner's files folder
-  - `links` pair in its one order (§6.15c)
+  - `links` pair in its one order (§6.15d)
 - **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
   - `nudges` one open per dedupe key

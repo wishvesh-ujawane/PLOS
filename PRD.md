@@ -230,6 +230,13 @@ The server part is built (story B-01). *Screens: stories B-02 (web) and B-08 (ph
 | FR-ATT-03 | Files are in private storage: only the owner can open one, through a link that works for 1 hour. A file's name and content are never written to logs | MUST |
 | FR-ATT-04 | Deleting a file, its item or the account removes the stored file; an upload that was never attached, or a removal that failed, is cleaned up after a day. The export lists the files (their contents are in the backup); a restore keeps a file's record only when the file is in the owner's own storage folder | MUST |
 
+**On the web** (story B-02; DESIGN §8.34):
+- Files are added while capturing (the capture popover and sheet, the Board's box), to a saved Inbox or Library item, and with a new Library item: with **Add file** (a phone browser offers the camera), by dragging them onto the box on a wide screen, or, in a capture box, by pasting a screenshot.
+- A picture is redrawn in the browser before upload: upright, at most 2,400 px on its longest side, as a JPEG (a PNG or WebP stays a PNG when that is smaller, as for a screenshot), without any of the original's metadata, such as where it was taken. HEIC isn't accepted. A wrong type or size, or an 11th file, is refused before anything is uploaded.
+- The item is saved first, then its files go up one at a time, with progress. A capture with files and no text is saved with their names as its text. A file that fails is marked "Not uploaded" with **Try again**; the item stays saved. Leaving while a file isn't uploaded asks first.
+- Pictures show as small previews and open large; PDFs show name and size and open in a new tab. Removing a file asks first. Lists show how many files an item has.
+- A server without Storage settings shows no **Add file** button.
+
 ### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
 | ID | Requirement | Pri |
 |---|---|---|

@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
+import { FilesProvider } from "@/features/attachments/files-enabled";
 import { queryKeys } from "@/lib/query";
 import { listApprovals } from "@/server/approvals/service";
 import { getPageSession } from "@/server/auth/require";
 import { listPillars } from "@/server/pillars/service";
 import { Prefetched } from "@/server/prefetch";
+import { storageConfigured } from "@/server/storage";
 
 // Every page in (app) reads the session cookie, so nothing here is prerendered.
 export const dynamic = "force-dynamic";
@@ -29,7 +31,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         { key: queryKeys.pillars(), load: () => listPillars(userId) },
       ]}
     >
-      <AppShell>{children}</AppShell>
+      <FilesProvider enabled={storageConfigured()}>
+        <AppShell>{children}</AppShell>
+      </FilesProvider>
     </Prefetched>
   );
 }

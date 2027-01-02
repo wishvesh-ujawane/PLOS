@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, LayoutGrid, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DiscardDialog } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/menu";
+import { useDiscardGuard } from "@/components/ui/use-unsaved-guard";
 import { useAppStore } from "@/store/useAppStore";
 import { BrandMark } from "./BrandMark";
 import { CaptureForm } from "./CaptureForm";
@@ -22,8 +24,17 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const captureOpen = useAppStore((s) => s.captureOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
-  // A stray click outside must not throw away what was typed or pasted.
-  const [captureDirty, setCaptureDirty] = React.useState(false);
+  // A stray click outside must not throw away what was typed, pasted or chosen.
+  const [held, setHeld] = React.useState({ dirty: false, files: false });
+  // Closing with a file that isn't uploaded yet asks first, as do Back and links.
+  const guard = useDiscardGuard({
+    open: captureOpen,
+    dirty: held.files,
+    onOpenChange: (open) => {
+      setHeld({ dirty: false, files: false });
+      setCaptureOpen(open);
+    },
+  });
 
   return (
     <header className="sticky top-0 z-10 hidden h-16 shrink-0 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md tablet:flex desktop:px-8">
@@ -51,13 +62,7 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
         </kbd>
       </Button>
       {showCapture ? (
-        <Popover
-          open={captureOpen}
-          onOpenChange={(open) => {
-            setCaptureDirty(false);
-            setCaptureOpen(open);
-          }}
-        >
+        <Popover open={captureOpen} onOpenChange={guard.requestChange}>
           <PopoverTrigger asChild>
             <Button aria-keyshortcuts="C">
               <Plus aria-hidden="true" />
@@ -66,15 +71,23 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
           </PopoverTrigger>
           <PopoverContent
             aria-label="Capture"
-            className="w-[360px]"
+            className="max-h-[var(--radix-popover-content-available-height)] w-[360px] overflow-y-auto"
             onInteractOutside={(e) => {
-              if (captureDirty) e.preventDefault();
+              if (held.dirty) e.preventDefault();
             }}
           >
-            <CaptureForm onDone={() => setCaptureOpen(false)} onDirtyChange={setCaptureDirty} />
+            <CaptureForm
+              onDone={() => setCaptureOpen(false)}
+              onDirtyChange={(dirty, files) => setHeld({ dirty, files })}
+            />
           </PopoverContent>
         </Popover>
       ) : null}
+      <DiscardDialog
+        open={guard.question.open}
+        onOpenChange={(open) => !open && guard.question.keep()}
+        onDiscard={guard.question.discard}
+      />
     </header>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import type { Attachment } from "@/features/attachments/upload";
 import type { NoteKind } from "@/lib/notes";
 import { apiFetch } from "@/lib/query";
 
@@ -19,6 +20,9 @@ export interface Note {
   reviewOn: string | null;
   useWithAi: boolean;
   updatedAt: string;
+  attachmentCount: number;
+  /** In `GET /api/notes/:id` only. */
+  attachments?: Attachment[];
 }
 
 export const NOTES_KEY = ["notes"] as const;

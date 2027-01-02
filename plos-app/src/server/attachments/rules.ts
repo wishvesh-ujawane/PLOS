@@ -1,4 +1,8 @@
-import { MAX_FILES_PER_ITEM, MAX_TOTAL_FILE_BYTES } from "@/lib/validations/attachment";
+import {
+  MAX_FILES_PER_ITEM,
+  MAX_TOTAL_FILE_BYTES,
+  TOO_MANY_FILES,
+} from "@/lib/validations/attachment";
 
 /** Rules for stored files (PRD FR-ATT-01..04). Pure; unit-tested. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -20,9 +24,7 @@ export function limitProblem(
   totalBytes: number,
   newBytes: number,
 ): string | null {
-  if (filesOnItem >= MAX_FILES_PER_ITEM) {
-    return `An item can hold ${MAX_FILES_PER_ITEM} files. Remove one first.`;
-  }
+  if (filesOnItem >= MAX_FILES_PER_ITEM) return TOO_MANY_FILES;
   if (totalBytes + newBytes > MAX_TOTAL_FILE_BYTES) {
     return "Your files would go over the 500 MB limit. Remove some first.";
   }
