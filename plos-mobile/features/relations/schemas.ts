@@ -1,10 +1,13 @@
 import type {
   ContactLog,
   KeyDate,
-  Person,
-  PersonDetail,
+  Person as WebPerson,
+  PersonDetail as WebPersonDetail,
+  PersonPromise,
+  Promises,
   UpcomingKeyDate,
 } from "@/features/relations/use-relations";
+import { PRIORITIES, TASK_SOURCES } from "@/lib/tasks";
 import {
   contactCreateSchema,
   personUpdateSchema,
@@ -14,6 +17,13 @@ import { z } from "zod";
 import type { QueuedChange } from "~/lib/sync/outbox";
 import { definedOnly, type EditRule } from "~/lib/sync/overlay";
 import { madeOn, queueAction } from "~/lib/sync/registry";
+
+/** Optional on the phone: an older server, or an answer saved before promises, has neither. */
+type Person = Omit<WebPerson, "openPromises"> & { openPromises?: number | undefined };
+type PersonDetail = Omit<WebPersonDetail, "openPromises" | "promises"> & {
+  openPromises?: number | undefined;
+  promises?: Promises | undefined;
+};
 
 /** People and key dates (API §7.14), checked on arrival and typed against the web's DTOs. */
 const personShape = {
@@ -28,7 +38,18 @@ const personShape = {
   updatedAt: z.string(),
   lastContactOn: z.string().nullable(),
   dueToReachOut: z.boolean(),
+  openPromises: z.number().optional(),
 };
+const promiseSchema: z.ZodType<PersonPromise> = z.object({
+  id: z.string(),
+  title: z.string(),
+  priority: z.enum(PRIORITIES),
+  dueDate: z.string().nullable(),
+  plannedFor: z.string().nullable(),
+  completedAt: z.string().nullable(),
+  source: z.enum(TASK_SOURCES),
+  createdAt: z.string(),
+});
 const keyDateSchema: z.ZodType<KeyDate> = z.object({
   id: z.string(),
   personId: z.string().nullable(),
@@ -52,11 +73,12 @@ export const personDetailSchema: z.ZodType<PersonDetail> = z.object({
   ...personShape,
   keyDates: z.array(keyDateSchema),
   contacts: z.array(contactSchema),
+  promises: z.object({ open: z.array(promiseSchema), kept: z.array(promiseSchema) }).optional(),
 });
 export const upcomingSchema: z.ZodType<UpcomingKeyDate[]> = z.array(
   z.object({ keyDate: keyDateSchema, nextOccurrence: z.string(), daysAway: z.number() }),
 );
-export type { ContactLog, KeyDate, Person, PersonDetail, UpcomingKeyDate };
+export type { ContactLog, KeyDate, Person, PersonDetail, PersonPromise, Promises, UpcomingKeyDate };
 
 /**
  * Editing a person and logging contact work offline (PRD FR-MOB-04). Adding

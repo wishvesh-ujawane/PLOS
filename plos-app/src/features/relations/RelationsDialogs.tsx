@@ -9,9 +9,18 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { useDialogSave } from "@/components/ui/use-dialog-save";
 import { loadFromList, useEditForm } from "@/components/ui/use-synced-form";
-import { todayIst } from "@/lib/dates";
-import { apiFetch } from "@/lib/query";
-import { LEAD_DAY_OPTIONS, useRefreshRelations, type KeyDate, type Person } from "./use-relations";
+import { useRefreshTasks } from "@/features/tasks/use-tasks";
+import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { ApiError, apiFetch } from "@/lib/query";
+import { promiseDay } from "@/lib/relations";
+import { isOverdue } from "@/lib/tasks";
+import {
+  LEAD_DAY_OPTIONS,
+  usePerson,
+  useRefreshRelations,
+  type KeyDate,
+  type Person,
+} from "./use-relations";
 
 /** Runs `onOpen` during render when `open` turns true (no effect, no extra render pass). */
 function useOnOpen(open: boolean, onOpen: () => void) {
@@ -373,6 +382,7 @@ export function KeyDateFormDialog({
 
 // Contact
 
+/** Logs being in touch, and offers the promises to tick at the same time (FR-REL-04, FR-REL-06). */
 export function LogContactDialog({
   person,
   onOpenChange,
@@ -383,25 +393,54 @@ export function LogContactDialog({
   const today = todayIst();
   const [contactedOn, setContactedOn] = React.useState(today);
   const [note, setNote] = React.useState("");
-  const refresh = useRefreshRelations();
+  const [chosen, setChosen] = React.useState<ReadonlySet<string>>(new Set());
+  /** The person whose contact is saved already, when ticking a promise then failed. */
+  const [loggedFor, setLoggedFor] = React.useState<string | null>(null);
+  const refreshRelations = useRefreshRelations();
+  const refreshTasks = useRefreshTasks();
+  const refresh = () => Promise.all([refreshRelations(), refreshTasks()]);
   const open = person !== null;
   const onClose = () => onOpenChange(false);
   const { fields, saving, save } = useDialogSave({ open, onClose, refresh });
+  const detail = usePerson(person?.id ?? null);
+  const toTick = (detail.data?.promises.open ?? []).filter((p) => chosen.has(p.id));
+  const logged = open && loggedFor === person.id;
   useOnOpen(open, () => {
     setContactedOn(todayIst());
     setNote("");
+    setChosen(new Set());
+    setLoggedFor(null);
   });
 
   function submit() {
     if (!person) return;
     void save(
-      (limit, keyFor) =>
-        apiFetch(`/api/people/${person.id}/contacts`, {
-          method: "POST",
-          body: { contactedOn, note },
-          idempotencyKey: keyFor({ contactedOn, note }),
-          signal: limit,
-        }),
+      async (limit, keyFor) => {
+        if (!logged) {
+          await apiFetch(`/api/people/${person.id}/contacts`, {
+            method: "POST",
+            body: { contactedOn, note },
+            idempotencyKey: keyFor({ contactedOn, note }),
+            signal: limit,
+          });
+        }
+        const results = await Promise.allSettled(
+          toTick.map((p) =>
+            apiFetch(`/api/tasks/${p.id}/complete`, { method: "POST", signal: limit }),
+          ),
+        );
+        const failed = toTick.filter((_, i) => results[i]?.status === "rejected");
+        if (failed.length > 0) {
+          setLoggedFor(person.id);
+          const what = failed.length === 1 ? `'${failed[0]!.title}'` : `${failed.length} promises`;
+          throw new ApiError(
+            0,
+            "NOT_TICKED",
+            `The contact is logged, but ${what} couldn't be ticked off. Try again, or close.`,
+          );
+        }
+        return true;
+      },
       { name: person.name, message: `Logged contact with ${person.name}` },
     );
   }
@@ -412,14 +451,14 @@ export function LogContactDialog({
       busy={saving}
       onOpenChange={onOpenChange}
       title={person ? `Log contact with ${person.name}` : "Log contact"}
-      dirty={note.trim() !== ""}
+      dirty={!logged && (note.trim() !== "" || chosen.size > 0)}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
+            {logged ? "Close" : "Cancel"}
           </Button>
           <Button loading={saving} onClick={submit}>
-            Log contact
+            {logged ? "Try again" : "Log contact"}
           </Button>
         </>
       }
@@ -439,6 +478,7 @@ export function LogContactDialog({
               {...p}
               type="date"
               max={today}
+              disabled={logged}
               value={contactedOn}
               onChange={(e) => setContactedOn(e.target.value)}
             />
@@ -446,11 +486,85 @@ export function LogContactDialog({
         </Field>
         <Field label="Note" optional hint="For example Called about the trip." error={fields.note}>
           {(p) => (
-            <Input {...p} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            <Input
+              {...p}
+              disabled={logged}
+              value={note}
+              maxLength={500}
+              onChange={(e) => setNote(e.target.value)}
+            />
           )}
         </Field>
+        <PromiseChoices detail={detail} today={today} chosen={chosen} onChange={setChosen} />
         <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
     </Dialog>
+  );
+}
+
+/** The open promises as ticks, none chosen to begin with. Nothing at all when there are none. */
+function PromiseChoices({
+  detail,
+  today,
+  chosen,
+  onChange,
+}: {
+  detail: ReturnType<typeof usePerson>;
+  today: string;
+  chosen: ReadonlySet<string>;
+  onChange: (chosen: ReadonlySet<string>) => void;
+}) {
+  if (!detail.data) {
+    return (
+      <p role="status" className="text-small text-ink-muted">
+        {detail.isError
+          ? "Couldn't load their promises. You can still log the contact."
+          : "Loading promises…"}
+      </p>
+    );
+  }
+  const { open } = detail.data.promises;
+  if (open.length === 0) return null;
+  return (
+    <fieldset>
+      <legend className="text-small font-semibold text-ink">
+        Did you keep a promise? <span className="font-normal text-ink-muted">(optional)</span>
+      </legend>
+      <p className="text-small text-ink-muted">Ticked ones are marked done.</p>
+      {open.map((promise) => {
+        const day = promiseDay(promise, today);
+        const overdue = isOverdue(promise.dueDate, false, today);
+        return (
+          <label key={promise.id} className="flex min-h-11 items-center gap-3 py-1 text-body">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-accent"
+              checked={chosen.has(promise.id)}
+              onChange={(e) => {
+                const next = new Set(chosen);
+                if (e.target.checked) next.add(promise.id);
+                else next.delete(promise.id);
+                onChange(next);
+              }}
+            />
+            <span className="min-w-0 break-words">
+              {promise.title}
+              {day ? (
+                <span
+                  className={
+                    overdue
+                      ? "block text-small font-semibold text-attention"
+                      : "block text-small text-ink-muted"
+                  }
+                >
+                  {overdue ? "Overdue · " : ""}
+                  {formatRelativeDay(day, today)}
+                </span>
+              ) : null}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }

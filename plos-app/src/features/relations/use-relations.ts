@@ -2,6 +2,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, refreshAfter } from "@/lib/query";
+import type { Priority, TaskSource } from "@/lib/tasks";
 
 /** Mirrors the DTOs in src/server/relations/service.ts (API §7.14). */
 export interface Person {
@@ -16,6 +17,24 @@ export interface Person {
   updatedAt: string;
   lastContactOn: string | null;
   dueToReachOut: boolean;
+  openPromises: number;
+}
+
+/** A task that belongs to this person (FR-REL-06). */
+export interface PersonPromise {
+  id: string;
+  title: string;
+  priority: Priority;
+  dueDate: string | null;
+  plannedFor: string | null;
+  completedAt: string | null;
+  source: TaskSource;
+  createdAt: string;
+}
+
+export interface Promises {
+  open: PersonPromise[];
+  kept: PersonPromise[];
 }
 
 export interface ContactLog {
@@ -41,6 +60,7 @@ export interface KeyDate {
 export interface PersonDetail extends Person {
   keyDates: KeyDate[];
   contacts: ContactLog[];
+  promises: Promises;
 }
 
 export interface UpcomingKeyDate {

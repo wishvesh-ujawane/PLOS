@@ -11,6 +11,8 @@ import {
   PATCH as personPatch,
 } from "@/app/api/people/[id]/route";
 import { GET as peopleGet, POST as peoplePost } from "@/app/api/people/route";
+import { POST as completePost } from "@/app/api/tasks/[id]/complete/route";
+import { POST as tasksPost } from "@/app/api/tasks/route";
 import { addDays, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/server/auth/session";
@@ -216,6 +218,85 @@ describe("contact logs", () => {
     });
     expect(res.status).toBe(422);
     expect(res.json.error?.fields?.contactedOn).toBeDefined();
+  });
+});
+
+describe("promises (FR-REL-06)", () => {
+  type Promise_ = { id: string; title: string; dueDate: string | null; completedAt: string | null };
+  type Detail = Person & {
+    openPromises: number;
+    promises: { open: Promise_[]; kept: Promise_[] };
+  };
+  const addTask = async (body: Record<string, unknown>) =>
+    (await call<{ id: string }>(tasksPost, "/api/tasks", { method: "POST", body })).json.data.id;
+  const finish = (id: string) =>
+    call(completePost, `/api/tasks/${id}/complete`, { method: "POST", params: { id } });
+  const detailOf = async (id: string) =>
+    (await call<Detail>(personGet, `/api/people/${id}`, { params: { id } })).json.data;
+
+  it("shows a person's open tasks soonest first, and counts them on the list", async () => {
+    const p = await addPerson({ name: "Asha" });
+    const today = todayIst();
+    await addTask({ title: "No date", personId: p.id });
+    await addTask({ title: "Next week", personId: p.id, dueDate: addDays(today, 7) });
+    await addTask({ title: "Late", personId: p.id, dueDate: addDays(today, -1) });
+    await addTask({ title: "Nobody's" });
+
+    const detail = await detailOf(p.id);
+    expect(detail.promises.open.map((t) => t.title)).toEqual(["Late", "Next week", "No date"]);
+    expect(detail.promises.kept).toEqual([]);
+    expect(detail.openPromises).toBe(3);
+    const [listed] = (await call<Detail[]>(peopleGet, "/api/people")).json.data;
+    expect(listed.openPromises).toBe(3);
+    const patched = await call<Detail>(personPatch, `/api/people/${p.id}`, {
+      method: "PATCH",
+      body: { city: "Pune" },
+      params: { id: p.id },
+    });
+    expect(patched.json.data.openPromises).toBe(3);
+  });
+
+  it("keeps the last five completed, and a repeating one stays open", async () => {
+    const p = await addPerson({ name: "Asha" });
+    for (let i = 1; i <= 6; i++) {
+      await finish(await addTask({ title: `Kept ${i}`, personId: p.id }));
+    }
+    const weekly = await addTask({
+      title: "Weekly call",
+      personId: p.id,
+      dueDate: todayIst(),
+      repeatRule: "WEEKLY",
+    });
+    await finish(weekly);
+
+    const detail = await detailOf(p.id);
+    expect(detail.promises.kept.map((t) => t.title)).toEqual([
+      "Weekly call",
+      "Kept 6",
+      "Kept 5",
+      "Kept 4",
+      "Kept 3",
+    ]);
+    expect(detail.promises.open.map((t) => [t.title, t.dueDate])).toEqual([
+      ["Weekly call", addDays(todayIst(), 7)],
+    ]);
+    expect(detail.openPromises).toBe(1);
+  });
+
+  it("never shows another user's tasks, and they can't promise to this person", async () => {
+    const p = await addPerson({ name: "Asha" });
+    const res = await call(tasksPost, "/api/tasks", {
+      method: "POST",
+      body: { title: "Sneaky", personId: p.id },
+      as: "other",
+    });
+    expect(res.status).toBe(404);
+    const other = await prisma.user.findUniqueOrThrow({ where: { email: "rel2@example.test" } });
+    // Even a row written past that check stays its owner's.
+    await prisma.task.create({ data: { userId: other.id, title: "Sneaky", personId: p.id } });
+    expect((await detailOf(p.id)).promises.open).toEqual([]);
+    const [listed] = (await call<Detail[]>(peopleGet, "/api/people")).json.data;
+    expect(listed.openPromises).toBe(0);
   });
 });
 

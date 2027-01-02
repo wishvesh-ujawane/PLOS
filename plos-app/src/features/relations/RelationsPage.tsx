@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ListRow } from "@/components/ui/list-row";
 import { EmptyState } from "@/components/ui/states";
 import { formatDay, formatRelativeDay, relativeDayInText, todayIst } from "@/lib/dates";
+import { openPromisesText } from "@/lib/relations";
 import { KeyDateFormDialog, LogContactDialog, PersonFormDialog } from "./RelationsDialogs";
 import { PersonPane } from "./PersonDetail";
 import { usePeople, usePerson, useUpcomingKeyDates, type Person } from "./use-relations";
@@ -159,6 +160,9 @@ export function RelationsPage() {
                       <>
                         {p.relationship ? <span>{p.relationship}</span> : null}
                         <span>{lastContactText(p.lastContactOn, today)}</span>
+                        {p.openPromises > 0 ? (
+                          <span>{openPromisesText(p.openPromises)}</span>
+                        ) : null}
                         {wide && p.dueToReachOut ? (
                           <StatusChip tone="attention">Due to reach out</StatusChip>
                         ) : null}

@@ -352,6 +352,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-REL-03 | Reminders before key dates suggest a gift/plan task; this needs approval if it involves spending | MUST |
 | FR-REL-04 | Quickly log being in touch ("called Dad today") from the Board or chat; this updates last contact | MUST |
 | FR-REL-05 | Alert when someone's last contact is past their target frequency | SHOULD |
+| FR-REL-06 | **Promises (V2 Phase 3):** a promise is a task linked to a person; there is no separate record. The person shows their open promises, soonest first, and the last five kept. A promise can be added with an optional date and ticked there, which completes the task everywhere; an overdue one is marked; the People list shows how many are open; logging a contact offers the open ones to tick, none ticked to begin with. On the phone too, offline included | MUST |
 
 ### 7.13 Learning and Career (`/learning`)
 | ID | Requirement | Pri |

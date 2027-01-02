@@ -35,11 +35,12 @@ export const queryKeys = {
  * Only queries on screen refetch at once; the rest are refetched when next opened.
  */
 export const REFRESHES = {
-  tasks: ["tasks", "board", "planning", "projects", "businesses", "pillars"],
-  planning: ["planning", "board", "tasks", "projects", "businesses", "pillars"],
+  // "people": their page lists the tasks promised to them, so a task change anywhere shows there.
+  tasks: ["tasks", "board", "planning", "projects", "businesses", "pillars", "people"],
+  planning: ["planning", "board", "tasks", "projects", "businesses", "pillars", "people"],
   habits: ["habits", "board", "planning", "goals", "pillars"],
   goals: ["goals", "board", "tasks", "pillars"],
-  projects: ["projects", "board", "tasks", "planning", "businesses", "pillars"],
+  projects: ["projects", "board", "tasks", "planning", "businesses", "pillars", "people"],
   inbox: ["inbox", "board", "tasks", "planning", "projects", "pillars"],
   relations: ["people", "key-dates", "board", "tasks", "pillars"],
   learning: ["learning", "board", "pillars"],

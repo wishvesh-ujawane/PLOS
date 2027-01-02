@@ -14,6 +14,7 @@ import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
 import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
+import { PromisesCard } from "./PromisesCard";
 import { KeyDateFormDialog, LogContactDialog, PersonFormDialog } from "./RelationsDialogs";
 import { lastContactText } from "./RelationsPage";
 import {
@@ -151,6 +152,8 @@ function PersonView({
       </div>
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      <PromisesCard key={person.id} person={person} heading={section} />
 
       <Card as="section" aria-labelledby="person-dates">
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
@@ -292,7 +295,7 @@ function PersonView({
         }
         description={
           confirm?.kind === "person"
-            ? "Their contact history is deleted too. Their key dates stay, without a person. This can't be undone."
+            ? "Their contact history is deleted too. Their key dates and tasks stay, without a person. This can't be undone."
             : "This can't be undone."
         }
         confirmLabel="Delete"

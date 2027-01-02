@@ -167,6 +167,15 @@ describe("refreshAfter", () => {
     expect(stale(["finance"])).toBe(false);
   });
 
+  it("refreshes a person's promises after a task is changed anywhere", async () => {
+    for (const change of ["tasks", "planning", "projects"] as const) {
+      const client = new QueryClient();
+      client.setQueryData(["people", "detail", "p1"], 1);
+      await refreshAfter(client, change);
+      expect(client.getQueryState(["people", "detail", "p1"])?.isInvalidated).toBe(true);
+    }
+  });
+
   it("covers everything an approved proposal can create", async () => {
     const client = new QueryClient();
     const keys = ["goals", "habits", "planning", "tasks", "people", "key-dates", "inbox"];

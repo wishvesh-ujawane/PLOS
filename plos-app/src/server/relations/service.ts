@@ -1,9 +1,14 @@
 import "server-only";
-import type { ContactLog, KeyDate, Person } from "@/generated/prisma/client";
+import type { ContactLog, KeyDate, Person, Task } from "@/generated/prisma/client";
 import { diffDays, fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { nextOccurrence, reachOutStatus } from "@/lib/relations";
+import {
+  KEPT_PROMISES_SHOWN,
+  nextOccurrence,
+  reachOutStatus,
+  splitPromises,
+} from "@/lib/relations";
 import type {
   ContactCreateInput,
   KeyDateCreateInput,
@@ -33,6 +38,19 @@ export interface PersonDto {
   updatedAt: string;
   lastContactOn: string | null;
   dueToReachOut: boolean;
+  openPromises: number;
+}
+
+/** A task that belongs to a person (FR-REL-06): what their page shows of it. */
+export interface PromiseDto {
+  id: string;
+  title: string;
+  priority: Task["priority"];
+  dueDate: string | null;
+  plannedFor: string | null;
+  completedAt: string | null;
+  source: Task["source"];
+  createdAt: string;
 }
 
 export interface ContactLogDto {
@@ -58,6 +76,8 @@ export interface KeyDateDto {
 export interface PersonDetailDto extends PersonDto {
   keyDates: KeyDateDto[];
   contacts: ContactLogDto[];
+  /** Open ones soonest first; the last few kept, newest first. */
+  promises: { open: PromiseDto[]; kept: PromiseDto[] };
 }
 
 export interface UpcomingKeyDate {
@@ -66,7 +86,12 @@ export interface UpcomingKeyDate {
   daysAway: number;
 }
 
-function toPersonDto(p: Person, lastContactOn: string | null, today: string): PersonDto {
+function toPersonDto(
+  p: Person,
+  lastContactOn: string | null,
+  openPromises: number,
+  today: string,
+): PersonDto {
   const { dueToReachOut } = reachOutStatus(
     {
       contactEveryDays: p.contactEveryDays,
@@ -88,7 +113,61 @@ function toPersonDto(p: Person, lastContactOn: string | null, today: string): Pe
     updatedAt: p.updatedAt.toISOString(),
     lastContactOn,
     dueToReachOut,
+    openPromises,
   };
+}
+
+// Promises: tasks linked to a person (no table of their own).
+
+const PROMISE_SELECT = {
+  id: true,
+  title: true,
+  priority: true,
+  dueDate: true,
+  plannedFor: true,
+  completedAt: true,
+  source: true,
+  createdAt: true,
+} as const;
+
+type PromiseRow = Pick<Task, keyof typeof PROMISE_SELECT>;
+
+function toPromiseDto(t: PromiseRow): PromiseDto {
+  return {
+    id: t.id,
+    title: t.title,
+    priority: t.priority,
+    dueDate: t.dueDate ? fromDbDate(t.dueDate) : null,
+    plannedFor: t.plannedFor ? fromDbDate(t.plannedFor) : null,
+    completedAt: t.completedAt?.toISOString() ?? null,
+    source: t.source,
+    createdAt: t.createdAt.toISOString(),
+  };
+}
+
+async function promisesOf(userId: string, personId: string, today: string) {
+  const [open, kept] = await Promise.all([
+    prisma.task.findMany({
+      where: { userId, personId, completedAt: null },
+      select: PROMISE_SELECT,
+    }),
+    prisma.task.findMany({
+      where: { userId, personId, completedAt: { not: null } },
+      orderBy: [{ completedAt: "desc" }, { id: "desc" }],
+      take: KEPT_PROMISES_SHOWN,
+      select: PROMISE_SELECT,
+    }),
+  ]);
+  return splitPromises([...open, ...kept].map(toPromiseDto), today);
+}
+
+async function openPromiseCounts(userId: string): Promise<Map<string | null, number>> {
+  const rows = await prisma.task.groupBy({
+    by: ["personId"],
+    where: { userId, personId: { not: null }, completedAt: null },
+    _count: { _all: true },
+  });
+  return new Map(rows.map((r) => [r.personId, r._count._all]));
 }
 
 function toContactDto(c: ContactLog): ContactLogDto {
@@ -152,14 +231,15 @@ export async function listPeople(
   options: { archived?: boolean; today?: string } = {},
 ): Promise<PersonDto[]> {
   const today = options.today ?? todayIst();
-  const [people, last] = await Promise.all([
+  const [people, last, promised] = await Promise.all([
     prisma.person.findMany({
       where: { userId, archivedAt: options.archived ? { not: null } : null },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     }),
     lastContactDays(userId),
+    openPromiseCounts(userId),
   ]);
-  return people.map((p) => toPersonDto(p, last.get(p.id) ?? null, today));
+  return people.map((p) => toPersonDto(p, last.get(p.id) ?? null, promised.get(p.id) ?? 0, today));
 }
 
 export async function getPerson(
@@ -168,19 +248,21 @@ export async function getPerson(
   today = todayIst(),
 ): Promise<PersonDetailDto> {
   const person = await ownedPerson(userId, id);
-  const [keyDates, contacts] = await Promise.all([
+  const [keyDates, contacts, promises] = await Promise.all([
     prisma.keyDate.findMany({ where: { userId, personId: id } }),
     prisma.contactLog.findMany({
       where: { userId, personId: id },
       orderBy: [{ contactedOn: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       take: CONTACT_HISTORY_LIMIT,
     }),
+    promisesOf(userId, id, today),
   ]);
   const lastContactOn = contacts[0] ? fromDbDate(contacts[0].contactedOn) : null;
   return {
-    ...toPersonDto(person, lastContactOn, today),
+    ...toPersonDto(person, lastContactOn, promises.open.length, today),
     keyDates: keyDates.map((k) => toKeyDateDto(k, today)).sort(byNextOccurrence),
     contacts: contacts.map(toContactDto),
+    promises,
   };
 }
 
@@ -195,7 +277,7 @@ export async function createPerson(userId: string, input: PersonCreateInput): Pr
       contactEveryDays: input.contactEveryDays ?? null,
     },
   });
-  return toPersonDto(person, null, todayIst());
+  return toPersonDto(person, null, 0, todayIst());
 }
 
 export async function updatePerson(
@@ -212,7 +294,12 @@ export async function updatePerson(
     data: { ...fields, ...(archivedAt === undefined ? {} : { archivedAt }) },
   });
   assertSaved(count, expectedUpdatedAt, "person");
-  return toPersonDto(await ownedPerson(userId, id), await lastContactOf(userId, id), todayIst());
+  return toPersonDto(
+    await ownedPerson(userId, id),
+    await lastContactOf(userId, id),
+    await prisma.task.count({ where: { userId, personId: id, completedAt: null } }),
+    todayIst(),
+  );
 }
 
 /** Deletes the person and their contact history; their key dates stay, unlinked. */

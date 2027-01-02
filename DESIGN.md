@@ -846,9 +846,11 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 
 ### 14.8 Relations (`/relations`)
 - **Top:** Upcoming key dates (next 30 days).
-- **Body:** People list (name, relationship, last contact, "Due to reach out" chip) with "Log contact" as an inline action.
-- **Person detail:** key dates, notes, contact history.
-- **From 700 px** a person opens beside the list (§8.30): the row keeps the name, relationship, last contact and chip; Log contact, Edit, Archive and Delete person are in the detail. `/relations/<id>` stays a page of its own, for phones and links (V2 Phase 1, 22 Dec 2026).
+- **Body:** People list (name, relationship, last contact, "2 open promises" when there are any, "Due to reach out" chip) with "Log contact" as an inline action.
+- **Person detail:** Promised, key dates, notes, contact history.
+- **Promised** (FR-REL-06): a section of Task rows (§8.4): the open promises, soonest first, with "Overdue" in words, then **Kept** (the last five, each "Kept 2 days ago"). **Add a promise** opens the New task dialog with the person chosen (not offered for an archived person). A ticked row stays for 2 s with Undo; if the keyboard was on it, focus moves to the section. A row opens the task. Empty: "Nothing promised yet. Add what you said you'd do."; all kept: "No open promises."
+- **Log contact** asks "Did you keep a promise?" with a check box for each open one, none ticked; left out when there are none. If a tick can't be saved, the contact stays logged, the dialog says which, and offers **Try again** or **Close**.
+- **From 700 px** a person opens beside the list (§8.30): the row keeps the name, relationship, last contact, open promises and chip; Log contact, Edit, Archive and Delete person are in the detail. `/relations/<id>` stays a page of its own, for phones and links (V2 Phase 1, 22 Dec 2026).
 
 ### 14.9 Learning (`/learning`)
 Segmented: Active / Certifications / Completed. Certification rows show exam date and voucher expiry, and the countdown turns `attention` per the PRD thresholds.
