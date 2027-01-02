@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { actionsFrom, sortSchema } from "./sort-rules";
+import { actionsFrom, needsReview, sortSchema } from "./sort-rules";
+
+describe("needsReview", () => {
+  it("holds back anything about money, health or people", () => {
+    for (const type of ["MONEY", "HEALTH", "PEOPLE"] as const) {
+      expect(needsReview(type, { title: "Made-up" })).toBe(true);
+    }
+    expect(needsReview("TASK", { title: "Book the campsite" })).toBe(false);
+  });
+
+  // The action's own type calls these plain tasks; the risk rules know more words.
+  it.each(["Visit the hospital", "Renew the insurance", "Clear the debt"])(
+    "holds back the task %s",
+    (title) => {
+      expect(needsReview("TASK", { title })).toBe(true);
+    },
+  );
+
+  it("reads an idea's text and the pillar", () => {
+    expect(needsReview("TASK", { text: "Ask the bank about it" })).toBe(true);
+    expect(needsReview("TASK", { title: "Made-up", pillarKey: "RELATIONSHIPS" })).toBe(true);
+    expect(needsReview("TASK", { title: "Made-up", pillarKey: "FINANCE" })).toBe(true);
+  });
+});
 
 describe("actionsFrom", () => {
   it("turns tasks, ideas and people into actions", () => {

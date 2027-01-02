@@ -250,7 +250,7 @@ The owner has years of thoughts in his head, chats and apps, and **getting them 
 What happens then:
 1. The original is always kept, word for word.
 2. The AI splits it into notes, tasks, ideas, people, decisions and memories, each with a suggested pillar and links.
-3. The owner sees one tidy card per dump: **Accept all**, or change single items. Sensitive items wait in Approvals as today (not yet true: A-01).
+3. The owner sees one tidy card per dump: **Accept all**, or change single items. Sensitive items wait in Approvals as today: "Accept all" leaves them out.
 4. Nothing blocks: an unsorted dump is searchable straight away.
 
 ---
@@ -414,7 +414,7 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Long text, word for word | Done | B-07 |
 | Voice capture | Done, tested by the owner | Phase 6 |
 | Import notes | Done | Not planned (a desktop job) |
-| Sort with AI | Built; A-01 and A-03 fix it, B-09 adds notes and decisions | Suggestions appear in Approvals |
+| Sort with AI | Built; A-03 fixes long notes, B-09 adds notes and decisions | Suggestions appear in Approvals |
 | Search | Nine kinds of record; B-05 adds the rest | B-06 |
 | Photos, PDFs, links | B-01 to B-04 | B-08 |
 
@@ -526,7 +526,7 @@ Compared: `df20052` (end of Phase 1) with `928d401`, 12 commits and 107 files, b
 
 | ID | Severity | Problem | Where | Story |
 |---|---|---|---|---|
-| R-01 | High | "Accept all" on a sorted note also approves people and personal or sensitive memories, against §9.1 | `features/inbox/SortSuggestions.tsx` | A-01 |
+| R-01 | High | "Accept all" on a sorted note also approves people and personal or sensitive memories, against §9.1 | `features/inbox/SortSuggestions.tsx` | Fixed 2 Jan 2027 (A-01) |
 | R-02 | High | The browser's Back button closes a Library item that is being edited, and the typed text is lost. Other dialogs have the same gap when Back leaves their page | `features/library/LibraryPage.tsx`, `components/ui/dialog.tsx` | A-02 |
 | R-03 | High | Sorting a long note can fail: more than 20 tasks, or an answer over 2,500 tokens, is refused, and the message only says that AI can't sort right now. The route sets no time limit, unlike the other long AI routes. Tests use a fake AI with short answers | `server/inbox/{sort,sort-rules}.ts` | A-03 |
 | R-04 | Medium | After a lost answer, a capture that was edited can't be saved again: the same request key with other text is refused. Older than the Replit work | `components/layout/CaptureForm.tsx`, two more forms | A-04 |

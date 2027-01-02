@@ -12,7 +12,7 @@ import {
   proposeAction,
 } from "@/server/approvals/service";
 import { proposeMemories } from "@/server/memory/propose";
-import { actionsFrom, sortSchema, type Sorted } from "./sort-rules";
+import { actionsFrom, needsReview, sortSchema, type Sorted } from "./sort-rules";
 
 /**
  * Sorting a note with AI (V2 §9.1, API §7.6, ADL #62). Everything suggested
@@ -51,18 +51,25 @@ export async function listSuggestions(
         expiresAt: { gt: now },
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, content: true },
+      select: { id: true, content: true, sensitivity: true },
     }),
   ]);
   return [
     ...actions
       .filter((a) => a.status === "PENDING" && new Date(a.expiresAt) > now)
-      .map((a) => ({ id: a.id, kind: "ACTION" as const, type: a.type, title: a.title })),
+      .map((a) => ({
+        id: a.id,
+        kind: "ACTION" as const,
+        type: a.type,
+        title: a.title,
+        needsReview: needsReview(a.approvalType, a.proposal),
+      })),
     ...memories.map((m) => ({
       id: m.id,
       kind: "MEMORY" as const,
       type: "memory.create",
       title: m.content,
+      needsReview: m.sensitivity !== "NORMAL",
     })),
   ];
 }

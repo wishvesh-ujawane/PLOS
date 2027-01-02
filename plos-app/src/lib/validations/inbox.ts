@@ -60,6 +60,8 @@ export interface Suggestion {
   kind: "ACTION" | "MEMORY";
   type: string;
   title: string;
+  /** Money, health, people or private life (FR-INB-06): "Accept all" leaves it waiting. */
+  needsReview: boolean;
 }
 
 export const inboxParamsSchema = z.object({ id: z.string().min(1) });

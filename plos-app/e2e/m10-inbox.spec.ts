@@ -4,6 +4,7 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "./fixtures";
+import { prismaTest } from "./helpers/db";
 import { expectNoA11yViolations } from "./support/a11y";
 import { settle } from "./support/settle";
 
@@ -55,6 +56,46 @@ test.describe("Inbox", () => {
 
     await page.goto("/tasks?view=INBOX");
     await expect(page.getByText("Renew passport")).toBeVisible();
+  });
+
+  test("accepting everything leaves sensitive suggestions waiting", async ({
+    authedPage: page,
+    e2eUserId,
+  }) => {
+    // The suite shares one hourly AI allowance.
+    await prismaTest().rateLimit.deleteMany({ where: { key: { startsWith: "ai:user:" } } });
+    await page.goto("/inbox");
+    const field = page.getByLabel("Capture a thought");
+    await field.fill(
+      [
+        "Book the campsite",
+        "Water the plants",
+        "person: Asha Example",
+        "remember: Takes a medicine at night",
+      ].join("\n"),
+    );
+    await field.press("Enter");
+    await page.getByRole("button", { name: /^Book the campsite/ }).click();
+
+    const suggestions = page.getByRole("region", { name: "AI suggestions" });
+    await suggestions.getByRole("button", { name: "Sort with AI" }).click();
+    await expect(suggestions.getByRole("heading", { name: "Needs your review" })).toBeVisible();
+    await expect(suggestions.getByRole("link", { name: "Review in Approvals" })).toBeVisible();
+    await expectNoA11yViolations(page);
+
+    await suggestions.getByRole("button", { name: "Accept 2" }).click();
+    await expect(page.getByText("Accepted 2")).toBeVisible();
+    await expect(suggestions.getByRole("button", { name: /^Accept/ })).toHaveCount(0);
+    await expect(suggestions.getByRole("listitem")).toHaveText([
+      /Asha Example/,
+      /Takes a medicine at night/,
+    ]);
+
+    const db = prismaTest();
+    const tasks = await db.task.findMany({ where: { userId: e2eUserId } });
+    expect(tasks.map((t) => t.title).sort()).toEqual(["Book the campsite", "Water the plants"]);
+    expect(await db.person.count({ where: { userId: e2eUserId } })).toBe(0);
+    expect(await db.aiMemory.count({ where: { userId: e2eUserId, status: "PENDING" } })).toBe(1);
   });
 
   test("a long note keeps its lines and opens in full @mobile", async ({ authedPage: page }) => {

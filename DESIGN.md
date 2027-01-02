@@ -766,7 +766,11 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
 - **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
 - **Long notes** (over 500 characters): the capture boxes grow with the text (Enter saves, Shift+Enter breaks a line). The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
-- **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people and memories with **Accept all** and **Edit or reject in Approvals**. Nothing is saved until accepted.
+- **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people and memories. Nothing is saved until accepted.
+  - The button accepts only what needs no look first and says how many ("Accept 4") (FR-INB-06).
+  - Money, health, people and private suggestions are listed below it under "Needs your review", with **Review in Approvals**. When every suggestion needs review there is no button, only that link.
+  - With nothing to review, the link beside the button reads **Edit or reject in Approvals**.
+  - If some can't be accepted, the others are still saved, a Notice says how many couldn't, and those stay listed.
 - **Import notes** (inbox and Board): choose Markdown, text or JSON files, including Google Keep and ChatGPT exports; a dialog gives the count before they are added to Parked.
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 - **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).

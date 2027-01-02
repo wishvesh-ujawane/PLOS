@@ -218,7 +218,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-INB-03 | Alert when items are waiting in the inbox and the weekly review is due | MUST |
 | FR-INB-04 | **Speak a capture** (added 30 Dec 2026, V2 Phase 2; tested by the owner on the web, 2 Jan 2027): speech becomes text in the capture box, to check before saving. PLOS keeps only the text. The first use explains that the browser may send the audio to its maker. *Phone: Phase 6* | MUST |
 | FR-INB-05 | **Import notes** (added 30 Dec 2026): Markdown, text and JSON files, including Google Keep, ChatGPT and WhatsApp exports. The number found is shown first; they go to Parked; a text already in the Inbox is skipped | SHOULD |
-| FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people and memories. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1). *The exception isn't built yet: story A-01* | MUST |
+| FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people and memories. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1) | MUST |
 
 ### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
 | ID | Requirement | Pri |

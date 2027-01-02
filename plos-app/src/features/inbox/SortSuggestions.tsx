@@ -8,6 +8,7 @@ import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { acceptSuggestions, splitForReview } from "@/lib/inbox-sort";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import type { Suggestion } from "@/lib/validations/inbox";
 
@@ -18,7 +19,34 @@ const LABELS: Record<string, string> = {
   "memory.create": "Memory",
 };
 
-/** "Sort with AI" on an inbox note (V2 §9.1): accept everything, or decide singly in Approvals. */
+function SuggestionList({ items }: { items: Suggestion[] }) {
+  return (
+    <ul>
+      {items.map((s) => (
+        <li key={s.id} className="flex gap-4 border-t border-line py-2 text-body first:border-t-0">
+          <span className="w-20 shrink-0 text-ink-muted">{LABELS[s.type] ?? "Suggestion"}</span>
+          <span className="min-w-0 flex-1 break-words">{s.title}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ApprovalsLink({ children }: { children: React.ReactNode }) {
+  return (
+    <Link
+      href="/approvals"
+      className="inline-flex min-h-11 items-center text-body text-accent underline tablet:min-h-8"
+    >
+      {children}
+    </Link>
+  );
+}
+
+/**
+ * "Sort with AI" on an inbox note (V2 §9.1): accept what is safe to accept unread, and decide
+ * the rest singly in Approvals (FR-INB-06).
+ */
 export function SortSuggestions({ itemId }: { itemId: string }) {
   const client = useQueryClient();
   const key = ["inbox", "suggestions", itemId] as const;
@@ -27,6 +55,7 @@ export function SortSuggestions({ itemId }: { itemId: string }) {
   const [message, setMessage] = React.useState<{ tone: "danger" | "neutral"; text: string }>();
   const query = useQuery({ queryKey: key, queryFn: () => apiFetch<Suggestion[]>(url) });
   const waiting = query.data ?? [];
+  const { ready, review } = splitForReview(waiting);
 
   async function sort() {
     setBusy("SORT");
@@ -46,37 +75,27 @@ export function SortSuggestions({ itemId }: { itemId: string }) {
     }
   }
 
-  async function acceptAll() {
+  async function accept() {
     setBusy("ACCEPT");
     setMessage(undefined);
     try {
-      const ids = waiting.filter((s) => s.kind === "ACTION").map((s) => s.id);
-      let failed = 0;
-      if (ids.length > 0) {
-        const { results } = await apiFetch<{ results: Array<{ ok: boolean }> }>(
-          "/api/ai-actions/bulk",
-          { method: "POST", body: { ids, decision: "APPROVE" } },
-        );
-        failed += results.filter((r) => !r.ok).length;
-      }
-      // Memories have no bulk endpoint (API §7.16).
-      for (const memory of waiting.filter((s) => s.kind === "MEMORY")) {
-        await apiFetch(`/api/memories/${memory.id}/approve`, { method: "POST" }).catch(() => {
-          failed += 1;
-        });
-      }
-      notify(`Accepted ${waiting.length - failed}`);
+      const { accepted, failed } = await acceptSuggestions(ready, {
+        actions: async (ids) => {
+          const { results } = await apiFetch<{ results: Array<{ ok: boolean }> }>(
+            "/api/ai-actions/bulk",
+            { method: "POST", body: { ids, decision: "APPROVE" } },
+          );
+          return results;
+        },
+        memory: (id) => apiFetch(`/api/memories/${id}/approve`, { method: "POST" }),
+      });
+      if (accepted > 0) notify(`Accepted ${accepted}`);
       if (failed > 0) {
         setMessage({
           tone: "danger",
-          text: `${failed} couldn't be accepted. They're listed below.`,
+          text: `${failed} couldn't be accepted. ${failed === 1 ? "It's" : "They're"} listed below.`,
         });
       }
-    } catch (err) {
-      setMessage({
-        tone: "danger",
-        text: err instanceof ApiError ? err.message : "Couldn't accept. Try again.",
-      });
     } finally {
       await refreshAfter(client, "approvals");
       await client.invalidateQueries({ queryKey: key });
@@ -101,31 +120,30 @@ export function SortSuggestions({ itemId }: { itemId: string }) {
           waiting.length > 0 ? (
             <div className="space-y-3">
               <h3 className="text-subheading font-semibold">Suggestions</h3>
-              <ul>
-                {waiting.map((s) => (
-                  <li
-                    key={s.id}
-                    className="flex gap-4 border-t border-line py-2 text-body first:border-t-0"
-                  >
-                    <span className="w-20 shrink-0 text-ink-muted">
-                      {LABELS[s.type] ?? "Suggestion"}
-                    </span>
-                    <span className="min-w-0 flex-1 break-words">{s.title}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  loading={busy === "ACCEPT"}
-                  disabled={busy !== null}
-                  onClick={() => void acceptAll()}
-                >
-                  Accept all
-                </Button>
-                <Link href="/approvals" className="text-body text-accent underline">
-                  Edit or reject in Approvals
-                </Link>
-              </div>
+              {ready.length > 0 ? (
+                <>
+                  <SuggestionList items={ready} />
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Button
+                      loading={busy === "ACCEPT"}
+                      disabled={busy !== null}
+                      onClick={() => void accept()}
+                    >
+                      Accept {ready.length}
+                    </Button>
+                    {review.length === 0 ? (
+                      <ApprovalsLink>Edit or reject in Approvals</ApprovalsLink>
+                    ) : null}
+                  </div>
+                </>
+              ) : null}
+              {review.length > 0 ? (
+                <div className="space-y-2">
+                  <h4 className="text-body font-semibold">Needs your review</h4>
+                  <SuggestionList items={review} />
+                  <ApprovalsLink>Review in Approvals</ApprovalsLink>
+                </div>
+              ) : null}
             </div>
           ) : null
         }

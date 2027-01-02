@@ -25,9 +25,11 @@ export const approveSchema = z
   .object({ editedPayload: z.record(z.string(), z.unknown()).optional() })
   .strict();
 
+export const BULK_DECIDE_MAX = 50;
+
 export const bulkSchema = z
   .object({
-    ids: z.array(z.string().min(1)).min(1).max(50),
+    ids: z.array(z.string().min(1)).min(1).max(BULK_DECIDE_MAX),
     decision: z.enum(["APPROVE", "REJECT"]),
   })
   .strict();

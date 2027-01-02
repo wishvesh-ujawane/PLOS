@@ -2,6 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { PILLAR_KEYS } from "@/lib/pillars";
 import { MEMORY_KINDS } from "@/lib/validations/memory";
+import type { ApprovalType } from "@/server/ai/actions/registry";
+import { isSensitiveContent } from "@/server/ai/actions/risk";
 import { violatesFinance, violatesHealth } from "@/server/ai/guardrails";
 
 /** Pure rules for sorting a note into suggestions (V2 §9.1). */
@@ -32,6 +34,21 @@ export const sortSchema = z.object({
     .max(10),
 });
 export type Sorted = z.output<typeof sortSchema>;
+
+const REVIEW_TYPES: ReadonlySet<ApprovalType> = new Set(["MONEY", "HEALTH", "PEOPLE"]);
+
+/**
+ * FR-INB-06: "Accept all" leaves these to be read first. Both checks are needed: the action's
+ * type knows fewer money and health words than the risk rules do.
+ */
+export function needsReview(approvalType: ApprovalType, payload: unknown): boolean {
+  if (REVIEW_TYPES.has(approvalType)) return true;
+  return (
+    typeof payload === "object" &&
+    payload !== null &&
+    isSensitiveContent(payload as Record<string, unknown>)
+  );
+}
 
 const safe = (text: string) => !violatesFinance(text) && !violatesHealth(text);
 

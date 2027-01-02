@@ -175,6 +175,45 @@ describe("inbox", () => {
     expect((await call(sortPost, "/x", { method: "POST", params, as: "other" })).status).toBe(404);
   });
 
+  it("marks what 'Accept all' must leave for the owner to read", async () => {
+    const a = await capture(
+      [
+        "Book the campsite",
+        "Water the plants",
+        "Visit the hospital",
+        "Renew the insurance",
+        "Clear the debt",
+        "idea: A made-up podcast",
+        "person: Asha Example",
+        "remember: Likes early starts",
+        "remember: Takes a medicine at night",
+        "remember: Visits a cousin on Sundays",
+      ].join("\n"),
+    );
+    const params = { id: a.id };
+    const sorted = await call<Array<{ title: string; needsReview: boolean }>>(sortPost, "/x", {
+      method: "POST",
+      params,
+    });
+    const waiting = await call<Array<{ title: string; needsReview: boolean }>>(sortGet, "/x", {
+      params,
+    });
+    expect(waiting.json.data).toEqual(sorted.json.data);
+    expect(Object.fromEntries(waiting.json.data.map((s) => [s.title, s.needsReview]))).toEqual({
+      "Book the campsite": false,
+      "Water the plants": false,
+      "Visit the hospital": true,
+      "Renew the insurance": true,
+      "Clear the debt": true,
+      "A made-up podcast": false,
+      "Asha Example": true,
+      "Likes early starts": false,
+      // SENSITIVE (health) and PERSONAL (other people), by the code rules.
+      "Takes a medicine at night": true,
+      "Visits a cousin on Sundays": true,
+    });
+  });
+
   it("imports notes into Parked once, for this owner only", async () => {
     await capture("already here");
     const body = { items: ["already here", "made-up note\nline two", "made-up note\nline two"] };
