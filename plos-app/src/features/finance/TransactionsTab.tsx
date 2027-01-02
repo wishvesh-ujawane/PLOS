@@ -33,9 +33,9 @@ const CLASS_TONE: Record<FinanceClass, StatusTone> = {
 const signed = (t: Transaction) => (t.direction === "EXPENSE" ? `-${t.amount}` : t.amount);
 
 /** Transactions tab (DESIGN §14.5): read-only, filtered, newest first. */
-export function TransactionsTab() {
+export function TransactionsTab({ month }: { month?: string | undefined }) {
   const [filters, setFilters] = React.useState<TransactionFilters>({
-    month: todayIst().slice(0, 7),
+    month: month ?? todayIst().slice(0, 7),
   });
   const [cursors, setCursors] = React.useState<Array<string | null>>([null]);
   const cursor = cursors[cursors.length - 1] ?? null;

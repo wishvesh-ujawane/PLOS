@@ -7,6 +7,7 @@ import { BrandMark } from "@/components/layout/BrandMark";
 import { SplitPanes } from "@/components/layout/SplitView";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
 import { Radar } from "@/components/ui/radar";
 import { Sheet } from "@/components/ui/sheet";
 import { EmptyState } from "@/components/ui/states";
@@ -17,7 +18,7 @@ import { Conversation } from "./Conversation";
 import { ArchivedChats } from "./ArchivedChats";
 import { chatDrafts } from "./drafts";
 import { SessionList } from "./SessionList";
-import { useSessionMutations, useSessions } from "./use-chat";
+import { useArchivedSessions, useSessionMutations, useSessions } from "./use-chat";
 
 /**
  * Chat (PRD §7.15, DESIGN §8.21, §14.12): sessions beside the conversation from
@@ -29,9 +30,23 @@ export function ChatPage() {
   const params = useSearchParams();
   const sessionId = params.get("s");
   const sessions = useSessions();
-  const { create } = useSessionMutations();
+  const { create, update } = useSessionMutations();
   const [listOpen, setListOpen] = React.useState(false);
-  const current = sessions.data?.find((s) => s.id === sessionId) ?? null;
+  const active = sessions.data?.find((s) => s.id === sessionId) ?? null;
+  // A search result can point to an archived chat, which the list leaves out.
+  const notListed = sessionId !== null && sessions.isSuccess && !active;
+  const archived = useArchivedSessions(notListed);
+  const current = active ?? archived.data?.find((s) => s.id === sessionId) ?? null;
+
+  const restore = (id: string) =>
+    update.mutate(
+      { id, input: { archived: false } },
+      {
+        onSuccess: () => notify("Chat restored"),
+        onError: (err) =>
+          notify(err instanceof ApiError ? err.message : "Couldn't restore it. Try again."),
+      },
+    );
 
   const open = (id: string | null) => {
     setListOpen(false);
@@ -93,11 +108,28 @@ export function ChatPage() {
             New chat
           </Button>
         </div>
+        {current?.archived ? (
+          <Notice
+            className="mb-3"
+            action={
+              <Button
+                variant="secondary"
+                size="sm"
+                loading={update.isPending}
+                onClick={() => restore(current.id)}
+              >
+                Restore
+              </Button>
+            }
+          >
+            This chat is archived.
+          </Notice>
+        ) : null}
         {current ? (
           <Conversation key={current.id} session={current} drafts={chatDrafts} />
         ) : (
           <div className="flex flex-1 items-center justify-center">
-            {sessionId && sessions.isSuccess ? (
+            {notListed && archived.isSuccess ? (
               <EmptyState
                 title="This chat doesn't exist."
                 description="Plan your day, think something through, or ask about your own data."

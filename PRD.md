@@ -223,8 +223,8 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-SRC-01 | One text search over your own records, in the command palette: tasks, projects, goals, people, businesses, active memories, journal days, inbox items and Library items. Every meaningful word must match (common words such as "the" are ignored); up to 5 results per kind, newest first; each opens the record | MUST |
-| FR-SRC-02 | Search also covers everything else you save (habits, learning, health, finance notes, reviews, key dates, life events, visions, focuses, chats, files). *Not built yet: story B-05* | MUST |
+| FR-SRC-01 | One text search over your own records, in the command palette. Every meaningful word must match (common words such as "the" are ignored); up to 5 results per kind, newest first, grouped by kind with the first three shown and "Show all" for the rest; each opens the record, or the page that holds it. Finished and archived records are found and marked; only active memories are searched; a finance result never shows an amount; if one kind can't be searched, the others still appear with a note that some are missing | MUST |
+| FR-SRC-02 | Search covers everything you save: tasks, projects, goals, habits, inbox items, Library items, journal days, people, key dates, businesses, learning, weekly reviews, visions, focuses, life events, active memories, medicines, check-ups, transaction notes and chats. *Files are not searched yet: they arrive with attachments (B-04)* | MUST |
 | FR-SRC-03 | The same search on the phone, online. *Not built yet: story B-06* | MUST |
 | FR-SRC-04 | Text search first. Semantic search only if real questions fail (D16) | — |
 

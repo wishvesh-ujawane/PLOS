@@ -6,11 +6,13 @@ export const metadata = { title: "Finance · PLOS" };
 export default async function Finance({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; month?: string }>;
 }) {
-  const { tab } = await searchParams;
+  const { tab, month } = await searchParams;
   const current: FinanceTab = FINANCE_TABS.includes(tab as FinanceTab)
     ? (tab as FinanceTab)
     : "overview";
-  return <FinancePage tab={current} />;
+  // A search result names the month of its transaction.
+  const asked = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : undefined;
+  return <FinancePage tab={current} month={asked} />;
 }

@@ -15,24 +15,19 @@ export const searchQuerySchema = z
   })
   .strict();
 
-export const SEARCH_TYPES = [
-  "task",
-  "project",
-  "goal",
-  "person",
-  "business",
-  "memory",
-  "journal",
-  "inbox",
-  "note",
-] as const;
-export type SearchType = (typeof SEARCH_TYPES)[number];
-
+/**
+ * One result. `type` is a plain string, so a kind added later never breaks a
+ * reader; the kinds and their headings are listed in `server/search/sources.ts`.
+ */
 export interface SearchResult {
-  type: SearchType;
+  type: string;
   id: string;
   title: string;
   excerpt: string | null;
   href: string;
   pillarKey: PillarKey | null;
+  /** The heading it is listed under, e.g. "Tasks". */
+  group: string;
+  /** Why it is no longer current, e.g. "Done" or "Archived"; `null` when it is. */
+  mark: string | null;
 }

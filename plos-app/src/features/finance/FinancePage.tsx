@@ -15,7 +15,7 @@ import { TransactionsTab } from "./TransactionsTab";
  * Finance (DESIGN §14.5, PRD §7.9): import-only. Spending comes from Finance
  * Clarity CSV exports, plans and balances from the Master Planner.
  */
-export function FinancePage({ tab }: { tab: FinanceTab }) {
+export function FinancePage({ tab, month }: { tab: FinanceTab; month?: string | undefined }) {
   return (
     <div className="mx-auto max-w-[1100px] space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -42,7 +42,7 @@ export function FinancePage({ tab }: { tab: FinanceTab }) {
         tabs={FINANCE_TABS.map((t) => ({ href: financeHref(t), label: TAB_LABELS[t] }))}
       />
       {tab === "overview" ? <OverviewTab /> : null}
-      {tab === "transactions" ? <TransactionsTab /> : null}
+      {tab === "transactions" ? <TransactionsTab key={month ?? ""} month={month} /> : null}
       {tab === "budgets" ? <BudgetsTab /> : null}
       {tab === "investments" ? <InvestmentsTab /> : null}
       {tab === "imports" ? <ImportsTab /> : null}

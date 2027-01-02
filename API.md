@@ -290,7 +290,38 @@ Completing a repeating task creates the next one from the task's own date, skipp
 ### 7.6a Search
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/search` | One text search across the owner's records (V2 Phase 2) | `?q` (2–100 characters) | `[{ type, id, title, excerpt, href, pillarKey }]`. `type`: `task\|project\|goal\|person\|business\|memory\|journal\|inbox\|note`. Up to 5 per type, newest first. Every word of `q` must appear in the record (case-insensitive; common words are ignored). Only `ACTIVE` memories; converted inbox items are left out; a day's journal and daily entry are one result (`id` = the date) |
+| `GET /api/search` | One text search across the owner's records (FR-SRC-01/02) | `?q` (2–100 characters) | `[{ type, id, title, excerpt, href, pillarKey, group, mark }]`, `meta: { partial }` |
+
+- **Kinds**, in the order they are returned, with `group` (the heading) and the fields searched. Up to 5 per kind, newest first:
+
+  | `type` | `group` | Searched | `href` |
+  |---|---|---|---|
+  | `task` | Tasks | title, notes | `/tasks?item=<id>` |
+  | `project` | Projects | title, description, notes | `/projects/<id>` |
+  | `goal` | Goals | title, description | `/goals?item=<id>` |
+  | `habit` | Habits | title, description | `/habits` |
+  | `inbox` | Inbox | content (not converted items) | `/inbox?item=<id>` |
+  | `note` | Library | title, body, url, options, reasoning, expected | `/library?item=<id>` |
+  | `journal` | Journal | journal text, One Thing, did, off track (one result per day, `id` = the date) | `/journal?item=<date>` |
+  | `person` | People | name, relationship, city, notes | `/relations/<id>` |
+  | `key_date` | Key dates | title | `/relations/<personId>`, else `/relations` |
+  | `business` | Businesses | name | `/businesses/<id>` |
+  | `learning` | Learning | title, provider, notes, url | `/learning` |
+  | `review` | Reviews | one pillar's summary, now, target, next (one result per review) | `/reviews/<id>` |
+  | `vision` | Vision board | title | `/board` |
+  | `focus` | Focus | text, why | `/board` |
+  | `life_event` | Life events | title, notes | `/profile` |
+  | `memory` | Memories | content (`ACTIVE` only) | `/settings/memory` |
+  | `medicine` | Medicines | name, dose, notes | `/health` |
+  | `checkup` | Check-ups | type, notes | `/health` |
+  | `transaction` | Transactions | note, category name | `/finance?tab=transactions&month=<YYYY-MM>` |
+  | `chat` | Chats | message text (one result per chat, `id` = the chat) | `/chat?s=<id>` |
+
+- A reader treats `type` as a plain string: kinds may be added.
+- Every word of `q` must appear in the record (for a review or a chat, in one pillar's answers or one message). Capitals don't matter; common English words are ignored; a Hindi or Marathi word is matched whole, with its vowel signs.
+- `mark` is `null`, or why the record is no longer current: `Done`, `Completed`, `Archived`, `Abandoned` or `Stopped`. Show it as it is.
+- A transaction result carries its note, category and date, **never an amount**.
+- If one kind can't be searched the others are still returned, with `meta.partial: true`. If none can be, the request fails (`500 INTERNAL`).
 
 ### 7.6b Library
 | Method & path | Purpose | Request | Response |

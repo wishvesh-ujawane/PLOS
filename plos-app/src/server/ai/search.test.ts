@@ -10,6 +10,16 @@ describe("searchWords", () => {
     expect(searchWords("who is she")).toEqual(["who", "is", "she"]);
     expect(searchWords("  ?! ")).toEqual([]);
   });
+  it("keeps Hindi and Marathi words whole, vowel signs and all", () => {
+    expect(searchWords("कौशल विकास")).toEqual(["कौशल", "विकास"]);
+    expect(searchWords("माझी शाळा, उद्या!")).toEqual(["माझी", "शाळा", "उद्या"]);
+    // Marathi "वाऱ्या" typed with a zero-width joiner is still one word.
+    expect(searchWords("वार\u094D\u200Dया")).toEqual(["वार\u094D\u200Dया"]);
+  });
+  it("finds a Devanagari word only where the whole word is", () => {
+    const texts = ["कौशल विकास", "क श ल"];
+    expect(rankByWords(texts, (t) => t, searchWords("कौशल"))).toEqual(["कौशल विकास"]);
+  });
 });
 
 describe("rankByWords", () => {

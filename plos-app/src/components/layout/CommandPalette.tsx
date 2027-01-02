@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Keyboard, Plus, Search } from "lucide-react";
-import { SearchResults } from "@/features/search/SearchResults";
+import { paletteFilter, SearchResults } from "@/features/search/SearchResults";
 import { useSearch } from "@/features/search/use-search";
 import { useAppStore } from "@/store/useAppStore";
 import { pillarGroupLabel } from "@/lib/pillar-groups";
@@ -15,8 +15,8 @@ import { useNavGroups } from "./use-nav-groups";
 
 /**
  * Command palette (DESIGN §7.4): Ctrl/⌘ K or the top-bar search. Sections:
- * Go to · Pillars · Create · Help · Search results ("?" lists shortcuts). Fully
- * keyboard operable.
+ * Go to · Pillars · Create · Help · search results by kind ("?" lists shortcuts).
+ * Fully keyboard operable.
  */
 const itemClass =
   "flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 text-body text-ink data-[selected=true]:bg-surface-sunken tablet:min-h-10";
@@ -31,7 +31,7 @@ export function CommandPalette() {
   const [search, setSearch] = React.useState("");
   const showHelp = search.trim() === "?";
   const destinations = allDestinations(useNavGroups());
-  const { results, searching, failed } = useSearch(search);
+  const { results, partial, searching, failed } = useSearch(search);
 
   const close = () => {
     setOpen(false);
@@ -48,6 +48,7 @@ export function CommandPalette() {
       onOpenChange={(next) => (next ? setOpen(true) : close())}
       label="Command palette"
       shouldFilter={!showHelp}
+      filter={paletteFilter}
       overlayClassName="fixed inset-0 z-60 bg-overlay"
       contentClassName="fixed inset-x-3 top-[12vh] z-60 mx-auto max-w-[560px] overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-float animate-[plos-pop-in_200ms_var(--ease-enter)]"
     >
@@ -74,7 +75,7 @@ export function CommandPalette() {
           </Command.Group>
         ) : (
           <>
-            {searching || failed ? null : (
+            {searching || failed || partial ? null : (
               <Command.Empty className="px-3 py-6 text-body text-ink-muted">
                 No matches.
               </Command.Empty>
@@ -149,9 +150,13 @@ export function CommandPalette() {
               itemClassName={itemClass}
               onOpen={go}
             />
-            {searching || failed ? (
+            {searching || failed || partial ? (
               <p role="status" className="px-3 py-3 text-small text-ink-muted">
-                {failed ? "Couldn't search your records. Try again." : "Searching your records…"}
+                {failed
+                  ? "Couldn't search your records. Try again."
+                  : searching
+                    ? "Searching your records…"
+                    : "Some results are missing."}
               </p>
             ) : null}
           </>

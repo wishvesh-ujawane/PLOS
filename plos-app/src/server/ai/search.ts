@@ -9,9 +9,15 @@ const COMMON = new Set(
 );
 const MAX_WORDS = 8;
 
+/**
+ * A letter or digit with its marks: Hindi and Marathi vowel signs are marks, and
+ * some of their spellings hold a zero-width joiner inside the word.
+ */
+const WORD = /[\p{L}\p{M}\p{N}]+(?:[\u200C\u200D][\p{L}\p{M}\p{N}]+)*/gu;
+
 /** Lower-case words worth looking for; a plural also finds the singular. */
 export function searchWords(query: string): string[] {
-  const all = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const all = query.toLowerCase().match(WORD) ?? [];
   const useful = all.filter((w) => w.length > 1 && !COMMON.has(w));
   const words = (useful.length > 0 ? useful : all).map((w) =>
     w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w,

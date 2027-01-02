@@ -2,9 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
+import { ITEM_PARAM } from "@/components/layout/split-selection";
 import { StatusChip } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClashNotices, sayDay, wordsFor } from "@/components/ui/clash-notice";
@@ -97,6 +99,29 @@ export function GoalsPage() {
   const criteriaGoal = (goals.data ?? []).find((g) => g.id === criteriaFor) ?? null;
   const habitName = new Map((habits.data ?? []).map((h) => [h.id, h.title]));
 
+  // `/goals?item=<id>` (a search result) brings that goal into view with the focus.
+  const asked = useSearchParams().get(ITEM_PARAM);
+  const [revealed, setRevealed] = React.useState<string | null>(null);
+  if (asked && asked !== revealed && goals.data && !goals.data.some((g) => g.id === asked)) {
+    // It may be an archived one, which the list leaves out.
+    setRevealed(asked);
+    setShowArchived(true);
+  }
+  const focusAsked = React.useCallback(
+    (node: HTMLElement | null) => {
+      const row = node?.closest("li");
+      if (!row || !asked) return;
+      // After the command palette has handed the focus back as it closes.
+      const timer = window.setTimeout(() => {
+        row.tabIndex = -1;
+        row.focus({ preventScroll: true });
+        row.scrollIntoView({ block: "center" });
+      }, 50);
+      return () => window.clearTimeout(timer);
+    },
+    [asked],
+  );
+
   async function run(action: () => Promise<unknown>, message: string) {
     setError(null);
     try {
@@ -174,7 +199,8 @@ export function GoalsPage() {
       <ListRow
         key={g.id}
         muted={done || g.archivedAt !== null}
-        title={g.title}
+        className={g.id === asked ? "focus:outline-2 focus:outline-accent" : undefined}
+        title={g.id === asked ? <span ref={focusAsked}>{g.title}</span> : g.title}
         secondary={
           <>
             <span>{HORIZON_LABELS[g.horizon]}</span>

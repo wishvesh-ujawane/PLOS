@@ -280,8 +280,10 @@ Follows PRD §10. Groups and order are fixed:
 
 ### 7.4 Command palette
 - **Opens with:** Ctrl/⌘ K, or the top-bar search.
-- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories, journal days, inbox items, Library items). Search results start at 2 characters; while they load, or if they fail, a line says so and the other sections keep working.
-- Results show their icon and pillar dot. Fully usable by keyboard (arrow keys, Enter, Esc).
+- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results. Search results start at 2 characters; while they load, or if they fail, a line says so and the other sections keep working.
+- **Search results** are one group per kind, each under its heading (Tasks, Projects, Goals, Habits, Inbox, Library, Journal, People, Key dates, Businesses, Learning, Reviews, Vision board, Focus, Life events, Memories, Medicines, Check-ups, Transactions, Chats), in the order the server sends them. A group shows its first three; **Show all N** (then **Show fewer**) is the last row of a longer one. A row has the kind's icon, the title, one line of excerpt, a neutral status chip when the record is Done, Completed, Archived, Abandoned or Stopped, and the pillar dot. "Some results are missing." shows when a kind couldn't be searched.
+- A goal opened from search is scrolled to and focused (archived goals are shown for it). An archived chat opens with "This chat is archived." and **Restore**. A transaction opens the Transactions tab on its month.
+- Fully usable by keyboard (arrow keys, Enter, Esc).
 
 ### 7.4a Top bar and page header
 - **Top bar (tablet and up):** 64 px, translucent with blur. Left: "Workspace › <section>"; right: the search field (opens the palette, shows Ctrl K) and the primary **Capture** button.

@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
-import { apiFetch } from "@/lib/query";
+import { apiFetchList } from "@/lib/query";
 import { SEARCH_MAX_LENGTH, SEARCH_MIN_LENGTH, type SearchResult } from "@/lib/validations/search";
 
 const DELAY_MS = 250;
@@ -21,12 +21,14 @@ export function useSearch(text: string) {
     queryKey: ["search", asked],
     enabled: active && asked.length >= SEARCH_MIN_LENGTH,
     queryFn: ({ signal }) =>
-      apiFetch<SearchResult[]>(`/api/search?${new URLSearchParams({ q: asked })}`, { signal }),
+      apiFetchList<SearchResult[]>(`/api/search?${new URLSearchParams({ q: asked })}`, { signal }),
     staleTime: 0,
   });
   const current = active && asked === typed;
   return {
-    results: current ? (query.data ?? []) : [],
+    results: current ? (query.data?.data ?? []) : [],
+    /** Some kinds couldn't be searched; the others are shown. */
+    partial: current && query.data?.meta.partial === true,
     searching: active && (!current || query.isFetching),
     failed: current && query.isError,
   };
