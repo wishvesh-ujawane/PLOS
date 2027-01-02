@@ -124,7 +124,8 @@ export function NoteFields({
         <span className="text-body">
           Don&apos;t use with AI
           <span className="block text-small text-ink-muted">
-            PLOS will leave this out when it answers from your Library.
+            PLOS will leave this out when it answers from your Library, except where an earlier chat
+            reply already quoted it: that stays in the chat, and the AI can still see it there.
           </span>
         </span>
       </label>

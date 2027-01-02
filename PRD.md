@@ -368,7 +368,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-LIB-02 | **Decisions** also record the other options, the reasoning, the expected outcome and a review date. From that date the item shows "Review due" | MUST |
 | FR-LIB-03 | An Inbox item, including a long note, can be turned into a Library item. Its text is kept word for word | MUST |
 | FR-LIB-04 | Library items are part of universal search and of data export and restore | MUST |
-| FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on | MUST |
+| FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on: not its title, text or files, nor the Inbox text it was made from. One exception, said at the switch: what an earlier chat reply already quoted stays in that chat, and the AI can still see it there | MUST |
 
 ### 7.14 Mind/Self and Home
 - These pillars **reuse** goals, habits, tasks and the journal. No new modules. **[A2]**
@@ -384,7 +384,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-CHT-01 | Keep sessions, history, pinning and personas (coach, mentor, tactician; builder per **[D7]**), plus domain-expert personas: PLOS manager, Business coach, Fitness coach and Finance coach (owner decision 9 Dec 2026), Career coach (Career, Learning) and Family assistant (Relationships, Home; it never contacts anyone and keeps other people's details minimal). **New chats start with PLOS manager, the chief of staff** (owner decision 22 Dec 2026). A domain persona always works with its pillars' data; the wellness and no-product-advice rules apply to all personas | MUST |
 | FR-CHT-02 | The assistant uses: your profile memories, memories relevant to the question, today's Board state, and pillar summaries (§8.1) | MUST |
 | FR-CHT-03 | Actions from chat follow the risk tiers (§8.4); "Saved X" / "Needs approval" chips appear on the message | MUST |
-| FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server. Answers link to the PLOS page they come from and tell recorded facts from the AI's own inference. It can search the journal only while "Let AI learn from journal" is on | MUST |
+| FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server. Answers link to the PLOS page they come from and tell recorded facts from the AI's own inference. It can search the journal only while "Let AI learn from journal" is on. It can search the Library (FR-LIB-05 applies): asked what was decided about something, it gives the decision, the reason, the date and a link, and says so when nothing is saved about it instead of guessing | MUST |
 | FR-CHT-05 | **Voice mode** (added 30 Dec 2026, web, ADL #65): PLOS sends what you say after a pause, reads the reply aloud with a voice from the browser, then listens again. Voice never approves anything | SHOULD |
 
 ### 7.16 Approvals (Board panel + `/approvals`)

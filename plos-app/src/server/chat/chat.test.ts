@@ -71,7 +71,9 @@ describe("actionLink", () => {
 describe("chat tools", () => {
   it("has a label in the chat for every tool", () => {
     const names = toolSpecs({ health: true }).map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["get_projects", "get_people", "search_journal"]));
+    expect(names).toEqual(
+      expect.arrayContaining(["get_projects", "get_people", "search_journal", "search_library"]),
+    );
     for (const name of names) expect(TOOL_LABELS, name).toHaveProperty(name);
   });
 });

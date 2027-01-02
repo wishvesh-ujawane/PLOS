@@ -3,6 +3,7 @@ import { z, type ZodType } from "zod";
 import { addDays, diffDays, todayIst } from "@/lib/dates";
 import { logger } from "@/lib/logger";
 import { formatMoneyRounded } from "@/lib/money";
+import { NOTE_KINDS } from "@/lib/notes";
 import { PROJECT_STAGES } from "@/lib/projects";
 import { getBusiness, listBusinesses } from "@/server/businesses/service";
 import { getBudgets, spendingByCategory } from "@/server/finance/service";
@@ -16,6 +17,7 @@ import { listTasks } from "@/server/tasks/service";
 import { rankByWords, searchWords } from "../search";
 import type { AiToolCall, AiToolSpec } from "../types";
 import { searchJournal } from "./journal";
+import { searchLibrary } from "./library";
 
 /**
  * Read-only data tools for chat (ARCHITECTURE §9.9, FR-CHT-04). Each is a
@@ -232,6 +234,16 @@ const TOOLS: ToolDefinition<unknown>[] = [
         link: "/settings/memory",
       })),
     }),
+  }),
+  define({
+    name: "search_library",
+    description:
+      "Search the owner's Library: their notes, their decisions (with the reasons) and saved resources. Use it for what they wrote down or decided. Use a few key words; the best matches come first.",
+    label: "Searching your Library",
+    schema: z
+      .object({ query: z.string().trim().min(2).max(100), kind: z.enum(NOTE_KINDS).optional() })
+      .strict(),
+    run: (userId, args) => searchLibrary(userId, args.query, args.kind),
   }),
   define({
     name: "get_projects",

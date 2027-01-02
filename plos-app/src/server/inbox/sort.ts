@@ -51,6 +51,17 @@ async function ownedItem(userId: string, id: string) {
   return item;
 }
 
+/** FR-LIB-05: a text that a private Library item was made from stays away from the AI too. */
+async function madePrivateItem(userId: string, id: string): Promise<boolean> {
+  const made = await prisma.aiAction.findMany({
+    where: { userId, sourceType: "INBOX", sourceId: id, targetType: "note" },
+    select: { targetId: true },
+  });
+  if (made.length === 0) return false;
+  const ids = made.flatMap((a) => a.targetId ?? []);
+  return (await prisma.note.count({ where: { userId, id: { in: ids }, useWithAi: false } })) > 0;
+}
+
 /** What still waits for a decision from this note. */
 export async function listSuggestions(
   userId: string,
@@ -161,8 +172,15 @@ export async function sortItem(
   now = new Date(),
 ): Promise<SortResult> {
   const item = await ownedItem(userId, id);
+  // "To Library" converts the item, so this also keeps its text from the AI.
   if (item.state === "CONVERTED") {
     throw new AppError("CONFLICT", "This item was already sorted.");
+  }
+  if (await madePrivateItem(userId, id)) {
+    throw new AppError(
+      "CONFLICT",
+      "A Library item made from this has “Don't use with AI” on, so PLOS doesn't send it to the AI.",
+    );
   }
   const parts = splitNote(item.content);
   const text = parts[part - 1];

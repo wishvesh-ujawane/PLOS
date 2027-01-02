@@ -83,6 +83,7 @@ export const TOOL_LABELS: Record<string, string> = {
   get_habits_summary: "Checking your habits…",
   get_upcoming_dates: "Checking upcoming dates…",
   search_memories: "Searching memory…",
+  search_library: "Searching your Library…",
   get_business_kpis: "Checking your businesses…",
   get_health_summary: "Checking your health log…",
   get_projects: "Looking at your projects…",
