@@ -296,7 +296,7 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/notes` | List, newest change first (FR-LIB-01) | `?kind=NOTE\|DECISION\|RESOURCE&q&cursor&limit` | `{ items: Note[], nextCursor }`. `body` holds at most 300 characters, with `truncated` |
-| `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only | `Note` |
+| `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only | `Note`. `POST` (and "To Library", `POST /api/inbox/:id/convert`) answers with a preview: `body`, `options`, `reasoning` and `expected` hold at most 300 characters, and `truncated` says something was cut, so the answer is small enough to be replayed (§3.6). `GET /:id` has all of it |
 
 ### 7.7 Daily entries and journal
 | Method & path | Purpose | Request | Response |

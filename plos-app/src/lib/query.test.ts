@@ -4,6 +4,7 @@ import {
   ApiError,
   apiFetch,
   createQueryClient,
+  idempotencyKeys,
   instantUpdate,
   isRetryable,
   isSessionEnded,
@@ -39,6 +40,28 @@ describe("retry policy (API §13.3)", () => {
 
   it("never retries mutations", () => {
     expect(createQueryClient().getDefaultOptions().mutations?.retry).toBe(false);
+  });
+});
+
+describe("idempotencyKeys", () => {
+  const numbered = () => {
+    let n = 0;
+    return idempotencyKeys(() => `key-${++n}`);
+  };
+
+  it("re-uses the key for the same details and gives changed ones their own", () => {
+    const keyFor = numbered();
+    expect(keyFor({ title: "Walk" })).toBe("key-1");
+    expect(keyFor({ title: "Walk" })).toBe("key-1");
+    expect(keyFor({ title: "Long walk" })).toBe("key-2");
+  });
+
+  it("starts fresh after a success, so the same text can be captured twice", () => {
+    const keyFor = numbered();
+    expect(keyFor({ content: "Buy milk" })).toBe("key-1");
+    keyFor.reset();
+    expect(keyFor({ content: "Buy milk" })).toBe("key-2");
+    expect(keyFor({ content: "Buy milk" })).toBe("key-2");
   });
 });
 

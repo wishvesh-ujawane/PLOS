@@ -16,6 +16,7 @@ import { Notice } from "@/components/ui/notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { Money } from "@/components/ui/stat";
 import { notify } from "@/components/ui/toast";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { CoachSteps } from "@/features/approvals/CoachSteps";
 import {
   BUSINESS_STAGES,
@@ -25,7 +26,7 @@ import {
   type BusinessStage,
 } from "@/lib/businesses";
 import { formatDay, formatMonth, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { BusinessFormDialog } from "./BusinessDialogs";
 import { KpiPanel } from "./KpiPanel";
@@ -82,7 +83,7 @@ function ChecklistCard({
   const [text, setText] = React.useState("");
   const [adding, setAdding] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [key, setKey] = React.useState(newIdempotencyKey);
+  const keyFor = useIdempotencyKeys();
   const items = business.checklist.filter((c) => c.stage === business.stage);
   const next = nextStage(business.stage);
 
@@ -101,13 +102,11 @@ function ChecklistCard({
     setError(null);
     setAdding(true);
     try {
-      await apiFetch(`/api/businesses/${business.id}/checklist`, {
-        method: "POST",
-        body: { stage: business.stage, text },
-        idempotencyKey: key,
-      });
+      const url = `/api/businesses/${business.id}/checklist`;
+      const body = { stage: business.stage, text };
+      await apiFetch(url, { method: "POST", body, idempotencyKey: keyFor([url, body]) });
+      keyFor.reset();
       setText("");
-      setKey(newIdempotencyKey());
       await refresh();
     } catch (err) {
       setError(message(err));

@@ -1,7 +1,8 @@
 "use client";
 
+import * as React from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { apiFetch, apiFetchList, newIdempotencyKey } from "@/lib/query";
+import { apiFetch, apiFetchList, idempotencyKeys } from "@/lib/query";
 import type { MemoryCreateInput, MemoryUpdateInput } from "@/lib/validations/memory";
 import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 
@@ -68,6 +69,7 @@ export function useMemories(filters: MemoryFilters) {
 /** All memory changes refresh the list and the Approvals count. */
 export function useMemoryMutations() {
   const client = useQueryClient();
+  const [keyFor] = React.useState(() => idempotencyKeys());
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: MEMORIES_KEY });
     await client.invalidateQueries({ queryKey: APPROVALS_KEY });
@@ -78,9 +80,12 @@ export function useMemoryMutations() {
         apiFetch<Memory>("/api/memories", {
           method: "POST",
           body: input,
-          idempotencyKey: newIdempotencyKey(),
+          idempotencyKey: keyFor(input),
         }),
-      onSuccess: refresh,
+      onSuccess: () => {
+        keyFor.reset();
+        return refresh();
+      },
     }),
     update: useMutation({
       mutationFn: ({ id, input }: { id: string; input: MemoryUpdateInput }) =>

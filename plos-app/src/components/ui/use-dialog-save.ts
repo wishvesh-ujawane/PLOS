@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ApiError, newIdempotencyKey } from "@/lib/query";
+import { ApiError, idempotencyKeys } from "@/lib/query";
 import { notify } from "./toast";
 
 /** A save that takes longer is given up, so the form can be used again. */
@@ -22,18 +22,9 @@ function within<T>(work: Promise<T>, limit: AbortSignal): Promise<T> {
   });
 }
 
-/**
- * One idempotency key per version of the details (API §3.6). Sending the same details again
- * after a lost answer re-uses the key, so nothing is added twice; the server refuses a used
- * key with other details, so changed ones get their own.
- */
-export function idempotencyKeys(create: () => string = newIdempotencyKey) {
-  let last: { body: string; key: string } | null = null;
-  return (body: unknown): string => {
-    const text = JSON.stringify(body) ?? "";
-    if (last?.body !== text) last = { body: text, key: create() };
-    return last.key;
-  };
+/** `idempotencyKeys` for a form outside a dialog: kept for as long as the form is mounted. */
+export function useIdempotencyKeys() {
+  return React.useState(() => idempotencyKeys())[0];
 }
 
 export interface SaveJob<R> {

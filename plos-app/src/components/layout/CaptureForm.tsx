@@ -5,17 +5,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { submitOnEnter } from "./submit-on-enter";
 import { useDictation } from "./use-dictation";
 import { VoiceInput } from "./VoiceInput";
 import { notify } from "@/components/ui/toast";
 import { appendSpoken } from "@/lib/dictation";
-import { ApiError, apiFetch, newIdempotencyKey, refreshAfter } from "@/lib/query";
+import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 
 /**
  * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01, FR-BRD-09): the capture sheet
  * and popover, and `inline` for the Board's one-line box. Saves to the Inbox for
- * sorting later. The box grows for a long paste; Enter saves, Shift+Enter breaks a line. One idempotency key per capture, so a retry never creates a duplicate.
+ * sorting later. The box grows for a long paste; Enter saves, Shift+Enter breaks a line. A retry of the same text never creates a duplicate (API §3.6).
  */
 export function CaptureForm({
   onDone,
@@ -31,7 +32,7 @@ export function CaptureForm({
   const [text, setText] = React.useState("");
   const [error, setError] = React.useState<string | undefined>();
   const [busy, setBusy] = React.useState(false);
-  const key = React.useRef(newIdempotencyKey());
+  const keyFor = useIdempotencyKeys();
 
   function change(next: string) {
     setText(next);
@@ -47,8 +48,8 @@ export function CaptureForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    // Words still being heard would be left behind.
-    if (voice.listening) return;
+    // Words still being heard would be left behind; Enter still submits while saving.
+    if (voice.listening || busy) return;
     if (!text.trim()) {
       setError("Type what you want to capture.");
       return;
@@ -56,12 +57,9 @@ export function CaptureForm({
     setError(undefined);
     setBusy(true);
     try {
-      await apiFetch("/api/inbox", {
-        method: "POST",
-        body: { content: text },
-        idempotencyKey: key.current,
-      });
-      key.current = newIdempotencyKey();
+      const body = { content: text };
+      await apiFetch("/api/inbox", { method: "POST", body, idempotencyKey: keyFor(body) });
+      keyFor.reset();
       // Keep anything typed while this capture was saving.
       setText((cur) => (cur === text ? "" : cur));
       onDirtyChange?.(false);

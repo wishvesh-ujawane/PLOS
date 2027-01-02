@@ -7,8 +7,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Checklist } from "@/components/ui/flow";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { formatDay, todayIst } from "@/lib/dates";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 
 export interface GoalCriterion {
   id: string;
@@ -35,7 +36,7 @@ export function GoalCriteriaDialog({
   onMarkDone: () => void;
 }) {
   const [text, setText] = React.useState("");
-  const [key, setKey] = React.useState(newIdempotencyKey);
+  const keyFor = useIdempotencyKeys();
   const [adding, setAdding] = React.useState(false);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -55,13 +56,11 @@ export function GoalCriteriaDialog({
     if (!goal || !text.trim() || adding) return;
     setAdding(true);
     await run(async () => {
-      await apiFetch(`/api/goals/${goal.id}/criteria`, {
-        method: "POST",
-        body: { text },
-        idempotencyKey: key,
-      });
+      const url = `/api/goals/${goal.id}/criteria`;
+      const body = { text };
+      await apiFetch(url, { method: "POST", body, idempotencyKey: keyFor([url, body]) });
+      keyFor.reset();
       setText("");
-      setKey(newIdempotencyKey());
     });
     setAdding(false);
   }

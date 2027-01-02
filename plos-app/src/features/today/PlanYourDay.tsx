@@ -19,6 +19,7 @@ import { Notice } from "@/components/ui/notice";
 import { SessionNotice } from "@/components/ui/session-notice";
 import { SkeletonRegion } from "@/components/ui/skeleton";
 import { notify } from "@/components/ui/toast";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { useCheckIn } from "@/features/health/use-health";
 import { BlockDialog } from "@/features/planning/BlockDialog";
@@ -36,7 +37,7 @@ import { TaskDetailContent } from "@/features/tasks/TaskDetailSheet";
 import type { Task } from "@/features/tasks/use-tasks";
 import { formatDay, formatMinutes } from "@/lib/dates";
 import { DEFAULT_TASK_MINUTES, WORK_MODES, type WorkMode } from "@/lib/planning";
-import { ApiError, apiFetch, newIdempotencyKey, queryKeys, refreshAfter } from "@/lib/query";
+import { ApiError, apiFetch, queryKeys, refreshAfter } from "@/lib/query";
 import { AiText } from "@/components/ui/AiText";
 
 /** Mirrors `StartDto` (src/server/planning/start.ts, API §7.8). */
@@ -118,6 +119,7 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
   const [quickAdd, setQuickAdd] = React.useState("");
   const [quickMinutes, setQuickMinutes] = React.useState("");
   const [adding, setAdding] = React.useState(false);
+  const taskKey = useIdempotencyKeys();
   const [proposal, setProposal] = React.useState<Proposal | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [busy, setBusy] = React.useState(false);
@@ -217,11 +219,17 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
     setError(null);
     setAdding(true);
     try {
+      const body = {
+        title,
+        plannedFor: date,
+        ...(estimate !== null ? { estimateMin: estimate } : {}),
+      };
       const task = await apiFetch<Task>("/api/tasks", {
         method: "POST",
-        body: { title, plannedFor: date, ...(estimate !== null ? { estimateMin: estimate } : {}) },
-        idempotencyKey: newIdempotencyKey(),
+        body,
+        idempotencyKey: taskKey(body),
       });
+      taskKey.reset();
       setAdded((prev) => [...prev, task]);
       // F5: a new task starts unticked; keep what was already ticked.
       setPicked(new Set(chosen));

@@ -10,9 +10,10 @@ import { Notice } from "@/components/ui/notice";
 import { ProgressBar } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { todayIst } from "@/lib/dates";
 import { formatMoney, toPaise } from "@/lib/money";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import {
   CLASS_LABELS,
   useBudgets,
@@ -253,15 +254,18 @@ function AddCategory({ onAdded }: { onAdded: () => void }) {
   const [cls, setCls] = React.useState<FinanceClass>("SPEND");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const keyFor = useIdempotencyKeys();
   async function add() {
     setSaving(true);
     setError(null);
     try {
+      const body = { name, class: cls };
       await apiFetch("/api/finance/categories", {
         method: "POST",
-        body: { name, class: cls },
-        idempotencyKey: newIdempotencyKey(),
+        body,
+        idempotencyKey: keyFor(body),
       });
+      keyFor.reset();
       setName("");
       notify("Category added");
       onAdded();

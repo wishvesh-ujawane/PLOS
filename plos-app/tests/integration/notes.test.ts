@@ -163,6 +163,32 @@ describe("library", () => {
     );
     expect(res.status).toBe(200);
     expect(res.json.data.inboxItem).toMatchObject({ state: "CONVERTED", convertedType: "note" });
-    expect(res.json.data.created.body).toBe(content);
+    // The answer is a preview; the item has the text word for word.
+    expect(res.json.data.created).toMatchObject({ truncated: true });
+    const saved = await call<Note>(noteGet, "/x", { id: res.json.data.created.id });
+    expect(saved.json.data.body).toBe(content);
+  });
+
+  it("adds a very long item once when the same request is sent again (API §3.6)", async () => {
+    // Three bytes a letter: the whole text would be too large to keep an answer for.
+    const body = { title: "Long", body: "क".repeat(100_000) };
+    const send = () =>
+      notesPost(
+        new NextRequest(`${ORIGIN}/api/notes`, {
+          method: "POST",
+          headers: {
+            origin: ORIGIN,
+            cookie: `plos_session=${token}`,
+            "content-type": "application/json",
+            "idempotency-key": "made-up-key-1",
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+    const first = await send();
+    const again = await send();
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(await again.json()).toEqual(await first.json());
+    expect(await prisma.note.count({ where: { userId } })).toBe(1);
   });
 });

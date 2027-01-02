@@ -87,6 +87,7 @@ export function useSessionMutations() {
         apiFetch<ChatSession>("/api/chat/sessions", {
           method: "POST",
           body: input,
+          // A new chat per press: nothing is typed, and there's no form to retry from.
           idempotencyKey: newIdempotencyKey(),
         }).then(withRealPersona),
       onSuccess: refresh,

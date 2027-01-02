@@ -21,11 +21,12 @@ import { NoteBody } from "@/components/ui/NoteBody";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { appendSpoken } from "@/lib/dictation";
-import { ApiError, apiFetch, apiFetchList, newIdempotencyKey, refreshAfter } from "@/lib/query";
+import { ApiError, apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
 import { INBOX_PREVIEW_LENGTH } from "@/lib/validations/inbox";
 import { SortSuggestions } from "./SortSuggestions";
@@ -57,6 +58,7 @@ export function InboxPage() {
   const [text, setText] = React.useState("");
   const [captureError, setCaptureError] = React.useState<string | undefined>();
   const [saving, setSaving] = React.useState(false);
+  const captureKey = useIdempotencyKeys();
   const [deleting, setDeleting] = React.useState<InboxItem | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   // What is being done to which item: its other actions wait until it has left the list.
@@ -114,8 +116,8 @@ export function InboxPage() {
   });
 
   async function capture() {
-    // Words still being heard would be left behind.
-    if (voice.listening) return;
+    // Words still being heard would be left behind; Enter still submits while saving.
+    if (voice.listening || saving) return;
     if (!text.trim()) {
       setCaptureError("Write something to capture.");
       return;
@@ -124,11 +126,9 @@ export function InboxPage() {
     setSaving(true);
     setCaptureError(undefined);
     try {
-      await apiFetch("/api/inbox", {
-        method: "POST",
-        body: { content: sent },
-        idempotencyKey: newIdempotencyKey(),
-      });
+      const body = { content: sent };
+      await apiFetch("/api/inbox", { method: "POST", body, idempotencyKey: captureKey(body) });
+      captureKey.reset();
       // Keep anything typed while this capture was saving.
       setText((cur) => (cur === sent ? "" : cur));
       await refresh();

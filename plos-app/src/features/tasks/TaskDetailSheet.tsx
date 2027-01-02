@@ -12,9 +12,14 @@ import { Notice } from "@/components/ui/notice";
 import { SkeletonText } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
-import { runSave, useBusyFocus, type FieldErrors } from "@/components/ui/use-dialog-save";
+import {
+  runSave,
+  useBusyFocus,
+  useIdempotencyKeys,
+  type FieldErrors,
+} from "@/components/ui/use-dialog-save";
 import { saveEdit, useSyncedForm } from "@/components/ui/use-synced-form";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { TaskFormFields, bodyFromForm, describeField, formFromTask } from "./TaskForm";
 import { useRefreshTasks, useReloadTask, useTask, type TaskDetail } from "./use-tasks";
 
@@ -267,6 +272,7 @@ function Subtasks({
   const refresh = useRefreshTasks();
   const [error, setError] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState(false);
+  const keyFor = useIdempotencyKeys();
   const [removing, setRemoving] = React.useState<string | null>(null);
 
   async function run(action: () => Promise<unknown>): Promise<boolean> {
@@ -293,13 +299,12 @@ function Subtasks({
       return;
     }
     setAdding(true);
-    const added = await run(() =>
-      apiFetch(`/api/tasks/${task.id}/subtasks`, {
-        method: "POST",
-        body: { title },
-        idempotencyKey: newIdempotencyKey(),
-      }),
-    );
+    const added = await run(async () => {
+      const url = `/api/tasks/${task.id}/subtasks`;
+      const body = { title };
+      await apiFetch(url, { method: "POST", body, idempotencyKey: keyFor([url, body]) });
+      keyFor.reset();
+    });
     // A failed add keeps what was typed (DESIGN §9.3).
     if (added) setTitle("");
     setAdding(false);

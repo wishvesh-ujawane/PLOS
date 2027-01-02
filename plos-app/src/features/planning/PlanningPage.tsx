@@ -16,6 +16,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/compo
 import { Notice } from "@/components/ui/notice";
 import { Sheet } from "@/components/ui/sheet";
 import { notify } from "@/components/ui/toast";
+import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
 import type { Task } from "@/features/tasks/use-tasks";
 import { formatDay, istMinutes } from "@/lib/dates";
 import {
@@ -29,7 +30,7 @@ import {
   type PlanBlock,
   type WorkMode,
 } from "@/lib/planning";
-import { ApiError, apiFetch, newIdempotencyKey } from "@/lib/query";
+import { ApiError, apiFetch } from "@/lib/query";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { BlockDialog, type BlockValues } from "./BlockDialog";
 import { DayTimeline, type TimelineBlock } from "./DayTimeline";
@@ -81,6 +82,7 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
   const [deleting, setDeleting] = React.useState<Block | null>(null);
   const [resetting, setResetting] = React.useState(false);
   const [scheduling, setScheduling] = React.useState<Task | null>(null);
+  const scheduleKey = useIdempotencyKeys();
   const [tasksOpen, setTasksOpen] = React.useState(false);
   const [proposal, setProposal] = React.useState<Proposal | null>(null);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
@@ -469,11 +471,10 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
           taskTitle={scheduling.title}
           suggestion={suggestion(scheduling)}
           onSubmit={async (startMin, endMin) => {
-            await apiFetch(`/api/planning/days/${date}/schedule-task`, {
-              method: "POST",
-              body: { taskId: scheduling.id, startMin, endMin },
-              idempotencyKey: newIdempotencyKey(),
-            });
+            const url = `/api/planning/days/${date}/schedule-task`;
+            const body = { taskId: scheduling.id, startMin, endMin };
+            await apiFetch(url, { method: "POST", body, idempotencyKey: scheduleKey([url, body]) });
+            scheduleKey.reset();
             notify(`Scheduled '${scheduling.title}'`);
             await refresh();
           }}

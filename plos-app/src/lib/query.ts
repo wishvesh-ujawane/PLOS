@@ -160,6 +160,26 @@ export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * One idempotency key per version of the details (API §3.6). Sending the same details again
+ * after a lost answer re-uses the key, so nothing is added twice; the server refuses a used
+ * key with other details, so changed ones get their own. A form that stays on screen calls
+ * `reset` after a success, so the same details entered again are added again. Where the
+ * address varies (a task's id, a date), make it part of the details.
+ */
+export function idempotencyKeys(create: () => string = newIdempotencyKey) {
+  let last: { details: string; key: string } | null = null;
+  const keyFor = (details: unknown): string => {
+    const text = JSON.stringify(details) ?? "";
+    if (last?.details !== text) last = { details: text, key: create() };
+    return last.key;
+  };
+  keyFor.reset = () => {
+    last = null;
+  };
+  return keyFor;
+}
+
 export interface ApiFetchOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;

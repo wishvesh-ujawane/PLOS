@@ -21,7 +21,7 @@ export interface NoteDto {
   id: string;
   kind: NoteKind;
   title: string;
-  /** In lists, at most the first 300 characters. */
+  /** In lists and in the answer to a create, long texts are cut: then `truncated` is set. */
   body: string;
   truncated: boolean;
   url: string | null;
@@ -54,12 +54,33 @@ function toDto(n: Note): NoteDto {
   };
 }
 
+/** The start of a long text, never ending on half of a two-unit character. */
+const startOf = (text: string) =>
+  text.slice(0, NOTE_PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
+
 function toPreview(n: Note): NoteDto {
   return {
     ...toDto(n),
-    // Never end on half of a two-unit character.
-    body: n.body.slice(0, NOTE_PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, ""),
+    body: startOf(n.body),
     truncated: n.body.length > NOTE_PREVIEW_LENGTH,
+  };
+}
+
+/**
+ * The answer to a create: a list's preview with a decision's texts cut too. A repeat is
+ * only answered when the first answer fits what is kept for it (64 KB, API §3.6).
+ */
+function toCreated(n: Note): NoteDto {
+  const preview = toPreview(n);
+  const cut = (text: string | null) => text && startOf(text);
+  return {
+    ...preview,
+    truncated:
+      preview.truncated ||
+      [n.options, n.reasoning, n.expected].some((t) => (t?.length ?? 0) > NOTE_PREVIEW_LENGTH),
+    options: cut(n.options),
+    reasoning: cut(n.reasoning),
+    expected: cut(n.expected),
   };
 }
 
@@ -111,7 +132,7 @@ const NO_DECISION = { options: null, reasoning: null, expected: null, reviewOn: 
 export async function createNote(userId: string, input: NoteCreateInput): Promise<NoteDto> {
   await checkPillar(userId, input.pillarId);
   const { reviewOn, ...rest } = input;
-  return toDto(
+  return toCreated(
     await prisma.note.create({
       data: {
         ...rest,

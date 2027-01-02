@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/query";
-import { idempotencyKeys, runSave, type SaveJob } from "./use-dialog-save";
+import { runSave, type SaveJob } from "./use-dialog-save";
 
 /** A save whose answer comes when the test says so, and what it did to the page. */
 function start(options: Partial<SaveJob<unknown>> = {}) {
@@ -34,16 +34,6 @@ function start(options: Partial<SaveJob<unknown>> = {}) {
     leave: () => (current = false),
   };
 }
-
-describe("idempotencyKeys", () => {
-  it("re-uses the key for the same details and gives changed ones their own", () => {
-    let n = 0;
-    const keyFor = idempotencyKeys(() => `key-${++n}`);
-    expect(keyFor({ title: "Walk" })).toBe("key-1");
-    expect(keyFor({ title: "Walk" })).toBe("key-1");
-    expect(keyFor({ title: "Long walk" })).toBe("key-2");
-  });
-});
 
 describe("runSave", () => {
   it("closes its own form after the lists are up to date", async () => {
