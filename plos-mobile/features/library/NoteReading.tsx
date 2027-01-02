@@ -1,7 +1,7 @@
 import { DECISION_FIELDS } from "@/features/library/note-form";
 import { formatDay, todayIst } from "@/lib/dates";
 import { siteName } from "@/lib/links";
-import { NOTE_KIND_LABELS, reviewDue } from "@/lib/notes";
+import { NOTE_KIND_LABELS, pastReviews } from "@/lib/notes";
 import * as Linking from "expo-linking";
 import { ExternalLink } from "lucide-react-native";
 import type { ReactNode } from "react";
@@ -20,7 +20,7 @@ import { useSyncStatus } from "~/lib/sync/provider";
 import { pillarColour, size, space, useTheme } from "~/lib/theme";
 import type { useNote } from "./hooks";
 import { NoteBody } from "./NoteBody";
-import { fileCountOf, hasAllText } from "./schemas";
+import { fileCountOf, hasAllText, reviewIsDue } from "./schemas";
 import type { ShownNote } from "./waiting";
 
 type NoteQuery = ReturnType<typeof useNote>["query"];
@@ -43,9 +43,7 @@ export function NoteReading({ note, query }: { note: ShownNote; query: NoteQuery
         <AppText variant="small" tone="inkMuted">
           Changed {formatDay(todayIst(new Date(note.updatedAt)), { today })}
         </AppText>
-        {reviewDue(note.reviewOn, today) ? (
-          <StatusChip label="Review due" tone="attention" />
-        ) : null}
+        {reviewIsDue(note, today) ? <StatusChip label="Review due" tone="attention" /> : null}
       </View>
       {note.waiting ? <Notice>Changes to this item are waiting to sync.</Notice> : null}
       {note.useWithAi ? null : (
@@ -69,6 +67,7 @@ export function NoteReading({ note, query }: { note: ShownNote; query: NoteQuery
           <AppText>{formatDay(note.reviewOn, { today })}</AppText>
         </Section>
       ) : null}
+      {decision ? <PastReviews outcome={note.outcome ?? null} today={today} /> : null}
       {fileCountOf(note) > 0 ? <Files files={note.attachments} query={query} /> : null}
       <View style={[styles.related, { borderTopColor: colors.line }]}>
         <RelatedItems type="note" id={note.id} />
@@ -106,6 +105,26 @@ function NoteText({ note, query }: { note: ShownNote; query: NoteQuery }) {
       ) : (
         <Skeleton label="Loading the rest of the text" rows={2} />
       )}
+    </Section>
+  );
+}
+
+/** What happened at each review, newest first; a decision is reviewed on the web. */
+function PastReviews({ outcome, today }: { outcome: string | null; today: string }) {
+  const reviews = pastReviews(outcome);
+  if (reviews.length === 0) return null;
+  return (
+    <Section title="Past reviews">
+      {reviews.map((review, index) => (
+        <View key={reviews.length - index} style={styles.review}>
+          {review.on ? (
+            <AppText variant="small" strong>
+              {`${formatDay(review.on, { today })} · Same again: ${review.sameAgain}`}
+            </AppText>
+          ) : null}
+          <AppText selectable>{review.text}</AppText>
+        </View>
+      ))}
     </Section>
   );
 }
@@ -148,6 +167,7 @@ const styles = StyleSheet.create({
   page: { gap: space[4] },
   meta: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space[2] },
   section: { gap: space[1] },
+  review: { paddingBottom: space[2] },
   link: { flexDirection: "row", alignItems: "center", gap: space[2], minHeight: size.touch },
   address: { flex: 1, textDecorationLine: "underline" },
   related: { borderTopWidth: size.border, paddingTop: space[4] },

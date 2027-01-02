@@ -1,5 +1,5 @@
 import type { Note as WebNote } from "@/features/library/use-notes";
-import { NOTE_KINDS } from "@/lib/notes";
+import { NOTE_KINDS, reviewDue } from "@/lib/notes";
 import { z } from "zod";
 import { attachmentSchema, type Attachment } from "~/features/inbox/schemas";
 
@@ -22,6 +22,9 @@ export type Note = Pick<
   | "useWithAi"
   | "updatedAt"
 > & {
+  /** Past reviews of a decision (format: lib/notes.ts); missing in older saved copies. */
+  outcome?: string | null | undefined;
+  reviewedAt?: string | null | undefined;
   /** Anything but `false` means `body` may hold only the start of the text. */
   truncated?: boolean | undefined;
   attachmentCount?: number | undefined;
@@ -41,6 +44,8 @@ export const noteSchema: z.ZodType<Note> = z.object({
   reasoning: z.string().nullable(),
   expected: z.string().nullable(),
   reviewOn: z.string().nullable(),
+  outcome: z.string().nullish(),
+  reviewedAt: z.string().nullish(),
   useWithAi: z.boolean(),
   updatedAt: z.string(),
   attachmentCount: z.number().int().optional(),
@@ -62,3 +67,6 @@ export const hasAllText = (note: Pick<Note, "truncated">): boolean => note.trunc
 
 export const fileCountOf = (note: Pick<Note, "attachments" | "attachmentCount">): number =>
   note.attachments?.length ?? note.attachmentCount ?? 0;
+
+export const reviewIsDue = (note: Pick<Note, "reviewOn" | "reviewedAt">, today: string): boolean =>
+  reviewDue({ reviewOn: note.reviewOn, reviewedAt: note.reviewedAt ?? null }, today);

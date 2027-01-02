@@ -1,14 +1,14 @@
 import { formatDay, todayIst } from "@/lib/dates";
 import { siteName } from "@/lib/links";
 import { plainPreview } from "@/lib/note-format";
-import { NOTE_KIND_LABELS, reviewDue } from "@/lib/notes";
+import { NOTE_KIND_LABELS } from "@/lib/notes";
 import { Clock } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { StatusChip } from "~/components/ui/Chip";
 import { ListRow } from "~/components/ui/ListRow";
 import { fileCountText } from "~/features/inbox/files";
 import { size, space, useTheme } from "~/lib/theme";
-import { fileCountOf } from "./schemas";
+import { fileCountOf, reviewIsDue } from "./schemas";
 import type { ShownNote } from "./waiting";
 
 /** One item in the Library list (DESIGN §14.9a). */
@@ -36,7 +36,7 @@ export function NoteRow({
     .filter(Boolean)
     .join(" · ");
   const preview = plainPreview(note.body.slice(0, 200)).trim().split("\n")[0] || undefined;
-  const due = reviewDue(note.reviewOn, today);
+  const due = reviewIsDue(note, today);
   return (
     <ListRow
       first={first}

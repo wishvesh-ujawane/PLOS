@@ -23,6 +23,8 @@ export function noteForm(note: Note | null): NoteForm {
   return formFrom(
     note && {
       ...note,
+      outcome: note.outcome ?? null,
+      reviewedAt: note.reviewedAt ?? null,
       truncated: !hasAllText(note),
       attachmentCount: note.attachmentCount ?? 0,
     },

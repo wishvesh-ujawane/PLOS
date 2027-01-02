@@ -14,7 +14,14 @@ export type ShownNote = Note & { waiting: boolean };
 export type LibraryView = "ALL" | NoteKind;
 
 const ITEM_PATH = /^\/api\/notes\/([^/]+)$/;
-const NO_DECISION = { options: null, reasoning: null, expected: null, reviewOn: null };
+const NO_DECISION = {
+  options: null,
+  reasoning: null,
+  expected: null,
+  reviewOn: null,
+  outcome: null,
+  reviewedAt: null,
+};
 
 /** The item a waiting create will make. */
 export function noteFromCreate(change: QueuedChange): Note | null {
@@ -69,7 +76,8 @@ export function queryWords(text: string): string[] {
 
 /** Every word is somewhere in what is saved of the item (the fields the server searches). */
 export function matches(note: Note, words: readonly string[]): boolean {
-  const text = [note.title, note.body, note.url, note.options, note.reasoning, note.expected]
+  const { title, body, url, options, reasoning, expected, outcome } = note;
+  const text = [title, body, url, options, reasoning, expected, outcome]
     .filter(Boolean)
     .join("\n")
     .toLowerCase();

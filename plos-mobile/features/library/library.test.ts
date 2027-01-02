@@ -7,7 +7,7 @@ import { memoryDb } from "~/tests/memory-db";
 import { toLibraryBlocked } from "~/features/inbox/waiting";
 import { checkNoteEdit, checkNoteForm, newNoteForm, noteForm } from "./form";
 import { createNote, deleteNote, updateNote } from "./offline";
-import { fileCountOf, hasAllText, noteSchema, type Note } from "./schemas";
+import { fileCountOf, hasAllText, noteSchema, type Note, reviewIsDue } from "./schemas";
 import {
   copyToShow,
   matches,
@@ -139,12 +139,20 @@ describe("older saved copies and newer servers", () => {
   };
 
   it("reads an item without the newer fields, and ignores unknown ones", () => {
-    const parsed = noteSchema.parse({ ...old, outcome: "Fine", reviewedAt: AT });
-    expect(parsed).not.toHaveProperty("outcome");
+    const parsed = noteSchema.parse({ ...old, aNewField: "Fine" });
+    expect(parsed).not.toHaveProperty("aNewField");
     expect(fileCountOf(parsed)).toBe(0);
     // Without `truncated` nothing says the text is all there.
     expect(hasAllText(parsed)).toBe(false);
     expect(withWaitingNotes([parsed], [], everything)).toHaveLength(1);
+  });
+
+  it("is due for review until a review answers its date, also in a copy without reviews", () => {
+    const due = { reviewOn: "2026-12-01", reviewedAt: undefined };
+    expect(reviewIsDue(due, "2026-12-01")).toBe(true);
+    expect(reviewIsDue({ ...due, reviewedAt: "2026-12-02T05:00:00.000Z" }, "2026-12-03")).toBe(
+      false,
+    );
   });
 
   it("never sends back a text it may only have the start of", () => {

@@ -1196,7 +1196,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
   - `server/links/registry.ts` holds one entry per kind; search and related items share how a record is titled, opened and marked (`server/search/hits.ts`).
 - **Consequences:** an additive table, included in exports. A new linkable kind needs a registry entry, its derived relations if any, both CHECKs and `removeLinks` in its delete paths. A missed delete path would leave a hidden row, not a broken screen.
 
-### ADL #72 — The phone's Library shares the web's form rules (2027-01-02)
+### ADL #74 — The phone's Library shares the web's form rules (2027-01-02)
 - **Status:** Accepted (story C-06); to be confirmed in the release C report.
 - **Context:** "To Library" on the phone must fill the form by the same rule as the web (a saved link becomes a resource, long text is kept word for word). The rule lives in `features/library/note-form.ts`, which imports only pure code (`lib/links`, `lib/note-format`, `lib/notes`) and one type.
 - **Decision:** `features/library/note-form.ts`, `lib/notes`, `lib/note-format` and `lib/links` join the ARCHITECTURE §19.3 allow-list, as values; `mobile.yml` also runs when `note-form.ts` changes. Nothing is moved or copied.
