@@ -58,6 +58,8 @@ const APPROVAL = new Set([
   "memory.update",
   "person.create",
   "key_date.create",
+  // A Library item from a sorted note or chat (FR-INB-06).
+  "note.create",
 ]);
 
 /** Proposals from these sources always wait for the owner, whatever the action. */
@@ -83,9 +85,14 @@ export interface RiskInput {
   sourceType: ActionSource;
 }
 
+/** The payload fields that hold words; the second line is a note's or decision's. */
+const TEXT_KEYS = [
+  ...["title", "notes", "text", "content", "firstStep"],
+  ...["body", "options", "reasoning", "expected"],
+];
+
 function textOf(payload: Record<string, unknown>): string {
-  return ["title", "notes", "text", "content", "firstStep"]
-    .map((k) => payload[k])
+  return TEXT_KEYS.map((k) => payload[k])
     .filter((v): v is string => typeof v === "string")
     .join(" ");
 }

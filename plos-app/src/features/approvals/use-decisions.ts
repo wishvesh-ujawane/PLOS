@@ -3,7 +3,7 @@
 import * as React from "react";
 import { dismissToast, notify, notifyUndo } from "@/components/ui/toast";
 import { ApiError, apiFetch } from "@/lib/query";
-import { decisionUrl, useRefreshApprovals, type Approval } from "./use-approvals";
+import { decisionUrl, libraryLink, useRefreshApprovals, type Approval } from "./use-approvals";
 
 const REJECT_UNDO_MS = 10_000;
 /** An approval that takes longer is given up, so its form can be used again. */
@@ -15,7 +15,8 @@ interface PendingReject {
   toast: string | number;
 }
 
-export type ApproveResult = { ok: true } | { ok: false; fieldError?: string };
+export type ApproveResult =
+  { ok: true; libraryHref: string | null } | { ok: false; fieldError?: string };
 
 /**
  * Deciding single proposals (PRD §7.16, DESIGN §8.22, §11.1), wherever they are
@@ -93,6 +94,7 @@ export function useApprovalDecisions() {
     setError(null);
     setBusyFor(a.id, true);
     const signal = AbortSignal.timeout(APPROVE_LIMIT_MS);
+    let libraryHref: string | null = null;
     try {
       if (a.kind === "MEMORY") {
         // A memory is edited first, then approved (API §7.16).
@@ -105,16 +107,16 @@ export function useApprovalDecisions() {
         }
         await apiFetch(decisionUrl(a, "approve"), { method: "POST", signal });
       } else {
-        await apiFetch(decisionUrl(a, "approve"), {
-          method: "POST",
-          body: editedPayload ? { editedPayload } : {},
-          signal,
-        });
+        const { target } = await apiFetch<{ target: { type: string; id: string } | null }>(
+          decisionUrl(a, "approve"),
+          { method: "POST", body: editedPayload ? { editedPayload } : {}, signal },
+        );
+        libraryHref = libraryLink(target);
       }
       hide([a.id]);
       notify(`Approved: ${a.title}`);
       void refresh();
-      return { ok: true };
+      return { ok: true, libraryHref };
     } catch (err) {
       if (editedPayload && err instanceof ApiError && err.fields) {
         return { ok: false, fieldError: Object.values(err.fields)[0] };

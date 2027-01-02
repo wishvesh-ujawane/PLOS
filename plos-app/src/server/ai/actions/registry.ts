@@ -4,9 +4,11 @@ import type { PillarKey, Prisma, SourceType } from "@/generated/prisma/client";
 import { AppError } from "@/lib/errors";
 import { formatMinutes, isIsoDate, toDbDate, todayIst } from "@/lib/dates";
 import { GOAL_HORIZONS } from "@/lib/goals";
+import { PILLAR_KEYS } from "@/lib/pillars";
 import { BLOCK_KINDS, WORK_MODES, type WorkMode } from "@/lib/planning";
 import { repeatDayOf } from "@/lib/tasks";
 import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
+import { noteCreateSchema } from "@/lib/validations/note";
 import { routineChangeProblem } from "@/server/planning/routine-rules";
 
 /**
@@ -567,6 +569,51 @@ const KEY_DATE_CREATE: ActionDefinition<KeyDateCreate> = {
   },
 };
 
+// The Library's own rules for each field; a resource is never suggested.
+const noteCreate = noteCreateSchema
+  .pick({ title: true, body: true, options: true, reasoning: true, expected: true })
+  .extend({ kind: z.enum(["NOTE", "DECISION"]), pillarKey: z.enum(PILLAR_KEYS).optional() })
+  .strict();
+type NoteCreate = z.infer<typeof noteCreate>;
+
+/** A note or decision for the Library (FR-INB-06, FR-LIB-01, FR-LIB-02); always approved first. */
+const NOTE_CREATE: ActionDefinition<NoteCreate> = {
+  type: "note.create",
+  schema: noteCreate,
+  title: (p) => p.title,
+  approvalType: (p) => {
+    // FR-APR-03: about people, money or health is read in full before approving.
+    if (p.pillarKey === "RELATIONSHIPS") return "PEOPLE";
+    const words = [p.title, p.body, p.options, p.reasoning, p.expected].join("\n");
+    if (p.pillarKey === "FINANCE" || MONEY_HINT.test(words)) return "MONEY";
+    return HEALTH_HINT.test(words) ? "HEALTH" : "TASK";
+  },
+  apply: async ({ userId, tx }, p) => {
+    const pillar = p.pillarKey
+      ? await tx.pillar.findFirst({ where: { userId, key: p.pillarKey }, select: { id: true } })
+      : null;
+    const note = await tx.note.create({
+      data: {
+        userId,
+        kind: p.kind,
+        title: p.title,
+        body: p.body ?? "",
+        pillarId: pillar?.id ?? null,
+        // As when the owner adds one: only a decision has these (FR-LIB-02).
+        ...(p.kind === "DECISION"
+          ? {
+              options: p.options ?? null,
+              reasoning: p.reasoning ?? null,
+              expected: p.expected ?? null,
+            }
+          : {}),
+      },
+      select: { id: true },
+    });
+    return { targetType: "note", targetId: note.id };
+  },
+};
+
 const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [TASK_CREATE.type, TASK_CREATE as ActionDefinition<unknown>],
   [IDEA_CREATE.type, IDEA_CREATE as ActionDefinition<unknown>],
@@ -578,6 +625,7 @@ const REGISTRY = new Map<string, ActionDefinition<unknown>>([
   [ROUTINE_BLOCK.type, ROUTINE_BLOCK as ActionDefinition<unknown>],
   [PERSON_CREATE.type, PERSON_CREATE as ActionDefinition<unknown>],
   [KEY_DATE_CREATE.type, KEY_DATE_CREATE as ActionDefinition<unknown>],
+  [NOTE_CREATE.type, NOTE_CREATE as ActionDefinition<unknown>],
 ]);
 
 export function getAction(type: string): ActionDefinition<unknown> | undefined {

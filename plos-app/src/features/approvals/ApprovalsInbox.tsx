@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { SplitRow, SplitView } from "@/components/layout/SplitView";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
@@ -51,6 +52,8 @@ export function ApprovalsInbox() {
   const [editing, setEditing] = React.useState<Approval | null>(null);
   const [editTitle, setEditTitle] = React.useState("");
   const [editError, setEditError] = React.useState<string | undefined>();
+  // The Library item the last approval made, so it can be opened (B-09).
+  const [added, setAdded] = React.useState<{ title: string; href: string } | null>(null);
   const today = useToday();
   const items = (approvals.data?.items ?? []).filter((a) => !hidden.has(a.id));
   const openIndex = items.findIndex((a) => a.id === selection.id);
@@ -72,7 +75,11 @@ export function ApprovalsInbox() {
   async function decideApprove(a: Approval, editedPayload?: Record<string, unknown>) {
     const next = selection.peek(a.id);
     const result = await approve(a, editedPayload);
-    if (result.ok) selection.advance(a.id, next);
+    if (result.ok) {
+      selection.advance(a.id, next);
+      const title = typeof editedPayload?.title === "string" ? editedPayload.title : a.title;
+      setAdded(result.libraryHref ? { title, href: result.libraryHref } : null);
+    }
     return result;
   }
   function decideReject(a: Approval) {
@@ -241,6 +248,18 @@ export function ApprovalsInbox() {
       ) : null}
 
       {error ? <Notice tone="danger">{error}</Notice> : null}
+
+      {added ? (
+        <Notice tone="success">
+          <span className="break-words">Added to your Library: {added.title}.</span>{" "}
+          <Link
+            href={added.href}
+            className="inline-flex min-h-11 items-center text-accent underline tablet:min-h-8"
+          >
+            Open it
+          </Link>
+        </Notice>
+      ) : null}
 
       <QueryRegion
         query={approvals}

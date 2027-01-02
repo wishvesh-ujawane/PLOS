@@ -75,6 +75,11 @@ export function proposalFacts(a: Pick<Approval, "proposal">, today: string): Pro
     ["City", text("city")],
     ["Details", text("details") ?? text("description")],
     ["Notes", text("notes")],
+    // A note or decision (B-09, FR-LIB-02).
+    ["Text", text("body")],
+    ["Other options", text("options")],
+    ["Reasoning", text("reasoning")],
+    ["Expected", text("expected")],
   ];
   return facts.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }

@@ -204,8 +204,9 @@ function fakeCoach(prompt: string): string {
 }
 
 /**
- * Sorting a note: `idea:`, `person:` and `remember:` lines become those; the
- * first five other lines become tasks. Predictable, not intelligent.
+ * Sorting a note: `idea:`, `person:`, `remember:` and `note:` lines become those, and
+ * `decision:` lines decisions (their reason starts at "because"); the first five other lines
+ * become tasks. Predictable, not intelligent.
  */
 function fakeSort(prompt: string): string {
   const note = /<data name="note">\n([\s\S]*?)\n<\/data>/.exec(prompt)?.[1] ?? "";
@@ -221,9 +222,25 @@ function fakeSort(prompt: string): string {
       .slice(0, 5);
   return JSON.stringify({
     tasks: lines
-      .filter((l) => !/^(idea|person|remember):/i.test(l))
+      .filter((l) => !/^(idea|person|remember|note|decision):/i.test(l))
       .slice(0, 5)
       .map((l) => ({ title: l.slice(0, 200), pillar: null })),
+    notes: after("note:").map((text) => ({
+      title: text.slice(0, 200),
+      body: text,
+      pillar: null,
+    })),
+    decisions: after("decision:").map((text) => {
+      const why = text.toLowerCase().indexOf("because ");
+      return {
+        title: (why > 0 ? text.slice(0, why).trim() : text).slice(0, 200),
+        body: text,
+        pillar: null,
+        options: null,
+        reasoning: why < 0 ? null : text.slice(why),
+        expected: null,
+      };
+    }),
     ideas: after("idea:").map((text) => ({ text: text.slice(0, 2000) })),
     people: after("person:").map((name) => ({ name: name.slice(0, 100), relationship: null })),
     memories: after("remember:").map((content) => ({

@@ -218,7 +218,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-INB-03 | Alert when items are waiting in the inbox and the weekly review is due | MUST |
 | FR-INB-04 | **Speak a capture** (added 30 Dec 2026, V2 Phase 2; tested by the owner on the web, 2 Jan 2027): speech becomes text in the capture box, to check before saving. PLOS keeps only the text. The first use explains that the browser may send the audio to its maker. *Phone: Phase 6* | MUST |
 | FR-INB-05 | **Import notes** (added 30 Dec 2026): Markdown, text and JSON files, including Google Keep, ChatGPT and WhatsApp exports. The number found is shown first; they go to Parked; a text already in the Inbox is skipped | SHOULD |
-| FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people and memories. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1) | MUST |
+| FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people, memories, notes and decisions. A note or decision is in the owner's own words: no reason the note doesn't give is added. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1) | MUST |
 
 ### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
 | ID | Requirement | Pri |
@@ -494,7 +494,7 @@ A native Android app that works without a connection. It is a second way to use 
 |---|---|---|
 | 0: silent | Applied automatically, listed in the activity log | NORMAL memory, nudge creation, ranking |
 | 1: automatic with undo | Created with an "AI" badge, undo available for 24 hours | Create a task or idea in a non-sensitive context; add to Today; a learning task |
-| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks; coach next steps (business steps ≤2 hours, habit steps; owner decision 9 Dec 2026: you accept each one); goal plan items, new habits and routine changes (R2a, owner decision 11 Dec 2026) |
+| 2: needs approval | Goes to Approvals | Anything about spending, investing or borrowing; medical matters (medicines, labs, symptoms); actions about other people; creating or changing goals; business stage changes; PERSONAL or SENSITIVE memories; editing items you created; review-proposed tasks; coach next steps (business steps ≤2 hours, habit steps; owner decision 9 Dec 2026: you accept each one); goal plan items, new habits and routine changes (R2a, owner decision 11 Dec 2026); saving a note or decision to the Library (FR-INB-06), whatever its source |
 | 3: never | Not available to the AI | Deleting data; contacting anyone; creating finance transactions; giving medical diagnosis or dosing; changing settings or permissions (the one exception: routine changes, proposed through Approvals, FR-PLN-11) |
 
 Every AI action is stored with: tier, proposal content, source, resulting state, and who decided (auto or owner).

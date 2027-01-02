@@ -24,15 +24,19 @@ const LABELS: Record<string, string> = {
   "task.create": "Task",
   "idea.create": "Idea",
   "person.create": "Person",
+  "note.create": "Note",
   "memory.create": "Memory",
 };
+
+const label = (s: Suggestion) =>
+  s.noteKind === "DECISION" ? "Decision" : (LABELS[s.type] ?? "Suggestion");
 
 function SuggestionList({ items }: { items: Suggestion[] }) {
   return (
     <ul>
       {items.map((s) => (
         <li key={s.id} className="flex gap-4 border-t border-line py-2 text-body first:border-t-0">
-          <span className="w-20 shrink-0 text-ink-muted">{LABELS[s.type] ?? "Suggestion"}</span>
+          <span className="w-20 shrink-0 text-ink-muted">{label(s)}</span>
           <span className="min-w-0 flex-1 break-words">{s.title}</span>
         </li>
       ))}

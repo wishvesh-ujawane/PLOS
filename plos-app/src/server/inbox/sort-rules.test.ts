@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionsFrom, needsReview, sortSchema, suggestionKey, unseen } from "./sort-rules";
+import { actionsFrom, needsReview, quoted, sortSchema, suggestionKey, unseen } from "./sort-rules";
 
 describe("needsReview", () => {
   it("holds back anything about money, health or people", () => {
@@ -21,6 +21,12 @@ describe("needsReview", () => {
     expect(needsReview("TASK", { text: "Ask the bank about it" })).toBe(true);
     expect(needsReview("TASK", { title: "Made-up", pillarKey: "RELATIONSHIPS" })).toBe(true);
     expect(needsReview("TASK", { title: "Made-up", pillarKey: "FINANCE" })).toBe(true);
+  });
+
+  it.each(["body", "options", "reasoning", "expected"])("reads a decision's %s", (field) => {
+    expect(needsReview("TASK", { title: "Made-up", [field]: "The surgery comes first" })).toBe(
+      true,
+    );
   });
 });
 
@@ -72,9 +78,55 @@ describe("sortSchema", () => {
     }
   });
 
-  it("has nothing but tasks, ideas, people and memories", () => {
+  it("has nothing but tasks, ideas, people, memories, notes and decisions", () => {
     const sorted = sortSchema.parse({ ...empty, actions: [{ type: "task.delete" }] });
-    expect(sorted).toEqual({ ...empty, more: false });
+    expect(sorted).toEqual({ ...empty, notes: [], decisions: [], more: false });
+  });
+
+  it("gives notes and decisions their own limits", () => {
+    const items = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Made-up ${i}` }));
+    const sorted = sortSchema.parse({ notes: items(12), decisions: items(9) });
+    expect(sorted.notes).toHaveLength(10);
+    expect(sorted.decisions).toHaveLength(9);
+    expect(sorted.more).toBe(true);
+    expect(sortSchema.parse({ notes: items(9) }).more).toBe(false);
+  });
+
+  it("keeps an item whose text is too long or unreadable, without that text", () => {
+    const sorted = sortSchema.parse({
+      notes: [{ title: "Made-up", body: "x".repeat(100_001) }, { title: "x".repeat(201) }],
+      decisions: [{ title: "Made-up", reasoning: "bad\u0000text", options: 3 }],
+    });
+    expect(sorted.notes).toEqual([{ title: "Made-up" }]);
+    expect(sorted.decisions).toEqual([
+      { title: "Made-up", reasoning: null, options: null, expected: undefined },
+    ]);
+  });
+});
+
+describe("quoted", () => {
+  const note = "We decided to rent one more year, because moving costs too much.\nOr: buy a van";
+
+  it("keeps the owner's own words, whatever the case and punctuation", () => {
+    expect(quoted("Because moving costs too much!", note)).toBe("Because moving costs too much!");
+    expect(quoted("rent one more year; buy a van", note)).toBe("rent one more year\nbuy a van");
+  });
+
+  it("leaves out what the note doesn't say", () => {
+    for (const invented of [
+      "Moving is too expensive",
+      "because moving costs too little",
+      "ent one more year",
+      "!!",
+      "",
+      null,
+      undefined,
+    ]) {
+      expect(quoted(invented, note), String(invented)).toBeNull();
+    }
+    expect(quoted("moving costs too much\nthe landlord is kind", note)).toBe(
+      "moving costs too much",
+    );
   });
 });
 
@@ -109,20 +161,51 @@ describe("actionsFrom", () => {
       people: [{ name: "Asha Example", relationship: null }],
       memories: [],
     });
-    expect(actionsFrom(sorted)).toEqual([
+    expect(actionsFrom(sorted, "")).toEqual([
       { type: "task.create", payload: { title: "Book the campsite", pillarKey: "HOME" } },
       { type: "idea.create", payload: { text: "A made-up podcast" } },
       { type: "person.create", payload: { name: "Asha Example" } },
     ]);
   });
 
+  it("turns decisions and notes into Library items, with no reason of the AI's own", () => {
+    const text = "We decided to rent one more year because moving costs too much";
+    const sorted = sortSchema.parse({
+      decisions: [
+        {
+          title: "Rent one more year",
+          body: text,
+          pillar: "HOME",
+          options: "Move this spring",
+          reasoning: "moving costs too much",
+          expected: null,
+        },
+      ],
+      notes: [{ title: "Made-up know-how", body: "Water it weekly", pillar: null }],
+    });
+    expect(actionsFrom(sorted, text)).toEqual([
+      {
+        type: "note.create",
+        payload: {
+          kind: "DECISION",
+          title: "Rent one more year",
+          body: text,
+          reasoning: "moving costs too much",
+          pillarKey: "HOME",
+        },
+      },
+      {
+        type: "note.create",
+        payload: { kind: "NOTE", title: "Made-up know-how", body: "Water it weekly" },
+      },
+    ]);
+  });
+
   it("leaves out product advice", () => {
     const sorted = sortSchema.parse({
       tasks: [{ title: "Buy shares of Example Ltd" }],
-      ideas: [],
-      people: [],
-      memories: [],
+      notes: [{ title: "Made-up", body: "Buy shares of Example Ltd" }],
     });
-    expect(actionsFrom(sorted)).toEqual([]);
+    expect(actionsFrom(sorted, "")).toEqual([]);
   });
 });

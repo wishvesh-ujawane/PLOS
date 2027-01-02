@@ -75,6 +75,7 @@ const TYPE_EYEBROWS: Record<string, string> = {
   "habit.create": "New habit",
   "habit.step": "New habit",
   "routine.block": "Routine change",
+  "note.create": "New note",
 };
 
 export function eyebrowFor(a: Approval): string {
@@ -83,7 +84,13 @@ export function eyebrowFor(a: Approval): string {
       ? "Goal milestone"
       : "Goal task";
   }
+  if (a.type === "note.create" && a.proposal.kind === "DECISION") return "New decision";
   return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
+}
+
+/** Where an approved proposal's Library item opens (B-09); nothing for other kinds. */
+export function libraryLink(target: { type: string; id: string } | null): string | null {
+  return target?.type === "note" ? `/library?item=${target.id}` : null;
 }
 
 /** Money, health and people: read in full on the Approvals page before approving (FR-APR-03). */

@@ -58,6 +58,7 @@ const TYPE_EYEBROWS: Record<string, string> = {
   "habit.create": "New habit",
   "habit.step": "New habit",
   "routine.block": "Routine change",
+  "note.create": "New note",
 };
 
 export function eyebrowFor(a: Approval): string {
@@ -66,6 +67,7 @@ export function eyebrowFor(a: Approval): string {
       ? "Goal milestone"
       : "Goal task";
   }
+  if (a.type === "note.create" && a.proposal.kind === "DECISION") return "New decision";
   return TYPE_EYEBROWS[a.type] ?? EYEBROWS[a.approvalType];
 }
 

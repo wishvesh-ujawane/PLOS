@@ -34,6 +34,24 @@ describe("proposalFacts", () => {
     ]);
   });
 
+  it("shows what a decision would keep", () => {
+    expect(
+      facts({
+        kind: "DECISION",
+        title: "Rent one more year",
+        body: "Stay where we are",
+        options: "Move this spring",
+        reasoning: "Moving costs too much",
+        expected: "A calm year",
+      }),
+    ).toEqual([
+      { label: "Text", value: "Stay where we are" },
+      { label: "Other options", value: "Move this spring" },
+      { label: "Reasoning", value: "Moving costs too much" },
+      { label: "Expected", value: "A calm year" },
+    ]);
+  });
+
   it("leaves out ids, unknown fields and values of the wrong type", () => {
     expect(
       facts({

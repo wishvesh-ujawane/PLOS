@@ -83,6 +83,12 @@ describe("AI risk tiers (PRD §8.4)", () => {
     }
   });
 
+  it("tier 2: a note or decision, whatever its source or words (B-09)", () => {
+    for (const source of ["CHAT_MESSAGE", "INBOX", "JOURNAL", "MANUAL"] as const) {
+      expect(tier("note.create", { kind: "NOTE", title: "Made-up" }, source)).toBe(2);
+    }
+  });
+
   it("ignores any tier the payload claims for itself", () => {
     expect(tier("goal.create", { tier: 0 })).toBe(2);
     expect(tier("task.delete", { tier: 1 })).toBe(3);

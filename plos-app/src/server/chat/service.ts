@@ -59,6 +59,7 @@ const TARGET_LINKS: Record<string, string> = {
   "business.step": "/businesses",
   "person.create": "/relations",
   "key_date.create": "/relations",
+  "note.create": "/library",
 };
 
 /** The page an action's chip opens: Approvals while it waits, then what it made. */
@@ -67,6 +68,7 @@ export function actionLink(
 ): string {
   if (a.status === "PENDING") return "/approvals";
   if (a.targetType === "person" && a.targetId) return `/relations/${a.targetId}`;
+  if (a.targetType === "note" && a.targetId) return `/library?item=${a.targetId}`;
   if (a.type === "business.step") {
     const payload = a.payload as { businessId?: unknown } | null;
     if (typeof payload?.businessId === "string") return `/businesses/${payload.businessId}`;

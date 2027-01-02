@@ -62,6 +62,9 @@ describe("actionLink", () => {
     expect(actionLink(action("person.create", { targetType: "person", targetId: "p1" }))).toBe(
       "/relations/p1",
     );
+    expect(actionLink(action("note.create", { targetType: "note", targetId: "n1" }))).toBe(
+      "/library?item=n1",
+    );
   });
 });
 

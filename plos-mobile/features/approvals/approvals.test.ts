@@ -4,7 +4,14 @@ import { changeFor } from "~/lib/sync/registry";
 import { proposalFacts } from "@/features/approvals/proposal-facts";
 import { createDecisionGuard, SETTLE_MS } from "./decision-guard";
 import { decideApproval, withWaitingApprovals } from "./offline";
-import { expiry, needsReview, nextAfter, type Approval } from "./schemas";
+import {
+  approvalSchema,
+  expiry,
+  eyebrowFor,
+  needsReview,
+  nextAfter,
+  type Approval,
+} from "./schemas";
 
 const queued = (input: Parameters<typeof decideApproval.build>[0], id: number): QueuedChange => ({
   ...changeFor(decideApproval, input, () => "00000000-0000-4000-8000-000000000001").change,
@@ -104,4 +111,29 @@ describe("deciding one proposal at a time", () => {
 it("says what a sensitive proposal sets", () => {
   const proposal = { title: "Birthday", date: "2026-12-30", personName: "Made-up Asha" };
   expect(proposalFacts({ proposal }, "2026-12-22").map((f) => f.label)).toEqual(["Date", "Person"]);
+});
+
+describe("notes and decisions from sorting (B-09)", () => {
+  const approval = (type: string, proposal: Record<string, unknown>) =>
+    approvalSchema.parse({
+      id: "a1",
+      kind: "ACTION",
+      type,
+      approvalType: "TASK",
+      title: "Made-up",
+      proposal,
+      reason: null,
+      source: { type: "INBOX", id: "n1", link: "/inbox" },
+      expiresAt: "2030-01-14T00:00:00.000Z",
+      createdAt: "2030-01-07T00:00:00.000Z",
+    });
+
+  it("names them", () => {
+    expect(eyebrowFor(approval("note.create", { kind: "NOTE" }))).toBe("New note");
+    expect(eyebrowFor(approval("note.create", { kind: "DECISION" }))).toBe("New decision");
+  });
+
+  it("accepts a type this build doesn't know, under its group's label", () => {
+    expect(eyebrowFor(approval("something.new", {}))).toBe("New task");
+  });
 });

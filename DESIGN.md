@@ -768,7 +768,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
 - **Long notes** (over 500 characters): the capture boxes grow with the text. The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
 - **Enter in a capture box** follows chat's rule (§8.21): from 1024 px Enter saves and Shift+Enter breaks a line; narrower (a touch keyboard) Enter breaks the line and the **Capture** or **Save** button saves.
-- **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people and memories. Nothing is saved until accepted.
+- **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people, memories, notes and decisions, each labelled with its kind. Nothing is saved until accepted.
   - The button accepts only what needs no look first and says how many ("Accept 4") (FR-INB-06).
   - Money, health, people and private suggestions are listed below it under "Needs your review", with **Review in Approvals**. When every suggestion needs review there is no button, only that link.
   - With nothing to review, the link beside the button reads **Edit or reject in Approvals**.
@@ -870,6 +870,7 @@ Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then 
 ### 14.11 Approvals (`/approvals`)
 Filter chips by type (task, goal, memory, money, health, people) → approval cards (§8.22) sorted by expiry (soonest first) → bulk select bar when items are selected.
 - **From 700 px** (§8.30; V2 Phase 1, 22 Dec 2026): the list has one row per proposal (title, type, expiry; a checkbox while selecting). The detail is headed "Proposal 2 of 5" and shows the approval card, then "What it sets": the date, priority, pillar, days, time, notes and so on that the proposal would save. After a decision the next proposal opens.
+- **Notes and decisions** (FR-INB-06): the eyebrow reads "New note" or "New decision", and "What it sets" shows the text, other options, reasoning and expected outcome. Approving one on this page shows a success Notice, "Added to your Library: <title>.", with **Open it**.
 
 ### 14.12 Chat (`/chat`)
 - **Mockup layout (9 Dec 2026, ADL #51):** a "Conversations" column (New chat, the list, Archived chats) separated by a hairline. No chat open: a hero card "Ask PLOS anything." with the radar and New chat. A chat: title with "Your assistant in PLOS" under it; your messages in `accent-soft` bubbles labelled "You"; replies start with the PLOS mark and "PLOS · <persona>"; an empty chat shows "What's on your mind?". The composer is a card with the message on top, the persona select and Send below, and "Double-check important details." under it.

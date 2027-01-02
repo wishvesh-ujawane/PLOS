@@ -1,7 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import { PILLAR_KEYS } from "@/lib/pillars";
+import type { Suggestion } from "@/lib/validations/inbox";
 import { MEMORY_KINDS } from "@/lib/validations/memory";
+import { noteCreateSchema } from "@/lib/validations/note";
 import type { ApprovalType } from "@/server/ai/actions/registry";
 import { isSensitiveContent } from "@/server/ai/actions/risk";
 import { violatesFinance, violatesHealth } from "@/server/ai/guardrails";
@@ -11,7 +13,15 @@ const title = z.string().trim().min(1).max(200);
 const pillar = z.enum(PILLAR_KEYS).nullable();
 
 /** The most one part of a note can suggest; the prompt tells the AI. */
-export const SORT_LIMITS = { tasks: 40, ideas: 20, people: 20, memories: 20 } as const;
+export const SORT_LIMITS = {
+  tasks: 40,
+  ideas: 20,
+  people: 20,
+  memories: 20,
+  // Each carries more text than the others, and the whole answer must fit.
+  notes: 10,
+  decisions: 10,
+} as const;
 
 // A wrong label falls back rather than losing the item; an unknown sensitivity waits for review.
 const task = z.object({ title, pillar: pillar.optional().catch(null) });
@@ -28,6 +38,19 @@ const memory = z.object({
   sensitivity: z.enum(["NORMAL", "PERSONAL", "SENSITIVE"]).catch("PERSONAL"),
 });
 
+// A Library item's own rules (lib/notes.ts); a field that breaks them is left empty.
+const fields = noteCreateSchema.shape;
+const note = z.object({
+  title: fields.title,
+  body: fields.body.catch(undefined),
+  pillar: pillar.optional().catch(null),
+});
+const decision = note.extend({
+  options: fields.options.catch(null),
+  reasoning: fields.reasoning.catch(null),
+  expected: fields.expected.catch(null),
+});
+
 /** Each item is checked on its own: the good ones are kept. */
 function keep<T>(list: unknown[], schema: z.ZodType<T>, max: number): T[] {
   return list
@@ -42,15 +65,16 @@ const list = z.array(z.unknown()).nullish();
 
 /** An answer with no list, or with items that are all unusable, is refused (and asked again). */
 export const sortSchema = z
-  .object({ tasks: list, ideas: list, people: list, memories: list })
+  .object({ tasks: list, ideas: list, people: list, memories: list, notes: list, decisions: list })
   .transform((raw, ctx) => {
-    const { tasks, ideas, people, memories } = raw;
-    const given = [tasks, ideas, people, memories].filter((l) => Array.isArray(l));
+    const given = Object.values(raw).filter((l) => Array.isArray(l));
     const sorted = {
-      tasks: keep(tasks ?? [], task, SORT_LIMITS.tasks),
-      ideas: keep(ideas ?? [], idea, SORT_LIMITS.ideas),
-      people: keep(people ?? [], person, SORT_LIMITS.people),
-      memories: keep(memories ?? [], memory, SORT_LIMITS.memories),
+      tasks: keep(raw.tasks ?? [], task, SORT_LIMITS.tasks),
+      ideas: keep(raw.ideas ?? [], idea, SORT_LIMITS.ideas),
+      people: keep(raw.people ?? [], person, SORT_LIMITS.people),
+      memories: keep(raw.memories ?? [], memory, SORT_LIMITS.memories),
+      notes: keep(raw.notes ?? [], note, SORT_LIMITS.notes),
+      decisions: keep(raw.decisions ?? [], decision, SORT_LIMITS.decisions),
     };
     const empty = Object.values(sorted).every((l) => l.length === 0);
     if (given.length === 0 || (empty && given.some((l) => l.length > 0))) {
@@ -81,6 +105,13 @@ export function needsReview(approvalType: ApprovalType, payload: unknown): boole
 
 const safe = (text: string) => !violatesFinance(text) && !violatesHealth(text);
 
+/** A note and a decision are the same action; the screen names them apart. */
+export function noteKindOf(type: string, payload: unknown): Pick<Suggestion, "noteKind"> {
+  if (type !== "note.create") return {};
+  const { kind } = (payload ?? {}) as { kind?: unknown };
+  return { noteKind: kind === "DECISION" ? "DECISION" : "NOTE" };
+}
+
 /** What makes two suggestions the same one: the kind, and the title, text or name. */
 export function suggestionKey(type: string, payload: unknown): string {
   const { title, text, name } = (payload ?? {}) as Record<string, unknown>;
@@ -102,24 +133,67 @@ export function unseen<T extends { type: string; payload: unknown }>(
   });
 }
 
-/** The actions to propose; advice the app never gives is left out. */
-export function actionsFrom(sorted: Sorted): Array<{
-  type: "task.create" | "idea.create" | "person.create";
+/** Letters and numbers only, so that case, punctuation and spacing don't matter. */
+const plain = (text: string) =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()} `;
+
+/**
+ * B-09: what a decision says beyond what was decided (why, the other options, what is expected)
+ * must be the owner's own words. Each line that isn't in the note is left out.
+ */
+export function quoted(text: string | null | undefined, note: string): string | null {
+  const source = plain(note);
+  const kept = (text ?? "")
+    .split(/[\n;]/)
+    .map((line) => line.trim())
+    .filter((line) => plain(line).trim() !== "" && source.includes(plain(line)));
+  return kept.length > 0 ? kept.join("\n") : null;
+}
+
+const filled = (fields: Record<string, string | null | undefined>) =>
+  Object.fromEntries(
+    Object.entries(fields).filter((field): field is [string, string] => Boolean(field[1])),
+  );
+
+/** The actions to propose from `text`; advice the app never gives is left out. */
+export function actionsFrom(
+  sorted: Sorted,
+  text: string,
+): Array<{
+  type: "task.create" | "idea.create" | "person.create" | "note.create";
   payload: Record<string, string>;
 }> {
+  const libraryItems = [
+    ...sorted.decisions.map(({ pillar, ...d }) => ({
+      kind: "DECISION",
+      ...d,
+      options: quoted(d.options, text),
+      reasoning: quoted(d.reasoning, text),
+      expected: quoted(d.expected, text),
+      pillarKey: pillar,
+    })),
+    ...sorted.notes.map(({ pillar, ...n }) => ({ kind: "NOTE", ...n, pillarKey: pillar })),
+  ];
   return [
     ...sorted.tasks
       .filter((t) => safe(t.title))
       .map((t) => ({
         type: "task.create" as const,
-        payload: { title: t.title, ...(t.pillar ? { pillarKey: t.pillar } : {}) },
+        payload: filled({ title: t.title, pillarKey: t.pillar }),
       })),
     ...sorted.ideas
       .filter((i) => safe(i.text))
       .map((i) => ({ type: "idea.create" as const, payload: { text: i.text } })),
     ...sorted.people.map((p) => ({
       type: "person.create" as const,
-      payload: { name: p.name, ...(p.relationship ? { relationship: p.relationship } : {}) },
+      payload: filled({ name: p.name, relationship: p.relationship }),
     })),
+    ...libraryItems
+      .map(filled)
+      .filter((payload) => safe(Object.values(payload).join("\n")))
+      .map((payload) => ({ type: "note.create" as const, payload })),
   ];
 }

@@ -62,6 +62,8 @@ export interface Suggestion {
   title: string;
   /** Money, health, people or private life (FR-INB-06): "Accept all" leaves it waiting. */
   needsReview: boolean;
+  /** For `note.create` only. */
+  noteKind?: "NOTE" | "DECISION";
 }
 
 /** API §7.6: which part of a long note to sort. */

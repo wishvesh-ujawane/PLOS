@@ -16,6 +16,7 @@ import { proposeMemories } from "@/server/memory/propose";
 import {
   actionsFrom,
   needsReview,
+  noteKindOf,
   SORT_LIMITS,
   sortSchema,
   suggestionKey,
@@ -30,12 +31,15 @@ import {
  */
 const SYSTEM = `You sort one note from the owner of PLOS, a personal life organiser, into suggestions. The owner accepts or rejects each one. The note may be one part of a longer one.
 - tasks: things the owner intends to do, each a short title and a pillar or null.
-- ideas: thoughts worth keeping that aren't tasks, in the owner's words.
+- decisions: choices the owner says they have made, not things still to do. A short title; body: what was decided; reasoning: why; options: the other choices considered, one per line; expected: what they expect to happen. Copy reasoning, options and expected word for word from the note, or use null when the note doesn't say. Never invent or guess a reason.
+- notes: knowledge worth keeping, such as something learned, a how-to or facts about a thing or a place. A short title, and body: the knowledge in the owner's own words, a few sentences.
+- ideas: short thoughts to come back to that aren't tasks, decisions or knowledge, in the owner's words.
 - people: people named, with their relationship to the owner when the note says it.
 - memories: durable facts or preferences about the owner, one short third-person sentence each. Never passwords, account or card numbers, or exact addresses. sensitivity: SENSITIVE for health or money, PERSONAL for family, friends or private life, otherwise NORMAL.
-At most ${SORT_LIMITS.tasks} tasks, ${SORT_LIMITS.ideas} ideas, ${SORT_LIMITS.people} people and ${SORT_LIMITS.memories} memories. Leave out what the data section "already_suggested" lists.
+Put each piece of the note in one list only: a decision or a note isn't also a task or an idea.
+At most ${SORT_LIMITS.tasks} tasks, ${SORT_LIMITS.decisions} decisions, ${SORT_LIMITS.notes} notes, ${SORT_LIMITS.ideas} ideas, ${SORT_LIMITS.people} people and ${SORT_LIMITS.memories} memories. Leave out what the data section "already_suggested" lists.
 Only suggest what the note says. No advice. Use empty lists when nothing fits.
-Reply with JSON only: {"tasks": [{"title", "pillar"}], "ideas": [{"text"}], "people": [{"name", "relationship"}], "memories": [{"kind", "pillar", "content", "salience", "sensitivity"}]}.
+Reply with JSON only: {"tasks": [{"title", "pillar"}], "decisions": [{"title", "body", "pillar", "options", "reasoning", "expected"}], "notes": [{"title", "body", "pillar"}], "ideas": [{"text"}], "people": [{"name", "relationship"}], "memories": [{"kind", "pillar", "content", "salience", "sensitivity"}]}.
 ${DATA_RULES}`;
 
 /** How much of what was already suggested goes back to the AI. */
@@ -77,6 +81,7 @@ export async function listSuggestions(
         type: a.type,
         title: a.title,
         needsReview: needsReview(a.approvalType, a.proposal),
+        ...noteKindOf(a.type, a.proposal),
       })),
     ...memories.map((m) => ({
       id: m.id,
@@ -169,7 +174,7 @@ export async function sortItem(
   const sorted = await askAi(userId, text, already.lines);
 
   if (part === 1) await expireSourceProposals(userId, "INBOX", id, now);
-  for (const action of unseen(actionsFrom(sorted), already.keys)) {
+  for (const action of unseen(actionsFrom(sorted, text), already.keys)) {
     await proposeAction(userId, { ...action, sourceType: "INBOX", sourceId: id }, now).catch(
       (error: unknown) => {
         if (!(error instanceof AppError)) throw error;
