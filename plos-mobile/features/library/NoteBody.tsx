@@ -13,6 +13,7 @@ import { Button } from "~/components/ui/Button";
 import { useToast } from "~/components/ui/Toast";
 import { noteChunks } from "~/features/inbox/long-note";
 import { fontWeight, radius, size, space, useTheme } from "~/lib/theme";
+import { firstParts, PARTS_FIRST, PARTS_MORE } from "./parts";
 
 /** Lines of one paragraph drawn as one block, so a huge one stays usable. */
 const LINES_AT_ONCE = 40;
@@ -23,9 +24,11 @@ const LINES_AT_ONCE = 40;
  */
 export function NoteBody({ text }: { text: string }) {
   const [original, setOriginal] = useState(false);
+  const [limit, setLimit] = useState(PARTS_FIRST);
   const json = useMemo(() => formatJson(text), [text]);
   const blocks = useMemo(() => (json === null ? parseNote(text) : []), [json, text]);
   const formatted = json !== null || isFormatted(blocks);
+  const { shown, left } = useMemo(() => firstParts(blocks, limit), [blocks, limit]);
 
   return (
     <View style={styles.body}>
@@ -34,7 +37,19 @@ export function NoteBody({ text }: { text: string }) {
       ) : json !== null ? (
         <Code text={json} />
       ) : (
-        blocks.map((block, index) => <Block key={index} block={block} />)
+        <>
+          {shown.map((block, index) => (
+            <Block key={index} block={block} />
+          ))}
+          {left > 0 ? (
+            <Button
+              label="Show more"
+              variant="secondary"
+              accessibilityHint={`${left.toLocaleString("en-IN")} more lines are not shown yet`}
+              onPress={() => setLimit((now) => now + PARTS_MORE)}
+            />
+          ) : null}
+        </>
       )}
       {formatted ? (
         <Button

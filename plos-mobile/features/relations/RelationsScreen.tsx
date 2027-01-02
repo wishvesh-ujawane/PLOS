@@ -17,6 +17,7 @@ import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
@@ -191,7 +192,7 @@ function AddPersonSheet({ open, onClose }: { open: boolean; onClose: () => void 
     <Sheet
       open={open}
       title="Add a person"
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(JSON.stringify(form) !== JSON.stringify(blank), onClose)}
       busy={saving.pending}
       footer={<Button label="Add person" fill loading={saving.pending} onPress={save} />}
     >
@@ -274,7 +275,7 @@ export function AddKeyDateSheet({
     <Sheet
       open={open}
       title="Add a key date"
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(JSON.stringify(form) !== JSON.stringify(blank), onClose)}
       busy={saving.pending}
       footer={<Button label="Add key date" fill loading={saving.pending} onPress={save} />}
     >

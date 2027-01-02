@@ -9,6 +9,7 @@ import { useToast } from "~/components/ui/Toast";
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { useMemoryChanges } from "./hooks";
@@ -73,7 +74,7 @@ export function MemorySheet({
     <Sheet
       open
       title={memory ? "Edit memory" : "Add a memory"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <Button

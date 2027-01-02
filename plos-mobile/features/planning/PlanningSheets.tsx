@@ -12,6 +12,7 @@ import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
@@ -94,7 +95,7 @@ export function BlockSheet({
     <Sheet
       open={target !== null}
       title={block ? "Edit block" : "New block"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <Button

@@ -24,6 +24,7 @@ import { EditClashes } from "~/features/shared/ChangedElsewhere";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { withWaitingEdits } from "~/lib/sync/overlay";
 import { useApi, useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
@@ -234,7 +235,12 @@ function LearningSheet({
       edits.saved(edits.form, { value: String(n) });
   };
   return (
-    <Sheet open title={item.title} onClose={onClose} busy={saving.pending}>
+    <Sheet
+      open
+      title={item.title}
+      onClose={() => void closeIfAllowed(edits.changed.length > 0, onClose)}
+      busy={saving.pending}
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <EditClashes edits={edits} about={item.title} words={{ value: "progress" }} />
       <AppText tone="inkMuted">
@@ -384,7 +390,7 @@ function AddLearningSheet({
     <Sheet
       open={open}
       title="Add to learning"
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(JSON.stringify(form) !== JSON.stringify(blank), onClose)}
       busy={saving.pending}
       footer={<Button label="Add" fill loading={saving.pending} onPress={save} />}
     >

@@ -42,6 +42,8 @@ export function NoteSheet({
   const captured = note
     ? `Captured ${formatRelativeDay(todayIst(new Date(note.createdAt)), todayIst()).toLowerCase()}`
     : "";
+  // What already became something else can only be deleted (as in `ItemSheet`).
+  const converted = note?.state === "CONVERTED";
   return (
     <Sheet
       open={note !== null}
@@ -52,23 +54,29 @@ export function NoteSheet({
         note ? (
           <>
             {error ? <Notice tone="danger">{error}</Notice> : null}
-            <AppText variant="small" tone="inkMuted">
-              {LONG_NOTE_REASON}
-              {toLibraryBlocked ? ` To Library: ${toLibraryBlocked.toLowerCase()}.` : ""}
-            </AppText>
+            {converted ? null : (
+              <AppText variant="small" tone="inkMuted">
+                {LONG_NOTE_REASON}
+                {toLibraryBlocked ? ` To Library: ${toLibraryBlocked.toLowerCase()}.` : ""}
+              </AppText>
+            )}
             <View style={styles.actions}>
-              <Button
-                label="To Library"
-                variant="secondary"
-                disabled={toLibraryBlocked !== undefined}
-                accessibilityHint={toLibraryBlocked}
-                onPress={() => onToLibrary(note)}
-              />
-              <Button
-                label={view === "NEW" ? "Park" : "Move back to New"}
-                variant="secondary"
-                onPress={() => onMove(note)}
-              />
+              {converted ? null : (
+                <>
+                  <Button
+                    label="To Library"
+                    variant="secondary"
+                    disabled={toLibraryBlocked !== undefined}
+                    accessibilityHint={toLibraryBlocked}
+                    onPress={() => onToLibrary(note)}
+                  />
+                  <Button
+                    label={view === "NEW" ? "Park" : "Move back to New"}
+                    variant="secondary"
+                    onPress={() => onMove(note)}
+                  />
+                </>
+              )}
               <Button
                 label="Delete item"
                 variant="destructive-ghost"

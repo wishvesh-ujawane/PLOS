@@ -38,6 +38,20 @@ export const DECISION_FIELDS = [
   ["expected", "What you expect to happen"],
 ] as const;
 
+/**
+ * The Link field is a resource's. It also shows while it has an error: the link is
+ * saved whatever the type, and a save that fails has to say where.
+ */
+export const showsLink = (kind: NoteKind, error: string | undefined): boolean =>
+  kind === "RESOURCE" || error !== undefined;
+
+/** "To Library" names a field after the request's `fields`, e.g. `fields.url` (API §5). */
+export function formErrors(errors: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(errors).map(([key, message]) => [key.replace(/^fields\./, ""), message]),
+  );
+}
+
 export function formFrom(n: Note | null, source?: NoteSource | null): NoteForm {
   const text = source?.content ?? "";
   // A saved link becomes a resource, if the link fits its field (B-03).

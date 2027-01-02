@@ -20,6 +20,7 @@ import { useToast } from "~/components/ui/Toast";
 import { choiceFrom } from "~/features/shell/links";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
@@ -350,11 +351,12 @@ function LoanTermsSheet({ loan, onClose }: { loan: Loan | null; onClose: () => v
     setRate(loan?.annualRatePct?.toString() ?? "");
     setError(null);
   }
+  const typed = emi !== (loan?.emi ?? "") || rate !== (loan?.annualRatePct?.toString() ?? "");
   return (
     <Sheet
       open={loan !== null}
       title={`Loan terms: ${loan?.name ?? ""}`}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(typed, onClose)}
       busy={saving.pending}
       footer={
         <Button

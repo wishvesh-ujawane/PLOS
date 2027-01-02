@@ -1,3 +1,4 @@
+import { showsLink } from "@/features/library/note-form";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, type ApiClient } from "~/lib/api/client";
 import { migrate, outboxStore } from "~/lib/store/database";
@@ -179,6 +180,13 @@ describe("the edit form", () => {
       ok: false,
       fields: { title: "Enter a title." },
     });
+  });
+
+  it("shows the link field for its error after the type was changed", () => {
+    const form = { ...noteForm(null), title: "Tides", kind: "NOTE" as const, url: "example.com" };
+    const checked = checkNoteForm(form);
+    expect(checked).toMatchObject({ ok: false, fields: { url: expect.any(String) } });
+    expect(showsLink(form.kind, checked.ok ? undefined : checked.fields.url)).toBe(true);
   });
 
   it("keeps the whole copy while it is typed over, whatever arrives", () => {

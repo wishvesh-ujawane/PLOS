@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { inboxConvertSchema } from "@/lib/validations/inbox";
 import { noteCreateSchema } from "@/lib/validations/note";
-import { bodyFrom, formFrom } from "./note-form";
+import { bodyFrom, formErrors, formFrom, showsLink } from "./note-form";
 
 const inbox = (content: string) => ({ id: "i1", content });
 
@@ -74,6 +75,18 @@ describe("a saved link from the Inbox", () => {
 });
 
 describe("what an item saves", () => {
+  it("shows a bad link's field whatever the type, and reads To Library's field names", () => {
+    expect(showsLink("NOTE", undefined)).toBe(false);
+    expect(showsLink("NOTE", "Use a web address starting with https://")).toBe(true);
+    const form = { ...formFrom(null), title: "Tides", url: "example.com" };
+    expect(noteCreateSchema.safeParse(bodyFrom(form)).error?.issues[0]?.path).toEqual(["url"]);
+    const sent = inboxConvertSchema.safeParse({ to: "NOTE", fields: bodyFrom(form) });
+    const key = sent.error!.issues[0]!.path.join(".");
+    expect(formErrors({ [key]: "Bad link", _root: "Check it" })).toEqual({
+      url: "Bad link",
+      _root: "Check it",
+    });
+  });
   it("drops the decision's fields for any other kind", () => {
     const form = {
       ...formFrom(null),

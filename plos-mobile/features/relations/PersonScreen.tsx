@@ -269,7 +269,7 @@ function PersonSheet({
     <Sheet
       open={open}
       title="Edit person"
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>

@@ -12,6 +12,7 @@ import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { usePillarOptions } from "~/features/tasks/hooks";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
@@ -88,7 +89,7 @@ export function ProjectSheet({
     <Sheet
       open={target !== null}
       title={project ? "Edit project" : "New project"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>

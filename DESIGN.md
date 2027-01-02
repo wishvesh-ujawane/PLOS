@@ -896,6 +896,7 @@ Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then 
 - **Edit** turns the same detail into the form, with **Cancel** and **Save**; focus goes to the title and, after saving or cancelling, back to Edit. Cancel with typed text asks "Discard changes?". A field changed on another device asks which to keep (§9.3).
 - **Delete** asks first, then closes the detail and moves the focus to the next row.
 - **Saved links** (B-03): a resource's row shows its site name ("example.com") after the kind. From the Inbox, an item that is only a link, or a title line and a link line (the phone's share), opens as a Resource with the link and the title filled in (for a link alone, the title is the site name). Text with a link inside stays a Note, word for word. A link over 2,000 characters doesn't fit the Link field, so that item stays a Note.
+- The **Link** field belongs to a Resource. It also shows for another type while it has an error, on the web and the phone, so a link typed before changing the type can't stop the save unseen.
 - An item that doesn't exist says "This item doesn't exist or was deleted." in the detail.
 - **Files** (B-02, §8.34): a row shows "2 files". The detail ends with the item's files and **Add file**, also while editing; added files upload at once. The new-item form takes files too: after "Add to Library" the dialog stays only while they upload, and if one fails it says so, with **Try again** and **Close**.
 
@@ -974,6 +975,7 @@ The Android app uses this design system unchanged: the same tokens, components, 
 | Components | Native versions of §8 with the same names, variants and states. Dialogs, sheets and menus use the platform's modal behaviour, so focus stays inside them and returns to the opener |
 | Navigation | §7.3 as written: bottom tabs **Board · Today · Capture · Chat · More**; More lists the §7.1 groups |
 | Android Back | Closes the top layer first (menu, sheet, dialog), then goes back one screen. From the Board it leaves the app |
+| Typed text | Closing a sheet with something typed in it (Back, swipe, backdrop) asks "Discard changes?" (§8.15), in edit and add sheets alike |
 | Search | The app bar's search button opens a full-screen search with the palette's "Go to", "Create" and results (§7.4). Keyboard shortcuts (§7.5) don't apply |
 | Tooltips | Long-press on an icon-only button shows its name |
 | Refresh | Pull down on any screen except Chat; offline it says so |
@@ -1043,6 +1045,7 @@ No celebration after an update. The next launch shows nothing special.
 - **Offline with files:** "Files need a connection. Nothing is saved yet: keep this open until you're online, or remove the files to capture only the text." **Capture** is switched off; the text and files stay.
 - **Saving:** the item first, then the files one after another, with a progress bar and "Uploading file 2 of 3" (announced politely) and **Close**. Each row says "Waiting", "Uploading…", "Saved" or "Not uploaded", the last with the reason and **Try again**. "Saved" means the server answered that it has the file. When all are saved the sheet closes with "Captured to Inbox". Closing earlier asks first.
 - **One share at a time:** a share that arrives while a sheet is open waits ("Another share is waiting. It opens after this one."), so nothing typed is replaced. The sheet stays when you leave the app and come back.
+- **A share is taken once:** if Android has closed the app and it is opened again, from Recents or by itself, the old share doesn't come back. What was shared but not yet captured is shared again by hand; a new share of the same file is taken as any other.
 - **In the Inbox:** a row says "2 files" and opens the item, with its files (name and size); tapping one opens it in the browser or viewer. Offline the names show, "Opening a file needs a connection." An item with files can't be turned into a task or project ("An item with files can't be turned into a task or project."), and deleting it says its files go too.
 
 ### 17.8 Home-screen widget
@@ -1066,7 +1069,7 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 
 ### 17.11 Capture and long notes
 - **Capture:** a text area that grows with the text, then scrolls inside. Enter starts a new line; **Capture** saves. Up to 100,000 characters, offline too. Over the limit it says so, with how much is over, and keeps all of it: a paste is never cut.
-- **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason; **To Library** works (§17.13) and is also in the sheet.
+- **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason; **To Library** works (§17.13) and is also in the sheet. An item already turned into something else (opened from Related) offers only **Delete item**.
 - **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
 - **Delete:** the confirmation says "This deletes the whole note." ("… and its files." when it has any, §17.7), then "This can't be undone." and the chat sentence of §8.15.
 - **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.
@@ -1081,7 +1084,7 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - **Reached from** More → Library (under Reflect, as on the web), a search result and any `/library?item=<id>` link. It has a back arrow.
 - **List** (§14.9a): the sentence under the title, **New item**, the tabs All / Notes / Decisions / Resources (scrolling sideways when the text is large), the search field, then rows with the title; kind, site name (resources), number of files and date changed; and the first line of the text. "Review due" chip and the waiting clock at the right. **Load more** as on other lists (offline: switched off, "Needs a connection").
 - **Search:** online the server searches; offline what is saved on the phone is searched and a notice says so, and that a long item not opened yet is searched by its start.
-- **Reading** (§8.30): a sheet on a phone, beside the list from 700 dp. Kind, pillar, date changed, "Review due"; a notice when "Don't use with AI" is on; the link, which opens in the browser; the text by its format (§8.31, code in Android's monospace font, **Show original**); a decision's fields, review date and past reviews (a decision is reviewed on the web); **Files** (§17.7); **Related** (§8.33, read only: linking is on the web; a row opens in the app). **Edit** and **Delete** are under it.
+- **Reading** (§8.30): a sheet on a phone, beside the list from 700 dp. Kind, pillar, date changed, "Review due"; a notice when "Don't use with AI" is on; the link, which opens in the browser; the text by its format (§8.31, code in Android's monospace font, **Show original**; a long formatted note shows its first 100 lines and list items, then **Show more** adds 200 at a time); a decision's fields, review date and past reviews (a decision is reviewed on the web); **Files** (§17.7); **Related** (§8.33, read only: linking is on the web; a row opens in the app). **Edit** and **Delete** are under it.
 - **Only the start on the phone** (a long item never opened): the start, then "The rest needs a connection." **Edit** is switched off with "Editing needs the whole text, which needs a connection."; Delete still works.
 - **Editing** turns the same view into the form, with **Save** and **Cancel**. Unsaved text is asked about ("Discard changes?") on Cancel, Close, Back and choosing another item. A field also changed elsewhere asks which to keep (§9.3). Saving, adding and deleting work offline.
 - **Delete** asks first; files go with the item.

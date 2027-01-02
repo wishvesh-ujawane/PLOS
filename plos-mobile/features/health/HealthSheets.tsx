@@ -16,6 +16,7 @@ import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { parseTime, timeText } from "~/features/shell/time";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { space } from "~/lib/theme";
 import { useHealthChanges } from "./hooks";
@@ -116,7 +117,7 @@ export function MedicineSheet({
     <Sheet
       open={target !== null}
       title={m ? "Edit medicine" : "Add a medicine"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>
@@ -291,7 +292,7 @@ export function CheckupSheet({
     <Sheet
       open={target !== null}
       title={c ? "Edit checkup" : "Add a checkup"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>

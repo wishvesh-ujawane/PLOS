@@ -27,6 +27,8 @@ export function noteForm(note: Note | null): NoteForm {
       reviewedAt: note.reviewedAt ?? null,
       truncated: !hasAllText(note),
       attachmentCount: note.attachmentCount ?? 0,
+      // Not read by the form; the web's type also describes their text (B-04).
+      attachments: undefined,
     },
   );
 }

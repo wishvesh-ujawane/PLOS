@@ -2,6 +2,8 @@ import type { ExpoConfig } from "expo/config";
 import { AndroidConfig, withDangerousMod, type ConfigPlugin } from "expo/config-plugins";
 import fs from "node:fs";
 import path from "node:path";
+// With its extension: Expo compiles only this file, and Node loads the other as it is.
+import { withShareTakenOnce } from "./plugins/take-share-once.mts";
 
 /**
  * Build configuration (ARCHITECTURE §19.4, §19.9). The API address and the
@@ -128,4 +130,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default withKotlinSafeWidgetPackage(config);
+export default withShareTakenOnce(withKotlinSafeWidgetPackage(config));

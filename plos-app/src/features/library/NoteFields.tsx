@@ -7,7 +7,7 @@ import { Input, Select, Textarea } from "@/components/ui/input";
 import type { FieldErrors } from "@/components/ui/use-dialog-save";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { NOTE_KIND_LABELS, NOTE_KINDS, NOTE_TITLE_MAX } from "@/lib/notes";
-import { BODY_LABELS, DECISION_FIELDS, type NoteForm } from "./note-form";
+import { BODY_LABELS, DECISION_FIELDS, showsLink, type NoteForm } from "./note-form";
 
 /** The fields of a Library item, for the new-item dialog and for editing it in place. */
 export function NoteFields({
@@ -43,7 +43,7 @@ export function NoteFields({
           />
         )}
       </Field>
-      {form.kind === "RESOURCE" ? (
+      {showsLink(form.kind, errors.url) ? (
         <Field label="Link" optional error={errors.url}>
           {(p) => (
             <Input

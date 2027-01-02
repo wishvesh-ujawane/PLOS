@@ -29,6 +29,7 @@ import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { useToday } from "~/features/shell/use-today";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
@@ -306,7 +307,7 @@ function HabitSheet({
     <Sheet
       open={target !== null}
       title={habit ? "Edit habit" : "New habit"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>

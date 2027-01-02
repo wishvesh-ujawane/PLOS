@@ -12,6 +12,7 @@ import { ChooseFirst, EditClashes, sayDay } from "~/features/shared/ChangedElsew
 import { pick } from "~/features/shared/edits";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { ApiError } from "~/lib/api/client";
 import { useProfileChanges } from "./hooks";
 import { LIFE_EVENT_LABELS, type LifeEvent } from "./schemas";
@@ -81,7 +82,7 @@ export function LifeEventSheet({
     <Sheet
       open
       title={event ? "Edit life event" : "Add life event"}
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(changed.length > 0, onClose)}
       busy={saving.pending}
       footer={
         <>

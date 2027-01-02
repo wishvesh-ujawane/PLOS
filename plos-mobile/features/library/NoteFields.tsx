@@ -1,4 +1,9 @@
-import { BODY_LABELS, DECISION_FIELDS, type NoteForm } from "@/features/library/note-form";
+import {
+  BODY_LABELS,
+  DECISION_FIELDS,
+  showsLink,
+  type NoteForm,
+} from "@/features/library/note-form";
 import { addDays, todayIst } from "@/lib/dates";
 import { NOTE_KIND_LABELS, NOTE_KINDS, NOTE_TITLE_MAX } from "@/lib/notes";
 import { DateField, ChoiceField, SwitchField } from "~/components/ui/Fields";
@@ -35,7 +40,7 @@ export function NoteFields({
         error={errors.title}
         onChangeText={(title) => onChange({ title })}
       />
-      {form.kind === "RESOURCE" ? (
+      {showsLink(form.kind, errors.url) ? (
         <Field
           label="Link (optional)"
           value={form.url}

@@ -23,6 +23,7 @@ import { EditClashes } from "~/features/shared/ChangedElsewhere";
 import { useEdits } from "~/features/shared/use-edits";
 import { useSaving } from "~/features/shared/use-save-edit";
 import { QueryRegion } from "~/features/shell/QueryRegion";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { usePillarOptions } from "~/features/tasks/hooks";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
@@ -195,8 +196,14 @@ function GoalSheet({ goal, onClose }: { goal: Goal | null; onClose: () => void }
   }
 
   const allMet = goal.criteria.length > 0 && goal.criteria.every((c) => c.metAt);
+  const typed = edits.changed.length > 0 || criterion.trim() !== "";
   return (
-    <Sheet open title={goal.title} onClose={onClose} busy={saving.pending}>
+    <Sheet
+      open
+      title={goal.title}
+      onClose={() => void closeIfAllowed(typed, onClose)}
+      busy={saving.pending}
+    >
       {error ? <Notice tone="danger">{error}</Notice> : null}
       <EditClashes
         edits={edits}
@@ -457,7 +464,7 @@ function NewGoalSheet({ open, onClose }: { open: boolean; onClose: () => void })
     <Sheet
       open={open}
       title="New goal"
-      onClose={onClose}
+      onClose={() => void closeIfAllowed(JSON.stringify(form) !== JSON.stringify(blank), onClose)}
       busy={saving.pending}
       footer={<Button label="Add goal" fill loading={saving.pending} onPress={save} />}
     >

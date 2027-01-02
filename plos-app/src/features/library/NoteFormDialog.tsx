@@ -10,7 +10,7 @@ import { useEditForm } from "@/components/ui/use-synced-form";
 import { AttachFiles } from "@/features/attachments/AttachFiles";
 import { useFileQueue } from "@/features/attachments/use-file-queue";
 import { apiFetch, refreshAfter } from "@/lib/query";
-import { bodyFrom, formFrom, type NoteSource } from "./note-form";
+import { bodyFrom, formErrors, formFrom, type NoteSource } from "./note-form";
 import { NoteFields } from "./NoteFields";
 import type { Note } from "./use-notes";
 
@@ -128,7 +128,7 @@ function FormDialog({ open, onOpenChange, source, onSaved }: Props) {
               ) : (
                 <>
                   {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
-                  <NoteFields form={form} patch={patch} errors={fields} />
+                  <NoteFields form={form} patch={patch} errors={formErrors(fields)} />
                 </>
               )}
               {list}

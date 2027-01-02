@@ -17,6 +17,7 @@ import { QueryRegion } from "~/features/shell/QueryRegion";
 import { openLink } from "~/features/shell/links";
 import type { ScrollHandle } from "~/features/shell/RefreshScroll";
 import { SplitDetail, SplitView, useTwoPanes } from "~/features/shell/SplitView";
+import { closeIfAllowed } from "~/features/tasks/TaskSheets";
 import { useSyncStatus } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
 import { useApprovals } from "./hooks";
@@ -266,8 +267,14 @@ function EditSheet({
     setTitle(approval.title);
     setError(undefined);
   }
+  // A discarded title doesn't come back when the same proposal is edited again.
+  if (!approval && forId !== null) setForId(null);
   return (
-    <Sheet open={approval !== null} title="Edit before approving" onClose={onClose}>
+    <Sheet
+      open={approval !== null}
+      title="Edit before approving"
+      onClose={() => void closeIfAllowed(title !== approval?.title, onClose)}
+    >
       <Field label="Title" value={title} maxLength={200} error={error} onChangeText={setTitle} />
       <Button
         label="Approve"
