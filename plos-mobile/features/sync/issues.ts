@@ -1,4 +1,15 @@
+import { LABEL_LENGTH, startOf } from "~/features/inbox/long-note";
 import type { SyncIssue } from "~/lib/sync/outbox";
+
+/**
+ * A waiting change's name as shown: what it does, then at most the first 80
+ * characters of what it does it to. Changes queued by older versions stored a
+ * whole note as their name.
+ */
+export function shortLabel(label: string): string {
+  const action = /^[^:\n]{1,40}: /.exec(label)?.[0] ?? "";
+  return action + startOf(label.slice(action.length), LABEL_LENGTH);
+}
 
 /**
  * Why the server didn't accept a change, in Sync issues (DESIGN §17.2): "This

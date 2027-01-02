@@ -27,6 +27,8 @@ interface SheetProps {
   footer?: ReactNode;
   /** Its form is being saved: the fields and Back, swipe and backdrop wait for the answer. */
   busy?: boolean;
+  /** False when the children scroll themselves, e.g. a long list (a FlatList). */
+  scrolls?: boolean;
   children: ReactNode;
 }
 
@@ -53,7 +55,7 @@ export function Sheet({ open, ...props }: SheetProps & { open: boolean }) {
 }
 
 /** Mounted only while the sheet is open, so closed sheets don't follow the keyboard. */
-function SheetBody({ title, onClose, footer, busy = false, children }: SheetProps) {
+function SheetBody({ title, onClose, footer, busy = false, scrolls = true, children }: SheetProps) {
   // A field that can't be edited any more doesn't close the keyboard by itself.
   useEffect(() => {
     if (busy) Keyboard.dismiss();
@@ -102,13 +104,17 @@ function SheetBody({ title, onClose, footer, busy = false, children }: SheetProp
               {title}
             </AppText>
           </View>
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.body}
-            bounces={false}
-          >
+          {scrolls ? (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={styles.body}
+              bounces={false}
+            >
+              <BusyContext value={busy}>{children}</BusyContext>
+            </ScrollView>
+          ) : (
             <BusyContext value={busy}>{children}</BusyContext>
-          </ScrollView>
+          )}
           {footer ? (
             <View style={[styles.footer, { borderTopColor: colors.line }]}>
               <BusyContext value={busy}>{footer}</BusyContext>

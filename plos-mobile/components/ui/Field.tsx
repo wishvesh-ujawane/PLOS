@@ -21,10 +21,12 @@ export interface FieldProps extends Omit<TextInputProps, "style" | "ref"> {
   error?: string | undefined;
   /** Shown after the control, e.g. "hrs". Put the unit in `accessibilityLabel` too. */
   unit?: string | undefined;
+  /** A text area: a few lines tall, grows with the text, then scrolls inside. */
+  area?: boolean;
 }
 
 export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
-  { label, hint, error, unit, onFocus, onBlur, editable, onChangeText, ...props },
+  { label, hint, error, unit, area = false, onFocus, onBlur, editable, onChangeText, ...props },
   ref,
 ) {
   const { colors } = useTheme();
@@ -48,7 +50,9 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
         { backgroundColor: colors.surfaceSunken, borderColor, color: colors.ink },
         focused && !error && styles.focused,
         unit ? styles.beside : undefined,
+        area && styles.area,
       ]}
+      multiline={area}
       onFocus={(event) => {
         setFocused(true);
         onFocus?.(event);
@@ -105,6 +109,12 @@ const styles = StyleSheet.create({
   focused: { borderWidth: size.focusRing },
   withUnit: { flexDirection: "row", alignItems: "center", gap: space[2] },
   beside: { flex: 1 },
+  area: {
+    minHeight: size.controlH * 2,
+    maxHeight: size.controlH * 5,
+    paddingVertical: space[2],
+    textAlignVertical: "top",
+  },
   error: { flexDirection: "row", alignItems: "center", gap: space[1] },
   errorText: { flex: 1 },
 });

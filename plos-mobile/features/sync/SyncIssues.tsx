@@ -9,7 +9,7 @@ import { Notice } from "~/components/ui/Notice";
 import type { IssueSummary } from "~/lib/sync/runner";
 import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
-import { issueReason, keepMineNote } from "./issues";
+import { issueReason, keepMineNote, shortLabel } from "./issues";
 
 type Load =
   { status: "loading" } | { status: "failed" } | { status: "ready"; issues: IssueSummary[] };
@@ -55,7 +55,7 @@ export function SyncIssues() {
   useEffect(read, [read, count]);
 
   const resolve = async (issue: IssueSummary, choice: "mine" | "server" | "again" | "discard") => {
-    if (choice === "discard" && !(await confirmDiscard(issue.label))) return;
+    if (choice === "discard" && !(await confirmDiscard(shortLabel(issue.label)))) return;
     setBusyId(issue.id);
     setActionFailed(false);
     try {
@@ -103,63 +103,66 @@ export function SyncIssues() {
   return (
     <Card>
       {actionFailed ? <Notice tone="danger">Couldn&apos;t change this. Try again.</Notice> : null}
-      {load.issues.map((issue, index) => (
-        <View
-          key={issue.id}
-          style={[
-            styles.issue,
-            index > 0 && { borderTopWidth: size.border, borderTopColor: colors.line },
-          ]}
-        >
-          <AppText strong numberOfLines={2}>
-            {issue.label}
-          </AppText>
-          <AppText variant="small" tone="inkMuted">
-            {issueReason(issue.issue)}
-          </AppText>
-          {issue.issue.kind === "conflict" && keepMineNote(issue.label) ? (
-            <AppText variant="small" tone="inkMuted">
-              {keepMineNote(issue.label)}
+      {load.issues.map((issue, index) => {
+        const name = shortLabel(issue.label);
+        return (
+          <View
+            key={issue.id}
+            style={[
+              styles.issue,
+              index > 0 && { borderTopWidth: size.border, borderTopColor: colors.line },
+            ]}
+          >
+            <AppText strong numberOfLines={2}>
+              {name}
             </AppText>
-          ) : null}
-          <View style={styles.actions}>
-            {issue.issue.kind === "conflict" ? (
-              <>
+            <AppText variant="small" tone="inkMuted">
+              {issueReason(issue.issue)}
+            </AppText>
+            {issue.issue.kind === "conflict" && keepMineNote(issue.label) ? (
+              <AppText variant="small" tone="inkMuted">
+                {keepMineNote(issue.label)}
+              </AppText>
+            ) : null}
+            <View style={styles.actions}>
+              {issue.issue.kind === "conflict" ? (
+                <>
+                  <Button
+                    label="Keep mine"
+                    accessibilityLabel={`Keep mine: ${name}`}
+                    variant="secondary"
+                    disabled={busyId !== null}
+                    onPress={() => void resolve(issue, "mine")}
+                  />
+                  <Button
+                    label="Keep the server's"
+                    accessibilityLabel={`Keep the server's: ${name}`}
+                    variant="ghost"
+                    disabled={busyId !== null}
+                    onPress={() => void resolve(issue, "server")}
+                  />
+                </>
+              ) : (
                 <Button
-                  label="Keep mine"
-                  accessibilityLabel={`Keep mine: ${issue.label}`}
+                  label="Try again"
+                  accessibilityLabel={`Try again: ${name}`}
                   variant="secondary"
                   disabled={busyId !== null}
-                  onPress={() => void resolve(issue, "mine")}
+                  onPress={() => void resolve(issue, "again")}
                 />
-                <Button
-                  label="Keep the server's"
-                  accessibilityLabel={`Keep the server's: ${issue.label}`}
-                  variant="ghost"
-                  disabled={busyId !== null}
-                  onPress={() => void resolve(issue, "server")}
-                />
-              </>
-            ) : (
+              )}
               <Button
-                label="Try again"
-                accessibilityLabel={`Try again: ${issue.label}`}
-                variant="secondary"
-                disabled={busyId !== null}
-                onPress={() => void resolve(issue, "again")}
+                label="Discard"
+                accessibilityLabel={`Discard: ${name}`}
+                variant="destructive-ghost"
+                loading={busyId === issue.id}
+                disabled={busyId !== null && busyId !== issue.id}
+                onPress={() => void resolve(issue, "discard")}
               />
-            )}
-            <Button
-              label="Discard"
-              accessibilityLabel={`Discard: ${issue.label}`}
-              variant="destructive-ghost"
-              loading={busyId === issue.id}
-              disabled={busyId !== null && busyId !== issue.id}
-              onPress={() => void resolve(issue, "discard")}
-            />
+            </View>
           </View>
-        </View>
-      ))}
+        );
+      })}
     </Card>
   );
 }

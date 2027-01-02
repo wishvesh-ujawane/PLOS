@@ -213,7 +213,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.7 Inbox (capture, `/inbox`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-INB-01 | Capture from the Board, the top bar, the Inbox or chat: one line, or a long text of up to 100,000 characters kept word for word. *Phone: 500 characters until story B-07* | MUST |
+| FR-INB-01 | Capture from the Board, the top bar, the Inbox or chat: one line, or a long text of up to 100,000 characters kept word for word | MUST |
 | FR-INB-02 | Sorting actions: → Task, → Project idea, → Library (FR-LIB-03), → Parked, → Delete. Parked items have their own list. An item over 500 characters can't become one task or project, because that would cut it | MUST |
 | FR-INB-03 | Alert when items are waiting in the inbox and the weekly review is due | MUST |
 | FR-INB-04 | **Speak a capture** (added 30 Dec 2026, V2 Phase 2; tested by the owner on the web, 2 Jan 2027): speech becomes text in the capture box, to check before saving. PLOS keeps only the text. The first use explains that the browser may send the audio to its maker. *Phone: Phase 6* | MUST |

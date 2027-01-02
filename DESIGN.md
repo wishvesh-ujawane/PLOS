@@ -1004,3 +1004,10 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - Swipe actions on rows (§11.1) always have a button or menu equivalent.
 - Toasts, sync status changes and "Draft ready" are announced politely.
 - Checked by hand with TalkBack for J1, J2, J4, J5 and J7 before a release (§13).
+
+### 17.11 Capture and long notes
+- **Capture:** a text area that grows with the text, then scrolls inside. Enter starts a new line; **Capture** saves. Up to 100,000 characters, offline too. Over the limit it says so, with how much is over, and keeps all of it: a paste is never cut.
+- **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason.
+- **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
+- **Delete:** the confirmation says "This deletes the whole note."
+- **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.

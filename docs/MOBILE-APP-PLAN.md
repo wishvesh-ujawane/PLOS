@@ -103,6 +103,7 @@ TalkBack and font-size pass · Maestro journeys on a CI emulator · start-up tim
 | Story | What changed | Check on the phone |
 |---|---|---|
 | **A-05** Sleep is asked in the morning | Plan your day, step "Day type", asks "How long did you sleep last night?" (saved through the check-in's offline change, only when changed). The health check-in has no sleep field; a line shows last night's sleep and opens Plan your day. A check-in queued by an older version is still sent | Enter "7,5" and continue, then look at Health and the web; TalkBack reads the field and its unit; the evening reminder still comes when only sleep was logged |
+| **B-07** Long notes | Capture takes 100,000 characters (Enter starts a line, Capture saves) and never cuts a paste. A long note's row ends with "…" and opens its full text, saved once opened; it can't become a task or project. Waiting changes are named by the first 80 characters | Paste a very long note offline, send it and compare it on the web; open it with and without a connection; scroll and type in it; TalkBack on the row and its menu; a tablet |
 
 ---
 

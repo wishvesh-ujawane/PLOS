@@ -1,5 +1,7 @@
 import { inboxCreateSchema, inboxUpdateSchema } from "@/lib/validations/inbox";
 import type { QueuedChange } from "~/lib/sync/outbox";
+import { isTempId } from "~/lib/sync/temp-ids";
+import { isLongNote, LONG_NOTE_REASON } from "./long-note";
 import { captureToInbox, deleteInboxItem, setInboxState } from "./offline";
 import type { InboxItem, InboxView } from "./schemas";
 
@@ -12,6 +14,14 @@ const ITEM_PATH = /^\/api\/inbox\/([^/]+)$/;
 
 function itemId(change: QueuedChange): string | null {
   return ITEM_PATH.exec(change.path)?.[1] ?? null;
+}
+
+/** Why "To task" and "To project idea" are switched off, or nothing when they work. */
+export function convertBlocked(row: InboxRow, online: boolean): string | undefined {
+  if (isLongNote(row)) return LONG_NOTE_REASON;
+  // A capture the server doesn't have yet can't be turned into anything there.
+  if (isTempId(row.id)) return "Waiting to sync";
+  return online ? undefined : "Needs a connection";
 }
 
 /**
@@ -34,6 +44,8 @@ export function withWaitingInbox(
         {
           id,
           content: body.data.content,
+          // The phone wrote it, so it has all of it.
+          truncated: false,
           state: "NEW",
           createdAt: change.createdAt,
           waiting: true,

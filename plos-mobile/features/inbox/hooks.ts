@@ -1,10 +1,11 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
 import { useCreateRequest } from "~/features/shared/use-create-request";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
+import { titleFrom } from "./long-note";
 import { inboxItemSchema, inboxListSchema, type InboxView } from "./schemas";
-import { withWaitingInbox } from "./waiting";
+import { withWaitingInbox, type InboxRow } from "./waiting";
 
 export const INBOX_KEY = ["inbox"] as const;
 
@@ -36,6 +37,20 @@ export function useInboxList(view: InboxView) {
   return { query, rows };
 }
 
+/**
+ * All of the text of an item the list holds only the start of (API §7.6). The
+ * answer is saved with the others, so a note opened once reads offline.
+ */
+export function useInboxItem(item: InboxRow) {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...INBOX_KEY, "item", item.id],
+    enabled: item.truncated === true,
+    queryFn: async ({ signal }) =>
+      (await api.request(`/api/inbox/${item.id}`, { schema: inboxItemSchema, signal })).data,
+  });
+}
+
 const convertedSchema = z.object({ inboxItem: inboxItemSchema }).passthrough();
 
 /**
@@ -49,7 +64,7 @@ export function useConvertInboxItem() {
     mutationFn: ({ id, content, to }: { id: string; content: string; to: "TASK" | "PROJECT" }) =>
       create(
         `/api/inbox/${id}/convert`,
-        { to, fields: { title: content.slice(0, 200) } },
+        { to, fields: { title: titleFrom(content) } },
         convertedSchema,
       ),
     onSettled: () =>

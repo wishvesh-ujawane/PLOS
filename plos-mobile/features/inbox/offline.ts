@@ -1,5 +1,9 @@
 import { queueAction } from "~/lib/sync/registry";
+import { LABEL_LENGTH, startOf } from "./long-note";
 import type { InboxView } from "./schemas";
+
+// Labels are stored in the queue and shown in Sync issues: a long note is named by its start.
+const named = (content: string) => startOf(content, LABEL_LENGTH);
 
 /**
  * Inbox changes that work offline (ARCHITECTURE §19.5, PRD FR-MOB-04): capture,
@@ -12,7 +16,7 @@ export const captureToInbox = queueAction<{ content: string }>("inbox.create", {
     method: "POST",
     path: "/api/inbox",
     body: { content },
-    label: `Inbox: ${content}`,
+    label: `Inbox: ${named(content)}`,
   }),
 });
 
@@ -23,7 +27,7 @@ export const setInboxState = queueAction<{ id: string; content: string; state: I
       method: "PATCH",
       path: `/api/inbox/${id}`,
       body: { state },
-      label: `${state === "PARKED" ? "Park" : "Move back to New"}: ${content}`,
+      label: `${state === "PARKED" ? "Park" : "Move back to New"}: ${named(content)}`,
     }),
   },
 );
@@ -32,6 +36,6 @@ export const deleteInboxItem = queueAction<{ id: string; content: string }>("inb
   build: ({ id, content }) => ({
     method: "DELETE",
     path: `/api/inbox/${id}`,
-    label: `Delete: ${content}`,
+    label: `Delete: ${named(content)}`,
   }),
 });

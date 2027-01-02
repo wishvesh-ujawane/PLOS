@@ -11,6 +11,7 @@ import { useAuthState } from "~/features/auth/use-auth";
 import { AppLockGate } from "~/features/lock/AppLock";
 import { PhoneNotifications } from "~/features/notifications/PhoneNotifications";
 import { ShareHandler } from "~/features/share/ShareHandler";
+import { shortLabel } from "~/features/sync/issues";
 import { UpdateProvider } from "~/features/updates/UpdateProvider";
 import { UpdateRequiredScreen } from "~/features/updates/UpdateRequiredScreen";
 import type { ApiClient } from "~/lib/api/client";
@@ -73,7 +74,7 @@ function SignedInApp({
   const upgradeRequired = useMemo(() => () => s.upgradeRequired.set(), [s]);
   // ARCHITECTURE §19.5: a change whose item was deleted elsewhere is dropped with a notice.
   const dropped = useCallback(
-    (label: string) => toast(`Not sent: "${label}" was deleted elsewhere.`),
+    (label: string) => toast(`Not sent: "${shortLabel(label)}" was deleted elsewhere.`),
     [toast],
   );
   const savedDataReset = useCallback(

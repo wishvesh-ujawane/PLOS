@@ -9,6 +9,8 @@ export const inboxStateSchema = z.enum(["NEW", "PARKED", "CONVERTED"]);
 export const inboxItemSchema = z.object({
   id: z.string(),
   content: z.string(),
+  /** The list sends only the first 500 characters. Answers saved by older versions lack it. */
+  truncated: z.boolean().optional(),
   state: inboxStateSchema,
   createdAt: z.string(),
 });

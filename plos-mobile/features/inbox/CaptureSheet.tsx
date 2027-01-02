@@ -1,5 +1,5 @@
 import { inboxCreateSchema } from "@/lib/validations/inbox";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Alert } from "react-native";
 import { Button } from "~/components/ui/Button";
 import { Field } from "~/components/ui/Field";
@@ -7,14 +7,14 @@ import { Notice } from "~/components/ui/Notice";
 import { Sheet } from "~/components/ui/Sheet";
 import { useToast } from "~/components/ui/Toast";
 import { useSyncActions } from "~/lib/sync/provider";
+import { tooLong } from "./long-note";
 import { captureToInbox } from "./offline";
-
-const MAX_LENGTH = 500;
 
 /**
  * Capture (DESIGN §7.3, PRD FR-INB-01, FR-MOB-04): saves to the Inbox for
- * sorting later. It works offline: the capture waits in the queue and the app
- * bar shows it as waiting until it's sent. `initial` fills it in, e.g. with
+ * sorting later, up to 100,000 characters, kept as written. Enter starts a new
+ * line; Capture saves. It works offline: the capture waits in the queue and the
+ * app bar shows it as waiting until it's sent. `initial` fills it in, e.g. with
  * text shared from another app (DESIGN §17.7).
  */
 export function CaptureSheet({
@@ -28,13 +28,16 @@ export function CaptureSheet({
 }) {
   const { queueChange } = useSyncActions();
   const toast = useToast();
-  const [content, setContent] = useState(initial);
+  // The field keeps its own text: sending a very long one back to it at each key is slow.
+  const content = useRef(initial);
+  const [limit, setLimit] = useState(() => tooLong(initial));
   const [error, setError] = useState<string | undefined>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const close = () => {
-    setContent("");
+    content.current = initial;
+    setLimit(tooLong(initial));
     setError(undefined);
     setFailed(false);
     onClose();
@@ -42,7 +45,7 @@ export function CaptureSheet({
 
   // DESIGN §8.15: closing with unsaved text asks first.
   const requestClose = () => {
-    if (!content.trim()) return close();
+    if (!content.current.trim()) return close();
     Alert.alert("Discard changes?", undefined, [
       { text: "Keep editing", style: "cancel" },
       { text: "Discard", style: "destructive", onPress: close },
@@ -50,7 +53,7 @@ export function CaptureSheet({
   };
 
   const submit = async () => {
-    const parsed = inboxCreateSchema.safeParse({ content });
+    const parsed = inboxCreateSchema.safeParse({ content: content.current });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? "Write something to capture.");
       return;
@@ -82,17 +85,14 @@ export function CaptureSheet({
       <Field
         label="What's on your mind?"
         placeholder="e.g. Call the bank about the loan"
-        value={content}
-        error={error}
-        maxLength={MAX_LENGTH}
+        defaultValue={initial}
+        error={limit ?? error}
         autoFocus
-        multiline
-        returnKeyType="done"
-        submitBehavior="submit"
-        onSubmitEditing={() => void submit()}
+        area
         onChangeText={(next) => {
-          setContent(next);
-          if (error) setError(undefined);
+          content.current = next;
+          setLimit(tooLong(next));
+          setError(undefined);
         }}
       />
     </Sheet>
