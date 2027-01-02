@@ -24,7 +24,7 @@
 8. Commit locally. Set the story to **Done** with the commit's short hash, or **Done, CI pending** when its database or browser tests haven't run yet.
 
 ### 1.2 Rules that are easy to miss
-- **Git:** work on `stage`, never push to `main` or `production-main`. Identity, remote and commit format are in AGENTS §3. **Push once per release**, in its closing story.
+- **Git:** work on `stage`, never push to `main` or `production-main`. Identity, remote and commit format are in AGENTS §3. **Push once per release**, in its closing story. *For releases A, B and C the owner asked for one push of everything, after he has approved the report (2 Jan 2027).*
 - **APK:** never write `[apk]` in a commit message. An APK is built by hand, when a closing story says so (B-10).
 - **No database here.** Integration and browser tests are written and type-checked on this PC and run in GitHub Actions. Say so in the commit. Never point a local `.env` at stage or production.
 - **No new package** unless the story names it and §7 says the owner approved it.
@@ -77,7 +77,7 @@ Status: **Ready** · **In progress** · **Done, CI pending** · **Done** (+ comm
 | 9 | B-01 | Files can be stored with an item (server) | Server | A-08 | Ready |
 | 10 | B-02 | Add photos and PDFs on the web | Web | B-01 | Ready |
 | 11 | B-03 | Saved links are easy to use | Web | A-06 | Ready |
-| 12 | B-04 | Text inside photos and PDFs can be found | Web, server | B-02 | Needs the owner |
+| 12 | B-04 | Text inside photos and PDFs can be found | Web, server | B-02 | Ready |
 | 13 | B-05 | Search finds everything | Web, server | A-08 | Ready |
 | 14 | B-06 | Search on the phone | Phone | B-05 | Ready |
 | 15 | B-07 | Long notes on the phone | Phone | A-08 | Ready |
@@ -401,9 +401,9 @@ Status: **Ready** · **In progress** · **Done, CI pending** · **Done** (+ comm
 ### B-04 Text inside photos and PDFs can be found
 **As the owner, I want** to search for words that appear inside a photo or a PDF, **so that** "anything saved can be found" is true for papers too.
 
-**Status: needs the owner (§7, O-1 and O-2).** Don't start before both are answered.
+**Approved by the owner on 2 Jan 2027 (§7, O-1 and O-2):** the PDF package, and sending a photo to the AI only when the button is pressed.
 
-**Build (proposal)**
+**Build**
 - `attachments` gains `text`, `text_status` (`NONE`, `DONE`, `FAILED`) and `text_source` (`PDF`, `AI`).
 - **PDF with real text:** read on the server with the approved package. No AI.
 - **Photo:** a **Read the text** button sends it to the AI gateway. Never automatic. The gateway takes only text today (`AiMessage` in `server/ai/types.ts`), so this needs a picture part in that type, in `providers/portkey.ts` and in the fake provider.
@@ -820,12 +820,12 @@ These are agreed in direction (V2 §14), not in detail. **Before starting a phas
 
 | ID | Question | Needed for | Recommendation |
 |---|---|---|---|
-| O-1 | May a package be added that reads text from PDFs? | B-04 | Yes. `unpdf` is the candidate. The agent first checks that it is maintained, its licence and its size, then writes an ADL |
-| O-2 | May a photo be sent to the AI gateway when you press "Read the text"? | B-04 | Yes, only on the button, never by itself. First the agent checks that the chosen model can read pictures; if it can't, photos wait and PDFs go ahead |
+| O-1 | May a package be added that reads text from PDFs? | B-04 | **Answered: yes (2 Jan 2027).** `unpdf` is the candidate. The agent first checks that it is maintained, its licence and its size, then writes an ADL |
+| O-2 | May a photo be sent to the AI gateway when you press "Read the text"? | B-04 | **Answered: yes (2 Jan 2027),** only on the button, never by itself. First the agent checks that the chosen model can read pictures; if it can't, photos wait and PDFs go ahead |
 | O-3 | Is 500 MB enough for files until Google Drive comes? | B-01 | Yes. Check the storage limit of your Supabase plan: stage and production each have their own |
 | O-4 | Does a time block in Plan your day change at the first try now (U-02)? | A-08 | Try it on stage |
 | O-5 | The Google, Meta, LinkedIn and voice accounts | P5, P7, P8 | Apply for LinkedIn now: it can take long |
 | O-6 | A chat reply may have quoted an item you later delete or hide from AI. Should that reply stay? | C-01, C-07 | Yes: it's your record, and deleting the chat removes it. PLOS says so at the switch and when deleting |
 | O-7 | May Replit's two leftovers be removed? | A-07 | Yes, now that Replit has stopped. Nothing else uses them |
 
-Only O-1 and O-2 block a story before Phase 5. For O-3, O-6 and O-7 the recommendation applies unless the owner says otherwise. Everything else can start.
+O-1 and O-2 are answered; nothing blocks a story before Phase 5. For O-3, O-6 and O-7 the recommendation applies unless the owner says otherwise. Everything else can start.
