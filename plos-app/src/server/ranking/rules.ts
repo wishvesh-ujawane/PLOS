@@ -251,7 +251,7 @@ function aboutGoal(item: { kind: string; linkUrl?: string | null }): boolean {
   return item.kind === "GOAL_GAP" || (item.kind === "NUDGE" && item.linkUrl === "/goals");
 }
 
-/** Splits ranked items into "Do now" (never goals, PRD FR-PRI-02) and the rest of "Today". */
+/** Splits ranked items into "Do now" (never goals, PRD FR-BRD-04) and the rest of "Today". */
 export function splitRanking<T extends { kind: string; linkUrl?: string | null }>(
   items: readonly T[],
 ): { doNow: T[]; today: T[] } {
