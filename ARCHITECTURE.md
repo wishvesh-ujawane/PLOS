@@ -123,6 +123,8 @@ components/{ui,layout}/  → design-system primitives and the app shell (no busi
 
 Every file under `server/` starts with the `server-only` marker. ESLint import-boundary rules enforce the table in CI.
 
+One exception: `components/layout` may compose features (CommandPalette, MobileNav, Sidebar, CaptureForm).
+
 ### 3.2 Frontend architecture
 - **Reading data:** Server Components load a page's first data by calling services directly (no HTTP hop). The Board uses one aggregated `getBoard(userId, date)` call (PRD NFR: one request).
 - **Interactive regions** are client components with TanStack Query hooks. A page's server component fills their cache through `<Prefetched>` (`src/server/prefetch.tsx`: TanStack `HydrationBoundary`, values passed through JSON so they match the API's wire format, keys from `queryKeys` in `lib/query.ts`). A `loading.tsx` streams the shell and skeleton first, and the filled-in page follows in the same response. The hook's query function calls the matching `GET /api/<module>/…` endpoint for refreshes, and if a prefetch fails the client simply fetches. *Done for the Board (10 Dec 2026: ready in ~1.2 s instead of ~3.1 s on emulated 4G with a 4× slower CPU); other pages still fetch after hydration.*

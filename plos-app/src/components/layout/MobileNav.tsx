@@ -56,7 +56,8 @@ function TabLink({ item }: { item: NavItem }) {
   );
 }
 
-export function MobileTabBar() {
+/** `holdsCapture`: whether the capture sheet is this bar's, or the top bar's popover. */
+export function MobileTabBar({ holdsCapture }: { holdsCapture: boolean }) {
   const keyboardOpen = useKeyboardOpen();
   const captureOpen = useAppStore((s) => s.captureOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
@@ -144,7 +145,7 @@ export function MobileTabBar() {
         </nav>
       </Sheet>
       <Sheet
-        open={captureOpen}
+        open={captureOpen && holdsCapture}
         onOpenChange={(open) => {
           // A closed box keeps no text, so it has nothing left to ask about.
           setCaptureDirty(false);

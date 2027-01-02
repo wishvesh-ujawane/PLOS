@@ -66,7 +66,10 @@ function Panel({ type, id, heading: Heading = "h3", hideDerived, onNavigate, cla
       return;
     }
     notifyUndo("Link removed", () => {
-      void actions.add(item.type, item.itemId).catch(() => notify("Couldn't undo. Link it again."));
+      void actions
+        .add(item.type, item.itemId)
+        .catch(() => notify("Couldn't undo. Link it again."))
+        .finally(actions.refresh);
     });
   }
 

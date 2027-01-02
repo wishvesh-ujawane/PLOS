@@ -25,8 +25,10 @@ export interface SplitSelection {
   wide: boolean;
   /** Opens an item; with unsaved changes it asks first. */
   open: (id: string) => void;
-  /** Closes the detail; with unsaved changes it asks first. */
-  close: () => void;
+  /** Closes the detail; with unsaved changes it asks first. `then` runs once it may close. */
+  close: (then?: () => void) => void;
+  /** How often the detail's changes were discarded: it starts afresh each time. */
+  resets: number;
   /** Closes without asking: the owner already chose to discard. */
   closeDiscarding: () => void;
   /** `from` is done with (deleted, completed): if it is still open, it closes and the next row gets the focus. */
@@ -79,6 +81,7 @@ export function useSplitSelection(): SplitSelection {
   const [state, setState] = React.useState({ seen: urlId, shown: urlId });
   const [dirty, setDirty] = React.useState(false);
   const [pending, setPending] = React.useState<{ run: () => void } | null>(null);
+  const [resets, setResets] = React.useState(0);
   const listRef = React.useRef<HTMLElement>(null);
   const returnToRef = React.useRef<string | null>(null);
   const release = React.useRef<(() => void) | null>(null);
@@ -135,7 +138,12 @@ export function useSplitSelection(): SplitSelection {
         pushItem(id);
       });
     },
-    close: () => guarded(closeNow),
+    close: (then) =>
+      guarded(() => {
+        closeNow();
+        then?.();
+      }),
+    resets,
     closeDiscarding: () => {
       letGo();
       closeNow();
@@ -167,6 +175,9 @@ export function useSplitSelection(): SplitSelection {
       discard: () => {
         letGo();
         setPending(null);
+        // What was asked for can stop short of leaving (something else holds the page),
+        // so the detail itself is emptied: its text and uploads really go.
+        setResets((n) => n + 1);
         pending?.run();
       },
     },

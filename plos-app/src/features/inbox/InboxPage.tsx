@@ -27,6 +27,7 @@ import type { Attachment } from "@/features/attachments/upload";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { findLink } from "@/lib/links";
+import { latestOnly } from "@/lib/latest";
 import { ApiError, apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
 import { cn } from "@/lib/utils";
@@ -112,31 +113,44 @@ export function InboxPage() {
 
   const title = (item: InboxItem) => item.content.replace(/\s+/g, " ").trim().slice(0, 200);
   const filesEnabled = useFilesEnabled();
-  const [filesPending, setFilesPending] = React.useState(false);
+  const [files, setFiles] = React.useState({ pending: false, failed: false });
   const { setDirty } = selection;
   // Choosing another item or leaving asks first while a file isn't uploaded yet.
   const onFilesPending = React.useCallback(
-    (pending: boolean) => {
-      setFilesPending(pending);
+    (pending: boolean, failed: boolean) => {
+      setFiles({ pending, failed });
       setDirty(pending);
     },
     [setDirty],
   );
   const reasonId = React.useId();
+  const failedId = React.useId();
   const [filing, setFiling] = React.useState<NoteSource | null>(null);
+  // The item whose text is on its way for the Library.
+  const [fetching, setFetching] = React.useState<string | null>(null);
+  const [filingRequest] = React.useState(latestOnly);
   // Noted before it is filed: the dialog can stay open for the upload of more files.
   const nextAfterFiling = React.useRef<string | null>(null);
   /** A long note's row has only its start, so all of it is fetched first. */
   async function toLibrary(item: InboxItem) {
+    // On a slow connection one note's text can arrive after another item was chosen.
+    const isLatest = filingRequest();
     setError(null);
+    setFetching(item.truncated ? item.id : null);
     try {
       const { content } = item.truncated
-        ? await apiFetch<InboxItem>(`/api/inbox/${item.id}`)
+        ? await apiFetch<InboxItem>(`/api/inbox/${item.id}`, {
+            signal: AbortSignal.timeout(30_000),
+          })
         : item;
+      if (!isLatest()) return;
       nextAfterFiling.current = selection.peek(item.id);
       setFiling({ id: item.id, content });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't open it. Try again.");
+      if (isLatest())
+        setError(err instanceof ApiError ? err.message : "Couldn't open it. Try again.");
+    } finally {
+      if (isLatest()) setFetching(null);
     }
   }
   const convert = (item: InboxItem, to: "TASK" | "PROJECT") =>
@@ -183,12 +197,19 @@ export function InboxPage() {
   const long = open !== undefined && (open.truncated || open.content.length > INBOX_PREVIEW_LENGTH);
   const now = open && sorting.get(open.id);
   // Sorting the item while a file is still going up would leave the file behind.
-  const blocked = now !== undefined || filesPending;
-  const busy = (kind: Sorting) => ({ loading: now === kind, disabled: blocked });
+  const blocked =
+    now !== undefined || files.pending || (open !== undefined && fetching === open.id);
   const hasFiles = (open?.attachmentCount ?? 0) > 0;
+  // Why a button is disabled, for the ones a failed file holds back.
+  const held = files.failed ? failedId : undefined;
+  const busy = (kind: Sorting) => ({
+    loading: now === kind,
+    disabled: blocked,
+    "aria-describedby": held,
+  });
   const noTask = {
     disabled: blocked || hasFiles,
-    "aria-describedby": hasFiles ? reasonId : undefined,
+    "aria-describedby": [hasFiles ? reasonId : "", held ?? ""].join(" ").trim() || undefined,
   };
 
   const page = (
@@ -205,10 +226,7 @@ export function InboxPage() {
       <SegmentedControl
         label="Inbox list"
         value={view}
-        onChange={(next) => {
-          selection.close();
-          setView(next);
-        }}
+        onChange={(next) => selection.close(() => setView(next))}
         options={[
           { value: "NEW", label: "New" },
           { value: "PARKED", label: "Parked" },
@@ -287,8 +305,11 @@ export function InboxPage() {
                               variant="ghost"
                               size="icon-sm"
                               aria-label={`More for '${title(item)}'`}
-                              loading={sorting.has(item.id) && sorting.get(item.id) !== "TASK"}
-                              disabled={sorting.has(item.id)}
+                              loading={
+                                fetching === item.id ||
+                                (sorting.has(item.id) && sorting.get(item.id) !== "TASK")
+                              }
+                              disabled={sorting.has(item.id) || fetching === item.id}
                             >
                               <MoreHorizontal aria-hidden="true" />
                             </Button>
@@ -365,7 +386,13 @@ export function InboxPage() {
                   </Button>
                 </>
               )}
-              <Button variant="secondary" disabled={blocked} onClick={() => void toLibrary(open)}>
+              <Button
+                variant="secondary"
+                loading={fetching === open.id}
+                disabled={blocked}
+                aria-describedby={held}
+                onClick={() => void toLibrary(open)}
+              >
                 To Library
               </Button>
               <Button variant="ghost" {...busy("PARK")} onClick={() => void park(open)}>
@@ -382,6 +409,11 @@ export function InboxPage() {
               {hasFiles && !long ? (
                 <p id={reasonId} className="w-full text-small text-ink-muted">
                   This item has files. Move it to the Library to keep them.
+                </p>
+              ) : null}
+              {files.failed ? (
+                <p id={failedId} className="w-full text-small text-ink-muted">
+                  Try the file again or remove it first.
                 </p>
               ) : null}
             </div>

@@ -345,7 +345,12 @@ export function SplitView({
             <EmptyState {...nothing} className="items-center text-center" />
           </div>
         )}
-        {node && host ? createPortal(children, node.element) : null}
+        {node && host
+          ? createPortal(
+              <React.Fragment key={selection.resets}>{children}</React.Fragment>,
+              node.element,
+            )
+          : null}
       </SplitPanes>
 
       {phone === "sheet" ? (

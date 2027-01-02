@@ -761,6 +761,8 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
             onClose={taskDeleted}
             onComplete={(t) => void completeTask(t.id)}
             onDirtyChange={setTaskDirty}
+            // A related item is another page: going there would lose the plan.
+            hideRelated
           />
         ) : null}
       </Dialog>

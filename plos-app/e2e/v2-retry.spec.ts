@@ -1,7 +1,8 @@
 /**
  * A-04 (API §3.6): the answer to a capture gets lost after it was saved. Saving the
  * same text again adds nothing; changed text is saved; and after a success the same
- * text can be captured twice on purpose.
+ * text can be captured twice on purpose. Also slow answers: nothing typed while one is
+ * on its way is lost.
  */
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
@@ -67,5 +68,54 @@ test.describe("Trying again after a lost answer", () => {
     expect((await changed).status()).toBe(201);
     await expect(box).toHaveValue("");
     expect(await saved("Call the plumber on Monday")).toBe(1);
+  });
+
+  test("what is typed while a capture is saving stays, and closing asks", async ({
+    authedPage: page,
+  }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/inbox", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await page.goto("/habits");
+    await page.getByRole("banner").getByRole("button", { name: "Capture" }).click();
+    const popover = page.getByRole("dialog", { name: "Capture" });
+    const box = popover.getByRole("textbox");
+    await box.fill("First thought");
+    await popover.getByRole("button", { name: "Capture", exact: true }).click();
+    await box.fill("First thought and more");
+    release();
+    await expect(page.getByText("Captured to Inbox")).toBeVisible();
+    await expect(box).toHaveValue("First thought and more");
+
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await box.press("Escape");
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(box).toHaveValue("First thought and more");
+    await box.press("Escape");
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(popover).toBeHidden();
+  });
+
+  test("a memory that is being saved stays open until the answer", async ({ authedPage: page }) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/memories", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await page.goto("/settings/memory");
+    await page.getByRole("button", { name: "Add a memory" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a memory" });
+    await dialog.getByLabel("What should PLOS remember?").fill("Prefers morning walks");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    release();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText("Prefers morning walks")).toBeVisible();
   });
 });

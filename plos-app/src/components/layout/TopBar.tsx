@@ -25,13 +25,13 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
   const captureOpen = useAppStore((s) => s.captureOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
   // A stray click outside must not throw away what was typed, pasted or chosen.
-  const [held, setHeld] = React.useState({ dirty: false, files: false });
-  // Closing with a file that isn't uploaded yet asks first, as do Back and links.
+  const [dirty, setDirty] = React.useState(false);
+  // Closing with something typed or chosen asks first, as the phone's sheet does.
   const guard = useDiscardGuard({
-    open: captureOpen,
-    dirty: held.files,
+    open: captureOpen && showCapture,
+    dirty,
     onOpenChange: (open) => {
-      setHeld({ dirty: false, files: false });
+      setDirty(false);
       setCaptureOpen(open);
     },
   });
@@ -73,13 +73,10 @@ export function TopBar({ showCapture }: { showCapture: boolean }) {
             aria-label="Capture"
             className="max-h-[var(--radix-popover-content-available-height)] w-[360px] overflow-y-auto"
             onInteractOutside={(e) => {
-              if (held.dirty) e.preventDefault();
+              if (dirty) e.preventDefault();
             }}
           >
-            <CaptureForm
-              onDone={() => setCaptureOpen(false)}
-              onDirtyChange={(dirty, files) => setHeld({ dirty, files })}
-            />
+            <CaptureForm onDone={() => setCaptureOpen(false)} onDirtyChange={setDirty} />
           </PopoverContent>
         </Popover>
       ) : null}

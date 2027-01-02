@@ -5,10 +5,9 @@ import { Command } from "cmdk";
 import { Search } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Notice } from "@/components/ui/notice";
-import { notify } from "@/components/ui/toast";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
 import { resultGroupClass, resultItemClass, SearchResults } from "@/features/search/SearchResults";
 import { useSearch } from "@/features/search/use-search";
-import { ApiError } from "@/lib/query";
 import { isLinkType, type RelatedItem } from "@/lib/validations/link";
 import { SEARCH_MIN_LENGTH, type SearchResult } from "@/lib/validations/search";
 import { useLinkActions, type LinkEnd } from "./use-links";
@@ -27,8 +26,6 @@ export function LinkPicker({
 }) {
   const actions = useLinkActions(item);
   const [text, setText] = React.useState("");
-  const [saving, setSaving] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
   const { results, partial, searching, failed } = useSearch(text);
 
   const taken = new Set([
@@ -38,26 +35,23 @@ export function LinkPicker({
   const offered = results.filter((r) => isLinkType(r.type) && !taken.has(`${r.type}:${r.id}`));
 
   const change = (next: boolean) => {
-    if (!next) {
-      setText("");
-      setError(null);
-    }
+    if (!next) setText("");
     onOpenChange(next);
   };
+  // Like other saves: a request that never answers is given up, so the dialog opens up again.
+  const { fields, saving, save } = useDialogSave({
+    open,
+    onClose: () => change(false),
+    refresh: actions.refresh,
+  });
+  const error = fields._root ?? Object.values(fields)[0];
 
-  async function link(result: SearchResult) {
-    if (saving) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await actions.add(result.type, result.id);
-      notify("Linked");
-      change(false);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Couldn't link it. Try again.");
-    } finally {
-      setSaving(false);
-    }
+  function link(result: SearchResult) {
+    void save((limit) => actions.add(result.type, result.id, limit), {
+      name: result.title,
+      message: "Linked",
+      otherwise: "Couldn't link it. Try again.",
+    });
   }
 
   const status = failed
@@ -98,7 +92,7 @@ export function LinkPicker({
               keyword={text}
               className={resultGroupClass}
               itemClassName={resultItemClass}
-              onOpen={(result) => void link(result)}
+              onOpen={link}
             />
           </Command.List>
         </Command>

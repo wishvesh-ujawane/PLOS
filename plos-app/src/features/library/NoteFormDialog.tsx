@@ -16,18 +16,22 @@ import type { Note } from "./use-notes";
 
 export type { NoteSource };
 
-/** New, or "from the Inbox" (PRD FR-LIB-01..03, DESIGN §14.9a). Editing is in the detail. */
-export function NoteFormDialog({
-  open,
-  onOpenChange,
-  source,
-  onSaved,
-}: {
+interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   source?: NoteSource | null;
   onSaved?: () => void;
-}) {
+}
+
+/** New, or "from the Inbox" (PRD FR-LIB-01..03, DESIGN §14.9a). Editing is in the detail. */
+export function NoteFormDialog(props: Props) {
+  // One form for each Inbox item: text filled in from one is never sent to another.
+  const [sourceId, setSourceId] = React.useState(props.source?.id);
+  if (props.source && props.source.id !== sourceId) setSourceId(props.source.id);
+  return <FormDialog key={sourceId ?? "new"} {...props} />;
+}
+
+function FormDialog({ open, onOpenChange, source, onSaved }: Props) {
   const client = useQueryClient();
   const { form, patch, dirty } = useEditForm(open, null, (n: Note | null) => formFrom(n, source));
   // Set once the item is saved while its files are still going up (B-02): the dialog stays.

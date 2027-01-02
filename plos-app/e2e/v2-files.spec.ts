@@ -355,6 +355,111 @@ test.describe("Files", () => {
     await expect(page.getByRole("button", { name: /^Lease to sign.*1 file/ })).toBeVisible();
   });
 
+  test("turning the screen keeps the open capture box with its text and file", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const box = page.getByRole("dialog", { name: "Capture" });
+    const turn = async (from: [number, number], to: [number, number], words: string) => {
+      await page.setViewportSize({ width: from[0], height: from[1] });
+      await page.goto("/inbox");
+      // The tab bar's button under 700 px, else the top bar's.
+      const bar =
+        from[0] < 700
+          ? page.getByRole("navigation", { name: "Main navigation" })
+          : page.getByRole("banner");
+      await bar.getByRole("button", { name: "Capture" }).click();
+      await box.getByRole("textbox").fill(words);
+      await choose(page, box, [pdf("lease.pdf")]);
+      await page.setViewportSize({ width: to[0], height: to[1] });
+      await expect(box.getByRole("textbox")).toHaveValue(words);
+      await expect(filesIn(box).getByText("lease.pdf")).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+      await box.getByRole("button", { name: "Capture", exact: true }).click();
+      await expect(box).toBeHidden();
+    };
+    // A phone turned on its side, and back again.
+    await turn([390, 844], [844, 390], "Typed in the sheet");
+    await turn([844, 390], [390, 844], "Typed in the popover");
+    expect(await inboxItems(authedRequest)).toMatchObject([
+      { content: "Typed in the popover", attachmentCount: 1 },
+      { content: "Typed in the sheet", attachmentCount: 1 },
+    ]);
+  });
+
+  test("switching lists waits for the answer, and a failed file says why actions wait", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const id = await create(authedRequest, "/api/inbox", { content: "Lease to sign" });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(UPLOADS, async (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      await held;
+      return route.abort();
+    });
+    await page.goto(`/inbox?item=${id}`);
+    const item = page.getByRole("region", { name: "Captured today" });
+    await choose(page, item, [pdf("lease.pdf")]);
+    await expect(item.getByRole("progressbar")).toHaveCount(1);
+
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await page.getByRole("radio", { name: "Parked" }).click({ force: true });
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(page.getByRole("radio", { name: "New" })).toBeChecked();
+    await expect(item.getByRole("progressbar")).toHaveCount(1);
+
+    release();
+    const why = "Try the file again or remove it first.";
+    await expect(item.getByText(why)).toBeVisible();
+    for (const name of ["To task", "To Library", "Park", "Delete item"]) {
+      const button = item.getByRole("button", { name, exact: true });
+      await expect(button).toBeDisabled();
+      await expect(button).toHaveAccessibleDescription(why);
+    }
+    await page.getByRole("radio", { name: "Parked" }).click({ force: true });
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(page.getByText("Nothing parked.")).toBeVisible();
+  });
+
+  test("discarding an item's upload drops it even when the capture box holds the page", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    await create(authedRequest, "/api/inbox", { content: "Read about tides" });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(UPLOADS, async (route) => {
+      if (route.request().method() === "PUT") await held;
+      // The discarded upload is gone by the time it is let through.
+      await route.continue().catch(() => undefined);
+    });
+    await page.goto("/inbox");
+    const card = page.locator("form").filter({ has: page.getByLabel("Capture a thought") });
+    await choose(page, card, [pdf("box.pdf")]);
+    await page.getByRole("button", { name: /^Read about tides/ }).click();
+    const item = page.getByRole("region", { name: "Captured today" });
+    await choose(page, item, [pdf("pane.pdf")]);
+    await expect(item.getByRole("progressbar")).toHaveCount(1);
+
+    // A link away asks about the item first, then about the box.
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Habits" })
+      .click();
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+
+    await expect(page).toHaveURL(/\/inbox/);
+    await expect(item.getByRole("progressbar")).toHaveCount(0);
+    await expect(item.getByText("pane.pdf")).toHaveCount(0);
+    await expect(item.getByRole("button", { name: "To task" })).toBeEnabled();
+    await expect(filesIn(card).getByText("box.pdf")).toBeVisible();
+    release();
+  });
+
   test("the Library takes files with a new item and on a saved one", async ({
     authedPage: page,
   }) => {

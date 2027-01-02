@@ -1,10 +1,9 @@
 "use client";
 
-import * as React from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { relativeDayInText, todayIst } from "@/lib/dates";
-import { apiFetch, apiFetchList, idempotencyKeys } from "@/lib/query";
-import type { MemoryCreateInput, MemoryUpdateInput } from "@/lib/validations/memory";
+import { apiFetch, apiFetchList } from "@/lib/query";
+import type { MemoryUpdateInput } from "@/lib/validations/memory";
 import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 import { CHAT_KEY } from "@/features/chat/use-chat";
 
@@ -92,31 +91,23 @@ export function useMemories(filters: MemoryFilters) {
 }
 
 /** All memory changes refresh the list, the Approvals count and what chat replies show. */
-export function useMemoryMutations() {
+export function useRefreshMemories() {
   const client = useQueryClient();
-  const [keyFor] = React.useState(() => idempotencyKeys());
-  const refresh = async () => {
+  return async () => {
     await client.invalidateQueries({ queryKey: MEMORIES_KEY });
     await client.invalidateQueries({ queryKey: APPROVALS_KEY });
     await client.invalidateQueries({ queryKey: CHAT_KEY });
   };
+}
+
+/** Adding and editing are saved by `MemoryEditDialog`, like other forms. */
+export function useMemoryMutations() {
+  const refresh = useRefreshMemories();
   return {
     confirm: useMutation({
       mutationFn: (id: string) =>
         apiFetch<Memory>(`/api/memories/${id}/confirm`, { method: "POST" }),
       onSuccess: refresh,
-    }),
-    create: useMutation({
-      mutationFn: (input: MemoryCreateInput) =>
-        apiFetch<Memory>("/api/memories", {
-          method: "POST",
-          body: input,
-          idempotencyKey: keyFor(input),
-        }),
-      onSuccess: () => {
-        keyFor.reset();
-        return refresh();
-      },
     }),
     update: useMutation({
       mutationFn: ({ id, input }: { id: string; input: MemoryUpdateInput }) =>

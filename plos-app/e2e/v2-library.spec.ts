@@ -250,6 +250,48 @@ test.describe("Library", () => {
     await expect(row.getByText("example.com", { exact: true })).toBeVisible();
   });
 
+  test("a long note's late text never reaches another item's Library form", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const capture = async (content: string) => {
+      const res = await authedRequest.post("/api/inbox", { data: { content } });
+      expect(res.ok()).toBe(true);
+      return ((await res.json()) as { data: { id: string } }).data.id;
+    };
+    const long = await capture(`Long note about walls\n${"paint ".repeat(120)}`);
+    await capture("Read about tides");
+    // The long note's text takes its time.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/inbox/${long}`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/inbox");
+    const item = page.getByRole("region", { name: "Captured today" });
+    const toLibrary = item.getByRole("button", { name: "To Library" });
+    await page.getByRole("button", { name: /^Long note about walls/ }).click();
+    await toLibrary.click();
+    await expect(toLibrary).toHaveAttribute("aria-busy", "true");
+
+    await page.getByRole("button", { name: /^Read about tides/ }).click();
+    await toLibrary.click();
+    const filing = page.getByRole("dialog", { name: "New Library item" });
+    const title = filing.getByRole("textbox", { name: "Title" });
+    await expect(title).toHaveValue("Read about tides");
+    release();
+    // Time for the late answer to arrive and be ignored.
+    await page.waitForTimeout(1000);
+    await expect(title).toHaveValue("Read about tides");
+    await filing.getByRole("button", { name: "Add to Library" }).click();
+    await expect(filing).toBeHidden();
+
+    // The item that was filed left the list; the long one is still there.
+    await expect(page.getByRole("button", { name: /^Read about tides/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Long note about walls/ })).toBeVisible();
+  });
+
   for (const theme of ["LIGHT", "DARK"] as const) {
     test(`a long site name fits a narrow screen (${theme.toLowerCase()})`, async ({
       authedPage: page,

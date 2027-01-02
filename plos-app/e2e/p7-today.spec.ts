@@ -92,6 +92,8 @@ test.describe("Plan your day", () => {
     await page.getByRole("button", { name: "Edit 'Water plants'" }).click();
     const dialog = page.getByRole("dialog", { name: "Edit task" });
     await expect(dialog.getByLabel("Title")).toHaveValue("Water plants");
+    // No way out to a related item here: it would lose the plan.
+    await expect(dialog.getByRole("region", { name: "Related" })).toHaveCount(0);
     const read = page.waitForResponse((r) => r.url().includes("/api/tasks/"));
     await dialog.getByRole("button", { name: "Close" }).click();
     await read;

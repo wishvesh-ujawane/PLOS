@@ -26,15 +26,20 @@ export function useRelated(end: LinkEnd) {
 
 export function useLinkActions(end: LinkEnd) {
   const client = useQueryClient();
-  // A link shows on both of its records.
-  const refresh = () => client.invalidateQueries({ queryKey: LINKS_KEY });
+  // A link shows on both of its records. Not waited for: a dialog closes first.
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: LINKS_KEY });
+    return Promise.resolve();
+  };
   return {
-    async add(toType: string, toId: string) {
-      await apiFetch("/api/links", {
+    refresh,
+    /** The caller refreshes afterwards. */
+    add(toType: string, toId: string, signal?: AbortSignal) {
+      return apiFetch<void>("/api/links", {
         method: "POST",
         body: { fromType: end.type, fromId: end.id, toType, toId },
+        signal,
       });
-      await refresh();
     },
     /** The row goes at once; it comes back if the server refuses. */
     async remove(linkId: string) {

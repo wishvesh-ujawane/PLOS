@@ -58,11 +58,8 @@ export function CaptureForm({
   inline,
 }: {
   onDone?: () => void;
-  /**
-   * `dirty`: something typed or chosen isn't saved yet, for the discard question;
-   * `files`: a file is among it.
-   */
-  onDirtyChange?: (dirty: boolean, files: boolean) => void;
+  /** Something typed or chosen isn't saved yet, for the discard question. */
+  onDirtyChange?: (dirty: boolean) => void;
   inline?: "board" | "inbox";
 }) {
   const copy = COPY[inline ?? "sheet"];
@@ -86,14 +83,12 @@ export function CaptureForm({
     },
   });
 
-  const report = React.useEffectEvent((dirty: boolean, files: boolean) =>
-    onDirtyChange?.(dirty, files),
-  );
+  const report = React.useEffectEvent((dirty: boolean) => onDirtyChange?.(dirty));
   React.useEffect(() => {
-    report(text.trim() !== "" || queue.pending, queue.pending);
+    report(text.trim() !== "" || queue.pending);
   }, [text, queue.pending]);
   // A closed box keeps nothing, so it has nothing left to ask about.
-  React.useEffect(() => () => report(false, false), []);
+  React.useEffect(() => () => report(false), []);
 
   // The popover and the sheet ask before they let go of a file; an inline box asks here.
   const guard = useDiscardGuard({
@@ -144,7 +139,9 @@ export function CaptureForm({
         return;
       }
       notify("Captured to Inbox");
-      if (!queue.hasFiles()) onDone?.();
+      // The box doesn't close on something typed or chosen while this was saving.
+      const typedSince = latestText.current !== text && latestText.current.trim() !== "";
+      if (!typedSince && !queue.hasFiles()) onDone?.();
     } catch (err) {
       setError(
         err instanceof ApiError

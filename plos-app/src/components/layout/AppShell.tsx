@@ -49,6 +49,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const paletteOpen = useAppStore((s) => s.paletteOpen);
   const setPaletteOpen = useAppStore((s) => s.setPaletteOpen);
   const setCaptureOpen = useAppStore((s) => s.setCaptureOpen);
+  // An open capture box stays where it is until it closes: turning a phone would otherwise
+  // put an empty one in its place, and lose what was typed and chosen.
+  const captureOpen = useAppStore((s) => s.captureOpen);
+  const [openedWide, setOpenedWide] = React.useState(tabletUp);
+  if (!captureOpen && openedWide !== tabletUp) setOpenedWide(tabletUp);
+  const captureWide = captureOpen ? openedWide : tabletUp;
   const shortcutsEnabled = useAppStore((s) => s.shortcutsEnabled);
   const [paletteUsed, setPaletteUsed] = React.useState(false);
   if (paletteOpen && !paletteUsed) setPaletteUsed(true);
@@ -115,7 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <TopLoader />
       <Sidebar expandedOnDesktop={desktopUp} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar showCapture={tabletUp} />
+        <TopBar showCapture={captureWide} />
         <MobileAppBar />
         <PageBanners />
         <main
@@ -135,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </main>
       </div>
-      {tabletUp ? null : <MobileTabBar />}
+      {!tabletUp || !captureWide ? <MobileTabBar holdsCapture={!captureWide} /> : null}
       {paletteUsed ? <CommandPalette /> : null}
     </div>
   );

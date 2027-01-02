@@ -39,12 +39,15 @@ export function TaskDetailContent({
   onClose,
   onComplete,
   onDirtyChange,
+  hideRelated = false,
 }: {
   taskId: string;
   /** The task was deleted. */
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
   onDirtyChange: (dirty: boolean) => void;
+  /** Where following a related item would lose what is around the task. */
+  hideRelated?: boolean;
 }) {
   const task = useTask(taskId);
   if (task.data) {
@@ -55,6 +58,7 @@ export function TaskDetailContent({
         onClose={onClose}
         onComplete={onComplete}
         onDirtyChange={onDirtyChange}
+        hideRelated={hideRelated}
       />
     );
   }
@@ -77,11 +81,13 @@ function TaskEditor({
   onClose,
   onComplete,
   onDirtyChange,
+  hideRelated,
 }: {
   task: TaskDetail;
   onClose: () => void;
   onComplete: (task: TaskDetail) => void;
   onDirtyChange: (dirty: boolean) => void;
+  hideRelated: boolean;
 }) {
   const refresh = useRefreshTasks();
   const reload = useReloadTask(task.id);
@@ -236,7 +242,9 @@ function TaskEditor({
         waits={subtaskWaits}
       />
 
-      <RelatedPanel type="task" id={task.id} className="border-t border-line pt-4" />
+      {hideRelated ? null : (
+        <RelatedPanel type="task" id={task.id} className="border-t border-line pt-4" />
+      )}
 
       <div className="border-t border-line pt-4">
         <Button variant="destructive-ghost" onClick={() => setConfirmDelete(true)}>

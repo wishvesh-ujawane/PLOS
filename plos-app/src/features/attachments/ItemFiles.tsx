@@ -17,8 +17,8 @@ export function ItemFiles({
 }: {
   parent: Parent;
   files: Attachment[];
-  /** Whether a file isn't attached yet, so leaving has to ask. */
-  onBusyChange: (busy: boolean) => void;
+  /** Whether a file isn't attached yet, so leaving has to ask, and whether one failed. */
+  onBusyChange: (busy: boolean, failed: boolean) => void;
 }) {
   const client = useQueryClient();
   const refresh = () => refreshAfter(client, "noteId" in parent ? "notes" : "inbox");
@@ -35,10 +35,11 @@ export function ItemFiles({
     });
   }, []);
   const busy = queue.pending || correcting.size > 0;
+  const failed = queue.files.some((f) => f.status === "failed");
   React.useEffect(() => {
-    onBusyChange(busy);
-    return () => onBusyChange(false);
-  }, [busy, onBusyChange]);
+    onBusyChange(busy, failed);
+    return () => onBusyChange(false, false);
+  }, [busy, failed, onBusyChange]);
 
   return (
     <AttachFiles
