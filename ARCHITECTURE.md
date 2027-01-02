@@ -579,6 +579,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Sensitivity is assigned by code rules** (health, money, other people's details → at least PERSONAL/SENSITIVE), and the model's own label can only make it stricter, never looser.
 - **Lessons from reviews (F9, FR-AIM-06):** after a review is finalised, a second small-model call (`review_lessons`) gets that review, the 3 previous final reviews and the known lessons, and proposes at most 3 lessons (PREFERENCE or CONTEXT). They go through the same handling but **always start as PENDING**, whatever their sensitivity (owner decision). Approved lessons (ACTIVE, source REVIEW) are added as a "Lessons from past weekly reviews" context section for `review_draft` and `ranking_wording`, and reach chat through normal retrieval. No AI, no lessons.
 - **Retrieval:** structured query (pinned, pillar, salience, recency). Vector search is Future (pgvector), added only if memory volume makes structured retrieval inadequate.
+- **Where it was used (FR-MEM-04):** a saved chat reply keeps the ids of the memories it was given, from the context and from `search_memories` (`chat_messages.memory_ids`, owned by `server/chat/memory-links.ts`). Deleting a memory removes the id in the same transaction.
 - **Upkeep (daily):** expired CONTEXT memories and unanswered proposals are deleted (their count is logged); near-duplicate ACTIVE memories are merged, and history whose memory is gone is deleted.
 
 ### 9.7 Ranking (next best action)

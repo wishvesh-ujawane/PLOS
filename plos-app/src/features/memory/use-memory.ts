@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { relativeDayInText, todayIst } from "@/lib/dates";
 import { apiFetch, apiFetchList, idempotencyKeys } from "@/lib/query";
 import type { MemoryCreateInput, MemoryUpdateInput } from "@/lib/validations/memory";
 import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
+import { CHAT_KEY } from "@/features/chat/use-chat";
 
 export interface Memory {
   id: string;
@@ -19,6 +21,9 @@ export interface Memory {
   pinned: boolean;
   expiresAt: string | null;
   lastUsedAt: string | null;
+  /** Optional, like the two below: the phone's copy of this shape doesn't read them. */
+  useCount?: number;
+  checkedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   /** A waiting change to a memory: what it would replace. */
@@ -26,6 +31,11 @@ export interface Memory {
   /** Earlier versions, newest first. */
   history?: Array<{ id: string; content: string; replacedAt: string }>;
 }
+
+/** One memory opened, with the last chats that used it (API §7.16). */
+export type MemoryDetail = Memory & {
+  chats: Array<{ id: string; title: string; usedAt: string }>;
+};
 
 export interface MemoryFilters {
   q?: string;
@@ -48,6 +58,21 @@ export function isMemoryKind(value: string): value is Memory["kind"] {
   return value in KIND_LABELS;
 }
 
+/** How often and when a memory was last given to the AI (FR-MEM-04). */
+export function usageLine(m: Pick<Memory, "useCount" | "lastUsedAt">, today: string): string {
+  if (!m.useCount || !m.lastUsedAt) return "Not used yet";
+  const times = m.useCount === 1 ? "once" : `${m.useCount} times`;
+  return `Used ${times} · last ${relativeDayInText(todayIst(new Date(m.lastUsedAt)), today)}`;
+}
+
+export function useMemory(id: string | null) {
+  return useQuery({
+    queryKey: [...MEMORIES_KEY, "detail", id],
+    enabled: id !== null,
+    queryFn: () => apiFetch<MemoryDetail>(`/api/memories/${id}`),
+  });
+}
+
 export function useMemories(filters: MemoryFilters) {
   return useInfiniteQuery({
     queryKey: [...MEMORIES_KEY, "list", filters],
@@ -66,15 +91,21 @@ export function useMemories(filters: MemoryFilters) {
   });
 }
 
-/** All memory changes refresh the list and the Approvals count. */
+/** All memory changes refresh the list, the Approvals count and what chat replies show. */
 export function useMemoryMutations() {
   const client = useQueryClient();
   const [keyFor] = React.useState(() => idempotencyKeys());
   const refresh = async () => {
     await client.invalidateQueries({ queryKey: MEMORIES_KEY });
     await client.invalidateQueries({ queryKey: APPROVALS_KEY });
+    await client.invalidateQueries({ queryKey: CHAT_KEY });
   };
   return {
+    confirm: useMutation({
+      mutationFn: (id: string) =>
+        apiFetch<Memory>(`/api/memories/${id}/confirm`, { method: "POST" }),
+      onSuccess: refresh,
+    }),
     create: useMutation({
       mutationFn: (input: MemoryCreateInput) =>
         apiFetch<Memory>("/api/memories", {

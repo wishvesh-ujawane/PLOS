@@ -478,7 +478,7 @@ All imports follow **preview → (map) → confirm** and are all-or-nothing (ARC
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/chat/sessions` · `POST` · `PATCH/DELETE /api/chat/sessions/:id` | Sessions | `{ title?, persona?, pinned?, archived? }` | `ChatSession` |
-| `GET /api/chat/sessions/:id/messages` | History | `?cursor&limit` (`createdAt` desc) | `ChatMessage[]` + `actions` (chips from `ai_actions`) |
+| `GET /api/chat/sessions/:id/messages` | History | `?cursor&limit` (`createdAt` desc) | `ChatMessage[]` + `actions` (chips from `ai_actions`) and `memories: [{ id, content }]` (FR-MEM-04): the memories the reply was given that still exist; empty for the owner's messages, failed replies and replies from before this was recorded |
 | `POST /api/chat/sessions/:id/messages` | Send a message; streamed reply | `{ content }` (≤ 4,000 characters). Streams can't be replayed, so there's no `Idempotency-Key`: a failed reply is regenerated with `retry` instead of sending again | `text/event-stream` (below) |
 | `POST /api/chat/messages/:id/retry` | Regenerate a failed assistant reply (no duplicate user message). `:id` is the failed assistant message; `409` if it didn't fail | — | `text/event-stream` |
 
@@ -506,9 +506,11 @@ Rate limit (§11) is applied before the model is called.
 | `POST /api/ai-actions/:id/reject` | Reject | — | `{ action }` |
 | `POST /api/ai-actions/:id/undo` | Undo a Tier-1 action within its window | — | `{ action }`; `409` if the window has passed or the owner edited the target |
 | `POST /api/ai-actions/bulk` | Bulk decision | `{ ids (≤50), decision: "APPROVE"\|"REJECT" }` | `{ results: [{ id, ok, errorCode? }] }` (each item handled separately) |
-| `GET /api/memories` | Search / filter | `?q&pillarId&kind&status&sourceType&cursor&limit` (pinned, then `updatedAt` desc). Without `status`, REJECTED ("never remember") memories are left out | `Memory[]`. `replaces: { id, content } \| null` on a waiting change to an active memory; `history: [{ id, content, replacedAt }]` (newest first) when it has earlier versions. SUPERSEDED memories are never items of their own |
+| `GET /api/memories` | Search / filter | `?q&pillarId&kind&status&sourceType&cursor&limit` (pinned, then `updatedAt` desc). Without `status`, REJECTED ("never remember") memories are left out | `Memory[]`. `useCount`, `lastUsedAt` and `checkedAt` say how often and when it was given to the AI and when the owner last confirmed it; `replaces: { id, content } \| null` on a waiting change to an active memory; `history: [{ id, content, replacedAt }]` (newest first) when it has earlier versions. SUPERSEDED memories are never items of their own |
+| `GET /api/memories/:id` | One memory, with where it was used (FR-MEM-04) | — | `Memory` (with `history`) + `chats: [{ id, title, usedAt }]`: the last 5 chats whose replies were given it, newest first. The id of an earlier version answers with the memory that replaced it |
+| `POST /api/memories/:id/confirm` | "Still true" | — | `Memory`: `checkedAt` is now, and an unpinned `CONTEXT` memory lasts another 90 days. `409` unless it is `ACTIVE` |
 | `POST /api/memories` | Add a memory by hand | `{ content, kind, pillarId?, salience?, pinned? }` | `201 Memory` (source MANUAL, ACTIVE) |
-| `PATCH /api/memories/:id` · `DELETE /api/memories/:id` | Edit / pin / delete | `{ content?, kind?, pillarId?, salience?, pinned? }` | `Memory` / `null`. Deleting a memory deletes its earlier versions; an earlier version can be deleted by its own id, but changing or deciding it is a `409` |
+| `PATCH /api/memories/:id` · `DELETE /api/memories/:id` | Edit / pin / delete | `{ content?, kind?, pillarId?, salience?, pinned? }` | `Memory` / `null`. Deleting a memory deletes its earlier versions; an earlier version can be deleted by its own id, but changing or deciding it is a `409`. Deleting also takes the id out of every chat reply that used it, in the same transaction |
 | `POST /api/memories/:id/approve` · `POST /api/memories/:id/reject` | Decide a pending memory; `reject` also means "Never remember this" and works on ACTIVE memories too. Approving a replacement makes the old memory SUPERSEDED in the same transaction and keeps its pin | — | `Memory` |
 
 Pending memories appear in `GET /api/approvals` as `kind: "MEMORY"`, `type: "memory.create"`. They are decided through the memory endpoints (edit first with `PATCH`, then approve); `ai-actions/bulk` takes AI action ids only.

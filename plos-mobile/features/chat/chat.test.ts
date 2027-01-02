@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSse } from "~/lib/api/sse";
-import { IDLE, onStreamEvent, personaLabel, sessionListSchema } from "./schemas";
+import { IDLE, messageListSchema, onStreamEvent, personaLabel, sessionListSchema } from "./schemas";
 
 describe("a streamed chat reply (API §7.15)", () => {
   it("builds the reply from its events", () => {
@@ -51,6 +51,25 @@ describe("a streamed chat reply (API §7.15)", () => {
       events: [],
       rest: 'event: token\ndata: {"te',
     });
+  });
+});
+
+describe("chat history (C-05)", () => {
+  const reply = {
+    id: "a1",
+    role: "ASSISTANT",
+    content: "Noted.",
+    errorCode: null,
+    createdAt: "2027-01-02T10:00:00.000Z",
+    actions: [],
+  };
+
+  it("reads replies from before and after memories were recorded", () => {
+    const used = { ...reply, id: "a2", memories: [{ id: "m1", content: "Likes mornings" }] };
+    expect(messageListSchema.parse([reply, used]).map((m) => m.content)).toEqual([
+      "Noted.",
+      "Noted.",
+    ]);
   });
 });
 

@@ -12,6 +12,7 @@ import { MAX_TOOL_CALLS, runTool, toolSpecs } from "@/server/ai/tools";
 import { AiError, type AiMessage, type AiToolCall } from "@/server/ai/types";
 import { proposeAction } from "@/server/approvals/service";
 import { extractMemories } from "@/server/memory/extract";
+import { markMemoriesUsed } from "@/server/memory/retrieval";
 import { ActionBlockSplitter, detectPillars, parseActionBlock } from "./envelope";
 import { getPersona } from "./personas";
 import { chatSystemPrompt } from "./prompt";
@@ -166,11 +167,15 @@ export async function* runTurn(
     const pillarKeys = [
       ...new Set([...persona.pillars, ...detectPillars(turn.userMessage.content)]),
     ];
+    // The memories the model is given, kept with the reply (FR-MEM-04).
+    const inContext: string[] = [];
+    const fromTools: string[] = [];
     const [context, past] = await Promise.all([
       buildContext(turn.userId, {
         feature: "chat",
         pillarKeys,
         includeHealth: pillarKeys.includes("HEALTH"),
+        memoryIds: inContext,
         now,
       }),
       history(turn),
@@ -225,6 +230,7 @@ export async function* runTurn(
           toolCallId: call.id,
           content: await runTool(turn.userId, call, now, {
             health: pillarKeys.includes("HEALTH"),
+            memoryIds: fromTools,
           }),
         });
       }
@@ -243,8 +249,15 @@ export async function* runTurn(
         sessionId: turn.session.id,
         role: "ASSISTANT",
         content: guarded.text,
+        memoryIds: [...new Set([...inContext, ...fromTools])],
       },
     });
+    // The context's own were marked as used when it was built.
+    await markMemoriesUsed(
+      turn.userId,
+      fromTools.filter((id) => !inContext.includes(id)),
+      now,
+    );
     const chips = signal?.aborted ? [] : await proposeChatActions(turn, block);
     if (chips.length > 0) yield { event: "actions", data: { actions: chips } };
     await runAfterResponse(async () => {

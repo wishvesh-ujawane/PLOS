@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { ActionChips } from "./ActionChips";
 import { Composer } from "./Composer";
 import type { Drafts } from "./drafts";
+import { UsedMemories } from "./UsedMemories";
 import {
   oldestFirst,
   useChatStream,
@@ -237,6 +238,7 @@ function Message({
           </Notice>
         ) : null}
         {typed === null ? <ActionChips chips={m.actions} sessionId={sessionId} /> : null}
+        {typed === null ? <UsedMemories memories={m.memories ?? []} /> : null}
       </div>
     </AssistantFrame>
   );

@@ -768,6 +768,7 @@ Business profit and loss is calculated from `finance_transactions` where `busine
 | role | ChatRole | no | | |
 | content | text | no | | S2/S3 depending on content |
 | error_code | text | yes | | Assistant failures |
+| memory_ids | text[] | yes | `'{}'` | The `ai_memories` the reply was given, in the context or by the memory search (FR-MEM-04). No foreign key: deleting a memory takes its id out in the same transaction, and ids that are gone are ignored when read |
 
 Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions` where `source_type = 'CHAT_MESSAGE'` and `source_id` is the message id. Neither is copied onto the message.
 
@@ -787,6 +788,7 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | expires_at | timestamptz | yes | | CONTEXT memories: +90 days unless pinned; PENDING memories: +7 days (FR-APR-02), then deleted by upkeep |
 | last_used_at | timestamptz | yes | | |
 | use_count | integer | no | 0 | |
+| checked_at | timestamptz | yes | | When the owner last said it's still true (FR-MEM-04) |
 | decided_at | timestamptz | yes | | When the owner approved or rejected it **as a PENDING proposal** (success metrics, 14.8). "Never remember this" on an ACTIVE memory doesn't set it |
 
 Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row and its earlier versions; "Never remember this" sets REJECTED (and removes earlier versions). A memory the owner replaced stays as SUPERSEDED, linked from the newer one's `supersedes_id`, and is shown only as its earlier version.

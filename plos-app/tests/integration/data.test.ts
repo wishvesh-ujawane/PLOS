@@ -288,6 +288,7 @@ describe("restore (FR-DAT-02)", () => {
       delete row.repeatDay;
       delete row.systemKey;
     }
+    for (const row of file.tables.chat_messages!) delete row.memoryIds;
     // Ids are unique across accounts, so the old account goes first.
     await prisma.user.delete({ where: { id: userId } });
     userId = (await prisma.user.create({ data: { email: "dr2@example.test", passwordHash: "x" } }))
@@ -312,6 +313,8 @@ describe("restore (FR-DAT-02)", () => {
     });
     const medicine = await prisma.medication.findFirstOrThrow({ where: { userId } });
     expect(medicine.scheduleFrom).toEqual(new Date("2026-12-01T04:00:00Z"));
+    const message = await prisma.chatMessage.findFirstOrThrow({ where: { userId } });
+    expect(message.memoryIds).toEqual([]);
   });
 
   it("refuses a wrong confirmation, another version, or a reference outside the file", async () => {

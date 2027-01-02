@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import type { SessionCreateInput, SessionUpdateInput } from "@/lib/validations/chat";
 import { getAction } from "@/server/ai/actions/registry";
+import { memoryTexts } from "@/server/memory/retrieval";
 import { getPersona } from "./personas";
 
 /**
@@ -45,6 +46,8 @@ export interface ChatMessageDto {
   errorCode: string | null;
   createdAt: string;
   actions: ActionChip[];
+  /** The memories the reply was given and that still exist (FR-MEM-04). */
+  memories: Array<{ id: string; content: string }>;
 }
 
 /** Where the owner finds what an action made. */
@@ -208,10 +211,13 @@ export async function listMessages(
     ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
   });
   const page = rows.slice(0, limit);
-  const chips = await chipsFor(
-    userId,
-    page.filter((m) => m.role === "ASSISTANT").map((m) => m.id),
-  );
+  const [chips, memories] = await Promise.all([
+    chipsFor(
+      userId,
+      page.filter((m) => m.role === "ASSISTANT").map((m) => m.id),
+    ),
+    memoryTexts(userId, [...new Set(page.flatMap((m) => m.memoryIds))]),
+  ]);
   return {
     items: page.map((m) => ({
       id: m.id,
@@ -220,6 +226,10 @@ export async function listMessages(
       errorCode: m.errorCode,
       createdAt: m.createdAt.toISOString(),
       actions: chips.get(m.id) ?? [],
+      memories: m.memoryIds.flatMap((id) => {
+        const content = memories.get(id);
+        return content === undefined ? [] : [{ id, content }];
+      }),
     })),
     nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
   };

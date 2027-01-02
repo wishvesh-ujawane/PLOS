@@ -996,6 +996,8 @@ model ChatMessage {
   content   String
   /// Assistant failures (AI error code); the reply can be retried.
   errorCode String?  @map("error_code")
+  /// The memories the reply was given (C-05); a deleted memory's id is taken out.
+  memoryIds String[] @default([]) @map("memory_ids")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -1026,6 +1028,8 @@ model AiMemory {
   expiresAt    DateTime?    @map("expires_at") @db.Timestamptz(3)
   lastUsedAt   DateTime?    @map("last_used_at") @db.Timestamptz(3)
   useCount     Int          @default(0) @map("use_count")
+  /// When the owner last said it's still true (FR-MEM-04).
+  checkedAt    DateTime?    @map("checked_at") @db.Timestamptz(3)
   /// The memory this one replaces, once approved (PRD FR-AIM-04).
   supersedesId String?      @map("supersedes_id")
   /// When the owner approved or rejected it as a PENDING proposal (success metrics, 14.8).

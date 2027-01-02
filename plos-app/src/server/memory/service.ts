@@ -5,7 +5,9 @@ import { AppError } from "@/lib/errors";
 import type { MemoriesQuery, MemoryCreateInput, MemoryUpdateInput } from "@/lib/validations/memory";
 import { rankByWords, searchWords } from "@/server/ai/search";
 import { sourceLink } from "@/server/ai/sources";
+import { forgetMemoriesInChats } from "@/server/chat/memory-links";
 import { activeExpiry, classifySensitivity, stricter } from "./rules";
+import { earlierVersions } from "./versions";
 
 /**
  * Memory (PRD §7.17, §8.2; ARCHITECTURE §9.6; API §7.16): the owner's list,
@@ -46,6 +48,9 @@ export interface MemoryDto {
   pinned: boolean;
   expiresAt: string | null;
   lastUsedAt: string | null;
+  /** How many times it was given to the AI, and when the owner last said it's still true. */
+  useCount: number;
+  checkedAt: string | null;
   createdAt: string;
   updatedAt: string;
   /** A waiting proposal that would replace an active memory: the one it replaces. */
@@ -73,6 +78,8 @@ export function toMemoryDto(m: MemoryRow): MemoryDto {
     pinned: m.pinned,
     expiresAt: m.expiresAt?.toISOString() ?? null,
     lastUsedAt: m.lastUsedAt?.toISOString() ?? null,
+    useCount: m.useCount,
+    checkedAt: m.checkedAt?.toISOString() ?? null,
     createdAt: m.createdAt.toISOString(),
     updatedAt: m.updatedAt.toISOString(),
     replaces:
@@ -83,7 +90,7 @@ export function toMemoryDto(m: MemoryRow): MemoryDto {
 }
 
 /** Earlier versions can be deleted, but not changed or decided. */
-async function ownedMemory(userId: string, id: string): Promise<MemoryRow> {
+export async function ownedMemory(userId: string, id: string): Promise<MemoryRow> {
   const row = await prisma.aiMemory.findFirst({ where: { id, userId }, include: withLinks });
   if (!row) throw new AppError("NOT_FOUND", NOT_FOUND);
   if (!isCurrent(row)) throw new AppError("CONFLICT", "This is an earlier version of a memory.");
@@ -111,7 +118,7 @@ async function historyIds(
 }
 
 /** Adds each memory's earlier versions, newest first. */
-async function withHistory(userId: string, rows: MemoryRow[]): Promise<MemoryDto[]> {
+export async function withHistory(userId: string, rows: MemoryRow[]): Promise<MemoryDto[]> {
   const items = rows.map(toMemoryDto);
   if (!rows.some((m) => m.supersedesId)) return items;
   const old = await prisma.aiMemory.findMany({
@@ -120,16 +127,11 @@ async function withHistory(userId: string, rows: MemoryRow[]): Promise<MemoryDto
   });
   const byId = new Map(old.map((m) => [m.id, m]));
   return items.map((item, i) => {
-    const history: MemoryVersion[] = [];
-    let version = byId.get(rows[i]?.supersedesId ?? "");
-    while (version && history.length < old.length) {
-      history.push({
-        id: version.id,
-        content: version.content,
-        replacedAt: version.updatedAt.toISOString(),
-      });
-      version = byId.get(version.supersedesId ?? "");
-    }
+    const history = earlierVersions(rows[i]?.supersedesId ?? null, byId).map((version) => ({
+      id: version.id,
+      content: version.content,
+      replacedAt: version.updatedAt.toISOString(),
+    }));
     return history.length > 0 ? { ...item, history } : item;
   });
 }
@@ -255,7 +257,7 @@ export async function updateMemory(
 
 /**
  * Deletes a memory with its earlier versions. Deleting only an earlier version
- * keeps the ones around it linked.
+ * keeps the ones around it linked. The replies that used them forget them.
  */
 export async function deleteMemory(userId: string, id: string): Promise<null> {
   await prisma.$transaction(async (tx) => {
@@ -265,23 +267,32 @@ export async function deleteMemory(userId: string, id: string): Promise<null> {
     });
     if (!row) throw new AppError("NOT_FOUND", NOT_FOUND);
     if (row.status === "SUPERSEDED") {
-      await tx.aiMemory.updateMany({
+      const newer = await tx.aiMemory.findMany({
         where: { userId, supersedesId: id },
-        data: { supersedesId: row.supersedesId },
+        select: { id: true, updatedAt: true },
       });
+      // An earlier version's `updatedAt` is the date shown for it, so relinking keeps it.
+      for (const { id: newerId, updatedAt } of newer) {
+        await tx.aiMemory.update({
+          where: { id: newerId },
+          data: { supersedesId: row.supersedesId, updatedAt },
+        });
+      }
       await tx.aiMemory.deleteMany({ where: { id, userId } });
+      await forgetMemoriesInChats(tx, userId, [id]);
       return;
     }
     // A proposal has no history of its own: what it would replace belongs to another memory.
     const history = row.status === "PENDING" ? [] : await historyIds(tx, userId, row.supersedesId);
     const ids = [id, ...history];
     await tx.aiMemory.deleteMany({ where: { userId, id: { in: ids } } });
+    await forgetMemoriesInChats(tx, userId, ids);
   });
   return null;
 }
 
 /** The active memory a replacement now stands for: the one it named, or what replaced that since. */
-async function activeVersion(
+export async function activeVersion(
   tx: Prisma.TransactionClient,
   userId: string,
   id: string | null,
@@ -381,8 +392,10 @@ export async function rejectMemory(
         ...(current.status === "PENDING" ? { decidedAt: now } : {}),
       },
     });
-    if (history.length > 0)
+    if (history.length > 0) {
       await tx.aiMemory.deleteMany({ where: { userId, id: { in: history } } });
+      await forgetMemoriesInChats(tx, userId, history);
+    }
   });
   return toMemoryDto(await ownedMemory(userId, id));
 }

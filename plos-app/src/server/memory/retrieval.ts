@@ -75,6 +75,16 @@ export async function memoriesForContext(
   }));
 }
 
+/** Memory texts by id, for the replies that used them; ids that are gone are left out. */
+export async function memoryTexts(userId: string, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await prisma.aiMemory.findMany({
+    where: { userId, id: { in: ids } },
+    select: { id: true, content: true },
+  });
+  return new Map(rows.map((r) => [r.id, r.content]));
+}
+
 /** Records that these memories were sent to the AI ("Last used"). */
 export async function markMemoriesUsed(
   userId: string,

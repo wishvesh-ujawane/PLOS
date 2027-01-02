@@ -58,6 +58,33 @@ test.describe("Chat", () => {
     await expect(page.getByText("Run a 10K")).toBeVisible();
   });
 
+  test("shows the memories a reply used, and opens one", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/memories", {
+      data: { content: "Likes early starts", kind: "FACT" },
+    });
+    expect(res.ok()).toBe(true);
+    await page.goto("/chat");
+    await page.getByRole("button", { name: "New chat" }).first().click();
+    const input = page.getByLabel("Message");
+    await input.fill("Plan my morning");
+    await input.press("Enter");
+
+    await page.getByText("Used 1 memory").click();
+    await expectNoA11yViolations(page);
+    await page.getByRole("link", { name: "Likes early starts" }).click();
+    await expect(page).toHaveURL(/\/settings\/memory\?item=/);
+    const opened = page.getByRole("dialog", { name: "Memory" });
+    await expect(opened.getByRole("link", { name: /Plan my morning/ })).toBeVisible();
+    await expectNoA11yViolations(page);
+    await opened.getByRole("button", { name: "Still true" }).click();
+    await expect(opened.getByText("Last checked")).toBeVisible();
+    await opened.getByRole("button", { name: "Close" }).click();
+    await expect(opened).toBeHidden();
+  });
+
   test("keeps the message when the AI is down and offers Retry", async ({ authedPage: page }) => {
     await page.goto("/chat");
     await page.getByRole("button", { name: "New chat" }).first().click();

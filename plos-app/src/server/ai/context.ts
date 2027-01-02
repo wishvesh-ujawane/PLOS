@@ -271,6 +271,8 @@ export interface BuildContextOptions {
   pillarKeys?: PillarKey[];
   sections?: ContextSection[];
   now?: Date;
+  /** Filled with the ids of the memories that went into the text. */
+  memoryIds?: string[];
 }
 
 async function essentials(
@@ -320,10 +322,8 @@ export async function buildContext(userId: string, options: BuildContextOptions)
     },
     CONTEXT_BUDGET[options.feature],
   );
-  await markMemoriesUsed(
-    userId,
-    fitted.memories.flatMap((m) => m.id ?? []),
-    now,
-  );
+  const sent = fitted.memories.flatMap((m) => m.id ?? []);
+  options.memoryIds?.push(...sent);
+  await markMemoriesUsed(userId, sent, now);
   return render(fitted);
 }

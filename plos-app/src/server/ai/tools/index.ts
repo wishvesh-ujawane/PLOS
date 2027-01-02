@@ -43,7 +43,8 @@ interface ToolDefinition<A> {
   schema: ZodType<A>;
   /** Offered only when the conversation is about health (ARCHITECTURE §9.4). */
   healthOnly?: boolean;
-  run: (userId: string, args: A, today: string) => Promise<unknown>;
+  /** `memoryIds`: where a tool reports the memories its result holds. */
+  run: (userId: string, args: A, today: string, memoryIds: string[]) => Promise<unknown>;
 }
 
 // Each tool is typed by its own schema; the list stores them erased, and
@@ -227,13 +228,17 @@ const TOOLS: ToolDefinition<unknown>[] = [
       "Search what PLOS remembers about the owner. Use a few key words; the best matches come first.",
     label: "Searching memory",
     schema: z.object({ query: z.string().trim().min(2).max(100) }).strict(),
-    run: async (userId, args) => ({
-      memories: (await searchMemories(userId, args.query, 10)).map((m) => ({
-        content: m.content,
-        kind: m.kind,
-        link: "/settings/memory",
-      })),
-    }),
+    run: async (userId, args, _today, memoryIds) => {
+      const found = await searchMemories(userId, args.query, 10);
+      memoryIds.push(...found.map((m) => m.id));
+      return {
+        memories: found.map((m) => ({
+          content: m.content,
+          kind: m.kind,
+          link: `/settings/memory?item=${m.id}`,
+        })),
+      };
+    },
   }),
   define({
     name: "search_library",
@@ -334,7 +339,7 @@ export async function runTool(
   userId: string,
   call: AiToolCall,
   now = new Date(),
-  options: { health?: boolean } = {},
+  options: { health?: boolean; memoryIds?: string[] } = {},
 ): Promise<string> {
   const tool = BY_NAME.get(call.name);
   if (!tool || (tool.healthOnly && !options.health))
@@ -348,7 +353,13 @@ export async function runTool(
   const args = tool.schema.safeParse(raw);
   if (!args.success) return JSON.stringify({ error: "Arguments didn't match the tool's schema." });
   try {
-    const result = await withTimeout(tool.run(userId, args.data, todayIst(now)), TOOL_TIMEOUT_MS);
+    const memoryIds: string[] = [];
+    const result = await withTimeout(
+      tool.run(userId, args.data, todayIst(now), memoryIds),
+      TOOL_TIMEOUT_MS,
+    );
+    // Only now: a result that came too late never reached the model.
+    options.memoryIds?.push(...memoryIds);
     return JSON.stringify(result);
   } catch (error) {
     const timedOut = error instanceof ToolTimeout;

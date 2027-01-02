@@ -400,6 +400,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-MEM-01 | List, search and filter memories by pillar, kind, status and source; edit, pin, delete | MUST |
 | FR-MEM-02 | "Never remember this": rejected content is stored as a blocked pattern so the AI doesn't propose it again | MUST |
 | FR-MEM-03 | Each memory shows where it came from (chat message, journal date, review, import, profile) | MUST |
+| FR-MEM-04 | **What a memory was, and where it was used:** its earlier versions with their dates (each can be deleted); when it was last used, how often, and the last five chats that used it. Under a chat reply, "Used 3 memories" lists them and opens each. A deleted memory leaves those lists; the reply stays. **Still true** records today as its last check, and a CONTEXT memory then lasts another 90 days | SHOULD |
 
 ### 7.18 Notifications
 | ID | Requirement | Pri |

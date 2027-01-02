@@ -47,6 +47,8 @@ export interface ChatMessage {
   errorCode: string | null;
   createdAt: string;
   actions: ActionChip[];
+  /** The memories the reply was given (FR-MEM-04). */
+  memories?: Array<{ id: string; content: string }>;
 }
 
 type MessagePage = { items: ChatMessage[]; nextCursor: string | null };
