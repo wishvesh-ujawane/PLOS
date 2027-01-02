@@ -5,6 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures";
+import { expectNoA11yViolations } from "./support/a11y";
 import { settle } from "./support/settle";
 
 async function addNote(request: APIRequestContext, data: Record<string, unknown>): Promise<string> {
@@ -193,6 +194,109 @@ test.describe("Library", () => {
     await expect(page.getByText("This item doesn't exist or was deleted.")).toBeVisible();
     await expect(page.getByRole("button", { name: /^Book list/ })).toBeVisible();
   });
+  test("a saved link opens from the Inbox and is kept as a resource", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const capture = async (content: string) =>
+      expect((await authedRequest.post("/api/inbox", { data: { content } })).ok()).toBe(true);
+    await capture("Dodgy javascript:alert(1)");
+    await capture("Read https://example.org/flats. Then call.");
+    await capture(`Long walk\n${"step ".repeat(120)}\n(https://example.net/walk)`);
+    await capture("Tide tables\nhttps://www.example.com/tides");
+
+    await page.goto("/inbox");
+    const fresh = page.getByRole("list", { name: "New items" });
+    const item = page.getByRole("region", { name: "Captured today" });
+    const open = item.getByRole("link", { name: /Open link/ });
+    const filing = page.getByRole("dialog", { name: "New Library item" });
+
+    // Only web addresses are links.
+    await fresh.getByRole("button", { name: /^Dodgy/ }).click();
+    await expect(item.getByText("Dodgy javascript:alert(1)")).toBeVisible();
+    await expect(item.getByRole("link")).toHaveCount(0);
+
+    // The row of a long note has only its start; the link is near its end.
+    await fresh.getByRole("button", { name: /^Long walk/ }).click();
+    await expect(open).toHaveAttribute("href", "https://example.net/walk");
+
+    // Text with a link inside stays a note, word for word.
+    await fresh.getByRole("button", { name: /^Read https/ }).click();
+    await expect(open).toHaveAttribute("href", "https://example.org/flats");
+    await item.getByRole("button", { name: "To Library" }).click();
+    await expect(filing.getByRole("radio", { name: "Note" })).toBeChecked();
+    await expect(filing.getByRole("textbox", { name: /^Note/ })).toHaveValue(
+      "Read https://example.org/flats. Then call.",
+    );
+    await filing.getByRole("button", { name: "Cancel" }).click();
+
+    await fresh.getByRole("button", { name: /^Tide tables/ }).click();
+    await expect(open).toHaveAccessibleName(/Open link.*example\.com.*opens in a new tab/);
+    await expect(open).toHaveAttribute("href", "https://www.example.com/tides");
+    await expect(open).toHaveAttribute("target", "_blank");
+    await expect(open).toHaveAttribute("rel", "noopener noreferrer");
+
+    await item.getByRole("button", { name: "To Library" }).click();
+    await expect(filing.getByRole("radio", { name: "Resource" })).toBeChecked();
+    await expect(filing.getByRole("textbox", { name: "Title" })).toHaveValue("Tide tables");
+    await expect(filing.getByRole("textbox", { name: /^Link/ })).toHaveValue(
+      "https://www.example.com/tides",
+    );
+    await filing.getByRole("button", { name: "Add to Library" }).click();
+    await expect(filing).toBeHidden();
+
+    await page.goto("/library");
+    const row = page.getByRole("button", { name: /^Tide tables/ });
+    await expect(row.getByText("example.com", { exact: true })).toBeVisible();
+  });
+
+  for (const theme of ["LIGHT", "DARK"] as const) {
+    test(`a long site name fits a narrow screen (${theme.toLowerCase()})`, async ({
+      authedPage: page,
+      authedRequest,
+    }) => {
+      const site = `${"very-long-made-up-name-".repeat(2)}site.example.com`;
+      const content = `https://${site}/a`;
+      expect((await authedRequest.post("/api/inbox", { data: { content } })).ok()).toBe(true);
+      await addNote(authedRequest, { kind: "RESOURCE", title: "Long name", url: content });
+      expect((await authedRequest.patch("/api/me", { data: { theme } })).ok()).toBe(true);
+      try {
+        await page.setViewportSize({ width: 320, height: 640 });
+        const sideways = () =>
+          page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          );
+        await page.goto("/library");
+        await expect(page.getByText(site, { exact: true })).toBeVisible();
+        expect(await sideways()).toBeLessThanOrEqual(0);
+        await expectNoA11yViolations(page);
+
+        await page.goto("/inbox");
+        await page.getByRole("button", { name: /^https:/ }).click();
+        const open = page.getByRole("dialog").getByRole("link", { name: /Open link/ });
+        await expect(open).toBeVisible();
+        const box = (await open.boundingBox())!;
+        expect(box.x + box.width).toBeLessThanOrEqual(320);
+        await expectNoA11yViolations(page);
+      } finally {
+        await authedRequest.patch("/api/me", { data: { theme: "SYSTEM" } });
+      }
+    });
+  }
+});
+
+test("a phone opens a saved link from the Inbox @mobile", async ({
+  authedPage: page,
+  authedRequest,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "phone layout");
+  const content = "Tide tables\nhttps://example.com/tides";
+  expect((await authedRequest.post("/api/inbox", { data: { content } })).ok()).toBe(true);
+  await page.goto("/inbox");
+  await page.getByRole("button", { name: /^Tide tables/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Captured today" });
+  await expect(sheet.getByRole("link", { name: /Open link.*example\.com/ })).toBeVisible();
 });
 
 test("a phone reads an item in a sheet @mobile", async ({

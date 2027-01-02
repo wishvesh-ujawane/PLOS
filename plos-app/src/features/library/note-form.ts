@@ -1,6 +1,10 @@
+import { findLink, sharedLink } from "@/lib/links";
 import { plainPreview } from "@/lib/note-format";
 import { NOTE_TITLE_MAX, type NoteKind } from "@/lib/notes";
 import type { Note } from "./use-notes";
+
+/** The longest link the Library takes (API §7.6b). */
+const NOTE_URL_MAX = 2000;
 
 /** An Inbox item being turned into a Library item (FR-LIB-03). */
 export interface NoteSource {
@@ -36,14 +40,22 @@ export const DECISION_FIELDS = [
 
 export function formFrom(n: Note | null, source?: NoteSource | null): NoteForm {
   const text = source?.content ?? "";
+  // A saved link becomes a resource, if the link fits its field (B-03).
+  const shared = sharedLink(text);
+  const link = shared && shared.url.length <= NOTE_URL_MAX ? shared : null;
   const firstLine = plainPreview(text.trim().split("\n")[0] ?? "").trim();
-  // A short single line is all title; anything more is kept word for word as the text.
-  const onlyTitle = text.trim() === firstLine && firstLine.length <= NOTE_TITLE_MAX;
+  const fits = firstLine.length <= NOTE_TITLE_MAX;
+  // The title and the link fields, or a short line without a link, can hold all of it.
+  // Anything more is kept word for word as the text.
+  const saidElsewhere = link
+    ? link.title === null || (link.title === firstLine && fits)
+    : text.trim() === firstLine && fits && !findLink(text);
+  const title = link?.title === null ? link.site : firstLine;
   return {
-    kind: n?.kind ?? "NOTE",
-    title: n?.title ?? firstLine.slice(0, NOTE_TITLE_MAX).replace(/[\uD800-\uDBFF]$/, ""),
-    body: n?.body ?? (onlyTitle ? "" : text),
-    url: n?.url ?? "",
+    kind: n?.kind ?? (link ? "RESOURCE" : "NOTE"),
+    title: n?.title ?? title.slice(0, NOTE_TITLE_MAX).replace(/[\uD800-\uDBFF]$/, ""),
+    body: n?.body ?? (saidElsewhere ? "" : text),
+    url: n?.url ?? link?.url ?? "",
     pillarId: n?.pillarId ?? "",
     options: n?.options ?? "",
     reasoning: n?.reasoning ?? "",

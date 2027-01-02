@@ -769,6 +769,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
 - **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
 - **Long notes** (over 500 characters): the capture boxes grow with the text. The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
+- **Saved links** (B-03): an item whose text has an `http` or `https` address shows **Open link · example.com** above the text, a secondary button that opens the first address in a new tab (`noopener noreferrer`) and says so to screen readers. The site name is shown without "www." and wraps, never cut short. Punctuation and brackets around an address aren't part of it; other kinds of address stay plain text. On a phone such an item opens in a sheet, like a long note. PLOS never opens the address itself.
 - **Enter in a capture box** follows chat's rule (§8.21): from 1024 px Enter saves and Shift+Enter breaks a line; narrower (a touch keyboard) Enter breaks the line and the **Capture** or **Save** button saves.
 - **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people, memories, notes and decisions, each labelled with its kind. Nothing is saved until accepted.
   - The button accepts only what needs no look first and says how many ("Accept 4") (FR-INB-06).
@@ -857,6 +858,7 @@ Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then 
 - **An item opens to be read** (§8.30; 2 Jan 2027): beside the list from 700 px, in a sheet on a phone. Under the title: kind, pillar, date changed and "Review due"; **Edit** and **Delete**; a notice when "Don't use with AI" is on; the link, which opens in a new tab; the text by its format (§8.31); for a decision its options, reasoning, expected outcome and review date.
 - **Edit** turns the same detail into the form, with **Cancel** and **Save**; focus goes to the title and, after saving or cancelling, back to Edit. Cancel with typed text asks "Discard changes?". A field changed on another device asks which to keep (§9.3).
 - **Delete** asks first, then closes the detail and moves the focus to the next row.
+- **Saved links** (B-03): a resource's row shows its site name ("example.com") after the kind. From the Inbox, an item that is only a link, or a title line and a link line (the phone's share), opens as a Resource with the link and the title filled in (for a link alone, the title is the site name). Text with a link inside stays a Note, word for word. A link over 2,000 characters doesn't fit the Link field, so that item stays a Note.
 - An item that doesn't exist says "This item doesn't exist or was deleted." in the detail.
 
 ### 14.10 Weekly review (`/reviews`)

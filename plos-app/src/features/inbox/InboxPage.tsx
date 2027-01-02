@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { NoteFormDialog, type NoteSource } from "@/features/library/NoteFormDialog";
 import { ImportNotes } from "@/components/layout/ImportNotes";
@@ -12,7 +12,7 @@ import { submitOnEnter } from "@/components/layout/submit-on-enter";
 import { useDictation } from "@/components/layout/use-dictation";
 import { VoiceInput } from "@/components/layout/VoiceInput";
 import { useSplitSelection } from "@/components/layout/use-split-selection";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
@@ -26,8 +26,10 @@ import { useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
 import { notify } from "@/components/ui/toast";
 import { relativeDayInText, todayIst } from "@/lib/dates";
 import { appendSpoken } from "@/lib/dictation";
+import { findLink } from "@/lib/links";
 import { ApiError, apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
+import { cn } from "@/lib/utils";
 import { INBOX_PREVIEW_LENGTH } from "@/lib/validations/inbox";
 import { SortSuggestions } from "./SortSuggestions";
 
@@ -189,6 +191,8 @@ export function InboxPage() {
   });
   const fetched = full.data?.state === "CONVERTED" ? undefined : full.data;
   const open = listed ?? fetched;
+  // The link is read from the text on screen: a long note's row has only its start.
+  const link = findLink((listed?.truncated ? full.data?.content : open?.content) ?? "");
   const long = open !== undefined && (open.truncated || open.content.length > INBOX_PREVIEW_LENGTH);
   const now = open && sorting.get(open.id);
   const busy = (kind: Sorting) => ({ loading: now === kind, disabled: now !== undefined });
@@ -273,11 +277,20 @@ export function InboxPage() {
               {items.map((item) => (
                 <ListRow
                   key={item.id}
-                  title={`${plainPreview(item.content)}${item.truncated ? "…" : ""}`}
+                  // A long address has nowhere else to break on a narrow screen.
+                  title={
+                    <span className="wrap-anywhere">
+                      {plainPreview(item.content)}
+                      {item.truncated ? "…" : ""}
+                    </span>
+                  }
                   secondary={<span>{captured(item)}</span>}
-                  // A long note opens on a phone too: the row shows only its start.
+                  // On a phone only what the row can't do opens: reading all of a long
+                  // note, and "Open link".
                   onOpen={
-                    selection.wide || item.truncated ? () => selection.open(item.id) : undefined
+                    selection.wide || item.truncated || findLink(item.content)
+                      ? () => selection.open(item.id)
+                      : undefined
                   }
                   actions={
                     selection.wide ? (
@@ -393,7 +406,27 @@ export function InboxPage() {
               </Button>
             </div>
             <SortSuggestions key={open.id} itemId={open.id} />
-            <div className="border-t border-line pt-4">
+            <div className="space-y-3 border-t border-line pt-4">
+              {link ? (
+                <p>
+                  <a
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    // A long site name wraps and is never cut short: its end says whose it is.
+                    className={cn(
+                      buttonVariants({ variant: "secondary" }),
+                      "h-auto min-h-11 max-w-full whitespace-normal py-2 tablet:h-auto tablet:min-h-10",
+                    )}
+                  >
+                    <ExternalLink aria-hidden="true" />
+                    <span className="shrink-0">Open link</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="min-w-0 wrap-anywhere font-normal">{link.site}</span>
+                    <span className="sr-only">(opens in a new tab)</span>
+                  </a>
+                </p>
+              ) : null}
               {listed?.truncated ? (
                 <QueryRegion query={full} loadingLabel="Loading note">
                   {(item) => <NoteBody key={item.id} text={item.content} />}

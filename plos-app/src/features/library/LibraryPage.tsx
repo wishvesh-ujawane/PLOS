@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { ListRow } from "@/components/ui/list-row";
 import { EmptyState } from "@/components/ui/states";
 import { formatDay, todayIst } from "@/lib/dates";
+import { siteName } from "@/lib/links";
 import { NOTE_KIND_LABELS, reviewDue, type NoteKind } from "@/lib/notes";
 import { plainPreview } from "@/lib/note-format";
 import { apiFetch } from "@/lib/query";
@@ -117,11 +118,15 @@ export function LibraryPage() {
                 .map((n) => (
                   <ListRow
                     key={n.id}
-                    title={n.title}
+                    // A link saved alone is named after its site, which can be one long word.
+                    title={<span className="wrap-anywhere">{n.title}</span>}
                     onOpen={() => selection.open(n.id)}
                     secondary={
                       <>
                         <span>{NOTE_KIND_LABELS[n.kind]}</span>
+                        {n.kind === "RESOURCE" && n.url ? (
+                          <span className="min-w-0 wrap-anywhere">{siteName(n.url)}</span>
+                        ) : null}
                         <span>Changed {formatDay(todayIst(new Date(n.updatedAt)), { today })}</span>
                         {n.body ? (
                           <span className="line-clamp-1 w-full">{plainPreview(n.body)}</span>
