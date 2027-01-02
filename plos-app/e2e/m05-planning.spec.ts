@@ -116,7 +116,22 @@ test.describe("Planning", () => {
     await expect(unscheduled.getByRole("listitem")).toHaveCount(3);
     await page.getByRole("button", { name: "Schedule 'Write report'" }).click();
     const schedule = page.getByRole("dialog", { name: "Schedule 'Write report'" });
+    // While it saves the dialog stays, so a late answer can't close anything else.
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      "**/schedule-task",
+      async (route) => {
+        await held;
+        await route.continue();
+      },
+      { times: 1 },
+    );
     await schedule.getByRole("button", { name: "Schedule" }).click();
+    await expect(schedule.getByRole("button", { name: "Close" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(schedule).toBeVisible();
+    release();
     await expect(schedule).toBeHidden();
     const officeTasks = page.getByRole("list", { name: "Tasks in 'Office focus'" });
     await expect(officeTasks.getByText("Write report")).toBeVisible();

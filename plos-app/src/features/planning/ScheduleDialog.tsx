@@ -6,9 +6,9 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
+import { useDialogSave } from "@/components/ui/use-dialog-save";
 import { useFormOnOpen } from "@/features/tasks/TaskForm";
 import { roundUp } from "@/lib/planning";
-import { ApiError } from "@/lib/query";
 import { fromTimeInput, toTimeInput } from "./timeline";
 
 /** "Schedule" from a task's menu (FR-PLN-05): pick a start and a length. */
@@ -17,6 +17,7 @@ export function ScheduleDialog({
   onOpenChange,
   taskTitle,
   suggestion,
+  refresh,
   onSubmit,
 }: {
   open: boolean;
@@ -24,40 +25,44 @@ export function ScheduleDialog({
   taskTitle: string;
   /** First free time that fits, if any. */
   suggestion: { startMin: number; minutes: number };
-  onSubmit: (startMin: number, endMin: number) => Promise<void>;
+  refresh: () => Promise<unknown>;
+  /** `send`: pass it to the request, so it stops in time and is applied once. */
+  onSubmit: (
+    startMin: number,
+    endMin: number,
+    send: { signal: AbortSignal; keyFor: (details: unknown) => string },
+  ) => Promise<unknown>;
 }) {
   const [form, patch, dirty] = useFormOnOpen(open, () => ({
     start: toTimeInput(suggestion.startMin),
     minutes: String(suggestion.minutes),
   }));
-  const [error, setError] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const { fields, saving, save, invalid } = useDialogSave({
+    open,
+    onClose: () => onOpenChange(false),
+    refresh,
+  });
 
-  async function submit() {
+  function submit() {
     const startMin = fromTimeInput(form.start);
     const minutes = roundUp(Number(form.minutes) || 0);
-    if (startMin === null) return setError({ start: "Enter a start time." });
-    if (minutes < 5) return setError({ minutes: "Use 5 minutes or more." });
-    if (startMin + minutes > 1440) return setError({ minutes: "It has to end by midnight." });
-    setSaving(true);
-    setError({});
-    try {
-      await onSubmit(startMin, startMin + minutes);
-      onOpenChange(false);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? (err.fields ?? { _root: err.message })
-          : { _root: "Couldn't schedule it. Try again." },
-      );
-    } finally {
-      setSaving(false);
-    }
+    if (startMin === null) return invalid({ start: "Enter a start time." });
+    if (minutes < 5) return invalid({ minutes: "Use 5 minutes or more." });
+    if (startMin + minutes > 1440) return invalid({ minutes: "It has to end by midnight." });
+    void save<unknown>(
+      (signal, keyFor) => onSubmit(startMin, startMin + minutes, { signal, keyFor }),
+      {
+        name: taskTitle,
+        message: `Scheduled '${taskTitle}'`,
+        otherwise: "Couldn't schedule it. Try again.",
+      },
+    );
   }
 
   return (
     <Dialog
       open={open}
+      busy={saving}
       onOpenChange={onOpenChange}
       title={`Schedule '${taskTitle}'`}
       dirty={dirty}
@@ -66,7 +71,7 @@ export function ScheduleDialog({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button loading={saving} onClick={() => void submit()}>
+          <Button loading={saving} onClick={submit}>
             Schedule
           </Button>
         </>
@@ -77,12 +82,12 @@ export function ScheduleDialog({
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit();
+          submit();
         }}
       >
-        {error._root ? <Notice tone="danger">{error._root}</Notice> : null}
+        {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
         <div className="grid gap-4 tablet:grid-cols-2">
-          <Field label="Start" error={error.start ?? error.startMin}>
+          <Field label="Start" error={fields.start ?? fields.startMin}>
             {(p) => (
               <Input
                 {...p}
@@ -93,7 +98,7 @@ export function ScheduleDialog({
               />
             )}
           </Field>
-          <Field label="Minutes" error={error.minutes ?? error.endMin}>
+          <Field label="Minutes" error={fields.minutes ?? fields.endMin}>
             {(p) => (
               <Input
                 {...p}
