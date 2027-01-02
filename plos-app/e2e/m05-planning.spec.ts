@@ -41,7 +41,8 @@ test.describe("Planning on a phone @mobile", () => {
     const block = page
       .getByRole("list", { name: /^Timeline for/ })
       .getByRole("listitem")
-      .filter({ hasText: "Office focus" })
+      // The routine test below makes Tuesdays "Work from home", and may have run already.
+      .filter({ hasText: /Office focus|Deep work/ })
       .first();
     await block.scrollIntoViewIfNeeded();
     await settle(page);

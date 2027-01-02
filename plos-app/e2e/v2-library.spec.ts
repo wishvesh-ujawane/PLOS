@@ -174,7 +174,7 @@ test.describe("Library", () => {
     await page.keyboard.press("Control+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await palette.getByRole("combobox").fill("tide");
-    await palette.getByRole("option", { name: /Tide tables.*Library/ }).click();
+    await palette.getByRole("option", { name: /^Tide tables/ }).click();
     const pane = page.getByRole("region", { name: "Tide tables" });
     await expect(pane.getByRole("button", { name: "Edit" })).toBeVisible();
     await expect(show.getByRole("radio", { name: "Decisions" })).toBeChecked();
