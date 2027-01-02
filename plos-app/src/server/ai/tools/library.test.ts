@@ -14,6 +14,7 @@ const note = (over: object) => ({
   reasoning: null,
   expected: null,
   reviewOn: null,
+  outcome: null,
   createdAt: new Date("2027-01-02T06:00:00.000Z"),
   ...over,
 });
@@ -31,11 +32,20 @@ describe("searchLibrary (FR-LIB-05)", () => {
 
   it("gives a decision's reasons, cut short, and a note no decision fields", async () => {
     findMany.mockResolvedValueOnce([
-      note({ id: "d", kind: "DECISION", reasoning: "Flat prices. ".repeat(100) }),
+      note({
+        id: "d",
+        kind: "DECISION",
+        reasoning: "Flat prices. ".repeat(100),
+        outcome: "Reviewed 2027-03-10\nSame again: Yes\nThe rent held.",
+      }),
       note({ id: "n", body: "About the flat" }),
     ]);
     const { items } = await searchLibrary("u1", "flat");
-    expect(items[0]).toMatchObject({ date: "2027-01-02", link: "/library?item=d" });
+    expect(items[0]).toMatchObject({
+      date: "2027-01-02",
+      link: "/library?item=d",
+      pastReviews: expect.stringContaining("The rent held."),
+    });
     expect(items[0]!.reasoning!.length).toBeLessThanOrEqual(502);
     expect(items[1]).not.toHaveProperty("reasoning");
   });

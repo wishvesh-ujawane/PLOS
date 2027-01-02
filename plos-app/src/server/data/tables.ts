@@ -184,7 +184,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202701021820_links";
+export const EXPORT_SCHEMA_VERSION = "202701021830_decision_outcome";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which
@@ -201,6 +201,7 @@ export const RESTORABLE_VERSIONS: readonly string[] = [
   "202612311200_library_notes",
   "202701021800_attachments",
   "202701021810_chat_memory_ids",
+  "202701021820_links",
   EXPORT_SCHEMA_VERSION,
 ];
 export const EXPORT_FORMAT = "plos-export";

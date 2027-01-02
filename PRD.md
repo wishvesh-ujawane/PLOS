@@ -372,7 +372,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-LIB-01 | **Library items:** notes, decisions and resources. Each has a title, text, and optionally a pillar; a resource can have a web link. They can be listed by kind, searched, edited and deleted | MUST |
-| FR-LIB-02 | **Decisions** also record the other options, the reasoning, the expected outcome and a review date. From that date the item shows "Review due" | MUST |
+| FR-LIB-02 | **Decisions** also record the other options, the reasoning, the expected outcome and a review date. From that date the item shows "Review due" and a reminder "Time to look back: <title>" opens it (§8.6). **Review it** asks what happened and whether you would decide the same again (yes, no or partly), and offers a new review date; earlier outcomes are kept. A reviewed decision is due again only on a newer date, and one without a date is never brought back | MUST |
 | FR-LIB-03 | An Inbox item, including a long note, can be turned into a Library item. Its text is kept word for word | MUST |
 | FR-LIB-04 | Library items are part of universal search and of data export and restore | MUST |
 | FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on: not its title, text or files, nor the Inbox text it was made from. One exception, said at the switch: what an earlier chat reply already quoted stays in that chat, and the AI can still see it there | MUST |
@@ -549,6 +549,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 | Health | No check-in for 3 days; no workout for 5 days; sleep average below target for 7 days; medicine missed; checkup due |
 | Relationships | Key date approaching; out of touch with someone |
 | Learning | Voucher expiring; exam date approaching |
+| Library | Decision due for review (FR-LIB-02). The one nudge whose title holds your words: "Time to look back: <title>" is shown in the app only, never in a notification, and AI features get neutral words instead |
 
 ### 8.7 AI provider
 - One gateway: **Perficient Portkey** (confirmed allowed by the owner), through an OpenAI-compatible client, following the existing pattern in `InterviewPrep/src/server/ai/portkey.ts`. The existing provider adapters (OpenAI, Anthropic, Gemini, Ollama) stay in the code behind the same interface but are switched off by configuration **[D5]**.

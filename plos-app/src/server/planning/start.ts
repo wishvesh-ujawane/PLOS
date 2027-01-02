@@ -2,6 +2,7 @@ import "server-only";
 import { formatMinutes, fromDbDate, istMinutes, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { runAfterResponse } from "@/lib/http";
+import { titleForAi } from "@/lib/notes";
 import { workModeForDate, type WorkMode } from "@/lib/planning";
 import { nextOccurrence } from "@/lib/relations";
 import type { StartDayInput } from "@/lib/validations/planning";
@@ -126,11 +127,11 @@ export function briefFacts(start: StartDto, ranking: DayRanking): BriefFacts {
     overdueCount: start.brief.overdueCount,
     habitsDue: start.brief.habitsDue,
     keyDatesToday: start.brief.keyDatesToday,
-    nudges: start.brief.nudges.map((n) => n.title),
+    nudges: start.brief.nudges.map((n) => titleForAi(n.title, n.linkUrl)),
     oneThing: start.oneThing ?? start.oneThingSuggestion,
     topItems: [...ranking.doNow, ...ranking.today]
       .slice(0, BRIEF_ITEMS)
-      .map((i) => ({ title: i.title, reason: i.reason })),
+      .map((i) => ({ title: titleForAi(i.title, i.linkUrl), reason: i.reason })),
   };
 }
 

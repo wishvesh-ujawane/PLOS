@@ -4,6 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { titleForAi } from "@/lib/notes";
 import { LESSONS_TITLE, buildContext } from "@/server/ai/context";
 import { completeJson } from "@/server/ai/gateway";
 import { DATA_RULES, dataSection, guardAny } from "@/server/ai/guardrails";
@@ -113,7 +114,10 @@ export async function wordRanking(
   const stored = await prisma.dailyRanking.findUnique({ where: key });
   const parsed = rankedItemsSchema.safeParse(stored?.items);
   if (!stored || !parsed.success) return "SKIPPED";
-  const todo = parsed.data.slice(0, AI_WORDED).filter((i) => i.reasonSource === "RULE");
+  // A decision's reminder carries its title, which may not go to the AI (FR-LIB-05).
+  const todo = parsed.data
+    .slice(0, AI_WORDED)
+    .filter((i) => i.reasonSource === "RULE" && titleForAi(i.title, i.linkUrl) === i.title);
   if (todo.length === 0) return "SKIPPED";
 
   try {

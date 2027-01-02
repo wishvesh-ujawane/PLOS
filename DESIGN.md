@@ -584,7 +584,7 @@ Label (`label`, above the field) → optional hint (`small`, `ink-muted`, below 
 | Select | Native select for ≤10 options; a searchable combobox for more (categories, people, projects) |
 | Checkbox | 20 px square (24 px tap area minimum, 44 px on mobile); label clickable |
 | Switch | Only for settings that take effect immediately (notifications, "Let AI learn from journal") |
-| Radio / segmented | ≤5 mutually exclusive options visible at once; segmented for 2–4 short options |
+| Radio / segmented | ≤5 mutually exclusive options visible at once; segmented for 2–4 short options. A question with one answer shows the question, starts with none chosen and shows its error below |
 | Score (1–10) | 10 tappable segments or a slider with the value shown next to it and arrow-key support; label explains the scale ("1 = struggling, 10 = thriving") |
 | Mood / energy (1–5) | 5 labelled buttons ("1 Low" … "5 High"); no emoji-only options |
 | File drop | Dashed `line-strong` area + "Choose file" button; shows accepted types and size limit; on mobile only the button |
@@ -884,6 +884,7 @@ Segmented: Active / Certifications / Completed. Certification rows show exam dat
 ### 14.9a Library (`/library`)
 Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then a search field and the items, newest change first: title, kind, date changed and the first line. A decision whose review date has come shows an `attention` "Review due" chip. "New item" opens the form dialog; the Decision type adds its four fields. From the Inbox, "To Library" opens the same dialog filled in with the item's text.
 - **An item opens to be read** (§8.30; 2 Jan 2027): beside the list from 700 px, in a sheet on a phone. Under the title: kind, pillar, date changed and "Review due"; **Edit** and **Delete**; a notice when "Don't use with AI" is on; the link, which opens in a new tab; the text by its format (§8.31); for a decision its options, reasoning, expected outcome and review date.
+- **Review it** (a decision, before Edit; 2 Jan 2027): primary while the review is due, otherwise quiet. A dialog titled "Review this decision" shows what was expected (and the reason, if it is short) on a sunken panel, then **What happened?** (required), **Would you decide the same again?** (three radio choices, Yes / No / Partly, none chosen at first) and an optional **Review again on** date. Saving closes it, shows "Review saved" and returns the focus to Review it. **Past reviews** below the fields lists them newest first: the date and "Same again: …" as a heading, then the text.
 - **Edit** turns the same detail into the form, with **Cancel** and **Save**; focus goes to the title and, after saving or cancelling, back to Edit. Cancel with typed text asks "Discard changes?". A field changed on another device asks which to keep (§9.3).
 - **Delete** asks first, then closes the detail and moves the focus to the next row.
 - **Saved links** (B-03): a resource's row shows its site name ("example.com") after the kind. From the Inbox, an item that is only a link, or a title line and a link line (the phone's share), opens as a Resource with the link and the title filled in (for a link alone, the title is the site name). Text with a link inside stays a Note, word for word. A link over 2,000 characters doesn't fit the Link field, so that item stays a Note.

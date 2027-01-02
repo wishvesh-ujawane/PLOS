@@ -64,6 +64,7 @@ describe("search_library", () => {
           reasoning: "Flexibility matters more",
           expectedOutcome: "Less to worry about",
           reviewOn: "2027-06-01",
+          pastReviews: null,
           link: `/library?item=${note.id}`,
         },
       ],

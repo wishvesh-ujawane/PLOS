@@ -126,14 +126,22 @@ export const SOURCES: SearchSource[] = [
       const rows = await prisma.note.findMany({
         where: {
           userId,
-          AND: matching(words, ["title", "body", "url", "options", "reasoning", "expected"]),
+          AND: matching(words, [
+            "title",
+            "body",
+            "url",
+            "options",
+            "reasoning",
+            "expected",
+            "outcome",
+          ]),
         },
         include: withPillar,
         ...newest,
       });
       return rows.map((n) => ({
         ...noteHit(n),
-        excerpt: excerptOf(words, n.body, n.reasoning, n.options, n.expected, n.url),
+        excerpt: excerptOf(words, n.body, n.reasoning, n.options, n.expected, n.outcome, n.url),
         pillarKey: n.pillar?.key ?? null,
       }));
     },

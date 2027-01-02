@@ -43,7 +43,13 @@ ${DATA_RULES}`;
 export async function rewordNudges(userId: string, ids: string[]): Promise<number> {
   if (ids.length === 0 || !isAiConfigured()) return 0;
   const nudges = await prisma.nudge.findMany({
-    where: { userId, id: { in: ids.slice(0, MAX_BATCH) }, source: "SYSTEM" },
+    where: {
+      userId,
+      id: { in: ids.slice(0, MAX_BATCH) },
+      source: "SYSTEM",
+      // Its title can be a decision marked "Don't use with AI" (FR-LIB-05).
+      kind: { not: "decision_review" },
+    },
     select: { id: true, kind: true, title: true, body: true },
   });
   if (nudges.length === 0) return 0;

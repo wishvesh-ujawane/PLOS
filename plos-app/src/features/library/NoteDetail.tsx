@@ -21,6 +21,7 @@ import { formatDay, todayIst } from "@/lib/dates";
 import { NOTE_KIND_LABELS, reviewDue } from "@/lib/notes";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 import { bodyFrom, DECISION_FIELDS, formFrom } from "./note-form";
+import { PastReviews, ReviewDecision } from "./DecisionReview";
 import { NoteClashes, NoteFields } from "./NoteFields";
 import { useNote, type Note } from "./use-notes";
 
@@ -123,6 +124,7 @@ function NoteReading({
   const [error, setError] = React.useState<string | null>(null);
   const pillar = pillars.data?.find((p) => p.id === note.pillarId);
   const decision = note.kind === "DECISION";
+  const due = reviewDue(note, today);
 
   async function remove() {
     setDeleting(true);
@@ -148,11 +150,10 @@ function NoteReading({
         <StatusChip>{NOTE_KIND_LABELS[note.kind]}</StatusChip>
         {pillar ? <PillarChip pillar={pillar.key} name={pillar.name} /> : null}
         <span>Changed {formatDay(todayIst(new Date(note.updatedAt)), { today })}</span>
-        {reviewDue(note.reviewOn, today) ? (
-          <StatusChip tone="attention">Review due</StatusChip>
-        ) : null}
+        {due ? <StatusChip tone="attention">Review due</StatusChip> : null}
       </div>
       <div className="flex flex-wrap gap-2">
+        {decision ? <ReviewDecision note={note} due={due} /> : null}
         <Button ref={editRef} variant="secondary" onClick={onEdit}>
           <Pencil aria-hidden="true" />
           Edit
@@ -206,6 +207,7 @@ function NoteReading({
           <p className="text-body">{formatDay(note.reviewOn, { today })}</p>
         </div>
       ) : null}
+      {decision ? <PastReviews outcome={note.outcome} /> : null}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

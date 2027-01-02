@@ -1,10 +1,11 @@
 import "server-only";
 import type { Note, Prisma } from "@/generated/prisma/client";
-import { fromDbDate, toDbDate } from "@/lib/dates";
+import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
-import type { NoteCreateInput, NoteUpdateInput } from "@/lib/validations/note";
+import { logger } from "@/lib/logger";
+import { addReview, NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
+import type { NoteCreateInput, NoteReviewInput, NoteUpdateInput } from "@/lib/validations/note";
 import { assertSaved, atVersion } from "@/lib/versions";
 import { searchWords } from "@/server/ai/search";
 import {
@@ -13,6 +14,8 @@ import {
   type AttachmentDto,
 } from "@/server/attachments/service";
 import { removeLinks } from "@/server/links/remove";
+import { DECISION_DETECTORS } from "@/server/nudges/decision-detectors";
+import { runNudgeDetectors } from "@/server/nudges/service";
 import { matching } from "@/server/search/rules";
 
 /**
@@ -21,7 +24,7 @@ import { matching } from "@/server/search/rules";
  */
 const NOT_FOUND = "This Library item doesn't exist.";
 const DEFAULT_LIMIT = 50;
-const SEARCHED = ["title", "body", "url", "options", "reasoning", "expected"] as const;
+const SEARCHED = ["title", "body", "url", "options", "reasoning", "expected", "outcome"] as const;
 
 export interface NoteDto {
   id: string;
@@ -36,6 +39,9 @@ export interface NoteDto {
   reasoning: string | null;
   expected: string | null;
   reviewOn: string | null;
+  /** Past reviews of a decision, newest first (format: lib/notes.ts). */
+  outcome: string | null;
+  reviewedAt: string | null;
   useWithAi: boolean;
   attachmentCount: number;
   /** In `GET /api/notes/:id` and the answer to a PATCH only. */
@@ -57,6 +63,8 @@ function toDto(n: Note, attachmentCount = 0): NoteDto {
     reasoning: n.reasoning,
     expected: n.expected,
     reviewOn: n.reviewOn ? fromDbDate(n.reviewOn) : null,
+    outcome: n.outcome,
+    reviewedAt: n.reviewedAt?.toISOString() ?? null,
     useWithAi: n.useWithAi,
     attachmentCount,
     createdAt: n.createdAt.toISOString(),
@@ -72,16 +80,17 @@ function toPreview(n: Note, attachmentCount = 0): NoteDto {
   return {
     ...toDto(n, attachmentCount),
     body: startOf(n.body),
-    truncated: n.body.length > NOTE_PREVIEW_LENGTH,
+    outcome: n.outcome && startOf(n.outcome),
+    truncated: [n.body, n.outcome].some((t) => (t?.length ?? 0) > NOTE_PREVIEW_LENGTH),
   };
 }
 
 /**
- * The answer to a create: a list's preview with a decision's texts cut too. A repeat is
- * only answered when the first answer fits what is kept for it (64 KB, API §3.6).
+ * The answer to a create or a review: a list's preview with a decision's texts cut too. A
+ * repeat is only answered when the first answer fits what is kept for it (64 KB, API §3.6).
  */
-function toCreated(n: Note): NoteDto {
-  const preview = toPreview(n);
+function toShort(n: Note, attachmentCount = 0): NoteDto {
+  const preview = toPreview(n, attachmentCount);
   const cut = (text: string | null) => text && startOf(text);
   return {
     ...preview,
@@ -146,7 +155,24 @@ async function checkPillar(db: Db, userId: string, pillarId: string | null | und
 }
 
 /** The fields only a decision has (FR-LIB-02); other kinds keep none. */
-const NO_DECISION = { options: null, reasoning: null, expected: null, reviewOn: null };
+const NO_DECISION = {
+  options: null,
+  reasoning: null,
+  expected: null,
+  reviewOn: null,
+  outcome: null,
+  reviewedAt: null,
+};
+
+/** A decision's reminder follows a change at once, not at the next hourly run. */
+async function refreshReminders(userId: string, now = new Date()): Promise<void> {
+  try {
+    await runNudgeDetectors(userId, { detectors: DECISION_DETECTORS, now });
+  } catch {
+    // The change is saved; the hourly run catches up.
+    logger.warn("nudge_refresh_failed", { userId, feature: "decision_review" });
+  }
+}
 
 export async function createNote(
   userId: string,
@@ -155,7 +181,7 @@ export async function createNote(
 ): Promise<NoteDto> {
   await checkPillar(db, userId, input.pillarId);
   const { reviewOn, ...rest } = input;
-  return toCreated(
+  return toShort(
     await db.note.create({
       data: {
         ...rest,
@@ -184,7 +210,51 @@ export async function updateNote(
     },
   });
   assertSaved(count, expectedUpdatedAt, "Library item");
+  if (current.kind === "DECISION" || input.kind === "DECISION") await refreshReminders(userId);
   return getNote(userId, id);
+}
+
+/** "Review it" (FR-LIB-02): keeps what happened and sets, or ends, the next review. */
+export async function reviewNote(
+  userId: string,
+  id: string,
+  input: NoteReviewInput,
+  now = new Date(),
+): Promise<NoteDto> {
+  const current = await owned(userId, id);
+  if (current.kind !== "DECISION") {
+    throw new AppError("CONFLICT", "Only a decision can be reviewed.");
+  }
+  const today = todayIst(now);
+  if (input.reviewOn && input.reviewOn <= today) {
+    throw new AppError("VALIDATION_FAILED", undefined, {
+      fields: { reviewOn: "Choose a day after today." },
+    });
+  }
+  // Without a new date, a review also answers one that was still ahead.
+  const ahead = current.reviewOn !== null && fromDbDate(current.reviewOn) > today;
+  const reviewOn = input.reviewOn ? toDbDate(input.reviewOn) : ahead ? null : current.reviewOn;
+  // Checked even without `expectedUpdatedAt`: two reviews at once mustn't lose one.
+  const version = input.expectedUpdatedAt ?? current.updatedAt.toISOString();
+  const { count } = await prisma.note.updateMany({
+    where: { id, userId, ...atVersion(version) },
+    data: {
+      outcome: addReview(current.outcome, {
+        on: today,
+        sameAgain: input.sameAgain,
+        text: input.outcome,
+      }),
+      reviewedAt: now,
+      reviewOn,
+    },
+  });
+  assertSaved(count, version, "Library item");
+  await refreshReminders(userId, now);
+  const saved = await prisma.note.findFirstOrThrow({
+    where: { id, userId },
+    include: { _count: { select: { attachments: true } } },
+  });
+  return toShort(saved, saved._count.attachments);
 }
 
 /** Deletes the item and its files. */
@@ -194,5 +264,6 @@ export async function deleteNote(userId: string, id: string): Promise<null> {
     if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
     await removeLinks(tx, userId, "note", id);
   });
+  await refreshReminders(userId);
   return null;
 }

@@ -14,7 +14,7 @@ const MAX_ITEMS = 5;
 const CANDIDATES = 100;
 /** A decision's reasons are part of the answer, but a long one is cut too. */
 const MAX_DETAIL = 500;
-const SEARCHED = ["title", "body", "url", "options", "reasoning", "expected"] as const;
+const SEARCHED = ["title", "body", "url", "options", "reasoning", "expected", "outcome"] as const;
 
 function toResult(n: Note, words: string[]) {
   const detail = (text: string | null) => text && excerptAround(text, words, MAX_DETAIL);
@@ -28,6 +28,8 @@ function toResult(n: Note, words: string[]) {
           reasoning: detail(n.reasoning),
           expectedOutcome: detail(n.expected),
           reviewOn: n.reviewOn ? fromDbDate(n.reviewOn) : null,
+          // Newest first, so a cut excerpt keeps the latest look back.
+          pastReviews: detail(n.outcome),
         }
       : {}),
     link: `/library?item=${n.id}`,

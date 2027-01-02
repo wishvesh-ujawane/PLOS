@@ -18,6 +18,8 @@ export interface Note {
   reasoning: string | null;
   expected: string | null;
   reviewOn: string | null;
+  outcome: string | null;
+  reviewedAt: string | null;
   useWithAi: boolean;
   updatedAt: string;
   attachmentCount: number;

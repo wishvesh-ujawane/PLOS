@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
-import { NOTE_BODY_MAX, NOTE_KINDS, NOTE_TITLE_MAX } from "@/lib/notes";
+import { NOTE_BODY_MAX, NOTE_KINDS, NOTE_TITLE_MAX, OUTCOME_ENTRY_MAX } from "@/lib/notes";
 import { expectedUpdatedAt } from "./expected-version";
 
 /** Library items (API §7.6b). Unknown fields are rejected. */
@@ -65,7 +65,27 @@ export const notesQuerySchema = z
   })
   .strict();
 
+/** "Review it" on a decision (FR-LIB-02). */
+export const noteReviewSchema = z
+  .object({
+    outcome: z
+      .string()
+      .transform((v) => v.replace(/\r\n?/g, "\n").trim())
+      .pipe(
+        z
+          .string()
+          .min(1, "Say what happened.")
+          .max(OUTCOME_ENTRY_MAX, "Keep it under 10,000 characters.")
+          .refine(noNul, UNREADABLE),
+      ),
+    sameAgain: z.enum(["YES", "NO", "PARTLY"], "Choose Yes, No or Partly."),
+    reviewOn: isoDate.nullable().optional(),
+    expectedUpdatedAt,
+  })
+  .strict();
+
 export const noteParamsSchema = z.object({ id });
 
 export type NoteCreateInput = z.infer<typeof noteCreateSchema>;
 export type NoteUpdateInput = z.infer<typeof noteUpdateSchema>;
+export type NoteReviewInput = z.infer<typeof noteReviewSchema>;

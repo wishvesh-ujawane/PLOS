@@ -6,7 +6,8 @@ import { isReviewDue } from "@/lib/reviews";
 /**
  * Pure nudge rules (PRD §8.6). Each takes rows loaded by its detector and
  * returns drafts, so the rules are unit-tested without a database. Titles stay
- * neutral (DATABASE §9.5): no names, amounts, health values or note text.
+ * neutral (DATABASE §9.5): no names, amounts, health values or note text. The one
+ * exception is a decision's review (./decision-rules.ts).
  */
 export interface DetectorContext {
   userId: string;

@@ -6,6 +6,7 @@ import { listGoals } from "@/server/goals/service";
 import { habitStatuses } from "@/server/habits/service";
 import { lastContactDays } from "@/server/relations/service";
 import { BUSINESS_DETECTORS } from "./business-detectors";
+import { DECISION_DETECTORS } from "./decision-detectors";
 import { FINANCE_DETECTORS } from "./finance-detectors";
 import { HEALTH_DETECTORS } from "./health-detectors";
 import {
@@ -329,6 +330,7 @@ export const DETECTORS: readonly Detector[] = [
   inboxWaiting,
   reviewDue,
   eveningCloseout,
+  ...DECISION_DETECTORS,
   ...FINANCE_DETECTORS,
   ...BUSINESS_DETECTORS,
   ...HEALTH_DETECTORS,

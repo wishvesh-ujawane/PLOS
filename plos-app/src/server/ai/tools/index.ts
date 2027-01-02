@@ -243,7 +243,7 @@ const TOOLS: ToolDefinition<unknown>[] = [
   define({
     name: "search_library",
     description:
-      "Search the owner's Library: their notes, their decisions (with the reasons) and saved resources. Use it for what they wrote down or decided. Use a few key words; the best matches come first.",
+      "Search the owner's Library: their notes, their decisions (with the reasons, and what happened when they looked back) and saved resources. Use it for what they wrote down or decided. Use a few key words; the best matches come first.",
     label: "Searching your Library",
     schema: z
       .object({ query: z.string().trim().min(2).max(100), kind: z.enum(NOTE_KINDS).optional() })

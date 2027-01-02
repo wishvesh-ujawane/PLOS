@@ -122,6 +122,7 @@ const BODIES: unknown[] = [
   { content: "Hacked" },
   { archived: true },
   { done: true },
+  { outcome: "Hacked", sameAgain: "YES" },
 ];
 
 const replacer = (_k: string, v: unknown) => (typeof v === "bigint" ? v.toString() : v);

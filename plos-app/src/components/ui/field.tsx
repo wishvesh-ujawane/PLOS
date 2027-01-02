@@ -52,13 +52,25 @@ export function Field({
         "aria-describedby": [hintId, errorId].filter(Boolean).join(" ") || undefined,
         "aria-invalid": error ? true : undefined,
       })}
-      {error ? (
-        <p id={errorId} className="flex items-start gap-1.5 text-small text-danger">
-          <CircleX aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-          {error}
-        </p>
-      ) : null}
+      {error ? <FieldError id={errorId} message={error} /> : null}
     </div>
+  );
+}
+
+function FieldError({
+  id,
+  message,
+  className,
+}: {
+  id: string | undefined;
+  message: string;
+  className?: string;
+}) {
+  return (
+    <p id={id} className={cn("flex items-start gap-1.5 text-small text-danger", className)}>
+      <CircleX aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      {message}
+    </p>
   );
 }
 
@@ -141,6 +153,7 @@ NumberUnitInput.displayName = "NumberUnitInput";
 function RadioChoices<T extends string | number>({
   legend,
   hint,
+  error,
   options,
   value,
   onChange,
@@ -149,6 +162,7 @@ function RadioChoices<T extends string | number>({
 }: {
   legend: string;
   hint?: string;
+  error?: string;
   options: Array<{ value: T; label: string; srLabel?: string }>;
   value: T | null;
   onChange: (value: T) => void;
@@ -156,8 +170,9 @@ function RadioChoices<T extends string | number>({
   className?: string;
 }) {
   const name = React.useId();
+  const errorId = error ? `${name}-error` : undefined;
   return (
-    <fieldset className={className}>
+    <fieldset className={className} aria-describedby={errorId}>
       <legend className="text-small font-semibold text-ink">{legend}</legend>
       {hint ? <p className="mt-0.5 text-small text-ink-muted">{hint}</p> : null}
       <div className="mt-1.5 flex gap-1">
@@ -189,7 +204,33 @@ function RadioChoices<T extends string | number>({
           );
         })}
       </div>
+      {error ? <FieldError id={errorId} message={error} className="mt-1.5" /> : null}
     </fieldset>
+  );
+}
+
+/** One answer out of a few, with its question shown (DESIGN §9.2); none chosen at first. */
+export function ChoiceControl<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+}: {
+  label: string;
+  options: Array<{ value: T; label: string }>;
+  value: T | null;
+  onChange: (value: T) => void;
+  error?: string;
+}) {
+  return (
+    <RadioChoices
+      legend={label}
+      options={options}
+      value={value}
+      onChange={onChange}
+      {...(error ? { error } : {})}
+    />
   );
 }
 

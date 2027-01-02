@@ -452,7 +452,11 @@ Library items (PRD FR-LIB-01..05, V2 Phase 3).
 | pillar_id | text | yes | FK pillars SET NULL | |
 | options, reasoning, expected | text | yes | | Decisions only |
 | review_on | date | yes | | Decisions only |
+| outcome | text | yes | | Decisions only: past reviews, newest first, each starting `Reviewed YYYY-MM-DD` and `Same again: Yes\|No\|Partly`. At most 100,000 characters: the oldest are left out to make room (app rule) |
+| reviewed_at | timestamptz | yes | | Decisions only: the last review. Due again when `review_on` is later than that day (IST) and has come |
 | use_with_ai | boolean | no | true | False: no AI feature reads the item |
+
+Migrations `202612311200_library_notes`, `202701021830_decision_outcome`.
 
 Index: `(user_id, updated_at DESC)`.
 
@@ -835,7 +839,7 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | pillar_id | text | yes | FK pillars SET NULL | |
 | severity | Severity | no | `INFO` | |
 | source | NudgeSource | no | `SYSTEM` | `AI` once the body was reworded by the AI (10.8): one sentence with no numbers, money amounts or health values. The title is always the detector's. An AI body is kept on later runs while the title is unchanged |
-| title, body | text | no | | Neutral text; no money amounts or health values (they may appear in-app later, but titles stay neutral) |
+| title, body | text | no | | Neutral text; no money amounts or health values (they may appear in-app later, but titles stay neutral). One exception: `decision_review` titles name the decision (PRD §8.6); they're never sent in a notification or to an AI feature |
 | link_url | text | yes | CHECK starts with `/` | Links inside the app only |
 | entity_type, entity_id | text | yes | | |
 | dedupe_key | text | no | Partial UNIQUE (user_id, dedupe_key) WHERE dismissed_at IS NULL AND acted_at IS NULL | `kind:entityId[:period]`; regenerating the nudge updates the open one |
@@ -1095,7 +1099,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | Hash, never store raw | Passwords (bcrypt), session and reset tokens (SHA-256), API token secrets (HMAC with `APP_SECRET`) |
 | Encryption | At rest by Supabase (disk-level AES-256); in transit by TLS (`sslmode=require`). No column-level encryption in MVP: the only reader is the app, so the key would sit next to the data and add little. Reconsider if PLOS becomes multi-user |
 | Minimum storage | Raw import files are never stored. `import_batches.preview` is cleared once the import is applied or expires. `rate_limits` keys use hashed emails. `sessions.user_agent` is cut short. No IP addresses are stored |
-| No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text |
+| No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text (except a decision's title in its own review nudge, §9.5) |
 | Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
 | Export | `/data/export` includes S1–S3 data but **excludes** every Secret column: `sessions`, `password_reset_tokens`, `api_tokens` and `push_subscriptions` aren't exported, nor the short-lived `idempotency_keys` and `job_runs`; from `users` only the settings travel |
 | Files | Private bucket. Vision images `{userId}/vision/{id}`, removed with the row. Attachments `{userId}/files/{uuid}`, removed with their row, item or Library item; the daily clean-up removes any file there that's older than 24 hours and has no row. Account deletion removes everything under `{userId}/`. A file's name is never logged |

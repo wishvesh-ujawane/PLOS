@@ -136,7 +136,7 @@ export function LibraryPage() {
                       </>
                     }
                     meta={
-                      reviewDue(n.reviewOn, today) ? (
+                      reviewDue(n, today) ? (
                         <StatusChip tone="attention">Review due</StatusChip>
                       ) : null
                     }

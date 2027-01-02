@@ -285,6 +285,72 @@ test.describe("Library", () => {
   }
 });
 
+test("a decision comes back for review and keeps what happened", async ({
+  authedPage: page,
+  authedRequest,
+  isMobile,
+}) => {
+  test.skip(isMobile, "sets its own narrow width");
+  const title = "Rent for one more year";
+  const id = await addNote(authedRequest, {
+    kind: "DECISION",
+    title,
+    expected: "Rent stays as it is",
+  });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  // Changing the date looks for the reminder at once.
+  const dated = await authedRequest.patch(`/api/notes/${id}`, { data: { reviewOn: today } });
+  expect(dated.ok()).toBe(true);
+
+  await page.goto("/board");
+  const reminder = page
+    .getByRole("list", { name: "Alerts" })
+    .getByRole("link", { name: `Time to look back: ${title}` });
+  await expect(reminder).toHaveAttribute("href", `/library?item=${id}`);
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto(`/library?item=${id}`);
+  const sheet = page.getByRole("dialog", { name: title });
+  await expect(sheet.getByText("Review due")).toBeVisible();
+  const review = sheet.getByRole("button", { name: "Review it" });
+  await review.click();
+
+  const dialog = page.getByRole("dialog", { name: "Review this decision" });
+  await expect(dialog.getByText("Rent stays as it is")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save review" }).click();
+  await expect(dialog.getByText("Say what happened.")).toBeVisible();
+  await expect(dialog.getByText("Choose Yes, No or Partly.")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "What happened?" })).toBeFocused();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectNoA11yViolations(page);
+  }
+
+  await dialog.getByRole("textbox", { name: "What happened?" }).fill("The rent went up a little.");
+  await dialog
+    .getByRole("group", { name: "Would you decide the same again?" })
+    .getByText("Partly", { exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Save review" }).click();
+
+  await expect(dialog).toBeHidden();
+  await expect(review).toBeFocused();
+  await expect(sheet.getByText("Review due")).toHaveCount(0);
+  const past = sheet.getByRole("region", { name: "Past reviews" });
+  await expect(past.getByText("The rent went up a little.")).toBeVisible();
+  await expect(past.getByRole("heading", { name: /Same again: Partly$/ })).toBeVisible();
+  await expectNoA11yViolations(page);
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(sideways).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/board");
+  await expect(page.getByRole("heading", { name: /needs (your )?attention/i })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Time to look back/ })).toHaveCount(0);
+});
+
 test("a phone opens a saved link from the Inbox @mobile", async ({
   authedPage: page,
   authedRequest,

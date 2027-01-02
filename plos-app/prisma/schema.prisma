@@ -2019,6 +2019,9 @@ model Note {
   reasoning String?
   expected  String?
   reviewOn  DateTime? @map("review_on") @db.Date
+  /// Past reviews, newest first (format: lib/notes.ts).
+  outcome    String?
+  reviewedAt DateTime? @map("reviewed_at") @db.Timestamptz(3)
   useWithAi Boolean   @default(true) @map("use_with_ai")
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
