@@ -411,12 +411,17 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 
 | Part | Web | Phone |
 |---|---|---|
-| Long text, word for word | Done | B-07 |
+| Long text, word for word | Done | Done (B-07) |
 | Voice capture | Done, tested by the owner | Phase 6 |
 | Import notes | Done | Not planned (a desktop job) |
-| Sort with AI | Built, including long notes; B-09 adds notes and decisions | Suggestions appear in Approvals |
-| Search | Nine kinds of record; B-05 adds the rest | B-06 |
-| Photos, PDFs, links | B-01 to B-04 | B-08 |
+| Sort with AI | Done: long notes, and notes and decisions too (A-03, B-09) | Suggestions appear in Approvals |
+| Search | Everything saved, and the text in files (B-05, B-04) | The same, online (B-06) |
+| Photos, PDFs, links | Done (B-01 to B-04) | Share or choose files; open them (B-08) |
+
+**"Done when", answered:**
+- *A thought within 5 seconds:* one box on every page; on the phone a share or the centre button. Not measured with a stopwatch: the owner's check.
+- *A long dump with one tap:* Sort with AI, part by part up to 100,000 characters. Tested with a stand-in AI; the real one is the owner's check.
+- *Anything saved can be found:* 21 kinds of record, files included. Scanned PDFs have no text to find, and a photo only after **Read the text**.
 
 ### Phase 3: Knowledge and memory
 | Field | Detail |
@@ -426,7 +431,11 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Security | "Don't use with AI" per item |
 | Done when | "What did I decide about X?" is answered with a link, and a deleted item never comes back |
 
-**Progress (2 Jan 2027):** the Library (notes, decisions, resources) exists on the web, with search, export and the "Don't use with AI" switch. Everything else in this phase is release C (C-01 to C-08).
+**Progress (2 Jan 2027):** built: chat answers from the Library (C-01), related items (C-02), decision reviews (C-03), promises to people (C-04), a memory's past and use (C-05), the Library on the phone, offline too (C-06), and deletion that leaves no copies (C-07).
+
+**"Done when", answered:**
+- *"What did I decide about X?":* the decision, the reason, its date and a link, from the Library. Tested with a stand-in AI; ask the real one on stage.
+- *A deleted item never comes back:* one test makes one of each, finds it in every place, deletes it and looks again. What stays on purpose: a chat reply that quoted it, backups until they expire, and answers kept 7 days so a resend isn't saved twice.
 
 ### Phase 4: Orchestration
 | Field | Detail |
@@ -527,9 +536,9 @@ Compared: `df20052` (end of Phase 1) with `928d401`, 12 commits and 107 files, b
 | ID | Severity | Problem | Where | Story |
 |---|---|---|---|---|
 | R-01 | High | "Accept all" on a sorted note also approves people and personal or sensitive memories, against §9.1 | `features/inbox/SortSuggestions.tsx` | Fixed 2 Jan 2027 (A-01) |
-| R-02 | High | The browser's Back button closes a Library item that is being edited, and the typed text is lost. Other dialogs have the same gap when Back leaves their page | `features/library/LibraryPage.tsx`, `components/ui/dialog.tsx` | A-02 |
+| R-02 | High | The browser's Back button closes a Library item that is being edited, and the typed text is lost. Other dialogs have the same gap when Back leaves their page | `features/library/LibraryPage.tsx`, `components/ui/dialog.tsx` | Fixed 2 Jan 2027 (A-02) |
 | R-03 | High | Sorting a long note can fail: more than 20 tasks, or an answer over 2,500 tokens, is refused, and the message only says that AI can't sort right now. The route sets no time limit, unlike the other long AI routes. Tests use a fake AI with short answers | `server/inbox/{sort,sort-rules}.ts` | Fixed 2 Jan 2027 (A-03) |
-| R-04 | Medium | After a lost answer, a capture that was edited can't be saved again: the same request key with other text is refused. Older than the Replit work | `components/layout/CaptureForm.tsx`, two more forms | A-04 |
-| R-05 | Low | A Library item opens straight into a form; there is no reading view | `features/library/LibraryPage.tsx` | A-06 |
-| R-06 | Low | `server/ranking/rules.ts` cites FR-PRI-02, which doesn't exist (it is FR-BRD-04) | `server/ranking/rules.ts` | A-07 |
+| R-04 | Medium | After a lost answer, a capture that was edited can't be saved again: the same request key with other text is refused. Older than the Replit work | `components/layout/CaptureForm.tsx`, two more forms | Fixed 2 Jan 2027 (A-04) |
+| R-05 | Low | A Library item opens straight into a form; there is no reading view | `features/library/LibraryPage.tsx` | Fixed 2 Jan 2027 (A-06) |
+| R-06 | Low | `server/ranking/rules.ts` cites FR-PRI-02, which doesn't exist (it is FR-BRD-04) | `server/ranking/rules.ts` | Fixed 2 Jan 2027 (A-07) |
 | R-07 | Low | Documents behind the code (PRD, ARCHITECTURE, API §11, README) | — | Fixed 2 Jan 2027 |

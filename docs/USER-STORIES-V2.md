@@ -66,33 +66,35 @@ Status: **Ready** · **In progress** · **Done, CI pending** · **Done** (+ comm
 
 | Order | ID | Story | Where | Needs | Status |
 |---|---|---|---|---|---|
-| 1 | A-01 | "Accept all" leaves sensitive suggestions waiting | Web, server | — | Ready |
-| 2 | A-02 | Back never discards typed text in a dialog | Web | — | Ready |
-| 3 | A-03 | A long note can always be sorted | Web, server | A-01 | Ready |
-| 4 | A-04 | Trying again after an edit always works | Web | — | Ready |
-| 5 | A-05 | The phone asks about sleep in the morning | Phone | — | Ready |
-| 6 | A-06 | Library items open to be read | Web | A-02 | Ready |
-| 7 | A-07 | Small corrections | Web, docs | — | Ready |
-| 8 | A-08 | Close release A | All | A-01…A-07 | Ready |
-| 9 | B-01 | Files can be stored with an item (server) | Server | A-08 | Ready |
-| 10 | B-02 | Add photos and PDFs on the web | Web | B-01 | Ready |
-| 11 | B-03 | Saved links are easy to use | Web | A-06 | Ready |
-| 12 | B-04 | Text inside photos and PDFs can be found | Web, server | B-02 | Ready |
-| 13 | B-05 | Search finds everything | Web, server | A-08 | Ready |
-| 14 | B-06 | Search on the phone | Phone | B-05 | Ready |
-| 15 | B-07 | Long notes on the phone | Phone | A-08 | Ready |
-| 16 | B-08 | Share photos and PDFs into PLOS | Phone | B-01, B-07 | Ready |
-| 17 | B-09 | Sorting also suggests notes and decisions | Web, server, phone | A-03 | Ready |
-| 18 | B-10 | Close release B, with an APK | All | B-01…B-09 | Ready |
-| 19 | C-01 | Chat answers from the Library | Server, web, phone | B-10 | Ready |
-| 20 | C-02 | Related items | Web, server | B-10 | Ready |
-| 21 | C-03 | Decisions come back for review | Web, server | B-10 | Ready |
-| 22 | C-04 | Promises to people | Web, phone | B-10 | Ready |
-| 23 | C-05 | See what a memory was, and where it was used | Web, server | B-10 | Ready |
-| 24 | C-06 | The Library on the phone | Phone | C-02, C-03 | Ready |
-| 25 | C-07 | A deleted item never comes back | Server | C-01, C-02 | Ready |
-| 26 | C-08 | Close release C | All | C-01…C-07 | Ready |
+| 1 | A-01 | "Accept all" leaves sensitive suggestions waiting | Web, server | — | Done, CI pending (`0aa969e`) |
+| 2 | A-02 | Back never discards typed text in a dialog | Web | — | Done, CI pending (`fcf37e8`) |
+| 3 | A-03 | A long note can always be sorted | Web, server | A-01 | Done, CI pending (`709c09b`) |
+| 4 | A-04 | Trying again after an edit always works | Web | — | Done, CI pending (`50a314c`) |
+| 5 | A-05 | The phone asks about sleep in the morning | Phone | — | Done, CI pending (`a9fa9e3`) |
+| 6 | A-06 | Library items open to be read | Web | A-02 | Done, CI pending (`ed291a3`) |
+| 7 | A-07 | Small corrections | Web, docs | — | Done, CI pending (`e9910b5` … `2805e30`) |
+| 8 | A-08 | Close release A | All | A-01…A-07 | In progress: one push and one report for all three releases |
+| 9 | B-01 | Files can be stored with an item (server) | Server | A-08 | Done, CI pending (`8c3e8cf`, `3bb1365`) |
+| 10 | B-02 | Add photos and PDFs on the web | Web | B-01 | Done, CI pending (`60fe170`, `68d6826`) |
+| 11 | B-03 | Saved links are easy to use | Web | A-06 | Done, CI pending (`32cfad1`) |
+| 12 | B-04 | Text inside photos and PDFs can be found | Web, server | B-02 | Done, CI pending (`5352dda`, `a777c31`) |
+| 13 | B-05 | Search finds everything | Web, server | A-08 | Done, CI pending (`e86b324`) |
+| 14 | B-06 | Search on the phone | Phone | B-05 | Done, CI pending (`5517a48`) |
+| 15 | B-07 | Long notes on the phone | Phone | A-08 | Done, CI pending (`96ef866`) |
+| 16 | B-08 | Share photos and PDFs into PLOS | Phone | B-01, B-07 | Done, CI pending (`06f9872`) |
+| 17 | B-09 | Sorting also suggests notes and decisions | Web, server, phone | A-03 | Done, CI pending (`9446d50`) |
+| 18 | B-10 | Close release B, with an APK | All | B-01…B-09 | In progress: one push and one report for all three releases |
+| 19 | C-01 | Chat answers from the Library | Server, web, phone | B-10 | Done, CI pending (`7e5aa30`) |
+| 20 | C-02 | Related items | Web, server | B-10 | Done, CI pending (`2e9610d`) |
+| 21 | C-03 | Decisions come back for review | Web, server | B-10 | Done, CI pending (`2fc567d`) |
+| 22 | C-04 | Promises to people | Web, phone | B-10 | Done, CI pending (`4bca6fa`, `e626239`) |
+| 23 | C-05 | See what a memory was, and where it was used | Web, server | B-10 | Done, CI pending (`5f3e66c`) |
+| 24 | C-06 | The Library on the phone | Phone | C-02, C-03 | Done, CI pending (`7b0dc41`, `845c5ed`) |
+| 25 | C-07 | A deleted item never comes back | Server | C-01, C-02 | Done, CI pending (`c88e342`) |
+| 26 | C-08 | Close release C | All | C-01…C-07 | In progress: one push and one report for all three releases |
 | 27+ | P4…P8 | Phases 4 to 8 | — | C-08 | Outline |
+
+The owner asked on 2 Jan 2027 for the three releases in parallel, with one report and one push after his approval. So A-08, B-10 and C-08 close together, and the APK follows that push.
 
 ---
 
@@ -827,5 +829,6 @@ These are agreed in direction (V2 §14), not in detail. **Before starting a phas
 | O-5 | The Google, Meta, LinkedIn and voice accounts | P5, P7, P8 | Apply for LinkedIn now: it can take long |
 | O-6 | A chat reply may have quoted an item you later delete or hide from AI. Should that reply stay? | C-01, C-07 | Yes: it's your record, and deleting the chat removes it. PLOS says so at the switch and when deleting |
 | O-7 | May Replit's two leftovers be removed? | A-07 | Yes, now that Replit has stopped. Nothing else uses them |
+| O-8 | May a picture be up to 10 MB, like a PDF? The web makes photos smaller before the upload, the phone can't without another package, so a large phone photo (over 5 MB) is refused there | B-08 | Yes: one number changes, and the 500 MB limit stays |
 
 O-1 and O-2 are answered; nothing blocks a story before Phase 5. For O-3, O-6 and O-7 the recommendation applies unless the owner says otherwise. Everything else can start.
