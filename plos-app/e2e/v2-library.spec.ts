@@ -389,7 +389,7 @@ test("a decision comes back for review and keeps what happened", async ({
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/board");
-  await expect(page.getByRole("heading", { name: /needs (your )?attention/i })).toBeVisible();
+  await expect(page.getByText("Nothing needs your attention")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Time to look back/ })).toHaveCount(0);
 });
 
