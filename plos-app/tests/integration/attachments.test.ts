@@ -348,6 +348,20 @@ describe("with the item", () => {
     expect(storage.removed).toEqual([]);
   });
 
+  it("doesn't turn an item with files into a task, which couldn't show them", async () => {
+    const itemId = await newItem();
+    await attach({ inboxItemId: itemId });
+    const refused = await call(convertPost, {
+      method: "POST",
+      params: { id: itemId },
+      body: { to: "TASK", fields: { title: "Pay it" } },
+    });
+    expect(refused.status).toBe(409);
+    const kept = await call<Item>(itemGet, { params: { id: itemId } });
+    expect(kept.json.data).toMatchObject({ state: "NEW", attachmentCount: 1 });
+    expect(await prisma.task.count({ where: { userId } })).toBe(0);
+  });
+
   it("removes the files with a file, an item or a Library item", async () => {
     const itemId = await newItem();
     const noteId = await newNote();

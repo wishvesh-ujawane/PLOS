@@ -117,9 +117,10 @@ export function checkReferences(tables: Tables): void {
 export function dropForeignPictures(visions: Row[], userId: string): number {
   let leftOut = 0;
   for (const row of visions) {
-    if (typeof row.imagePath !== "string" || row.imagePath.startsWith(`${userId}/vision/`)) {
-      continue;
-    }
+    const path = row.imagePath;
+    if (typeof path !== "string") continue;
+    // `..` would be resolved into another owner's folder by the request to Storage.
+    if (path.startsWith(`${userId}/vision/`) && !path.includes("..")) continue;
     row.imagePath = null;
     leftOut += 1;
   }

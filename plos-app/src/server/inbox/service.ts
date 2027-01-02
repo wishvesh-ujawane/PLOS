@@ -192,6 +192,10 @@ export async function convertItem(
   if (item.content.length > INBOX_PREVIEW_LENGTH) {
     throw new AppError("CONFLICT", "A long note can't be turned into one task or project.");
   }
+  // They can't show files, and a converted item leaves the lists: its files would be lost to view.
+  if (await prisma.attachment.count({ where: { userId, inboxItemId: id } })) {
+    throw new AppError("CONFLICT", "This item has files. Move it to the Library to keep them.");
+  }
   const convertedType = input.to === "TASK" ? "task" : "project";
   const claimed = await prisma.inboxItem.updateMany({
     where: { id, userId, state: item.state },

@@ -225,7 +225,7 @@ The server part is built (story B-01). *Screens: stories B-02 (web) and B-08 (ph
 
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-ATT-01 | Photos (JPEG, PNG, WebP) and PDFs can be kept with an Inbox item or a Library item, opened and removed. "To Library" keeps an Inbox item's files | MUST |
+| FR-ATT-01 | Photos (JPEG, PNG, WebP) and PDFs can be kept with an Inbox item or a Library item, opened and removed. "To Library" keeps an Inbox item's files; an item with files can't become a task or project, which can't show them | MUST |
 | FR-ATT-02 | Limits: a picture up to 5 MB, a PDF up to 10 MB, 10 files per item, 500 MB in total. The type is checked from the file's content, not its name | MUST |
 | FR-ATT-03 | Files are in private storage: only the owner can open one, through a link that works for 1 hour. A file's name and content are never written to logs | MUST |
 | FR-ATT-04 | Deleting a file, its item or the account removes the stored file; an upload that was never attached, or a removal that failed, is cleaned up after a day. The export lists the files (their contents are in the backup); a restore keeps a file's record only when the file is in the owner's own storage folder | MUST |

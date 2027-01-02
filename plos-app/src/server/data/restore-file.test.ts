@@ -105,9 +105,10 @@ describe("references and pictures", () => {
       { id: "v1", imagePath: "me/vision/a" },
       { id: "v2", imagePath: "someone/vision/b" },
       { id: "v3", imagePath: null },
+      { id: "v4", imagePath: "me/vision/../../someone/vision/b" },
     ];
-    expect(dropForeignPictures(rows, "me")).toBe(1);
-    expect(rows.map((r) => r.imagePath)).toEqual(["me/vision/a", null, null]);
+    expect(dropForeignPictures(rows, "me")).toBe(2);
+    expect(rows.map((r) => r.imagePath)).toEqual(["me/vision/a", null, null, null]);
   });
 
   it("keeps a file record only for a file in the owner's own folder", () => {
