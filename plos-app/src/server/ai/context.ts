@@ -41,6 +41,8 @@ export const CONTEXT_BUDGET: Record<AiFeature, number> = {
   routine_suggest: 1_500,
   // The note being sorted is the whole input.
   inbox_sort: 0,
+  // The picture is the whole input.
+  attachment_read: 0,
 };
 
 /** Section title for approved lessons from weekly reviews (F9). */

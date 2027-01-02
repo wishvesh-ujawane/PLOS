@@ -96,6 +96,27 @@ describe("listFiles", () => {
   });
 });
 
+describe("downloadFile (text of attached files)", () => {
+  async function download(response: () => Response) {
+    configure();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response()),
+    );
+    const { downloadFile } = await import("./index");
+    return downloadFile("u1/files/abc", 8);
+  }
+
+  it("gives the bytes, and nothing for a missing or too large object", async () => {
+    expect(await download(() => new Response("12345678"))).toHaveLength(8);
+    expect(await download(() => new Response("123456789"))).toBeNull();
+    expect(await download(() => new Response("{}", { status: 404 }))).toBeNull();
+    await expect(download(() => new Response("{}", { status: 500 }))).rejects.toMatchObject({
+      code: "STORAGE_FAILED",
+    });
+  });
+});
+
 describe("removeFolder (account deletion)", () => {
   /** A tiny Storage: lists the direct children of a prefix, deletes by exact path. */
   function fakeStorage(files: Set<string>, listStatus = 200) {

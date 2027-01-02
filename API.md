@@ -302,6 +302,7 @@ Completing a repeating task creates the next one from the task's own date, skipp
   | `habit` | Habits | title, description | `/habits` |
   | `inbox` | Inbox | content (not converted items) | `/inbox?item=<id>` |
   | `note` | Library | title, body, url, options, reasoning, expected | `/library?item=<id>` |
+  | `file` | Files | name and the text read from it (`id` = the file) | `/library?item=<noteId>` or `/inbox?item=<inboxItemId>` |
   | `journal` | Journal | journal text, One Thing, did, off track (one result per day, `id` = the date) | `/journal?item=<date>` |
   | `person` | People | name, relationship, city, notes | `/relations/<id>` |
   | `key_date` | Key dates | title | `/relations/<personId>`, else `/relations` |
@@ -326,7 +327,7 @@ Completing a repeating task creates the next one from the task's own date, skipp
 ### 7.6b Library
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `GET /api/notes` | List, newest change first (FR-LIB-01) | `?kind=NOTE\|DECISION\|RESOURCE&q&cursor&limit` | `{ items: Note[], nextCursor }`. `body` holds at most 300 characters, with `truncated` |
+| `GET /api/notes` | List, newest change first (FR-LIB-01) | `?kind=NOTE\|DECISION\|RESOURCE&q&cursor&limit` | `{ items: Note[], nextCursor }`. `body` holds at most 300 characters, with `truncated`. Each word of `q` is found in the item or in the text of its files |
 | `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only, as are `outcome` and `reviewedAt`, which only a review writes | `Note`, with `outcome` and `reviewedAt` (`null` until reviewed). `POST` (and "To Library", `POST /api/inbox/:id/convert`) answers with a preview: `body`, `options`, `reasoning` and `expected` hold at most 300 characters, and `truncated` says something was cut, so the answer is small enough to be replayed (§3.6). Lists cut `outcome` too. `GET /:id` has all of it. Every `Note` has `attachmentCount`; `GET` and `PATCH /:id` add `attachments: [{ id, name, contentType, sizeBytes }]` (oldest first). `DELETE` also removes the files |
 | `POST /api/notes/:id/review` | "Review it" on a decision (FR-LIB-02) | `{ outcome (1–10,000), sameAgain: "YES"\|"NO"\|"PARTLY", reviewOn?: a day after today \| null, expectedUpdatedAt? }` | `Note` as a preview (as `POST`). `outcome` gains an entry at the top: `Reviewed YYYY-MM-DD`, `Same again: Yes\|No\|Partly`, then the text; past 100,000 characters the oldest entries are left out. Without `reviewOn`, a date already reached stays and one still ahead is cleared. `409` for another kind of item, or a version that changed; `404` for another owner's id |
 
@@ -337,9 +338,16 @@ Photos and PDFs (FR-ATT-01..04). The client signs an upload (`POST /api/uploads/
 
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
-| `POST /api/attachments` | Keep an uploaded file with an item | `{ path, name, inboxItemId }` or `{ path, name, noteId }` (exactly one; `name` 1–200 characters, trimmed) | `201 { id, name, contentType, sizeBytes }` |
+| `POST /api/attachments` | Keep an uploaded file with an item | `{ path, name, inboxItemId }` or `{ path, name, noteId }` (exactly one; `name` 1–200 characters, trimmed) | `201 Attachment` |
+| `GET /api/attachments/:id` | One file with its text (FR-ATT-07) | — | `Attachment` + `{ text, updatedAt }` (`text` null when there is none) |
+| `PATCH /api/attachments/:id` | Correct the text | `{ text, expectedUpdatedAt? }` (§3.5; ≤200,000 characters, trimmed; empty removes it) | `Attachment` + `updatedAt`, without the text. `textSource` becomes null. `409` for a file not read yet |
+| `POST /api/attachments/:id/read-text` | The owner asks the AI to read a picture (FR-ATT-06) | — | `Attachment` + `updatedAt`, without the text. `409` for a PDF, a picture already read, or an item with "Don't use with AI" (or an Inbox item a private Library item was made from). `503 AI_UNAVAILABLE`, `504 AI_TIMEOUT` or `502 AI_INVALID_OUTPUT` when the AI can't read it; `502 STORAGE_FAILED` when the file can't be fetched. Counts toward the AI rate limit (§11) |
 | `GET /api/attachments/:id/url` | A fresh link to open it | — | `{ url }`, signed for 1 hour. The browser shows a PDF or picture; Storage can't give it the file's name without making it a download |
 | `DELETE /api/attachments/:id` | Remove it | — | `null`. The record first, then the file; if Storage fails, the daily clean-up removes it later |
+
+`Attachment` is `{ id, name, contentType, sizeBytes, textStatus, textSource, textPartial, hasText, canReadText }`, also in the `attachments` of `GET /api/inbox/:id` and `/api/notes/:id` (never the text there). `textStatus`: `NONE`, `DONE` or `FAILED`; `textSource`: `PDF`, `AI` or null (not read, or corrected); `textPartial`: only the first 50 pages were read; `canReadText`: a picture without text that may go to the AI.
+
+A PDF's text is read after the attach reply (no AI; at most 50 pages and 200,000 characters, cut with a note). If that work is lost, the daily upkeep reads it; after 3 tries, or for a broken or locked file, it is `FAILED`. A scanned PDF is `DONE` with no text.
 
 `POST /api/attachments` checks that `path` is the caller's own signed `<userId>/files/<uuid>` and the item is theirs (else `404`, and nothing is stored), that the item isn't already sorted and the file isn't already attached (`409`), that the file was uploaded (`422` on `path`), its type from the first bytes (`415`), its size (`413`: a picture 5 MB, a PDF 10 MB) and the limits (`422` on `path`: 10 files per item, 500 MB in total; checked one attach at a time). A file refused with `413`, `415` or a limit is deleted, so a retry starts again from signing. Without Storage settings: `502 STORAGE_FAILED`.
 
@@ -651,7 +659,7 @@ All outbound calls are made **only from the server**. Credentials never reach th
 |---|---|
 | Call | OpenAI-compatible `POST {PORTKEY_BASE_URL}/chat/completions` through the `openai` SDK (streaming for chat) |
 | Headers | `x-portkey-api-key`; `x-portkey-trace-id = requestId`; `x-portkey-metadata = { "feature": "<feature>" }` (**no personal data**); `x-portkey-config` when `PORTKEY_CONFIG_ID` is set; Portkey's do-not-track setting (`x-portkey-debug: false`) on every call |
-| Body | `model` from `AI_MODEL` (one model for every feature); minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn) |
+| Body | `model` from `AI_MODEL` (one model for every feature); minimised messages (ARCHITECTURE §9.4); `response_format: json_object` for structured features; read-only `tools` for chat (≤3 calls per turn); for **Read the text** only, one `image_url` part holding the picture as a base64 data URL (≤5 MB, never a link to the file; the model must read pictures) |
 | Timeouts | Small 20 s; large 60 s; chat stream up to 120 s |
 | Retries | The SDK doesn't retry (`maxRetries: 0`); Portkey's config handles retries and fallbacks. PLOS retries **once** only after invalid structured output (with the validation error) |
 | Error mapping | Timeout → `AI_TIMEOUT`; 429 or 5xx after Portkey → `AI_UNAVAILABLE`; invalid output twice → `AI_INVALID_OUTPUT`. Every outcome is written to `ai_usage` |
@@ -679,7 +687,7 @@ All outbound calls are made **only from the server**. Credentials never reach th
 ### 10.4 Supabase Storage
 | Item | Contract |
 |---|---|
-| Calls | `createSignedUploadUrl` (60 s) for `POST /api/uploads/sign`; a ranged object read when a file is attached to a vision or an item (type and size); `createSignedUrl` (1 h) when returning `imageUrl` or `GET /api/attachments/:id/url`; `remove` when a vision, attachment, item or account is deleted; `list` for account deletion and the daily clean-up of `{userId}/files/` |
+| Calls | `createSignedUploadUrl` (60 s) for `POST /api/uploads/sign`; a ranged object read when a file is attached to a vision or an item (type and size); a whole object read (bounded to the file's size limit) to read a PDF's text, or a picture's when the owner asks; `createSignedUrl` (1 h) when returning `imageUrl` or `GET /api/attachments/:id/url`; `remove` when a vision, attachment, item or account is deleted; `list` for account deletion and the daily clean-up of `{userId}/files/` |
 | Auth | `SUPABASE_SERVICE_ROLE_KEY`, server only |
 | Paths | `{userId}/vision/{visionId}` and `{userId}/files/{uuid}` in bucket `STORAGE_BUCKET` (private) |
 | Checks | Content type and size are checked when signing; existence, type from the first bytes and stored size before saving `imagePath` or an attachment |
@@ -724,7 +732,7 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 | Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
 | Per user | `POST /api/me/password` | 5 / hour |
 | Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
-| Per user | Other AI-triggering endpoints: `PUT ai/model`, `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh`, `goals/:id/plan`, `planning/templates/suggest`, `inbox/:id/sort` | 20 / hour (combined) |
+| Per user | Other AI-triggering endpoints: `PUT ai/model`, `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh`, `goals/:id/plan`, `planning/templates/suggest`, `inbox/:id/sort`, `attachments/:id/read-text` | 20 / hour (combined) |
 | Per user | `POST /api/imports/*` (uploads) | 30 / hour |
 | Per token | `POST /api/ext/v1/ingest/planner` | 30 / hour |
 | Per user | `POST /api/uploads/sign` | 60 / hour |

@@ -62,6 +62,17 @@ enum NoteKind {
   RESOURCE
 }
 
+enum TextStatus {
+  NONE
+  DONE
+  FAILED
+}
+
+enum TextSource {
+  PDF
+  AI
+}
+
 enum InboxState {
   NEW
   PARKED
@@ -2046,6 +2057,15 @@ model Attachment {
   contentType String   @map("content_type")
   sizeBytes   Int      @map("size_bytes")
   path        String   @unique
+  /// Text inside the file, for search (FR-ATT-05). CHECK (raw SQL): only with DONE, at most 200,000.
+  text        String?
+  textStatus  TextStatus  @default(NONE) @map("text_status")
+  /// Who read it; NULL before a read, and once the owner has corrected it.
+  textSource  TextSource? @map("text_source")
+  /// Only the first pages of a long PDF were read.
+  textPartial Boolean     @default(false) @map("text_partial")
+  /// Started reads of a PDF.
+  textTries   Int         @default(0) @map("text_tries") @db.SmallInt
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 

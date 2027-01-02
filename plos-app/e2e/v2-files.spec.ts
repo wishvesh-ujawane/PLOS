@@ -4,6 +4,7 @@
  * browser's own upload fail or wait.
  */
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import { makePdf } from "../tests/support/pdf";
 import { expect, test } from "./fixtures";
 import { STORAGE_URL } from "./helpers/paths";
 import { expectNoA11yViolations } from "./support/a11y";
@@ -418,4 +419,54 @@ test("a phone adds a file while capturing and finds it on the item @mobile", asy
   await page.getByRole("button", { name: /^lease\.pdf.*1 file/ }).click();
   const item = page.getByRole("dialog", { name: "Captured today" });
   await expect(filesIn(item).getByRole("link", { name: /lease\.pdf/ })).toBeVisible();
+});
+
+/** B-04: the text of a PDF is shown and found; a picture is read by the (fake) AI on request. */
+test("text in files is shown, read on request, corrected and found", async ({
+  authedPage: page,
+  authedRequest,
+  isMobile,
+}) => {
+  test.skip(isMobile, "desktop layout");
+  const noteId = await create(authedRequest, "/api/notes", { title: "Lease papers" });
+  const keep = async (name: string, contentType: string, data: Buffer) => {
+    const res = await authedRequest.post("/api/uploads/sign", {
+      data: { kind: "ATTACHMENT", contentType, sizeBytes: data.length },
+    });
+    const signed = ((await res.json()) as { data: { uploadUrl: string; path: string } }).data;
+    await authedRequest.fetch(signed.uploadUrl, {
+      method: "PUT",
+      headers: { "content-type": contentType },
+      data,
+    });
+    await create(authedRequest, "/api/attachments", { path: signed.path, name, noteId });
+  };
+  await keep("lease.pdf", "application/pdf", Buffer.from(makePdf(["The quokka deposit"])));
+  const pixel =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await keep("receipt.png", "image/png", Buffer.from(pixel, "base64"));
+
+  await page.goto(`/library?item=${noteId}`);
+  const files = filesIn(page.getByRole("region", { name: "Lease papers" }));
+  await files.getByText("Text in this file").click();
+  await expect(files.getByRole("group", { name: "Text in lease.pdf" })).toContainText(
+    "quokka deposit",
+  );
+  await expect(files.getByText("Read by a machine, may contain mistakes")).toBeVisible();
+
+  await files.getByRole("button", { name: "Read the text in receipt.png" }).press("Enter");
+  await expect(files.getByRole("group", { name: "Text in receipt.png" })).toContainText(
+    "Fake text read from the picture.",
+  );
+  await expectNoA11yViolations(page);
+
+  await files.getByRole("button", { name: "Correct the text in lease.pdf" }).click();
+  await files.getByRole("textbox", { name: "Text in this file" }).fill("The numbat deposit");
+  await files.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(files.getByText("Corrected by you")).toBeVisible();
+
+  const res = await authedRequest.get("/api/search?q=numbat");
+  expect(((await res.json()) as { data: { type: string }[] }).data).toMatchObject([
+    { type: "file" },
+  ]);
 });

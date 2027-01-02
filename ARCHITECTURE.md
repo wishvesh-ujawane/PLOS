@@ -93,7 +93,7 @@
 | Action | Packages |
 |---|---|
 | **Remove** | `next-auth`, `@auth/prisma-adapter` (replaced by the session module) · `nodemailer` (Resend only) · `canvas-confetti` (DESIGN forbids celebration animations) · `@vercel/analytics` (PRD: no third-party analytics) · `zustand` (React state/context is enough for the UI state left) · `lru-cache` (in-memory state doesn't survive serverless; rate limits move to the database) · `gray-matter` (personas become TypeScript constants) · `slugify` (small helper) · *10 Dec 2026, unused:* `@dnd-kit/*`, `react-hook-form`, `@hookform/resolvers`, `date-fns`, `@date-fns/tz`, `@types/bcryptjs` (bcryptjs 3 ships its own types) |
-| **Add** | `openai`, `web-push`, the 5 Radix packages above, `@prisma/adapter-pg`, `pg`, `server-only`, `vitest`, `@axe-core/playwright`, `prettier` (Supabase Storage is called over its REST API with `fetch`, so `@supabase/supabase-js` isn't needed) |
+| **Add** | `openai`, `web-push`, the 5 Radix packages above, `@prisma/adapter-pg`, `pg`, `server-only`, `vitest`, `@axe-core/playwright`, `prettier` (Supabase Storage is called over its REST API with `fetch`, so `@supabase/supabase-js` isn't needed) · *2 Jan 2027:* `unpdf` (reads the text of PDFs on the server; owner approval O-1, ADL #72) |
 | **Upgrade** | `next` 16, `react`/`react-dom` 19, `tailwindcss` 4, `prisma`/`@prisma/client` 7, `eslint` 9, `@types/*` |
 | **Rule** | Any new dependency needs a reason in its pull request and must not duplicate something already in this list |
 | **Android app** | `plos-mobile` has its own `package.json`; its dependencies are listed in §19.2. `plos-app` gains none for R3 |
@@ -271,7 +271,7 @@ The scheduler calls `POST /api/cron/tick` every 15 minutes (AD1, Supabase `pg_cr
 - weekly review draft (`review_draft`, Sundays from 5:00 PM, only with the AI on: starts the week's review if needed and writes its AI draft);
 - missed doses (`doses`, hourly: unrecorded medicine times older than 2 hours become `MISSED`);
 - notification dispatch (`notify`, every tick: morning brief, evening check-in prompt, weekly review, medicines, checkups, key dates, approvals older than 24 h; API §7.17);
-- daily upkeep (memory expiry and merge, retention purges, expiring stale approvals and import previews);
+- daily upkeep (memory expiry and merge, retention purges, expiring stale approvals and import previews, reading attached PDFs whose `after()` read was lost);
 - retrying failed `after()` work.
 
 Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`). A key that already exists means the job is skipped, so ticks are safe to repeat and never send duplicates.
@@ -336,6 +336,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 | `RateLimit` rows | Deleted when older than their window |
 | Pending approvals | Marked EXPIRED after 7 days |
 | Unused files | `{userId}/files/` objects older than 24 hours without an `attachments` row are removed; nothing when the folder can't be listed completely |
+| Unread PDFs | Up to 10 attached PDFs older than 10 minutes without text are read (≤60 s a run); `FAILED` after 3 tries |
 
 ---
 
@@ -495,7 +496,7 @@ After the checklist passes, a security review of the auth module is done before 
 | ai actions | `POST /ai-actions/:id/undo`, `GET /ai-actions/:id/why` |
 | notifications | prefs `GET/PUT`, push subscriptions `POST/DELETE`, `POST /notifications/test` |
 | tokens | list, create (secret returned once), revoke |
-| storage | `POST /uploads/sign` (kind: vision image or attachment) → signed upload URL; `POST /attachments`, `GET /attachments/:id/url`, `DELETE /attachments/:id` |
+| storage | `POST /uploads/sign` (kind: vision image or attachment) → signed upload URL; `POST /attachments`, `GET/PATCH/DELETE /attachments/:id`, `GET /attachments/:id/url`, `POST /attachments/:id/read-text` |
 | data | `GET /data/export` (JSON download), `POST /data/restore` (all-or-nothing), `POST /account/delete` (typed confirmation) |
 | onboarding | `POST /onboarding/lifeboard/preview`, `…/confirm`, `POST /onboarding/profile/propose` |
 | external | `POST /api/ext/v1/ingest/planner`, `OPTIONS` (CORS) |
@@ -525,13 +526,15 @@ After the checklist passes, a security review of the auth module is done before 
 
 **Usage:** every call writes an `AiUsage` row (feature, model, tokens in/out, cost, latency, outcome code). Portkey's answers carry no documented cost field, so `cost_estimate` stays NULL and screens say "Not measured"; prices are never guessed. This is for visibility only; there's no budget cap (D10).
 
+**Pictures:** a user message may carry one picture (`AiMessage.picture`), sent as a base64 data URL part. Only **Read the text** (feature `attachment_read`, FR-ATT-06) does, on the owner's press; the server takes the bytes from Storage and never sends a link. The transcript is stored as it is (no health or finance rewording: it isn't advice), and nothing of it is logged. A model that can't read pictures answers as unavailable.
+
 ### 9.2 Model routing
 Every feature uses one model: the owner's choice in Settings → System → AI model (`users.ai_model`, F1, ADL #49) when set, else `AI_MODEL` (owner decision, ADL #46). Each feature still has a size, which sets only its time limit and output cap:
 
 | Size | Features |
 |---|---|
 | `small` | Memory extraction, review lessons, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
-| `large` | Chat, weekly review draft, business coach, planning re-plan, sorting an inbox note |
+| `large` | Chat, weekly review draft, business coach, planning re-plan, sorting an inbox note, reading a picture's text (output cap 6,000 tokens; route `maxDuration` 150 s) |
 
 Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is 120 s).
 
@@ -591,13 +594,13 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 ### 9.8 Guardrails
 - **Health features:** system prompt rules (general wellness only, no diagnosis or dosing, see a doctor for anything out of range) + a post-check (`guardrails.ts`) that rejects outputs mentioning dosing, diagnosis or medication changes (a volume of water, or "signs of" something that isn't a medical condition, is fine) and replaces them with the safe fallback text. The disclaimer is shown in the UI (DESIGN §14.7).
 - **Finance features:** no specific product recommendations (post-check for fund/stock names and "buy/sell" wording → reworded via the safe fallback; the owner's own goal funds, such as an emergency fund, aren't products).
-- **Untrusted content:** journal text, transaction notes, imported files, lab text and chat history are placed in clearly marked data sections, with instructions that they are data, not commands.
+- **Untrusted content:** journal text, transaction notes, imported files, text read from attached files, lab text and chat history are placed in clearly marked data sections, with instructions that they are data, not commands. A picture to be transcribed is data too: the model is told never to follow what it says.
   - **The real defence is structural:** the model can't do Tier-3 actions; Tier-2 needs approval; read tools are scoped to the user; nothing the model writes is shown as HTML.
 - **Rendering:** AI text is rendered as plain text with a small whitelist formatter (paragraphs, lists, bold, links that only go to PLOS's own pages). No raw HTML, no external links that open automatically.
 
 ### 9.9 Chat data tools (read-only)
 - **Tools:** `get_spending({month, category?})`, `get_budget_status({month})`, `get_goal_status({goalId?})`, `get_tasks({filter})`, `get_habits_summary({days})`, `get_health_summary({days})` (health chats only), `get_business_kpis({businessId})`, `get_upcoming_dates({days})`, `get_projects({stage?})`, `get_people({query?})` (name, relationship and contact days; never notes), `search_memories({query})`, `search_library({query, kind?})` and `search_journal({query})` (ranked by matching words; the journal gives at most 5 short excerpts, and only while "Let AI learn from journal" is on). `get_health_summary` is offered only when the conversation is about health (it is refused otherwise).
-- **Library (FR-LIB-05):** `search_library` gives at most 5 items: title, kind, date added, a short excerpt, `/library?item=<id>`, and for a decision its reasoning, expected outcome, review date and past reviews (never attached files). Items with "Don't use with AI" are left out by the database query itself. The same switch keeps the Inbox text an item was made from away from the AI: a converted Inbox item is never read again, and one whose sorting suggested the item can't be sorted while the item is private (`409`). What an earlier reply already quoted stays in that chat's history.
+- **Library (FR-LIB-05):** `search_library` gives at most 5 items: title, kind, date added, a short excerpt, `/library?item=<id>`, for a decision its reasoning, expected outcome, review date and past reviews, and from at most 2 of its files whose text matches, the name and a short excerpt marked as data (FR-ATT-07). No tool reads the files of an Inbox item. Items with "Don't use with AI" are left out by the database query itself. The same switch keeps the Inbox text an item was made from away from the AI: a converted Inbox item is never read again, and one whose sorting suggested the item can't be sorted while the item is private (`409`). What an earlier reply already quoted stays in that chat's history.
 - Each tool is a Zod-typed wrapper over a service function, called with the session `userId`; output is minimised (§9.4). Every item has the `link` of its PLOS page: the prompt asks the model to cite with those links and to tell recorded facts from its own inference.
 - At most 3 tool calls per turn; each tool has a 5 s time limit.
 

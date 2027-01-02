@@ -1,6 +1,11 @@
 import { NextRequest, type NextResponse } from "next/server";
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DELETE as attachmentDelete } from "@/app/api/attachments/[id]/route";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as readTextPost } from "@/app/api/attachments/[id]/read-text/route";
+import {
+  DELETE as attachmentDelete,
+  GET as attachmentGet,
+  PATCH as attachmentPatch,
+} from "@/app/api/attachments/[id]/route";
 import { GET as attachmentLink } from "@/app/api/attachments/[id]/url/route";
 import { POST as attachPost } from "@/app/api/attachments/route";
 import { POST as convertPost } from "@/app/api/inbox/[id]/convert/route";
@@ -8,19 +13,25 @@ import { DELETE as itemDelete, GET as itemGet } from "@/app/api/inbox/[id]/route
 import { GET as inboxGet, POST as inboxPost } from "@/app/api/inbox/route";
 import { DELETE as noteDelete, GET as noteGet } from "@/app/api/notes/[id]/route";
 import { GET as notesGet, POST as notesPost } from "@/app/api/notes/route";
+import { GET as searchGet } from "@/app/api/search/route";
 import { POST as uploadSign } from "@/app/api/uploads/sign/route";
 import type { AttachmentType } from "@/lib/validations/attachment";
 import { prisma } from "@/lib/db";
+import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
+import { readUnreadPdfs } from "@/server/attachments/pdf-text";
 import { removeUnusedFiles } from "@/server/attachments/service";
 import { createSession } from "@/server/auth/session";
 import { exportData } from "@/server/data/export";
 import { restoreData } from "@/server/data/restore";
 import { ensureDefaultPillars } from "@/server/pillars/defaults";
+import { makePdf } from "../support/pdf";
 
 /** Story B-01: photos and PDFs on Inbox and Library items (PRD FR-ATT-01..04, API §7.6c). */
 const storage = vi.hoisted(() => ({
   configured: true,
   objects: new Map<string, { type: AttachmentType | null; sizeBytes: number }>(),
+  /** The bytes of an object, for the tests that read its text. */
+  bytes: new Map<string, Uint8Array>(),
   removed: [] as string[],
   /** What the folder list answers; null is a list that couldn't be read completely. */
   listed: new Map<string, Array<{ path: string; changedAt: number | null }> | null>(),
@@ -42,6 +53,8 @@ vi.mock("@/server/storage", async (importOriginal) => {
       storage.configured ? `https://storage.test/read/${path}?token=t` : null,
     inspectFile: async (path: string) =>
       storage.configured ? (storage.objects.get(path) ?? null) : real.inspectFile(path),
+    // Without bytes the object counts as missing: its text stays unread.
+    downloadFile: async (path: string) => storage.bytes.get(path)?.slice() ?? null,
     removeObjects: async (paths: string[]) => {
       storage.removed.push(...paths);
       for (const p of paths) storage.objects.delete(p);
@@ -144,6 +157,7 @@ const newNote = async () =>
 beforeEach(async () => {
   storage.configured = true;
   storage.objects.clear();
+  storage.bytes.clear();
   storage.listed.clear();
   storage.removed.length = 0;
   await prisma.user.deleteMany();
@@ -174,6 +188,11 @@ describe("attaching", () => {
       name: "paper.pdf",
       contentType: "application/pdf",
       sizeBytes: 1000,
+      textStatus: "NONE",
+      textSource: null,
+      textPartial: false,
+      hasText: false,
+      canReadText: false,
     });
     const photo = await attach({ noteId }, { type: "image/jpeg", sizeBytes: 2000 }, "Me.jpg");
     expect(photo.status).toBe(201);
@@ -426,6 +445,221 @@ describe("export and restore", () => {
     );
     expect(restored.restoredCounts.attachments).toBe(1);
     expect(await prisma.attachment.findMany()).toMatchObject([{ path: file.path, userId }]);
+  });
+});
+
+describe("text in files (FR-ATT-05..07)", () => {
+  interface TextState {
+    id: string;
+    textStatus: string;
+    textSource: string | null;
+    textPartial: boolean;
+    hasText: boolean;
+    canReadText: boolean;
+    text?: string | null;
+    updatedAt: string;
+  }
+  const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+  /** Attaches a file whose bytes Storage has, so its text can be read. */
+  async function keep(parent: Parent, bytes: Uint8Array, type: AttachmentType, name: string) {
+    const path = await signed(type);
+    storage.objects.set(path, { type, sizeBytes: bytes.length });
+    storage.bytes.set(path, bytes);
+    const res = await call<FileInfo>(attachPost, {
+      method: "POST",
+      body: { path, name, ...parent },
+    });
+    expect(res.status).toBe(201);
+    return { id: res.json.data.id, path };
+  }
+
+  const detail = (id: string, as?: "other") =>
+    call<TextState>(attachmentGet, { params: { id }, as });
+  const readText = (id: string, as?: "other") =>
+    call<TextState>(readTextPost, { method: "POST", params: { id }, as });
+  const correct = (id: string, body: Record<string, unknown>, as?: "other") =>
+    call<TextState>(attachmentPatch, { method: "PATCH", params: { id }, body, as });
+  const search = async (q: string) =>
+    (
+      await call<Array<{ type: string; id: string; href: string; excerpt: string | null }>>(
+        searchGet,
+        { query: `?q=${q}` },
+      )
+    ).json.data;
+  const libraryFind = async (q: string) =>
+    (await call<{ items: Item[] }>(notesGet, { query: `?q=${q}` })).json.data.items;
+
+  let asked = 0;
+  const answer = (text: string) =>
+    setFakeResponder(() => {
+      asked += 1;
+      return fakeResult(JSON.stringify({ text }));
+    });
+  beforeEach(() => {
+    asked = 0;
+  });
+  afterEach(() => setFakeResponder(null));
+
+  it("reads a PDF after attaching it, so search finds a word in it", async () => {
+    const noteId = await newNote();
+    const { id } = await keep(
+      { noteId },
+      makePdf(["The quokka deposit"]),
+      "application/pdf",
+      "lease.pdf",
+    );
+
+    const read = await detail(id);
+    expect(read.json.data).toMatchObject({
+      textStatus: "DONE",
+      textSource: "PDF",
+      textPartial: false,
+      hasText: true,
+    });
+    expect(read.json.data.text).toContain("quokka deposit");
+    const note = await call<{ attachments: TextState[] }>(noteGet, { params: { id: noteId } });
+    expect(note.json.data.attachments[0]).toMatchObject({ hasText: true });
+    expect(note.json.data.attachments[0]).not.toHaveProperty("text");
+
+    const [hit] = await search("quokka");
+    expect(hit).toMatchObject({ type: "file", id, href: `/library?item=${noteId}` });
+    expect(hit!.excerpt).toContain("quokka");
+    expect((await libraryFind("quokka")).map((n) => n.id)).toEqual([noteId]);
+    expect((await detail(id, "other")).status).toBe(404);
+  });
+
+  it("keeps a file that can't be read, and marks a PDF of more than 50 pages", async () => {
+    const itemId = await newItem();
+    const locked = await keep(
+      { inboxItemId: itemId },
+      makePdf(["Hidden"], { locked: true }),
+      "application/pdf",
+      "locked.pdf",
+    );
+    expect((await detail(locked.id)).json.data).toMatchObject({
+      textStatus: "FAILED",
+      hasText: false,
+    });
+    expect(storage.removed).toEqual([]);
+
+    const long = await keep(
+      { inboxItemId: itemId },
+      makePdf(Array.from({ length: 51 }, (_, i) => `sheet ${i + 1}`)),
+      "application/pdf",
+      "long.pdf",
+    );
+    const read = (await detail(long.id)).json.data;
+    expect(read).toMatchObject({ textStatus: "DONE", textPartial: true });
+    expect(read.text).not.toContain("sheet 51");
+  });
+
+  it("reads a picture only when asked, never for a private item", async () => {
+    const noteId = await newNote();
+    const { id } = await keep({ noteId }, PNG, "image/png", "receipt.png");
+    answer("The quokka receipt");
+    expect(asked).toBe(0);
+    expect((await detail(id)).json.data).toMatchObject({ textStatus: "NONE", canReadText: true });
+
+    await prisma.note.update({ where: { id: noteId }, data: { useWithAi: false } });
+    expect((await detail(id)).json.data.canReadText).toBe(false);
+    const refused = await readText(id);
+    expect(refused.status).toBe(409);
+    expect(asked).toBe(0);
+    expect((await readText(id, "other")).status).toBe(404);
+
+    await prisma.note.update({ where: { id: noteId }, data: { useWithAi: true } });
+    const read = await readText(id);
+    expect(read.status).toBe(200);
+    expect(read.json.data).toMatchObject({ textStatus: "DONE", textSource: "AI", hasText: true });
+    expect(read.json.data).not.toHaveProperty("text");
+    expect((await search("quokka")).map((r) => r.type)).toEqual(["file"]);
+    // Read once; a second press doesn't replace it.
+    expect((await readText(id)).status).toBe(409);
+    expect(asked).toBe(1);
+    const usage = await prisma.aiUsage.findMany({ where: { userId } });
+    expect(usage.map((u) => u.feature)).toEqual(["attachment_read"]);
+  });
+
+  it("says when a picture has no text, and refuses a PDF", async () => {
+    const itemId = await newItem();
+    const photo = await keep({ inboxItemId: itemId }, PNG, "image/png", "empty.png");
+    answer("  ");
+    expect((await readText(photo.id)).json.data).toMatchObject({
+      textStatus: "DONE",
+      hasText: false,
+      canReadText: true,
+    });
+    const pdf = await keep({ inboxItemId: itemId }, makePdf(["Text"]), "application/pdf", "a.pdf");
+    expect((await readText(pdf.id)).status).toBe(409);
+  });
+
+  it("lets the owner correct the text, with a version check", async () => {
+    const noteId = await newNote();
+    const { id } = await keep({ noteId }, makePdf(["Wrong wrod"]), "application/pdf", "a.pdf");
+    const before = (await detail(id)).json.data;
+
+    expect((await correct(id, { text: "x" }, "other")).status).toBe(404);
+    const done = await correct(id, {
+      text: "Right numbat",
+      expectedUpdatedAt: before.updatedAt,
+    });
+    expect(done.status).toBe(200);
+    expect(done.json.data).toMatchObject({ textSource: null, hasText: true });
+    expect((await search("numbat")).map((r) => r.id)).toEqual([id]);
+    expect(await search("wrod")).toEqual([]);
+
+    const stale = await correct(id, { text: "Older", expectedUpdatedAt: before.updatedAt });
+    expect(stale.status).toBe(409);
+    expect((await detail(id)).json.data.text).toBe("Right numbat");
+
+    const photo = await keep({ noteId }, PNG, "image/png", "b.png");
+    expect((await correct(photo.id, { text: "Typed" })).status).toBe(409);
+  });
+
+  it("reads PDFs nobody has read yet, and stops trying after three times", async () => {
+    const noteId = await newNote();
+    const lost = await keep({ noteId }, makePdf(["Numbat"]), "application/pdf", "lost.pdf");
+    const missing = await attach({ noteId });
+    await prisma.attachment.update({
+      where: { id: lost.id },
+      data: { textStatus: "NONE", textSource: null, text: null, textTries: 0 },
+    });
+    const later = new Date(Date.now() + 11 * 60_000);
+
+    // Too young: the request that attached it may still be reading.
+    expect(await readUnreadPdfs(new Date())).toBe(0);
+    expect(await readUnreadPdfs(later)).toBe(2);
+    expect((await detail(lost.id)).json.data).toMatchObject({ textStatus: "DONE" });
+    const gone = missing.json.data.id;
+    for (let i = 0; i < 3; i += 1) await readUnreadPdfs(later);
+    expect((await detail(gone)).json.data.textStatus).toBe("FAILED");
+    expect(await readUnreadPdfs(later)).toBe(0);
+  });
+
+  it("exports the text, and restores it or an export from before it", async () => {
+    const noteId = await newNote();
+    await keep({ noteId }, makePdf(["Numbat"]), "application/pdf", "a.pdf");
+    const backup = await exportData(userId);
+    expect(backup.tables.attachments).toMatchObject([{ textStatus: "DONE", textSource: "PDF" }]);
+    const restore = (file: object) =>
+      restoreData(userId, sessionId, new TextEncoder().encode(JSON.stringify(file)), "RESTORE");
+
+    await restore(backup);
+    expect((await prisma.attachment.findFirstOrThrow()).text).toContain("Numbat");
+
+    const older = Object.fromEntries(
+      Object.entries(backup.tables.attachments![0]!).filter(([key]) => !key.startsWith("text")),
+    );
+    await restore({
+      ...backup,
+      schemaVersion: "202701021820_links",
+      tables: { ...backup.tables, attachments: [older] },
+    });
+    expect(await prisma.attachment.findFirstOrThrow()).toMatchObject({
+      text: null,
+      textStatus: "NONE",
+    });
   });
 });
 

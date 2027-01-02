@@ -16,6 +16,7 @@ const note = (over: object) => ({
   reviewOn: null,
   outcome: null,
   createdAt: new Date("2027-01-02T06:00:00.000Z"),
+  attachments: [],
   ...over,
 });
 
@@ -48,6 +49,23 @@ describe("searchLibrary (FR-LIB-05)", () => {
     });
     expect(items[0]!.reasoning!.length).toBeLessThanOrEqual(502);
     expect(items[1]).not.toHaveProperty("reasoning");
+  });
+
+  it("gives short excerpts of a Library item's files, marked as data", async () => {
+    findMany.mockResolvedValueOnce([
+      note({
+        title: "Lease",
+        attachments: [{ name: "lease.pdf", text: `${"filler ".repeat(100)}the deposit is paid` }],
+      }),
+    ]);
+    const { items } = await searchLibrary("u1", "deposit");
+    const [file] = items[0]!.files!;
+    expect(file!.name).toBe("lease.pdf");
+    expect(file!.excerpt).toMatch(/^<data name="file_text">\n…/);
+    expect(file!.excerpt).toContain("deposit is paid");
+    expect(file!.excerpt.length).toBeLessThan(400);
+    // Files are only looked at through items the AI may use.
+    expect(findMany.mock.calls.at(-1)![0].where).toMatchObject({ useWithAi: true });
   });
 
   it("finds nothing without asking when there is nothing to look for", async () => {

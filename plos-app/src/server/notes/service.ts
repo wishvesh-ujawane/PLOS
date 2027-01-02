@@ -10,6 +10,7 @@ import { assertSaved, atVersion } from "@/lib/versions";
 import { searchWords } from "@/server/ai/search";
 import {
   ATTACHMENTS_OF_ITEM,
+  attachmentDtos,
   deleteWithFiles,
   type AttachmentDto,
 } from "@/server/attachments/service";
@@ -103,7 +104,16 @@ function toShort(n: Note, attachmentCount = 0): NoteDto {
   };
 }
 
-/** Newest change first; every word of `q` must be somewhere in the item. */
+/** Every word, in the item's own text or in the text of one of its files. */
+const matchingWithFiles = (userId: string, words: string[]): Prisma.NoteWhereInput[] =>
+  matching(words, SEARCHED).map((own, i) => ({
+    OR: [
+      ...own.OR,
+      { attachments: { some: { userId, text: { contains: words[i]!, mode: "insensitive" } } } },
+    ],
+  }));
+
+/** Newest change first; every word of `q` must be somewhere in the item or its files. */
 export async function listNotes(
   userId: string,
   query: { kind?: NoteKind; q?: string; cursor?: string; limit?: number },
@@ -117,7 +127,7 @@ export async function listNotes(
     where: {
       userId,
       ...(query.kind ? { kind: query.kind } : {}),
-      AND: matching(words, SEARCHED),
+      AND: matchingWithFiles(userId, words),
     },
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     skip: offset,
@@ -143,7 +153,8 @@ export async function getNote(userId: string, id: string): Promise<NoteDto> {
     include: { attachments: ATTACHMENTS_OF_ITEM },
   });
   if (!note) throw new AppError("NOT_FOUND", NOT_FOUND);
-  return { ...toDto(note, note.attachments.length), attachments: note.attachments };
+  const attachments = await attachmentDtos(userId, note.attachments, note.useWithAi);
+  return { ...toDto(note, attachments.length), attachments };
 }
 
 type Db = Prisma.TransactionClient | typeof prisma;

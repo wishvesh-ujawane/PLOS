@@ -153,6 +153,7 @@ const CANNED_JSON: Partial<Record<AiFeature, (req: ProviderRequest) => string>> 
     }),
   model_check: () => "OK",
   inbox_sort: (req) => fakeSort(lastUserText(req)),
+  attachment_read: () => JSON.stringify({ text: "Fake text read from the picture." }),
   goal_plan: (req) => fakeGoalPlan(lastUserText(req)),
   routine_suggest: (req) => fakeRoutine(lastUserText(req)),
   profile_import: () =>

@@ -10,7 +10,10 @@ import {
 import type { NoteCreateInput } from "@/lib/validations/note";
 import {
   ATTACHMENTS_OF_ITEM,
+  aiAllowedFor,
+  attachmentDtos,
   deleteWithFiles,
+  isPictureType,
   lockFiles,
   moveToNote,
   type AttachmentDto,
@@ -96,11 +99,16 @@ export async function getItem(userId: string, id: string): Promise<InboxItemDto>
     include: { attachments: ATTACHMENTS_OF_ITEM },
   });
   if (!item) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
+  // Asked only when there is a picture that could be sent to the AI.
+  const aiAllowed =
+    item.attachments.some((file) => isPictureType(file.contentType)) &&
+    (await aiAllowedFor(userId, { inboxItemId: id }));
+  const attachments = await attachmentDtos(userId, item.attachments, aiAllowed);
   return {
-    ...toDto(item, item.attachments.length),
+    ...toDto(item, attachments.length),
     content: item.content,
     truncated: false,
-    attachments: item.attachments,
+    attachments,
   };
 }
 

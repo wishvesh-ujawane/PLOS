@@ -1,15 +1,18 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Prisma, TextSource, TextStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { runAfterResponse } from "@/lib/http";
 import { logger } from "@/lib/logger";
 import {
   attachmentProblem,
+  IMAGE_TYPES,
   MAX_PDF_BYTES,
   type AttachmentCreateInput,
   type UploadSignInput,
 } from "@/lib/validations/attachment";
+import { madePrivateItem } from "@/server/notes/private";
 import {
   inspectFile,
   listFiles,
@@ -18,6 +21,7 @@ import {
   signUpload,
   storageConfigured,
 } from "@/server/storage";
+import { readPdfAttachment } from "./pdf-text";
 import { filesFolder, isOwnFilePath, limitProblem, oldUploads } from "./rules";
 
 /**
@@ -27,19 +31,87 @@ import { filesFolder, isOwnFilePath, limitProblem, oldUploads } from "./rules";
  */
 const FILE_NOT_FOUND = "This file doesn't exist.";
 
-/** What a client needs to show a file; the link is asked for when it's opened. */
+/** What a client needs to show a file; the link and the text are asked for when opened. */
 export interface AttachmentDto {
   id: string;
   name: string;
   contentType: string;
   sizeBytes: number;
+  textStatus: TextStatus;
+  /** Who read the text; null before a read, and once the owner has corrected it. */
+  textSource: TextSource | null;
+  /** Only the first pages of a long PDF were read. */
+  textPartial: boolean;
+  hasText: boolean;
+  /** A picture without text that may be sent to the AI to be read (FR-ATT-06). */
+  canReadText: boolean;
 }
 
-/** For `include` on an Inbox or Library item. */
+/** For `include` on an Inbox or Library item; then `attachmentDtos`. Never the text. */
 export const ATTACHMENTS_OF_ITEM = {
-  select: { id: true, name: true, contentType: true, sizeBytes: true },
+  select: {
+    id: true,
+    name: true,
+    contentType: true,
+    sizeBytes: true,
+    textStatus: true,
+    textSource: true,
+    textPartial: true,
+  },
   orderBy: [{ createdAt: "asc" }, { id: "asc" }],
 } satisfies Prisma.AttachmentFindManyArgs;
+
+type AttachmentRow = Prisma.AttachmentGetPayload<{ select: typeof ATTACHMENTS_OF_ITEM.select }>;
+
+export const isPictureType = (type: string) => (IMAGE_TYPES as readonly string[]).includes(type);
+
+export function toAttachmentDto(
+  row: AttachmentRow,
+  hasText: boolean,
+  aiAllowed: boolean,
+): AttachmentDto {
+  const { id, name, contentType, sizeBytes, textStatus, textSource, textPartial } = row;
+  return {
+    id,
+    name,
+    contentType,
+    sizeBytes,
+    textStatus,
+    textSource,
+    textPartial,
+    hasText,
+    canReadText: aiAllowed && !hasText && isPictureType(contentType),
+  };
+}
+
+/** An item's files as its answer shows them; `aiAllowed` is false for a private item. */
+export async function attachmentDtos(
+  userId: string,
+  rows: AttachmentRow[],
+  aiAllowed: boolean,
+): Promise<AttachmentDto[]> {
+  const read = rows.filter((row) => row.textStatus === "DONE").map((row) => row.id);
+  const withText = read.length
+    ? await prisma.attachment.findMany({
+        where: { userId, id: { in: read }, text: { not: null } },
+        select: { id: true },
+      })
+    : [];
+  const ids = new Set(withText.map((row) => row.id));
+  return rows.map((row) => toAttachmentDto(row, ids.has(row.id), aiAllowed));
+}
+
+/** False for a file of an item with "Don't use with AI", or of the text one was made from. */
+export async function aiAllowedFor(
+  userId: string,
+  parent: { noteId?: string | null; inboxItemId?: string | null },
+): Promise<boolean> {
+  if (parent.noteId) {
+    const where = { id: parent.noteId, userId, useWithAi: true };
+    return (await prisma.note.count({ where })) > 0;
+  }
+  return !parent.inboxItemId || !(await madePrivateItem(userId, parent.inboxItemId));
+}
 
 type Db = Prisma.TransactionClient | typeof prisma;
 type Parent = { inboxItemId: string } | { noteId: string };
@@ -148,7 +220,10 @@ export async function attachFile(
     await removeObjects([path]);
     throw new AppError("VALIDATION_FAILED", result, { fields: { path: result } });
   }
-  return result;
+  if (result.contentType === "application/pdf") {
+    await runAfterResponse(() => readPdfAttachment(userId, result.id));
+  }
+  return toAttachmentDto(result, false, await aiAllowedFor(userId, parent));
 }
 
 async function ownedPath(userId: string, id: string): Promise<string> {

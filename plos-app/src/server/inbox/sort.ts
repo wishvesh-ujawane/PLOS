@@ -13,6 +13,7 @@ import {
   proposeAction,
 } from "@/server/approvals/service";
 import { proposeMemories } from "@/server/memory/propose";
+import { madePrivateItem } from "@/server/notes/private";
 import {
   actionsFrom,
   needsReview,
@@ -49,17 +50,6 @@ async function ownedItem(userId: string, id: string) {
   const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
   if (!item) throw new AppError("NOT_FOUND", "This inbox item doesn't exist.");
   return item;
-}
-
-/** FR-LIB-05: a text that a private Library item was made from stays away from the AI too. */
-async function madePrivateItem(userId: string, id: string): Promise<boolean> {
-  const made = await prisma.aiAction.findMany({
-    where: { userId, sourceType: "INBOX", sourceId: id, targetType: "note" },
-    select: { targetId: true },
-  });
-  if (made.length === 0) return false;
-  const ids = made.flatMap((a) => a.targetId ?? []);
-  return (await prisma.note.count({ where: { userId, id: { in: ids }, useWithAi: false } })) > 0;
 }
 
 /** What still waits for a decision from this note. */

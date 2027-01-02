@@ -26,6 +26,18 @@ afterEach(() => {
 });
 
 describe("gateway", () => {
+  it("answers a picture with the fake provider's text, keeping nothing of it in usage", async () => {
+    const value = await completeJson({
+      feature: "attachment_read",
+      size: "large",
+      messages: [{ ...user, picture: { mediaType: "image/jpeg", base64: "QUJD" } }],
+      userId: "u1",
+      schema: z.object({ text: z.string() }),
+    });
+    expect(value.text).toBeTruthy();
+    expect(JSON.stringify(usageRows)).not.toMatch(/QUJD|Fake text/);
+  });
+
   it("routes by size and writes one usage row per call", async () => {
     const seen: ProviderRequest[] = [];
     setFakeResponder((req) => {

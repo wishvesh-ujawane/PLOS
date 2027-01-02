@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { fakeResult, setFakeResponder } from "@/server/ai/providers/fake";
@@ -97,6 +98,36 @@ describe("search_library", () => {
     expect(await run({ query: "flat" }, otherId)).toEqual({ items: [] });
     // The owner can't be named in the arguments.
     expect((await run({ query: "flat", userId }, otherId)).error).toBeDefined();
+  });
+
+  it("never gives the AI the text of a private item's files, or of an Inbox item's", async () => {
+    const attach = (parent: { noteId: string } | { inboxItemId: string }, text: string) =>
+      prisma.attachment.create({
+        data: {
+          userId,
+          ...parent,
+          name: "paper.pdf",
+          contentType: "application/pdf",
+          sizeBytes: 1,
+          path: `${userId}/files/${randomUUID()}`,
+          textStatus: "DONE",
+          textSource: "PDF",
+          text,
+        },
+      });
+    const open = await add({ title: "Lease" });
+    const secret = await add({ title: "Lease secret", useWithAi: false });
+    const item = await prisma.inboxItem.create({ data: { userId, content: "lease" } });
+    await attach({ noteId: open.id }, "The lease deposit was paid");
+    await attach({ noteId: secret.id }, "The lease password is hunter2");
+    await attach({ inboxItemId: item.id }, "lease inbox scan");
+
+    const found = await run({ query: "lease deposit password inbox" });
+    expect(found.items.map((i) => i.title)).toEqual(["Lease"]);
+    expect(JSON.stringify(found)).not.toMatch(/hunter2|inbox scan/);
+    expect(JSON.stringify(found)).toContain('<data name=\\"file_text\\">');
+    expect(await run({ query: "hunter2" })).toEqual({ items: [] });
+    expect((await run({ query: "deposit" }, otherId)).items).toEqual([]);
   });
 
   it("treats instructions inside an item as text", async () => {

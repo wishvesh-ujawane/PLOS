@@ -56,6 +56,38 @@ describe("Portkey provider", () => {
     expect(JSON.parse(h.get("x-portkey-metadata")!)).toEqual({ feature: "chat" });
   });
 
+  it("sends a picture as a data URL part with the text", async () => {
+    let sent: { messages: unknown[] } | undefined;
+    const provider = createPortkeyProvider({
+      apiKey: "pk-test",
+      baseURL: "https://gateway.test/v1",
+      fetch: async (input, init) => {
+        sent = (await new Request(input, init).json()) as { messages: unknown[] };
+        return reply(200, ok);
+      },
+    });
+    await provider.complete({
+      ...req,
+      feature: "attachment_read",
+      messages: [
+        {
+          role: "user",
+          content: "Transcribe the text in this picture.",
+          picture: { mediaType: "image/png", base64: "QUJD" },
+        },
+      ],
+    });
+    expect(sent?.messages).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "Transcribe the text in this picture." },
+          { type: "image_url", image_url: { url: "data:image/png;base64,QUJD", detail: "high" } },
+        ],
+      },
+    ]);
+  });
+
   it("maps 429 and 5xx to AI_UNAVAILABLE without retrying", async () => {
     let count = 0;
     const provider = createPortkeyProvider({

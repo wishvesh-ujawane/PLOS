@@ -49,7 +49,8 @@ export async function startFakeStorage() {
     if (first === "sign" || first === "authenticated") {
       const found = objects.get(path.slice(first.length + 1));
       if (!found) return json(res, 404, { message: "Object not found" });
-      const ranged = first === "authenticated";
+      // Inspecting asks for the first bytes; reading a file's text asks for all of it.
+      const ranged = first === "authenticated" && req.headers.range !== undefined;
       const bytes = ranged ? found.bytes.subarray(0, 12) : found.bytes;
       res.writeHead(ranged ? 206 : 200, {
         "content-type": found.type,

@@ -24,6 +24,7 @@ export function ListRow({
   meta,
   metaBelow = false,
   actions,
+  below,
   onOpen,
   href,
   muted = false,
@@ -36,6 +37,8 @@ export function ListRow({
   /** On phones, gives `meta` its own full-width line under the title. */
   metaBelow?: boolean;
   actions?: React.ReactNode;
+  /** Full-width content under the row, e.g. the text read from a file. */
+  below?: React.ReactNode;
   /** Opens details (sheet on mobile, side panel or dialog on desktop). */
   onOpen?: () => void;
   href?: string;
@@ -66,6 +69,7 @@ export function ListRow({
       className={cn(
         "flex min-h-12 animate-rise items-center gap-3 rounded-md border-t border-line transition-colors duration-200 first:border-t-0 hover:bg-surface-sunken/60",
         metaBelow && "max-tablet:flex-wrap max-tablet:gap-y-0 max-tablet:pb-3",
+        below ? "flex-wrap gap-y-0" : null,
         className,
       )}
     >
@@ -92,6 +96,7 @@ export function ListRow({
         </div>
       ) : null}
       {actions ? <div className="flex shrink-0 items-center">{actions}</div> : null}
+      {below ? <div className="order-last w-full min-w-0">{below}</div> : null}
     </li>
   );
 }

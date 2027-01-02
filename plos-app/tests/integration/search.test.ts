@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { GET } from "@/app/api/search/route";
@@ -152,6 +153,27 @@ const CASES: Case[] = [
         },
       });
       return { id: row.id, href: `/library?item=${row.id}` };
+    },
+  },
+  {
+    type: "file",
+    fields: ["name", "text"],
+    make: async (userId) => {
+      const note = await prisma.note.create({ data: { userId, title: "Papers" } });
+      const row = await prisma.attachment.create({
+        data: {
+          userId,
+          noteId: note.id,
+          name: word("name"),
+          contentType: "application/pdf",
+          sizeBytes: 1,
+          path: `${userId}/files/${randomUUID()}`,
+          textStatus: "DONE",
+          textSource: "PDF",
+          text: word("text"),
+        },
+      });
+      return { id: row.id, href: `/library?item=${note.id}` };
     },
   },
   {

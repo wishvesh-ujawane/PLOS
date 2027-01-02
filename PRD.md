@@ -229,6 +229,11 @@ The server part is built (story B-01). *Screens: stories B-02 (web) and B-08 (ph
 | FR-ATT-02 | Limits: a picture up to 5 MB, a PDF up to 10 MB, 10 files per item, 500 MB in total. The type is checked from the file's content, not its name | MUST |
 | FR-ATT-03 | Files are in private storage: only the owner can open one, through a link that works for 1 hour. A file's name and content are never written to logs | MUST |
 | FR-ATT-04 | Deleting a file, its item or the account removes the stored file; an upload that was never attached, or a removal that failed, is cleaned up after a day. The export lists the files (their contents are in the backup); a restore keeps a file's record only when the file is in the owner's own storage folder | MUST |
+| FR-ATT-05 | The text inside a PDF is read on PLOS's server after it's attached, without any AI, so search can find it: at most the first 50 pages (the file then says so) and 200,000 characters. A broken or locked PDF says "Couldn't read this file" and stays; a scanned one says it has no text to read | MUST |
+| FR-ATT-06 | The text of a photo is read only when the owner presses **Read the text** under it, which says the picture goes to the AI provider: never by itself, and never for an item with "Don't use with AI" | MUST |
+| FR-ATT-07 | The text is shown under its file, closed until opened, marked "Read by a machine, may contain mistakes", and can be corrected. It is untrusted in every prompt: the chat gets only short excerpts from the files of Library items it may read, and none from Inbox items | MUST |
+
+Reading text is on the web (story B-04); the Android app doesn't show it yet.
 
 **On the web** (story B-02; DESIGN §8.34):
 - Files are added while capturing (the capture popover and sheet, the boxes on the Board and in the Inbox), to a saved Inbox or Library item, and with a new Library item: with **Add file** (a phone browser offers the camera), by dragging them onto the box on a wide screen, or, in a capture box, by pasting a screenshot.
@@ -241,7 +246,7 @@ The server part is built (story B-01). *Screens: stories B-02 (web) and B-08 (ph
 | ID | Requirement | Pri |
 |---|---|---|
 | FR-SRC-01 | One text search over your own records, in the command palette. Every meaningful word must match (common words such as "the" are ignored); up to 5 results per kind, newest first, grouped by kind with the first three shown and "Show all" for the rest; each opens the record, or the page that holds it. Finished and archived records are found and marked; only active memories are searched; a finance result never shows an amount; if one kind can't be searched, the others still appear with a note that some are missing | MUST |
-| FR-SRC-02 | Search covers everything you save: tasks, projects, goals, habits, inbox items, Library items, journal days, people, key dates, businesses, learning, weekly reviews, visions, focuses, life events, active memories, medicines, check-ups, transaction notes and chats. *Files are not searched yet: they arrive with attachments (B-04)* | MUST |
+| FR-SRC-02 | Search covers everything you save: tasks, projects, goals, habits, inbox items, Library items, journal days, people, key dates, businesses, learning, weekly reviews, visions, focuses, life events, active memories, medicines, check-ups, transaction notes, chats and files (their names and the text read from them, FR-ATT-05..07). The Library's own search also finds an item by the text in its files | MUST |
 | FR-SRC-03 | The same search on the phone, online: opened from the Board and from More, with the last five searches kept on the phone | MUST |
 | FR-SRC-04 | Text search first. Semantic search only if real questions fail (D16) | — |
 
@@ -555,6 +560,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 - One gateway: **Perficient Portkey** (confirmed allowed by the owner), through an OpenAI-compatible client, following the existing pattern in `InterviewPrep/src/server/ai/portkey.ts`. The existing provider adapters (OpenAI, Anthropic, Gemini, Ollama) stay in the code behind the same interface but are switched off by configuration **[D5]**.
 - **Request settings:** a trace ID and the feature name are sent as metadata; Portkey's do-not-track setting is always on; the client never retries (Portkey handles retries and fallbacks); timeout per request.
 - **Model routing by feature** (set in configuration, not code): small model for extraction, ranking wording and the brief; larger model for chat, the weekly review and the business coach.
+- **Pictures** go to the AI only when the owner presses **Read the text** on one (FR-ATT-06); the model must be able to read pictures.
 - **Cost:** usage (tokens, estimated cost) is recorded for each call and shown in Settings → System → AI usage, for visibility only. **No budget cap [D10]** (single user).
 
 ---

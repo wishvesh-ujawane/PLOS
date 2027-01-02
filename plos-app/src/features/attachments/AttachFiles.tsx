@@ -34,12 +34,15 @@ export function AttachFiles({
   queue,
   saved = [],
   onRemoveSaved,
+  belowSaved,
   iconOnly = false,
   children,
 }: {
   queue: FileQueue;
   saved?: Attachment[];
   onRemoveSaved?: (file: Attachment) => Promise<void>;
+  /** Shown under each saved file: its text. */
+  belowSaved?: (file: Attachment) => React.ReactNode;
   iconOnly?: boolean;
   children?: (parts: Parts) => React.ReactNode;
 }) {
@@ -145,6 +148,7 @@ export function AttachFiles({
               <SavedRow
                 key={file.id}
                 file={file}
+                below={belowSaved?.(file)}
                 {...(onRemoveSaved
                   ? {
                       onRemove: () => {

@@ -7,7 +7,17 @@ export interface Attachment {
   name: string;
   contentType: string;
   sizeBytes: number;
+  textStatus: "NONE" | "DONE" | "FAILED";
+  /** Null before a read, and once the owner has corrected the text. */
+  textSource: "PDF" | "AI" | null;
+  textPartial: boolean;
+  hasText: boolean;
+  /** A picture without text that may be sent to the AI. */
+  canReadText: boolean;
 }
+
+/** `GET /api/attachments/:id`. */
+export type AttachmentDetail = Attachment & { text: string | null; updatedAt: string };
 
 export type Parent = { inboxItemId: string } | { noteId: string };
 

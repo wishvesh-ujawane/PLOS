@@ -88,7 +88,16 @@ export function QueuedRow({
 const newTab = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 /** A file the item has: a picture opens large, anything else in a new tab. */
-export function SavedRow({ file, onRemove }: { file: Attachment; onRemove?: () => void }) {
+export function SavedRow({
+  file,
+  onRemove,
+  below,
+}: {
+  file: Attachment;
+  onRemove?: () => void;
+  /** The file's text, under the row. */
+  below?: React.ReactNode;
+}) {
   const link = useFileUrl(file.id);
   const [viewing, setViewing] = React.useState(false);
   const picture = isPicture(file.contentType);
@@ -152,6 +161,7 @@ export function SavedRow({ file, onRemove }: { file: Attachment; onRemove?: () =
             </IconButton>
           ) : null
         }
+        below={below}
       />
       {viewing && url ? (
         <Dialog

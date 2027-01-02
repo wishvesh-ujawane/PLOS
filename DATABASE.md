@@ -97,6 +97,7 @@
 | `PushKind` | `WEB_PUSH` (browser or PWA), `FCM` (the Android app, R3) |
 | `DeliveryStatus` | `SENT`, `FAILED`, `SKIPPED` |
 | `JobStatus` | `RUNNING`, `SUCCEEDED`, `FAILED` |
+| `TextStatus` / `TextSource` | `NONE`, `DONE`, `FAILED` / `PDF`, `AI` (text read from an attached file) |
 | `BacklogStatus` / `BacklogSource` | As v1 (developer-only module, PRD D7) |
 
 **Open-ended codes stored as `text`, checked against a registry in code** (so new values don't need a migration):
@@ -471,10 +472,15 @@ Photos and PDFs kept with an Inbox or Library item (PRD FR-ATT-01..04, story B-0
 | content_type | text | no | | From the first bytes: `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
 | size_bytes | integer | no | CHECK > 0 | Of the stored object; pictures ≤5 MB, PDFs ≤10 MB, 500 MB per owner (app rules) |
 | path | text | no | UNIQUE; CHECK under `{user_id}/files/` | Storage path `{userId}/files/{uuid}`; never a public URL |
+| text | text | yes | CHECK: only with `text_status = 'DONE'`, 1–200,000 characters | Text inside the file (FR-ATT-05..07, story B-04); NULL when there is none. Longer text is cut, with a note |
+| text_status | TextStatus | no | `NONE` | `NONE`: not read; `FAILED`: a PDF that can't be read |
+| text_source | TextSource | yes | | Who read it. NULL before a read, and once the owner has corrected the text ("Corrected by you") |
+| text_partial | boolean | no | false | Only the first 50 pages of a PDF were read |
+| text_tries | smallint | no | 0 | Reads of a PDF started; after 3 it counts as `FAILED`, so a file that ends the function isn't tried for ever |
 
 At most 10 per item (app rule). The limits are checked under a lock on the owner's `users` row, so two attaches at once can't pass them together.
 
-Indexes: `(user_id)`, `(inbox_item_id)`, `(note_id)`.
+Indexes: `(user_id)`, `(inbox_item_id)`, `(note_id)`. Text search over `text` needs none for one owner's files.
 
 ### 6.15d `links` [std-ro]
 Links between any two of the owner's records (PRD FR-LNK-01..03, ADL #71). Migration `202701021820_links`.
@@ -994,7 +1000,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `learning_items` exam/voucher rules
   - `ai_actions` undo/expiry rules
   - `push_subscriptions` keys match the kind (Web Push has keys, FCM has none)
-  - `attachments` exactly one parent, and a path under the owner's files folder
+  - `attachments` exactly one parent, and a path under the owner's files folder; text only when `DONE`, at most 200,000 characters
   - `links` pair in its one order (§6.15d)
 - **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
@@ -1102,7 +1108,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text (except a decision's title in its own review nudge, §9.5) |
 | Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
 | Export | `/data/export` includes S1–S3 data but **excludes** every Secret column: `sessions`, `password_reset_tokens`, `api_tokens` and `push_subscriptions` aren't exported, nor the short-lived `idempotency_keys` and `job_runs`; from `users` only the settings travel |
-| Files | Private bucket. Vision images `{userId}/vision/{id}`, removed with the row. Attachments `{userId}/files/{uuid}`, removed with their row, item or Library item; the daily clean-up removes any file there that's older than 24 hours and has no row. Account deletion removes everything under `{userId}/`. A file's name is never logged |
+| Files | Private bucket. Vision images `{userId}/vision/{id}`, removed with the row. Attachments `{userId}/files/{uuid}`, removed with their row, item or Library item; the daily clean-up removes any file there that's older than 24 hours and has no row. Account deletion removes everything under `{userId}/`. A file's name is never logged. The text read from a file (`attachments.text`) can hold anything, money and health included: it's treated as S3, never logged, and never in `ai_usage` |
 | Test data | Seeds and fixtures contain only made-up data. Production data is never copied into development or test databases |
 
 ---
@@ -1123,6 +1129,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
 | `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |
 | Files under `{userId}/files/` without an `attachments` row | Removed once older than 24 hours; skipped when the folder can't be listed completely | Daily upkeep |
+| Attached PDFs not read yet | Read, up to 10 a run, when older than 10 minutes; `FAILED` after 3 tries | Daily upkeep |
 | Everything else | Kept until the owner deletes it or the account | — |
 
 ---

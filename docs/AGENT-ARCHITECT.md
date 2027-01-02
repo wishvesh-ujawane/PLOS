@@ -1185,6 +1185,17 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
   - The work is written as user stories in `docs/USER-STORIES-V2.md`.
 - **Consequences:** the phone keeps its 500-character capture and evening sleep question until stories A-05 and B-07 are built and the APK after B is installed.
 
+### ADL #70 — Photos and PDFs are attachments in private Storage (2027-01-02)
+- **Status:** Accepted (stories B-01 and B-02; owner decision 15 and ADL #69).
+- **Context:** important papers and pictures should be kept with the Inbox or Library item they belong to (FR-ATT-01..04, V2 §9 "Files"). Only vision pictures were stored before.
+- **Decision:**
+  - One `attachments` table with exactly one parent, an Inbox item or a Library item (CHECK). The bytes go straight from the browser to the private bucket, `<userId>/files/<uuid>`, through a signed upload URL; the server checks the owner, the first bytes and the stored size before it keeps a row.
+  - Limits: a picture 5 MB, a PDF 10 MB, 10 files per item, 500 MB per owner (O-3), checked under a lock on the owner's `users` row.
+  - "To Library" moves the rows to the note in the same transaction. An item with files can't become a task or project, which couldn't show them.
+  - Deleting a row, item or account removes the files; the daily upkeep removes files older than 24 hours without a row (never attached, or a failed removal).
+  - The export lists the files; a restore keeps a row only when its path is in the owner's own folder.
+- **Consequences:** the backup copies the bucket, so backups grow. Without Storage settings attaching answers `STORAGE_FAILED` and the web shows no **Add file**. Large documents move to Google Drive in Phase 5.
+
 ### ADL #71 — One `links` table for related items (2027-01-02)
 - **Status:** Accepted (story C-02).
 - **Context:** V2 §1 says everything is connected. Any two of tasks, projects, goals, people, businesses, Library items, journal days and Inbox items must be linkable (FR-LNK-01..03).
@@ -1195,6 +1206,16 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
   - Relations already stored (a task's project, goal and person; what an Inbox item became) are read when asked, never copied.
   - `server/links/registry.ts` holds one entry per kind; search and related items share how a record is titled, opened and marked (`server/search/hits.ts`).
 - **Consequences:** an additive table, included in exports. A new linkable kind needs a registry entry, its derived relations if any, both CHECKs and `removeLinks` in its delete paths. A missed delete path would leave a hidden row, not a broken screen.
+
+### ADL #72 — Text in files: PDFs read on the server with unpdf, pictures by the AI only when asked (2027-01-02)
+- **Status:** Accepted (story B-04; owner approvals O-1 and O-2 of 2 Jan 2027).
+- **Context:** "anything saved can be found" must hold for papers too (FR-SRC-02). Nothing in Node or PLOS reads a PDF, and only the AI can read a photo.
+- **Decision:**
+  - **PDFs:** `unpdf` 3.1.1 (MIT, no dependencies, maintained by unjs; a serverless build of pdf.js, about 2.5 MB, no native code). It runs in `after()` once a file is attached: at most 50 pages, 200,000 characters and about 30 s, one page at a time. This pdf.js never evaluates code from a file, and given the bytes it fetches nothing. It is listed in `serverExternalPackages` so the bundler leaves it alone. The daily upkeep reads what was lost; a started read is counted, so after 3 a file is `FAILED`.
+  - **Pictures:** only on **Read the text**, never by itself and never for an item with "Don't use with AI". The server sends the bytes (never a link) through the gateway; JSON output; nothing of it is logged.
+  - The text is kept in `attachments.text` (search, export, restore), corrected by the owner at will (`text_source` then null).
+  - It is untrusted data: chat sees only short excerpts of a Library item's files it may read.
+- **Consequences:** reading pictures needs a model that can see them (`AI_MODEL` or the one chosen in Settings). Scanned PDFs have no text; a PDF without Unicode maps (some older Asian-script ones) may read badly. Very large or hostile PDFs are limited by the function's memory and time, which is why a file isn't tried more than 3 times. The Android app doesn't show the text yet.
 
 ### ADL #74 — The phone's Library shares the web's form rules (2027-01-02)
 - **Status:** Accepted (story C-06); to be confirmed in the release C report.

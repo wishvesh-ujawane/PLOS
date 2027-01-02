@@ -114,8 +114,23 @@ export function createPortkeyProvider(options: {
 function toOpenAiMessage(m: AiMessage): ChatCompletionMessageParam {
   switch (m.role) {
     case "system":
-    case "user":
       return { role: m.role, content: m.content };
+    case "user":
+      if (!m.picture) return { role: m.role, content: m.content };
+      return {
+        role: m.role,
+        content: [
+          { type: "text", text: m.content },
+          {
+            type: "image_url",
+            // The bytes themselves, never a link to the owner's file.
+            image_url: {
+              url: `data:${m.picture.mediaType};base64,${m.picture.base64}`,
+              detail: "high",
+            },
+          },
+        ],
+      };
     case "assistant":
       return {
         role: "assistant",

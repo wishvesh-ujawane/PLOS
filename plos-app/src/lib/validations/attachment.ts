@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Files and uploads (PRD FR-ATT-01..04, API §7.4 and §7.6c). Unknown fields are rejected. */
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -11,6 +12,9 @@ export const MAX_FILES_PER_ITEM = 10;
 export const MAX_TOTAL_FILE_BYTES = 500 * 1024 * 1024;
 export const ATTACHMENT_NAME_MAX = 200;
 export const TOO_MANY_FILES = `An item can hold ${MAX_FILES_PER_ITEM} files. Remove one first.`;
+/** Of a PDF, only the text of the first pages is read (FR-ATT-05). */
+export const PDF_PAGE_LIMIT = 50;
+export const MAX_FILE_TEXT = 200_000;
 
 export interface AttachmentProblem {
   code: "UNSUPPORTED_MEDIA_TYPE" | "PAYLOAD_TOO_LARGE";
@@ -66,5 +70,17 @@ export const attachmentCreateSchema = z
 
 export const attachmentParamsSchema = z.object({ id });
 
+/** A correction of the text read from a file (FR-ATT-07). Empty removes it. */
+export const attachmentTextSchema = z
+  .object({
+    text: z
+      .string()
+      .max(MAX_FILE_TEXT, "Keep the text under 200,000 characters.")
+      .refine((text) => !text.includes("\u0000"), "Remove the unreadable characters."),
+    expectedUpdatedAt,
+  })
+  .strict();
+
 export type UploadSignInput = z.infer<typeof uploadSignSchema>;
 export type AttachmentCreateInput = z.infer<typeof attachmentCreateSchema>;
+export type AttachmentTextInput = z.infer<typeof attachmentTextSchema>;

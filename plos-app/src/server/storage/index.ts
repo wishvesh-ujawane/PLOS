@@ -133,6 +133,25 @@ export async function inspectImage(
 }
 
 const LIST_PAGE = 100;
+const DOWNLOAD_LIMIT_MS = 20_000;
+
+/** The whole stored object; null when it doesn't exist or is over `maxBytes`. */
+export async function downloadFile(path: string, maxBytes: number): Promise<Uint8Array | null> {
+  const c = config();
+  const res = await call(
+    `/object/authenticated/${c.bucket}/${encodePath(path)}`,
+    { method: "GET", signal: AbortSignal.timeout(DOWNLOAD_LIMIT_MS) },
+    c,
+  );
+  if (res.status === 400 || res.status === 404) return null;
+  if (!res.ok) failed(res, "download");
+  if (Number(res.headers.get("content-length") ?? "0") > maxBytes) {
+    await res.body?.cancel();
+    return null;
+  }
+  const bytes = await res.arrayBuffer().catch(() => failed(res, "download"));
+  return bytes.byteLength > maxBytes ? null : new Uint8Array(bytes);
+}
 
 export interface StoredFile {
   path: string;

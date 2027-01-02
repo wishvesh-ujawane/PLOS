@@ -339,7 +339,7 @@ Each component lists its parts (anatomy), variants, rules and states. Every comp
 - An entire card is clickable only when it has a single destination. Then the title is the link and the whole card is the target. Cards never nest inside cards.
 
 ### 8.3 List row (base for task, transaction, person, memory, approval rows)
-- **Anatomy:** leading control (checkbox / icon / avatar) → main text (`body-strong`) + secondary line (`small`, `ink-muted`) → trailing meta (date, amount, pillar chip) → trailing actions (icon button or "more" menu).
+- **Anatomy:** leading control (checkbox / icon / avatar) → main text (`body-strong`) + secondary line (`small`, `ink-muted`) → trailing meta (date, amount, pillar chip) → trailing actions (icon button or "more" menu). An optional full-width part below the row belongs to it (the text read from a file, §8.34).
 - **Height:** at least `row-h`. Separated by 1 px `line` top border (no zebra striping).
 - **Behaviour:**
   - Tapping the main area opens details (a sheet on mobile, a side panel or dialog on desktop).
@@ -547,6 +547,11 @@ Under every capture box, a ghost **Speak** button, only where the browser can tu
 - **Leaving** while a chosen file isn't attached asks "Discard changes?" (§8.15): closing the popover, sheet, dialog or detail, choosing another item, Back, links and closing the tab. A popover or dialog with a failed file stays open. The Board's and the Inbox's boxes stay on their page, so opening or closing an item beside the Inbox's box doesn't ask.
 - **Keyboard and screen reader:** every action is a button or link. After removing, focus goes to the next file, else the one before, else **Add file**. A polite live region says when a file is added, starts, is half up, is attached, fails or is removed, not every percent.
 - **In a list row**, an item with files shows a `paperclip` and "2 files".
+- **Text in a file** (B-04, FR-ATT-05..07), under a saved file's row (`TextInFile`), aligned with its name from tablet up, in `small` `ink-muted`:
+  - While a PDF is read: "Reading the text…", looking again a few times over about 40 s, then "The text isn't read yet. PLOS will try again later."
+  - "Couldn't read this file.", "This PDF has no text to read.", "No text found in this picture." and "You removed this file's text." say why there's none. "Only the first 50 pages were read." when so.
+  - A picture without text, unless its item has "Don't use with AI": a secondary `sm` **Read the text** with `scan-text`, and beside it "Sends this picture to the AI provider." (its description). While reading, the button shows a spinner; a failure is said in `danger` and the button stays.
+  - With text: a disclosure **Text in this file** (a `chevron-right` that turns), closed until opened; after **Read the text** it opens by itself. Open: "Read by a machine, may contain mistakes" or "Corrected by you", the text in a sunken box that scrolls (focusable, named "Text in <name>"), and a ghost **Correct the text**, which edits it in place (a text area, **Cancel** and **Save**; version check, "Discard changes?"). Focus goes to the disclosure after reading and back to **Correct the text** after editing.
 
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).

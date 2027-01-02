@@ -147,6 +147,24 @@ export const SOURCES: SearchSource[] = [
     },
   },
   {
+    type: "file",
+    group: "Files",
+    find: async (userId, words) => {
+      const rows = await prisma.attachment.findMany({
+        where: { userId, AND: matching(words, ["name", "text"]) },
+        ...newest,
+        select: { id: true, name: true, text: true, noteId: true, inboxItemId: true },
+      });
+      // Opens the item that holds it; a sorted item's files have moved to its Library item.
+      return rows.map((f) => ({
+        id: f.id,
+        title: f.name,
+        excerpt: excerptOf(words, f.text),
+        href: f.noteId ? `/library?item=${f.noteId}` : `/inbox?item=${f.inboxItemId}`,
+      }));
+    },
+  },
+  {
     type: "journal",
     group: "Journal",
     find: async (userId, words) => {

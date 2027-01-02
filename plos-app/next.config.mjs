@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // Reads PDF text (FR-ATT-05). An ESM package with its own large build of pdf.js that
+  // looks for optional files with `import.meta.resolve`: Node loads it as it is, and file
+  // tracing copies it into the function, so the bundler never rewrites it.
+  serverExternalPackages: ["unpdf"],
   experimental: {
     // Reuse a visited page's server payload for 30 s on back-and-forth navigation,
     // the same freshness window as TanStack Query (src/lib/query.ts). Without it the

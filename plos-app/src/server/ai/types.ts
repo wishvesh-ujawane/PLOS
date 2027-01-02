@@ -21,6 +21,7 @@ export const AI_FEATURES = [
   "goal_plan",
   "routine_suggest",
   "inbox_sort",
+  "attachment_read",
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
@@ -33,8 +34,15 @@ export interface AiToolCall {
   arguments: string;
 }
 
+/** A picture sent with a user message (only when the owner asks; FR-ATT-06). */
+export interface AiPicture {
+  mediaType: "image/jpeg" | "image/png" | "image/webp";
+  base64: string;
+}
+
 export type AiMessage =
-  | { role: "system" | "user"; content: string }
+  | { role: "system"; content: string }
+  | { role: "user"; content: string; picture?: AiPicture }
   | { role: "assistant"; content: string; toolCalls?: AiToolCall[] }
   | { role: "tool"; content: string; toolCallId: string };
 
