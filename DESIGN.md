@@ -540,6 +540,15 @@ Under every capture box, a ghost **Speak** button, only where the browser can tu
 - **If permission is denied:** an inline notice with "Notifications are blocked on this device. Reminders will go to your email." plus a "How to turn them on" link (browser-specific steps).
 - **Device list** in Settings: device label, status chip ("Active" / "Blocked" / "Failing"), "Send test", "Remove".
 
+### 8.33 Related items (FR-LNK-01..03)
+`RelatedPanel` (`features/links`), on the detail of a note, task, project and person, and for a goal in a sheet from its row menu (**Related**; side panel from 700 px, bottom sheet on a phone). It is never a card: a `subheading` "Related" with a ghost **Link something** at the right, a hairline above it where it follows a detail's own fields.
+- **Rows** (§8.3): the kind's search icon, the title (the kind is read to screen readers), a neutral status chip for Done, Completed or Archived, and an icon button "Remove link to '…'" (`unlink`). A row opens the item. Relations PLOS already knows have no remove button. A project doesn't repeat the tasks its **Open tasks** card lists.
+- **Empty:** the one line "Nothing yet." beside the heading.
+- **Loading and error** are the panel's own (skeleton; region error with **Try again**); the item above is never held back.
+- At most 10 rows, then **Show all N** / **Show fewer**.
+- **Removing** takes the row away at once and shows "Link removed" with **Undo**; the focus moves to the row that took its place, else to **Link something**.
+- **Link something** opens a Dialog with a search field over the command palette's result rows (§7.4), limited to linkable kinds, without the item itself or what is already related. Arrow keys and Enter pick; Esc closes only this dialog; the focus returns to **Link something**.
+
 ---
 
 ## 9. Forms
@@ -768,7 +777,7 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Below the header:** segmented view control (Tasks: Today / Week / Overdue / Inbox / All / Done) + filter chips (pillar, source) + sort.
 - **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
 - **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
-- **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
+- **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it. An item already sorted, opened from a Related panel (§8.33), says so and shows its text, without actions.
 - **Long notes** (over 500 characters): the capture boxes grow with the text. The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
 - **Saved links** (B-03): an item whose text has an `http` or `https` address shows **Open link · example.com** above the text, a secondary button that opens the first address in a new tab (`noopener noreferrer`) and says so to screen readers. The site name is shown without "www." and wraps, never cut short. Punctuation and brackets around an address aren't part of it; other kinds of address stay plain text. On a phone such an item opens in a sheet, like a long note. PLOS never opens the address itself.
 - **Enter in a capture box** follows chat's rule (§8.21): from 1024 px Enter saves and Shift+Enter breaks a line; narrower (a touch keyboard) Enter breaks the line and the **Capture** or **Save** button saves.

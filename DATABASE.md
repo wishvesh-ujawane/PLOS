@@ -174,6 +174,7 @@ erDiagram
 **Polymorphic provenance** (by design, no foreign key):
 - `ai_memories.source_*`, `ai_actions.source_*`, `ai_actions.target_*`, `nudges.entity_*`, `inbox_items.converted_*` and `notification_logs.ref_*` hold `(type, id)` pairs that point at different tables.
 - They're used for traceability only. They're never joined for authorisation, and they're always read together with `user_id`.
+- `links.from_*` and `links.to_*` (§6.15c) are `(type, id)` pairs too, without foreign keys: both are looked up with `user_id`, and every delete of a linkable record removes its links in the same transaction.
 
 **Planner keys** (also no foreign key):
 - `finance_categories.plan_line_key`, `finance_categories.planner_goal_key`, `goals.planner_goal_key` and `liability_terms.liability_key` point at the planner's own stable item `id`, not at one snapshot's row. The link therefore survives every new snapshot (§7.6).
@@ -470,6 +471,19 @@ Photos and PDFs kept with an Inbox or Library item (PRD FR-ATT-01..04, story B-0
 At most 10 per item (app rule). The limits are checked under a lock on the owner's `users` row, so two attaches at once can't pass them together.
 
 Indexes: `(user_id)`, `(inbox_item_id)`, `(note_id)`.
+
+### 6.15d `links` [std-ro]
+Links between any two of the owner's records (PRD FR-LNK-01..03, ADL #71). Migration `202701021820_links`.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| from_type, to_type | text | no | CHECK `task`, `project`, `goal`, `person`, `business`, `note`, `journal`, `inbox` | A new kind replaces both CHECKs |
+| from_id, to_id | text | no | | The record's id; for `journal`, the day `YYYY-MM-DD`. No foreign keys |
+
+- **One order per pair:** CHECK `from_type < to_type`, or the same type and `from_id < to_id`, compared with `COLLATE "C"`. With the unique key, a pair can't be stored twice from either side, or a record linked to itself.
+- Unique `(user_id, from_type, from_id, to_type, to_id)`; index `(user_id, to_type, to_id)`.
+- **Removal:** with either record, in the same transaction (`server/links/remove.ts`); a journal day is never deleted. Account deletion cascades. A restore leaves out links whose record isn't in the file.
+- Relations stored elsewhere (a task's project, goal and person; `inbox_items.converted_*`) are **not** copied here.
 
 ### 6.16 `template_blocks` [std]
 These are the routine (FR-PLN-02). Each row is a block in one work mode's default day. They replace v1 `TimeBlockTemplate.slots` JSON, so links to habits and projects are real foreign keys.
@@ -977,6 +991,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `ai_actions` undo/expiry rules
   - `push_subscriptions` keys match the kind (Web Push has keys, FCM has none)
   - `attachments` exactly one parent, and a path under the owner's files folder
+  - `links` pair in its one order (§6.15c)
 - **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
   - `nudges` one open per dedupe key
@@ -1011,6 +1026,7 @@ Unique constraints listed in §5–§10 also serve as indexes and aren't repeate
 | Files of an item; an owner's total size | `attachments(inbox_item_id)`, `attachments(note_id)`, `attachments(user_id)` |
 | Goals by pillar (active) | `goals(user_id, pillar_id) WHERE archived_at IS NULL` |
 | Goal criteria in order | `goal_criteria(goal_id, sort_order)` |
+| Related items of a record, from either end | `links(user_id, from_type, from_id, …)` UNIQUE, `links(user_id, to_type, to_id)` |
 | Planning day view | `time_blocks(user_id, date, start_min)` |
 | Template for a work mode | `template_blocks(user_id, work_mode, start_min)` |
 | Pillar score history | `review_pillars(user_id, pillar_id)` |

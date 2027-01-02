@@ -2,8 +2,11 @@ import "server-only";
 import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { z } from "zod";
+import { isIsoDate } from "@/lib/dates";
 import { AppError } from "@/lib/errors";
+import { isLinkType } from "@/lib/validations/link";
 import { isOwnFilePath } from "@/server/attachments/rules";
+import { EXPORTED_IN } from "@/server/links/rules";
 import { EXPORT_FORMAT, EXPORT_TABLES, RESTORABLE_VERSIONS } from "./tables";
 
 /**
@@ -134,6 +137,28 @@ export function dropForeignPictures(visions: Row[], userId: string): number {
 export function ownFileRows(attachments: Row[], userId: string): Row[] {
   return attachments.filter(
     (row) => typeof row.path === "string" && isOwnFilePath(userId, row.path),
+  );
+}
+
+/**
+ * Links have no foreign keys, so one whose record isn't in the file is left out rather
+ * than refused (PRD FR-LNK-03).
+ */
+export function dropOrphanLinks(tables: Tables): void {
+  const ids = new Map<string, Set<unknown>>();
+  const idsOf = (table: string) => {
+    const known = ids.get(table) ?? new Set(tables[table]!.map((row) => row.id));
+    ids.set(table, known);
+    return known;
+  };
+  const restored = (type: unknown, id: unknown) => {
+    if (typeof type !== "string" || !isLinkType(type)) return false;
+    const table = EXPORTED_IN[type];
+    // A journal day needs no row to be there.
+    return table === null ? typeof id === "string" && isIsoDate(id) : idsOf(table).has(id);
+  };
+  tables.links = tables.links!.filter(
+    (link) => restored(link.fromType, link.fromId) && restored(link.toType, link.toId),
   );
 }
 

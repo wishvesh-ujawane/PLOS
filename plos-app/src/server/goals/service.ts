@@ -17,6 +17,7 @@ import { kpiValues } from "@/server/businesses/kpis";
 import { metricValues } from "@/server/health/service";
 import { plannerGoalValues, type PlannerGoalValue } from "@/server/finance/service";
 import { habitStatuses } from "@/server/habits/service";
+import { removeLinks } from "@/server/links/remove";
 
 /**
  * Goals (PRD FR-GOL-01..02, API §7.6). Manual goals take a progress value or
@@ -430,8 +431,11 @@ export async function updateGoal(
 
 /** Deletes the goal; its tasks stay, without a goal. */
 export async function deleteGoal(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.goal.deleteMany({ where: { id, userId } });
-  if (count === 0) throw new AppError("NOT_FOUND", GOAL_NOT_FOUND);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.goal.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new AppError("NOT_FOUND", GOAL_NOT_FOUND);
+    await removeLinks(tx, userId, "goal", id);
+  });
   return null;
 }
 

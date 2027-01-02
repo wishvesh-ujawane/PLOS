@@ -15,6 +15,7 @@ import {
   moveToNote,
   type AttachmentDto,
 } from "@/server/attachments/service";
+import { removeLinks } from "@/server/links/remove";
 import { createNote, type NoteDto } from "@/server/notes/service";
 import { createProject, type ProjectDto } from "@/server/projects/service";
 import { createTask, type TaskDto } from "@/server/tasks/service";
@@ -148,6 +149,7 @@ export async function deleteItem(userId: string, id: string): Promise<null> {
   await deleteWithFiles(userId, { inboxItemId: id }, async (tx) => {
     const { count } = await tx.inboxItem.deleteMany({ where: { id, userId } });
     if (count === 0) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
+    await removeLinks(tx, userId, "inbox", id);
   });
   return null;
 }

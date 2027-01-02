@@ -140,7 +140,7 @@ Every file under `server/` starts with the `server-only` marker. ESLint import-b
 - **Post-response work** (memory extraction after a chat turn or journal save, re-ranking after an import) runs in Next.js `after()`, so the user's request isn't slowed down. If it fails, it is logged and retried on the next tick (§5.6).
 
 ### 3.4 Module inventory (server)
-`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox` (capture, import, sorting), `notes` (the Library), `attachments` (photos and PDFs on inbox and Library items), `search` (read-only, over every module's records), `journal` (daily entry + rich journal), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
+`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox` (capture, import, sorting), `notes` (the Library), `attachments` (photos and PDFs on inbox and Library items), `search` (read-only, over every module's records), `journal` (daily entry + rich journal), `links` (related items), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
 
 ---
 
@@ -480,7 +480,7 @@ After the checklist passes, a security review of the auth module is done before 
 | board | `GET /board?date=` |
 | pillars | list, update (name/icon/order), `GET /pillars/:slug`, `PATCH /pillars/:id/status` |
 | tasks / projects / goals / habits / inbox | Standard CRUD + actions: `complete`, `uncomplete`, `snooze`, `not-relevant`, `reorder`, `convert`, `import` and `sort` (inbox), `log` (habit) |
-| library / search | `notes` CRUD; `GET /search` |
+| library / search / related items | `notes` CRUD; `GET /search`; `GET/POST /links`, `DELETE /links/:id` |
 | journal | `GET/PUT /daily-entries/:date`, `GET/PUT /journal/:date` |
 | planning | `GET /planning/day?date=` (creates from template once), block CRUD, `POST /planning/day/:date/replan` (proposal), `POST /planning/replan/:proposalId/apply` (selected changes), `POST /planning/day/:date/fill` (rule-based), templates CRUD |
 | reviews | `POST /reviews` (start/draft), `PATCH /reviews/:id/pillars/:pillarId`, `POST /reviews/:id/finalise`, list/detail |

@@ -28,6 +28,7 @@ import { useHoldings } from "@/features/finance/use-finance";
 import { HEALTH_METRICS, METRIC_LABELS, METRIC_UNITS, type HealthMetric } from "@/lib/health";
 import { useHabitList } from "@/features/habits/use-habits";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
+import { RelatedSheet } from "@/features/links/RelatedSheet";
 import { formatDay, todayIst } from "@/lib/dates";
 import { formatMoney } from "@/lib/money";
 import {
@@ -88,6 +89,7 @@ export function GoalsPage() {
   const [updating, setUpdating] = React.useState<Goal | null>(null);
   const [deleting, setDeleting] = React.useState<Goal | null>(null);
   const [criteriaFor, setCriteriaFor] = React.useState<string | null>(null);
+  const [relatedTo, setRelatedTo] = React.useState<Goal | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [planning, setPlanning] = React.useState<{ id: string; title: string } | null>(null);
   const [planned, setPlanned] = React.useState<{
@@ -250,6 +252,7 @@ export function GoalsPage() {
             <MenuContent>
               <MenuItem onSelect={() => setEditing(g)}>Edit</MenuItem>
               <MenuItem onSelect={() => setCriteriaFor(g.id)}>Criteria</MenuItem>
+              <MenuItem onSelect={() => setRelatedTo(g)}>Related</MenuItem>
               {!done && g.archivedAt === null ? (
                 <MenuItem disabled={planning !== null} onSelect={() => void plan(g)}>
                   Plan this goal
@@ -368,6 +371,7 @@ export function GoalsPage() {
         {showArchived ? "Hide archived" : "Show archived"}
       </Button>
 
+      <RelatedSheet type="goal" item={relatedTo} onClose={() => setRelatedTo(null)} />
       <ProgressDialog goal={updating} onClose={() => setUpdating(null)} />
       <GoalFormDialog open={creating} onOpenChange={setCreating} />
       <GoalFormDialog

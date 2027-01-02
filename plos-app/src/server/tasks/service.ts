@@ -12,6 +12,7 @@ import type {
   TasksQuery,
 } from "@/lib/validations/task";
 import { assertSaved, atVersion } from "@/lib/versions";
+import { removeLinks } from "@/server/links/remove";
 
 /**
  * Tasks and subtasks (PRD FR-TSK-01..03, API §7.5). Every id is looked up with
@@ -383,8 +384,11 @@ export async function updateTask(
 }
 
 export async function deleteTask(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.task.deleteMany({ where: { id, userId } });
-  if (count === 0) throw new AppError("NOT_FOUND", TASK_NOT_FOUND);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.task.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new AppError("NOT_FOUND", TASK_NOT_FOUND);
+    await removeLinks(tx, userId, "task", id);
+  });
   return null;
 }
 

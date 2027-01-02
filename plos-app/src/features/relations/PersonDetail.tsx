@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { ListRow } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { formatDay, formatRelativeDay, todayIst } from "@/lib/dates";
 import { ApiError, apiFetch } from "@/lib/query";
 import { PromisesCard } from "./PromisesCard";
@@ -261,6 +262,8 @@ function PersonView({
           )}
         </CardContent>
       </Card>
+
+      <RelatedPanel type="person" id={person.id} heading={section} hideDerived="task" />
 
       {inPane ? (
         <div className="border-t border-line pt-4">

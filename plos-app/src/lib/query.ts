@@ -36,16 +36,16 @@ export const queryKeys = {
  */
 export const REFRESHES = {
   // "people": their page lists the tasks promised to them, so a task change anywhere shows there.
-  tasks: ["tasks", "board", "planning", "projects", "businesses", "pillars", "people"],
-  planning: ["planning", "board", "tasks", "projects", "businesses", "pillars", "people"],
+  tasks: ["tasks", "board", "planning", "projects", "businesses", "pillars", "people", "links"],
+  planning: ["planning", "board", "tasks", "projects", "businesses", "pillars", "people", "links"],
   habits: ["habits", "board", "planning", "goals", "pillars"],
-  goals: ["goals", "board", "tasks", "pillars"],
-  projects: ["projects", "board", "tasks", "planning", "businesses", "pillars", "people"],
-  inbox: ["inbox", "board", "tasks", "planning", "projects", "pillars"],
-  relations: ["people", "key-dates", "board", "tasks", "pillars"],
+  goals: ["goals", "board", "tasks", "pillars", "links"],
+  projects: ["projects", "board", "tasks", "planning", "businesses", "pillars", "people", "links"],
+  inbox: ["inbox", "board", "tasks", "planning", "projects", "pillars", "links"],
+  relations: ["people", "key-dates", "board", "tasks", "pillars", "links"],
   learning: ["learning", "board", "pillars"],
   // Adding one from the Inbox also changes the Inbox and what counts as waiting there.
-  notes: ["notes", "inbox", "board", "pillars"],
+  notes: ["notes", "inbox", "board", "pillars", "links"],
   health: ["health", "board", "goals", "journal", "pillars"],
   businesses: ["businesses", "board", "goals", "projects", "tasks", "pillars"],
   dailyEntry: ["board", "journal", "planning"],

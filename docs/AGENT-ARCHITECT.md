@@ -1185,6 +1185,17 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
   - The work is written as user stories in `docs/USER-STORIES-V2.md`.
 - **Consequences:** the phone keeps its 500-character capture and evening sleep question until stories A-05 and B-07 are built and the APK after B is installed.
 
+### ADL #71 — One `links` table for related items (2027-01-02)
+- **Status:** Accepted (story C-02).
+- **Context:** V2 §1 says everything is connected. Any two of tasks, projects, goals, people, businesses, Library items, journal days and Inbox items must be linkable (FR-LNK-01..03).
+- **Decision:**
+  - One `links` table of `(from_type, from_id, to_type, to_id)` per owner, instead of a join table for each pair of kinds.
+  - A pair is stored in one order (type, then id), enforced by a CHECK, so a unique key stops a duplicate from either side without check-then-insert.
+  - The ends have **no foreign keys**: they point at different tables and a journal day has no row. Both ends are looked up with the owner before writing, every delete of a linkable record calls `removeLinks` in the same transaction, and a restore leaves out links whose record isn't in the file.
+  - Relations already stored (a task's project, goal and person; what an Inbox item became) are read when asked, never copied.
+  - `server/links/registry.ts` holds one entry per kind; search and related items share how a record is titled, opened and marked (`server/search/hits.ts`).
+- **Consequences:** an additive table, included in exports. A new linkable kind needs a registry entry, its derived relations if any, both CHECKs and `removeLinks` in its delete paths. A missed delete path would leave a hidden row, not a broken screen.
+
 ---
 
 | File | Status |

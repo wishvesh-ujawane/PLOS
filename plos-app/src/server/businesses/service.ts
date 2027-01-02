@@ -19,6 +19,7 @@ import {
   linkBusinessTag,
   type BusinessMoney,
 } from "@/server/finance/service";
+import { removeLinks } from "@/server/links/remove";
 import { kpiValues, kpisWithEntries, lastKpiUpdates, unlinkKpiGoals, type KpiDto } from "./kpis";
 
 /**
@@ -363,7 +364,9 @@ export async function deleteBusiness(userId: string, id: string): Promise<null> 
   const count = await prisma.$transaction(async (tx) => {
     // Goals measured by its KPIs become manual (the goals CHECK needs a KPI for that measure).
     await unlinkKpiGoals(tx, userId, { businessId: id }, values);
-    return (await tx.business.deleteMany({ where: { id, userId } })).count;
+    const deleted = (await tx.business.deleteMany({ where: { id, userId } })).count;
+    if (deleted > 0) await removeLinks(tx, userId, "business", id);
+    return deleted;
   });
   if (count === 0) throw new AppError("NOT_FOUND", BUSINESS_NOT_FOUND);
   return null;

@@ -4,6 +4,7 @@ import { exportDownload, type ExportFile } from "./export";
 import {
   checkReferences,
   dropForeignPictures,
+  dropOrphanLinks,
   exportText,
   fillScheduleFrom,
   ownFileRows,
@@ -90,6 +91,37 @@ describe("versions", () => {
     const rows: Array<Record<string, unknown>> = [{ ...old }, { ...current }];
     fillScheduleFrom(rows);
     expect(rows.map((r) => r.scheduleFrom)).toEqual([old.createdAt, current.scheduleFrom]);
+  });
+});
+
+describe("links (FR-LNK-03)", () => {
+  it("drops a link to an item the file doesn't hold, and keeps journal days", () => {
+    const { tables } = file();
+    tables.notes = [{ id: "n1" }];
+    tables.projects = [{ id: "p1" }];
+    const link = (id: string, fromType: string, fromId: string, toType: string, toId: string) => ({
+      id,
+      fromType,
+      fromId,
+      toType,
+      toId,
+    });
+    tables.links = [
+      link("ok", "note", "n1", "project", "p1"),
+      link("day", "journal", "2027-01-02", "note", "n1"),
+      link("gone", "note", "n1", "project", "p2"),
+      link("no-day", "journal", "someday", "note", "n1"),
+      link("no-kind", "habit", "h1", "note", "n1"),
+    ];
+    dropOrphanLinks(tables);
+    expect(tables.links.map((l) => l.id)).toEqual(["ok", "day"]);
+  });
+
+  it("reads an export made before links existed", () => {
+    const { links: _links, ...tables } = file().tables;
+    void _links;
+    const old = file({ schemaVersion: "202612311200_library_notes", tables });
+    expect(parseExport(JSON.stringify(old)).tables.links).toEqual([]);
   });
 });
 

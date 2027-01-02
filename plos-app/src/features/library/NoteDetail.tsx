@@ -14,6 +14,7 @@ import { ErrorState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
 import { useBusyFocus, useDialogSave } from "@/components/ui/use-dialog-save";
 import { useEditForm } from "@/components/ui/use-synced-form";
+import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatDay, todayIst } from "@/lib/dates";
 import { NOTE_KIND_LABELS, reviewDue } from "@/lib/notes";
@@ -184,6 +185,7 @@ function NoteReading({
           <p className="text-body">{formatDay(note.reviewOn, { today })}</p>
         </div>
       ) : null}
+      <RelatedPanel type="note" id={note.id} className="border-t border-line pt-4" />
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}

@@ -17,6 +17,7 @@ import type {
   PersonUpdateInput,
 } from "@/lib/validations/relations";
 import { assertSaved, atVersion } from "@/lib/versions";
+import { removeLinks } from "@/server/links/remove";
 
 /**
  * People, contact logs and key dates (PRD §7.12, API §7.14). Every id is looked
@@ -304,8 +305,11 @@ export async function updatePerson(
 
 /** Deletes the person and their contact history; their key dates stay, unlinked. */
 export async function deletePerson(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.person.deleteMany({ where: { id, userId } });
-  if (count === 0) throw new AppError("NOT_FOUND", PERSON_NOT_FOUND);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.person.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new AppError("NOT_FOUND", PERSON_NOT_FOUND);
+    await removeLinks(tx, userId, "person", id);
+  });
   return null;
 }
 

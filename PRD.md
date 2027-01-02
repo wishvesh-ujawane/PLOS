@@ -370,6 +370,13 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-LIB-04 | Library items are part of universal search and of data export and restore | MUST |
 | FR-LIB-05 | Each item has a "Don't use with AI" switch. No AI feature may read an item with it on: not its title, text or files, nor the Inbox text it was made from. One exception, said at the switch: what an earlier chat reply already quoted stays in that chat, and the AI can still see it there | MUST |
 
+### 7.13b Related items (added 2 Jan 2027, V2 Phase 3)
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-LNK-01 | Any two of your records can be linked: tasks, projects, goals, people, businesses, Library items, journal days and Inbox items. A pair is linked once, whichever side adds it, and only your own records | MUST |
+| FR-LNK-02 | The detail of a note, task, project, goal and person has a **Related** panel: your links, and what PLOS already knows (a task's project, goal and person; what came from an Inbox item, by "To Library" or accepted from "Sort with AI"), which can't be removed there. **Link something** uses universal search. A link can be removed, with Undo. At most 10 items show, then "Show all". The panel loads on its own, so it never slows opening an item | MUST |
+| FR-LNK-03 | Deleting a record removes its links, never the other record. Exports include links; a restore leaves out links to records it doesn't restore. No graph view and no AI-suggested links | MUST |
+
 ### 7.14 Mind/Self and Home
 - These pillars **reuse** goals, habits, tasks and the journal. No new modules. **[A2]**
 - Home: recurring maintenance tasks use a repeat rule on tasks (FR-TSK-03 below).

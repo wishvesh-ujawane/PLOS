@@ -436,6 +436,14 @@ export function InboxPage() {
               )}
             </div>
           </div>
+        ) : full.data?.state === "CONVERTED" ? (
+          // Reached from what it became (Related items): read only.
+          <div className="space-y-3">
+            <p className="text-small text-ink-muted">
+              You&apos;ve sorted this item. It&apos;s kept here as it was.
+            </p>
+            <NoteBody key={full.data.id} text={full.data.content} />
+          </div>
         ) : list.data ? (
           <EmptyState
             title="This item isn't in this list."

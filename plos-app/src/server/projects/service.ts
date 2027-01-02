@@ -9,6 +9,7 @@ import type {
   ProjectsQuery,
 } from "@/lib/validations/project";
 import { assertSaved, atVersion } from "@/lib/versions";
+import { removeLinks } from "@/server/links/remove";
 import { listTasks, type TaskDto } from "@/server/tasks/service";
 
 /**
@@ -183,7 +184,10 @@ export async function updateProject(
 
 /** Deletes the project; its tasks stay, without a project. */
 export async function deleteProject(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.project.deleteMany({ where: { id, userId } });
-  if (count === 0) throw new AppError("NOT_FOUND", PROJECT_NOT_FOUND);
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.project.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new AppError("NOT_FOUND", PROJECT_NOT_FOUND);
+    await removeLinks(tx, userId, "project", id);
+  });
   return null;
 }

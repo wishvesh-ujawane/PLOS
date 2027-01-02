@@ -340,6 +340,20 @@ Photos and PDFs (FR-ATT-01..04). The client signs an upload (`POST /api/uploads/
 
 `POST /api/attachments` checks that `path` is the caller's own signed `<userId>/files/<uuid>` and the item is theirs (else `404`, and nothing is stored), that the item isn't already sorted and the file isn't already attached (`409`), that the file was uploaded (`422` on `path`), its type from the first bytes (`415`), its size (`413`: a picture 5 MB, a PDF 10 MB) and the limits (`422` on `path`: 10 files per item, 500 MB in total; checked one attach at a time). A file refused with `413`, `415` or a limit is deleted, so a retry starts again from signing. Without Storage settings: `502 STORAGE_FAILED`.
 
+### 7.6d Related items
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `GET /api/links` | What is related to one record (FR-LNK-02) | `?type&id` | `[{ id, type, itemId, title, group, href, mark, derived }]` |
+| `POST /api/links` | Link two records (FR-LNK-01) | `{ fromType, fromId, toType, toId }` | `201`, the link as the `from` record sees it (the `to` item) |
+| `DELETE /api/links/:id` | Unlink; both records stay | — | `null`; `404` for an unknown or another owner's link |
+
+- `type`: `task`, `project`, `goal`, `person`, `business`, `note`, `journal` (`id` = the day `YYYY-MM-DD`) or `inbox`. A reader treats `type` in answers as a plain string: kinds may be added.
+- **Ownership:** every record named is looked up with the owner, else `404`. A record can't be linked to itself (`422`).
+- **One link per pair:** adding a pair that is already linked, from either side, answers with the existing link (`201`, same `id`).
+- `GET` returns the stored links, newest first, then relations stored elsewhere with `derived: true` and `id: null` (no remove): a task's project, goal and person, seen from both ends (for a project, goal or person at most 50 tasks, open ones first), and what came from an Inbox item (turned into it, or accepted from "Sort with AI"), seen from both ends. An item that is both is returned once, as derived.
+- `title`, `group`, `href` and `mark` are as in search (§7.6a); an Inbox item's title is its first line, a journal day's is its date.
+- Deleting a record removes its links (also when an AI action is undone).
+
 ### 7.7 Daily entries and journal
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
@@ -537,7 +551,7 @@ Action type `note.create` (FR-INB-06), from sorting a note or from chat, always 
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/data/export` | Download everything | — | `application/json` attachment `plos-export-YYYY-MM-DD.json`, or from 3 MB on `application/gzip` `plos-export-YYYY-MM-DD.json.gz` with the same JSON inside: `{ format: "plos-export", schemaVersion (the last migration), exportedAt, settings, tables: { <table>: rows[] } }`, read as one consistent snapshot. Every user table except sessions, reset tokens, access tokens, push devices, idempotency keys and job runs (DATABASE §15.2); `settings` never includes email or password |
-| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (JSON or gzip, told by its content; ≤ 4 MB, ≤ 40 MB unpacked, else `413`) + `confirmation: "RESTORE"` | `{ restoredCounts, picturesLeftOut }`; `picturesLeftOut` counts vision pictures stored under another account, which are left out, as are records of attached files outside the owner's `<userId>/files/`. Sessions other than the current one are deleted. `IMPORT_INVALID_FORMAT` (nothing changed) when the file isn't an export, comes from a schema version that isn't compatible (this one and those since `202612112100_autopilot_r2a` are; columns they lack take their defaults), has a row without an id, or has a reference to a row that isn't in the file (a file can't link to anything outside it) |
+| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (JSON or gzip, told by its content; ≤ 4 MB, ≤ 40 MB unpacked, else `413`) + `confirmation: "RESTORE"` | `{ restoredCounts, picturesLeftOut }`; `picturesLeftOut` counts vision pictures stored under another account, which are left out, as are records of attached files outside the owner's `<userId>/files/`. Sessions other than the current one are deleted. `IMPORT_INVALID_FORMAT` (nothing changed) when the file isn't an export, comes from a schema version that isn't compatible (this one and those since `202612112100_autopilot_r2a` are; columns they lack take their defaults), has a row without an id, or has a reference to a row that isn't in the file (a file can't link to anything outside it) A link (?7.6d) whose record isn't in the file is left out instead |
 | `POST /api/account/delete` | Delete the account and all data (incl. Storage files) | `{ password, confirmation: "DELETE" }` | `{ data: null }`, cookie cleared. Wrong password → `422` with `fields.password`. Everything stored under `{userId}/` is removed after the rows (a Storage failure is logged, not undone) |
 
 ### 7.19 Onboarding helpers

@@ -4,7 +4,12 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Keyboard, Plus, Search } from "lucide-react";
-import { paletteFilter, SearchResults } from "@/features/search/SearchResults";
+import {
+  paletteFilter,
+  resultGroupClass as groupClass,
+  resultItemClass as itemClass,
+  SearchResults,
+} from "@/features/search/SearchResults";
 import { useSearch } from "@/features/search/use-search";
 import { useAppStore } from "@/store/useAppStore";
 import { pillarGroupLabel } from "@/lib/pillar-groups";
@@ -18,10 +23,6 @@ import { useNavGroups } from "./use-nav-groups";
  * Go to · Pillars · Create · Help · search results by kind ("?" lists shortcuts).
  * Fully keyboard operable.
  */
-const itemClass =
-  "flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 text-body text-ink data-[selected=true]:bg-surface-sunken tablet:min-h-10";
-const groupClass =
-  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-eyebrow [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:text-ink-muted";
 
 export function CommandPalette() {
   const open = useAppStore((s) => s.paletteOpen);
@@ -148,7 +149,7 @@ export function CommandPalette() {
               keyword={search}
               className={groupClass}
               itemClassName={itemClass}
-              onOpen={go}
+              onOpen={(result) => go(result.href)}
             />
             {searching || failed || partial ? (
               <p role="status" className="px-3 py-3 text-small text-ink-muted">

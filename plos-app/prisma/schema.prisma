@@ -416,8 +416,9 @@ model User {
   notificationPrefs NotificationPref[]
   pushSubscriptions PushSubscription[]
   notificationLogs  NotificationLog[]
-  notes Note[]
-  attachments Attachment[]
+  notes             Note[]
+  attachments       Attachment[]
+  links             Link[]
 
   @@map("users")
 }
@@ -1356,7 +1357,7 @@ model Pillar {
   lifeEvents      LifeEvent[]
   memories        AiMemory[]
   reviewPillars   ReviewPillar[]
-  notes Note[]
+  notes           Note[]
 
   @@unique([userId, key])
   @@index([userId, sortOrder])
@@ -2053,4 +2054,22 @@ model Attachment {
   @@index([inboxItemId])
   @@index([noteId])
   @@map("attachments")
+}
+
+/// Links between any two of the owner's records (PRD FR-LNK-01..03, ADL #71). The ends are
+/// polymorphic, so they have no foreign keys: every delete path removes them itself.
+model Link {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  fromType  String   @map("from_type")
+  fromId    String   @map("from_id")
+  toType    String   @map("to_type")
+  toId      String   @map("to_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fromType, fromId, toType, toId])
+  @@index([userId, toType, toId])
+  @@map("links")
 }

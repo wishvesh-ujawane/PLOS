@@ -150,6 +150,8 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
   { table: "notification_prefs", model: "notificationPref" },
   { table: "notification_logs", model: "notificationLog" },
   { table: "backlog_items", model: "backlogItem" },
+  // Its ends point at several tables, so a restore drops what it can't find (restore-file.ts).
+  { table: "links", model: "link", since: "202701021820_links" },
 ];
 
 /**
@@ -182,7 +184,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202701021810_chat_memory_ids";
+export const EXPORT_SCHEMA_VERSION = "202701021820_links";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which
@@ -198,6 +200,7 @@ export const RESTORABLE_VERSIONS: readonly string[] = [
   "202612310100_goal_start_value",
   "202612311200_library_notes",
   "202701021800_attachments",
+  "202701021810_chat_memory_ids",
   EXPORT_SCHEMA_VERSION,
 ];
 export const EXPORT_FORMAT = "plos-export";

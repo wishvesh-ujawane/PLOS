@@ -6,6 +6,7 @@ import { delegate } from "./export";
 import {
   checkReferences,
   dropForeignPictures,
+  dropOrphanLinks,
   exportText,
   fillScheduleFrom,
   invalidFile,
@@ -44,6 +45,7 @@ export async function restoreData(
   }
   const file = parseExport(await exportText(bytes));
   checkReferences(file.tables);
+  dropOrphanLinks(file.tables);
   const picturesLeftOut = dropForeignPictures(file.tables.visions!, userId);
   file.tables.attachments = ownFileRows(file.tables.attachments!, userId);
   fillScheduleFrom(file.tables.medications!);

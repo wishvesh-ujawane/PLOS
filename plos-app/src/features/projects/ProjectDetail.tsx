@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/dialog";
 import { TaskRow } from "@/components/ui/list-row";
 import { Notice } from "@/components/ui/notice";
 import { notify, notifyUndo } from "@/components/ui/toast";
+import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { NewTaskDialog } from "@/features/tasks/NewTaskDialog";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { formatRelativeDay, todayIst } from "@/lib/dates";
@@ -185,6 +186,8 @@ function ProjectView({ project }: { project: Detail }) {
           </CardContent>
         </Card>
       ) : null}
+
+      <RelatedPanel type="project" id={project.id} heading="h2" hideDerived="task" />
 
       <ProjectFormDialog open={editing} onOpenChange={setEditing} project={project} />
       <NewTaskDialog

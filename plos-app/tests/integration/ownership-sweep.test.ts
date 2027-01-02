@@ -68,6 +68,7 @@ const RESOURCE_BY_PREFIX: [RegExp, string][] = [
   [/^kpis\/\[id\]/, "kpi"],
   [/^learning\/\[id\]/, "learningItem"],
   [/^life-events\/\[id\]/, "lifeEvent"],
+  [/^links\/\[id\]/, "link"],
   [/^medications\/\[id\]/, "medication"],
   [/^memories\/\[id\]/, "memory"],
   [/^notes\/\[id\]/, "note"],
@@ -154,6 +155,7 @@ const SNAPSHOT: Record<string, () => Promise<unknown>> = {
   memory: () => prisma.aiMemory.findUnique({ where: { id: ids.memory } }),
   note: () => prisma.note.findUnique({ where: { id: ids.note } }),
   attachment: () => prisma.attachment.findUnique({ where: { id: ids.attachment } }),
+  link: () => prisma.link.findUnique({ where: { id: ids.link } }),
   nudge: () => prisma.nudge.findUnique({ where: { id: ids.nudge } }),
   aiAction: () => prisma.aiAction.findUnique({ where: { id: ids.aiAction } }),
   category: () => prisma.financeCategory.findUnique({ where: { id: ids.category } }),
@@ -211,6 +213,11 @@ async function seedOwnerA(userId: string) {
         sizeBytes: 100,
         path: `${userId}/files/00000000-0000-4000-8000-00000000000a`,
       },
+    })
+  ).id;
+  ids.link = (
+    await prisma.link.create({
+      data: { ...u, fromType: "note", fromId: ids.note, toType: "project", toId: ids.project },
     })
   ).id;
   ids.backlogItem = (await prisma.backlogItem.create({ data: { ...u, title: "A backlog" } })).id;

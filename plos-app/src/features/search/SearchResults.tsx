@@ -33,7 +33,7 @@ import { PILLARS } from "@/lib/pillars";
 import type { SearchResult } from "@/lib/validations/search";
 import { groupResults, SHOWN_PER_KIND, type ResultGroup } from "./group-results";
 
-const ICONS: Record<string, LucideIcon> = {
+export const KIND_ICONS: Record<string, LucideIcon> = {
   task: CheckSquare,
   project: FolderKanban,
   goal: Target,
@@ -66,11 +66,17 @@ export function paletteFilter(value: string, search: string, keywords?: string[]
   return value.startsWith(RESULT) ? 1 : defaultFilter(value, search, keywords);
 }
 
+/** How a row and a heading look, in the command palette and the link picker. */
+export const resultItemClass =
+  "flex min-h-11 cursor-pointer items-center gap-3 rounded-sm px-3 text-body text-ink data-[selected=true]:bg-surface-sunken tablet:min-h-10";
+export const resultGroupClass =
+  "[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:text-eyebrow [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:text-ink-muted";
+
 interface Props {
   results: SearchResult[];
   className: string;
   itemClassName: string;
-  onOpen: (href: string) => void;
+  onOpen: (result: SearchResult) => void;
 }
 
 /** The search results of the command palette, grouped by kind (DESIGN §7.4). */
@@ -99,7 +105,7 @@ function Groups({
 
   return groups.map(({ type, heading, results }) => {
     const all = opened.has(type);
-    const Icon = ICONS[type] ?? File;
+    const Icon = KIND_ICONS[type] ?? File;
     return (
       <Command.Group key={type} heading={heading} className={className}>
         {(all ? results : results.slice(0, SHOWN_PER_KIND)).map((result) => {
@@ -108,7 +114,7 @@ function Groups({
             <Command.Item
               key={result.id}
               value={`${RESULT}${type}-${result.id}`}
-              onSelect={() => onOpen(result.href)}
+              onSelect={() => onOpen(result)}
               className={itemClassName}
             >
               <Icon aria-hidden="true" className="size-4 shrink-0 text-ink-muted" />

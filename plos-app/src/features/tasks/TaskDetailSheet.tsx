@@ -19,6 +19,7 @@ import {
   type FieldErrors,
 } from "@/components/ui/use-dialog-save";
 import { saveEdit, useSyncedForm } from "@/components/ui/use-synced-form";
+import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { ApiError, apiFetch } from "@/lib/query";
 import { TaskFormFields, bodyFromForm, describeField, formFromTask } from "./TaskForm";
 import { useRefreshTasks, useReloadTask, useTask, type TaskDetail } from "./use-tasks";
@@ -234,6 +235,8 @@ function TaskEditor({
         inputRef={subtaskRef}
         waits={subtaskWaits}
       />
+
+      <RelatedPanel type="task" id={task.id} className="border-t border-line pt-4" />
 
       <div className="border-t border-line pt-4">
         <Button variant="destructive-ghost" onClick={() => setConfirmDelete(true)}>

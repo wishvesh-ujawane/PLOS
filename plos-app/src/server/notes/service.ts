@@ -12,6 +12,7 @@ import {
   deleteWithFiles,
   type AttachmentDto,
 } from "@/server/attachments/service";
+import { removeLinks } from "@/server/links/remove";
 import { matching } from "@/server/search/rules";
 
 /**
@@ -191,6 +192,7 @@ export async function deleteNote(userId: string, id: string): Promise<null> {
   await deleteWithFiles(userId, { noteId: id }, async (tx) => {
     const { count } = await tx.note.deleteMany({ where: { id, userId } });
     if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
+    await removeLinks(tx, userId, "note", id);
   });
   return null;
 }

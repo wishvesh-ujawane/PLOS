@@ -9,6 +9,7 @@ import { BLOCK_KINDS, WORK_MODES, type WorkMode } from "@/lib/planning";
 import { repeatDayOf } from "@/lib/tasks";
 import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
 import { noteCreateSchema } from "@/lib/validations/note";
+import { removeLinks } from "@/server/links/remove";
 import { routineChangeProblem } from "@/server/planning/routine-rules";
 
 /**
@@ -152,6 +153,7 @@ const TASK_CREATE: ActionDefinition<TaskCreate> = {
       throw new AppError("CONFLICT", "You've changed this task since, so it can't be undone.");
     }
     await tx.task.delete({ where: { id: targetId } });
+    await removeLinks(tx, userId, "task", targetId);
   },
 };
 
@@ -188,6 +190,7 @@ const IDEA_CREATE: ActionDefinition<IdeaCreate> = {
       throw new AppError("CONFLICT", "You've changed this idea since, so it can't be undone.");
     }
     await tx.inboxItem.delete({ where: { id: targetId } });
+    await removeLinks(tx, userId, "inbox", targetId);
   },
 };
 

@@ -3,6 +3,16 @@ import { formatDay, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { plainPreview } from "@/lib/note-format";
 import {
+  businessHit,
+  goalHit,
+  inboxHit,
+  journalHit,
+  noteHit,
+  personHit,
+  projectHit,
+  taskHit,
+} from "./hits";
+import {
   excerptOf,
   matching,
   mergeDays,
@@ -36,12 +46,9 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((t) => ({
-        id: t.id,
-        title: t.title,
+        ...taskHit(t),
         excerpt: excerptOf(words, t.notes),
-        href: `/tasks?item=${t.id}`,
         pillarKey: t.pillar?.key ?? null,
-        mark: markIf(t.completedAt, "Done"),
       }));
     },
   },
@@ -55,12 +62,9 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((p) => ({
-        id: p.id,
-        title: p.title,
+        ...projectHit(p),
         excerpt: excerptOf(words, p.description, p.notes),
-        href: `/projects/${p.id}`,
         pillarKey: p.pillar?.key ?? null,
-        mark: markIf(p.stage === "ARCHIVED", "Archived"),
       }));
     },
   },
@@ -74,12 +78,9 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((g) => ({
-        id: g.id,
-        title: g.title,
+        ...goalHit(g),
         excerpt: excerptOf(words, g.description),
-        href: `/goals?item=${g.id}`,
         pillarKey: g.pillar?.key ?? null,
-        mark: g.archivedAt ? "Archived" : markIf(g.completedAt, "Completed"),
       }));
     },
   },
@@ -112,11 +113,9 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((i) => ({
-        id: i.id,
-        title: titleOf(i.content),
+        ...inboxHit(i),
         // A long note can match far below its first line.
         excerpt: i.content.length > titleOf(i.content).length ? excerptOf(words, i.content) : null,
-        href: `/inbox?item=${i.id}`,
       }));
     },
   },
@@ -133,10 +132,8 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((n) => ({
-        id: n.id,
-        title: n.title,
+        ...noteHit(n),
         excerpt: excerptOf(words, n.body, n.reasoning, n.options, n.expected, n.url),
-        href: `/library?item=${n.id}`,
         pillarKey: n.pillar?.key ?? null,
       }));
     },
@@ -168,10 +165,8 @@ export const SOURCES: SearchSource[] = [
       ]);
       const today = todayIst();
       return days.map((d) => ({
-        id: d.day,
-        title: formatDay(d.day, { today }),
+        ...journalHit(d.day, today),
         excerpt: excerptOf(words, d.text),
-        href: `/journal?item=${d.day}`,
       }));
     },
   },
@@ -184,11 +179,8 @@ export const SOURCES: SearchSource[] = [
         ...newest,
       });
       return rows.map((p) => ({
-        id: p.id,
-        title: p.name,
+        ...personHit(p),
         excerpt: excerptOf(words, p.relationship, p.city, p.notes),
-        href: `/relations/${p.id}`,
-        mark: markIf(p.archivedAt, "Archived"),
       }));
     },
   },
@@ -216,13 +208,7 @@ export const SOURCES: SearchSource[] = [
         where: { userId, AND: matching(words, ["name"]) },
         ...newest,
       });
-      return rows.map((b) => ({
-        id: b.id,
-        title: b.name,
-        excerpt: null,
-        href: `/businesses/${b.id}`,
-        mark: markIf(b.archivedAt, "Archived"),
-      }));
+      return rows.map((b) => ({ ...businessHit(b), excerpt: null }));
     },
   },
   {
