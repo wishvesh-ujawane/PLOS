@@ -40,7 +40,7 @@ export function CommandPalette() {
   };
   const go = (href: string) => {
     close();
-    leavePage(() => router.push(href));
+    leavePage(() => router.push(href), href);
   };
 
   return (

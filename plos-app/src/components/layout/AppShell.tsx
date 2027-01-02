@@ -71,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         document.querySelector('[role="dialog"],[role="alertdialog"]') !== null,
       togglePalette: () => setPaletteOpen(!live.current.paletteOpen),
       capture: () => setCaptureOpen(true),
-      go: (href) => leavePage(() => router.push(href)),
+      go: (href) => leavePage(() => router.push(href), href),
     });
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);

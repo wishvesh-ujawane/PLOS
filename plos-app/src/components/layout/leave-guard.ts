@@ -68,14 +68,14 @@ if (typeof window !== "undefined") window.addEventListener("popstate", onPop);
 
 /**
  * Goes on at once, or after the owner chose to discard everything that holds the page.
- * With `pathname`, what survives a move there isn't asked about.
+ * With `to`, the address being opened, what survives a move there isn't asked about.
  */
-export function leavePage(proceed: () => void, pathname?: string): void {
-  const holder = pathname === undefined ? newest() : losing(pathname);
+export function leavePage(proceed: () => void, to?: string): void {
+  const holder = to === undefined ? newest() : losing(new URL(to, window.location.href).pathname);
   if (!holder) return proceed();
   holder.ask((close) => {
     close?.();
-    leavePage(proceed, pathname);
+    leavePage(proceed, to);
   });
 }
 
@@ -101,12 +101,11 @@ function onClick(event: MouseEvent) {
   const link = event.target instanceof Element ? event.target.closest("a") : null;
   const path = link?.href ? appPath(link, window.location) : null;
   if (path === null) return;
-  const pathname = new URL(path, window.location.href).pathname;
-  const holder = losing(pathname);
+  const holder = losing(new URL(path, window.location.href).pathname);
   if (!holder) return;
   event.preventDefault();
   event.stopPropagation();
-  leavePage(() => holder.navigate(path), pathname);
+  leavePage(() => holder.navigate(path), path);
 }
 
 /**

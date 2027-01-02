@@ -99,6 +99,64 @@ test.describe("Trying again after a lost answer", () => {
     await expect(popover).toBeHidden();
   });
 
+  test("text typed in the Board's or the Inbox's box is asked about before the page is left", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/inbox", { data: { content: "Read about tides" } });
+    expect(res.ok()).toBe(true);
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    const keep = async () => ask.getByRole("button", { name: "Keep editing" }).click();
+    const habits = () =>
+      page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: "Habits" });
+
+    await page.goto("/board");
+    const board = page.getByLabel("Capture to Inbox");
+    await board.fill("Buy milk");
+    // A link, then a shortcut, then the palette.
+    await habits().click();
+    await keep();
+    await page.locator("#main").focus();
+    await page.keyboard.press("g");
+    await page.keyboard.press("t");
+    await keep();
+    await page.keyboard.press("Control+k");
+    await page
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("option", { name: "Habits" })
+      .click();
+    await keep();
+    await expect(page).toHaveURL(/\/board$/);
+    await expect(board).toHaveValue("Buy milk");
+    await habits().click();
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(/\/habits$/);
+
+    // The Inbox, reached from another page so that Back stays in the app.
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Inbox" })
+      .click();
+    const inbox = page.getByLabel("Capture a thought");
+    await inbox.fill("Call the plumber");
+    // Opening an item and going back to the list loses nothing, so it doesn't ask.
+    await page.getByRole("button", { name: /^Read about tides/ }).click();
+    await expect(page).toHaveURL(/\?item=/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(ask).toHaveCount(0);
+    // Back out of the page does.
+    await page.goBack();
+    await keep();
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(inbox).toHaveValue("Call the plumber");
+    await page.goBack();
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(/\/habits$/);
+  });
+
   test("a memory that is being saved stays open until the answer", async ({ authedPage: page }) => {
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));

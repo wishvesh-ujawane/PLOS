@@ -23,6 +23,7 @@ import { StatusChip } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/notice";
 import { CaptureForm } from "@/components/layout/CaptureForm";
 import { ImportNotes } from "@/components/layout/ImportNotes";
+import { leavePage } from "@/components/layout/leave-guard";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useToday } from "@/components/layout/use-today";
 import { SkeletonRegion } from "@/components/ui/skeleton";
@@ -436,8 +437,10 @@ export function BoardPage() {
           const item = explaining;
           setExplaining(null);
           if (!item?.linkUrl) return;
+          const url = item.linkUrl;
           opened(item);
-          router.push(item.linkUrl);
+          // Like a link: text or a file in the capture box is asked about first.
+          leavePage(() => router.push(url), url);
         }}
       />
       <SnoozeDialog

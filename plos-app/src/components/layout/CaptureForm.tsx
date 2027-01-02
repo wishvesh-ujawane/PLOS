@@ -8,7 +8,7 @@ import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { useIdempotencyKeys } from "@/components/ui/use-dialog-save";
-import { useDiscardGuard, useUnsavedGuard } from "@/components/ui/use-unsaved-guard";
+import { useDiscardGuard } from "@/components/ui/use-unsaved-guard";
 import { AttachFiles } from "@/features/attachments/AttachFiles";
 import { captureText } from "@/features/attachments/rules";
 import { useFileQueue } from "@/features/attachments/use-file-queue";
@@ -90,16 +90,19 @@ export function CaptureForm({
   // A closed box keeps nothing, so it has nothing left to ask about.
   React.useEffect(() => () => report(false), []);
 
-  // The popover and the sheet ask before they let go of a file; an inline box asks here.
+  // The popover and the sheet ask before they let go of anything; an inline box asks here,
+  // before Back, a link or a shortcut leaves the page and before the tab closes.
+  const unsaved = inline !== undefined && (text.trim() !== "" || queue.pending);
   const guard = useDiscardGuard({
     open: inline !== undefined,
-    dirty: inline !== undefined && queue.pending,
+    dirty: unsaved,
     // On the Inbox, opening and closing items beside the box loses nothing.
     keptOnThisPage: true,
-    onOpenChange: () => queue.clear(),
+    onOpenChange: () => {
+      queue.clear();
+      setText("");
+    },
   });
-  // Closing the Inbox's tab with something typed asks too.
-  useUnsavedGuard(inline === "inbox" && text.trim() !== "");
 
   function change(next: string) {
     setText(next);
