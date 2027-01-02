@@ -3,6 +3,7 @@
 import * as React from "react";
 import { ArrowUp, Square } from "lucide-react";
 import { VoiceInput } from "@/components/layout/VoiceInput";
+import { ENTER_SENDS_QUERY } from "@/components/layout/submit-on-enter";
 import { Button } from "@/components/ui/button";
 import { Select, Textarea } from "@/components/ui/input";
 import { isPersonaId, PERSONA_OPTIONS, type PersonaId } from "@/lib/chat";
@@ -37,7 +38,7 @@ export function Composer({
   streaming: boolean;
   voice: VoiceChat;
 }) {
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  const desktop = useMediaQuery(ENTER_SENDS_QUERY);
   const read = () => drafts.get(chatId);
   const text = React.useSyncExternalStore(drafts.subscribe, read, read);
   const ref = React.useRef<HTMLTextAreaElement>(null);

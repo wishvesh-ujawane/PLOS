@@ -16,7 +16,9 @@ import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
 /**
  * Quick capture (DESIGN §7.2–§7.3, PRD FR-INB-01, FR-BRD-09): the capture sheet
  * and popover, and `inline` for the Board's one-line box. Saves to the Inbox for
- * sorting later. The box grows for a long paste; Enter saves, Shift+Enter breaks a line. A retry of the same text never creates a duplicate (API §3.6).
+ * sorting later. The box grows for a long paste. With a keyboard Enter saves and
+ * Shift+Enter breaks a line; on a touch keyboard Enter breaks the line (`submitOnEnter`).
+ * A retry of the same text never creates a duplicate (API §3.6).
  */
 export function CaptureForm({
   onDone,

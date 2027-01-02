@@ -114,6 +114,15 @@ test.describe("App shell — desktop", () => {
     await expect(field).toBeFocused();
     await field.fill("Renew the car insurance");
     await page.keyboard.press("Enter");
+    // Below 1024 px Enter starts a new line, as in chat, and the button saves (DESIGN §14.3).
+    if (page.viewportSize()!.width < 1024) {
+      await expect(field).toHaveValue("Renew the car insurance\n");
+      await page
+        .locator("form")
+        .filter({ has: field })
+        .getByRole("button", { name: "Capture" })
+        .click();
+    }
     await expect(page.getByText("Captured to Inbox")).toBeVisible();
     await page.goto("/inbox");
     await expect(page.getByText("Renew the car insurance")).toBeVisible();

@@ -766,7 +766,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 - **Body:** grouped list rows. Groups: Tasks by due date bucket, Projects by stage (Focus now first), Goals by pillar, Inbox as New / Parked.
 - **Details:** Tasks and Inbox open the item beside the list from 700 px (§8.30). On a phone a task opens in a sheet and an inbox item keeps its actions in the row. The views and filters scroll sideways on one line in the narrow list (V2 Phase 1, 22 Dec 2026).
 - **Inbox item** (from 700 px): "Captured today" as the heading; To task (primary), To project idea, Park and Delete item, then Sort with AI, then the full text below a divider, so a long note never has to be scrolled through to act on it.
-- **Long notes** (over 500 characters): the capture boxes grow with the text (Enter saves, Shift+Enter breaks a line). The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
+- **Long notes** (over 500 characters): the capture boxes grow with the text. The row shows the start and opens the full text, in a sheet on a phone. They can be parked or deleted, not turned into one task or project.
+- **Enter in a capture box** follows chat's rule (§8.21): from 1024 px Enter saves and Shift+Enter breaks a line; narrower (a touch keyboard) Enter breaks the line and the **Capture** or **Save** button saves.
 - **Sort with AI** (inbox item detail): lists suggested tasks, ideas, people and memories. Nothing is saved until accepted.
   - The button accepts only what needs no look first and says how many ("Accept 4") (FR-INB-06).
   - Money, health, people and private suggestions are listed below it under "Needs your review", with **Review in Approvals**. When every suggestion needs review there is no button, only that link.
