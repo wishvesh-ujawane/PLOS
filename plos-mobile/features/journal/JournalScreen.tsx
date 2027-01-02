@@ -1,4 +1,5 @@
 import { addDays, formatDay, todayIst } from "@/lib/dates";
+import { useLocalSearchParams } from "expo-router";
 import { ArrowDown, ArrowUp, Plus, Trash2, Type } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -22,6 +23,7 @@ import {
   useJournalDoc,
   useQueuedAutosave,
 } from "./hooks";
+import { dayFromLink } from "./link";
 import { saveDailyEntry, saveJournal } from "./offline";
 import type { DailyEntry, DailyEntryFields, JournalDoc } from "./schemas";
 
@@ -32,7 +34,15 @@ const SAVE_FAILED =
 /** Journal (PRD FR-JRN-01..03, DESIGN §14.4, §17.3). Both cards autosave, also offline. */
 export function JournalScreen() {
   const today = todayIst();
-  const [date, setDate] = useState(today);
+  // A link can open a day (`?item=`), also while the journal is already open.
+  const { item } = useLocalSearchParams<{ item?: string }>();
+  const [date, setDate] = useState(() => dayFromLink(item, today) ?? today);
+  const [linked, setLinked] = useState(item);
+  if (item !== linked) {
+    setLinked(item);
+    const day = dayFromLink(item, today);
+    if (day) setDate(day);
+  }
   const entry = useDailyEntry(date);
   const doc = useJournalDoc(date);
   const recent = useEntries(addDays(today, -(RECENT_DAYS - 1)), today);

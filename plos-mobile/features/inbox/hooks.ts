@@ -38,10 +38,11 @@ export function useInboxList(view: InboxView) {
 }
 
 /**
- * All of the text of an item the list holds only the start of (API §7.6). The
- * answer is saved with the others, so a note opened once reads offline.
+ * All of the text of an item the list holds only the start of (API §7.6), or of
+ * one a link names that the list doesn't have. The answer is saved with the
+ * others, so a note opened once reads offline.
  */
-export function useInboxItem(item: InboxRow) {
+export function useInboxItem(item: Pick<InboxRow, "id" | "truncated">) {
   const api = useApi();
   return useQuery({
     queryKey: [...INBOX_KEY, "item", item.id],

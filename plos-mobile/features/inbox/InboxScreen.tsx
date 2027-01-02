@@ -1,4 +1,5 @@
 import { formatRelativeDay, todayIst } from "@/lib/dates";
+import { useLocalSearchParams } from "expo-router";
 import { Clock, MoreHorizontal } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
@@ -13,10 +14,12 @@ import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { useToast } from "~/components/ui/Toast";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
-import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
+import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
 import { size, space, useTheme } from "~/lib/theme";
 import { CaptureSheet } from "./CaptureSheet";
-import { useConvertInboxItem, useInboxList } from "./hooks";
+import { useConvertInboxItem, useInboxItem, useInboxList } from "./hooks";
+import { ItemSheet, LinkedStatus } from "./ItemSheet";
+import { linkedItem } from "./linked";
 import { deleteMessage, isLongNote, LABEL_LENGTH, rowTitle, startOf } from "./long-note";
 import { NoteSheet } from "./NoteSheet";
 import { deleteInboxItem, setInboxState } from "./offline";
@@ -47,7 +50,8 @@ function confirmDelete(message: string): Promise<boolean> {
 /**
  * Inbox (PRD FR-INB-01..02, DESIGN §14.3): New and Parked. Capture, park and
  * delete work offline; turning an item into a task or project idea needs a
- * connection and an item the server already has. A long note opens from its row.
+ * connection and an item the server already has. A long note opens from its row,
+ * and any item opens from a link to it.
  */
 export function InboxScreen() {
   const { colors } = useTheme();
@@ -62,8 +66,34 @@ export function InboxScreen() {
   const [opened, setOpened] = useState<InboxRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   const today = todayIst();
+  // A link can name an item (`?item=`): it's opened once, when it has been read.
+  const { item } = useLocalSearchParams<{ item?: string }>();
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [seenLink, setSeenLink] = useState<string | undefined>();
+  if (item !== seenLink) {
+    setSeenLink(item);
+    setLinkedId(item ?? null);
+  }
+  const waiting = useWaitingChanges();
+  const byId = useInboxItem({
+    id: linkedId ?? "",
+    truncated: linkedId !== null && !rows.some((row) => row.id === linkedId),
+  });
+  const linked =
+    linkedId === null
+      ? null
+      : linkedItem(linkedId, view, rows, byId.data, waiting, {
+          online,
+          status: byId.error instanceof ApiError ? byId.error.status : byId.isError ? 0 : null,
+        });
+  if (linked?.status === "ready") {
+    setLinkedId(null);
+    setView(linked.view);
+    setOpened(linked.row);
+  }
   // The row as it is now; the copy taken on opening once it has left the list (e.g. just sent).
   const note = opened ? (rows.find((row) => row.id === opened.id) ?? opened) : null;
+  const long = note !== null && isLongNote(note);
 
   async function queued(run: () => Promise<unknown>, done: string): Promise<boolean> {
     setError(null);
@@ -97,14 +127,20 @@ export function InboxScreen() {
     convert.mutate(
       { id: row.id, content: row.content, to },
       {
-        onSuccess: () => toast(to === "TASK" ? "Turned into a task" : "Turned into a project idea"),
+        onSuccess: () => {
+          setOpened((current) => (current?.id === row.id ? null : current));
+          toast(to === "TASK" ? "Turned into a task" : "Turned into a project idea");
+        },
         onError: (err) =>
           setError(err instanceof ApiError ? err.message : "Couldn't change it. Try again."),
       },
     );
   }
 
-  function actionsFor(row: InboxRow): MenuAction[] {
+  function actionsFor(
+    row: InboxRow,
+    after: (done: Promise<boolean>) => void = (done) => void done,
+  ): MenuAction[] {
     const blocked = convertBlocked(row, online);
     return [
       { label: "To task", onPress: () => turnInto(row, "TASK"), disabledReason: blocked },
@@ -115,9 +151,9 @@ export function InboxScreen() {
       },
       {
         label: view === "NEW" ? "Park" : "Move back to New",
-        onPress: () => void move(row),
+        onPress: () => after(move(row)),
       },
-      { label: "Delete", destructive: true, onPress: () => void remove(row) },
+      { label: "Delete", destructive: true, onPress: () => after(remove(row)) },
     ];
   }
 
@@ -127,6 +163,11 @@ export function InboxScreen() {
       if (yes) setOpened(null);
     });
 
+  const closeOpened = () => {
+    setOpened(null);
+    setError(null);
+  };
+
   const hasRows = query.data !== undefined || rows.length > 0;
   return (
     <>
@@ -135,6 +176,9 @@ export function InboxScreen() {
         <Button label="Capture" onPress={() => setCapturing(true)} />
       </View>
       {error && !note ? <Notice tone="danger">{error}</Notice> : null}
+      {linked && linked.status !== "ready" ? (
+        <LinkedStatus status={linked.status} onRetry={() => void byId.refetch()} />
+      ) : null}
       <Card>
         <QueryRegion
           query={{ ...query, data: hasRows ? rows : undefined }}
@@ -209,15 +253,25 @@ export function InboxScreen() {
         onClose={() => setMenuFor(null)}
       />
       <NoteSheet
-        note={note}
+        note={long ? note : null}
         view={view}
         error={error}
         onMove={(row) => closeAfter(move(row))}
         onDelete={(row) => closeAfter(remove(row))}
-        onClose={() => {
-          setOpened(null);
-          setError(null);
-        }}
+        onClose={closeOpened}
+      />
+      <ItemSheet
+        item={long ? null : note}
+        actions={
+          note && !long && !(convert.isPending && convert.variables?.id === note.id)
+            ? actionsFor(note, closeAfter).filter(
+                // An item that already became something else can only be deleted.
+                (action) => note.state !== "CONVERTED" || action.destructive,
+              )
+            : []
+        }
+        error={error}
+        onClose={closeOpened}
       />
       <CaptureSheet open={capturing} onClose={() => setCapturing(false)} />
     </>

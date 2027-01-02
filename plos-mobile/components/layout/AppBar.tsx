@@ -6,7 +6,8 @@ import { AppText } from "../ui/AppText";
 
 /**
  * Mobile app bar (DESIGN §7.3, §7.4a): 56 dp with the PLOS mark, or a back
- * arrow on detail screens, the title, and at most one action on the right.
+ * arrow on detail screens, the title, and on the right the waiting-changes chip
+ * and, on the Board, the search button.
  */
 export function AppBar({
   title,

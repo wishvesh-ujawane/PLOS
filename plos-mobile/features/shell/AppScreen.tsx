@@ -1,10 +1,12 @@
 import { router } from "expo-router";
+import { Search } from "lucide-react-native";
 import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppBar } from "~/components/layout/AppBar";
 import { PageBanner } from "~/components/layout/PageBanner";
 import { Button } from "~/components/ui/Button";
+import { IconButton } from "~/components/ui/IconButton";
 import { coveredByKeyboard, useKeyboardTop } from "~/components/ui/use-keyboard";
 import { SyncChip } from "~/features/sync/SyncChip";
 import { useSyncStatus } from "~/lib/sync/provider";
@@ -23,9 +25,12 @@ export function AppScreen({
   detail = false,
   scroll = true,
   wide = false,
+  search = false,
   children,
 }: {
   title: string;
+  /** Puts the search button in the app bar (the Board, DESIGN §17.12). */
+  search?: boolean;
   /** Off for screens that lay themselves out (Chat, and lists with a detail beside them). */
   scroll?: boolean;
   /** For screens with more than one column on a tablet (DESIGN §12). */
@@ -50,7 +55,14 @@ export function AppScreen({
       <AppBar
         title={title}
         onBack={detail ? () => router.back() : undefined}
-        action={<SyncChip />}
+        action={
+          <>
+            <SyncChip />
+            {search ? (
+              <IconButton icon={Search} label="Search" onPress={() => router.push("/search")} />
+            ) : null}
+          </>
+        }
       />
       {banner ? (
         <PageBanner

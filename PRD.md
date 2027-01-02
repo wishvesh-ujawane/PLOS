@@ -225,7 +225,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 |---|---|---|
 | FR-SRC-01 | One text search over your own records, in the command palette. Every meaningful word must match (common words such as "the" are ignored); up to 5 results per kind, newest first, grouped by kind with the first three shown and "Show all" for the rest; each opens the record, or the page that holds it. Finished and archived records are found and marked; only active memories are searched; a finance result never shows an amount; if one kind can't be searched, the others still appear with a note that some are missing | MUST |
 | FR-SRC-02 | Search covers everything you save: tasks, projects, goals, habits, inbox items, Library items, journal days, people, key dates, businesses, learning, weekly reviews, visions, focuses, life events, active memories, medicines, check-ups, transaction notes and chats. *Files are not searched yet: they arrive with attachments (B-04)* | MUST |
-| FR-SRC-03 | The same search on the phone, online. *Not built yet: story B-06* | MUST |
+| FR-SRC-03 | The same search on the phone, online: opened from the Board and from More, with the last five searches kept on the phone | MUST |
 | FR-SRC-04 | Text search first. Semantic search only if real questions fail (D16) | — |
 
 ### 7.8 Habits

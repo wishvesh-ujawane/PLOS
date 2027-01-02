@@ -126,6 +126,7 @@ function App({ s }: { s: Services }) {
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="index" />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="search" />
         <Stack.Screen name="settings/index" />
         <Stack.Screen name="settings/sync" />
         <Stack.Screen name="settings/sync-issues" />

@@ -1,4 +1,5 @@
 import { router } from "expo-router";
+import { Search } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
@@ -10,7 +11,7 @@ import { useInboxList } from "~/features/inbox/hooks";
 import { size, space, useTheme } from "~/lib/theme";
 import { SETTINGS, shownGroups, type ShownDestination } from "./nav";
 
-/** More (DESIGN §7.3): every other destination, in the §7.1 groups, then Settings. */
+/** More (DESIGN §7.3): search, every other destination in the §7.1 groups, then Settings. */
 export function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} title="More" onClose={onClose}>
@@ -45,6 +46,17 @@ function Destinations({ onClose }: { onClose: () => void }) {
   };
   return (
     <>
+      <View style={[styles.search, { borderBottomColor: colors.line }]}>
+        <ListRow
+          first
+          title="Search"
+          icon={Search}
+          onPress={() => {
+            onClose();
+            router.push("/search");
+          }}
+        />
+      </View>
       {shownGroups().map((group) => (
         <View key={group.label ?? "home"} style={styles.group}>
           {group.label ? (
@@ -61,6 +73,7 @@ function Destinations({ onClose }: { onClose: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  search: { borderBottomWidth: size.border, paddingBottom: space[2] },
   group: { gap: space[1] },
   settings: { borderTopWidth: size.border, paddingTop: space[2] },
 });

@@ -1020,3 +1020,11 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
 - **Delete:** the confirmation says "This deletes the whole note."
 - **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.
+
+### 17.12 Search
+- **Opened from** the search button in the Board's app bar, and **Search**, the first row of More. A full screen with a back arrow; the field has the focus and the keyboard is up. **X** clears the text.
+- **Order:** before two characters, **Recent searches**, then **Go to** (every page) and **Create** (Capture). While typing, **Go to** and **Create** show only what matches, followed by the results.
+- **Results:** asked for 250 ms after typing stops, at two characters or more. One card per kind, under the web's headings and in its order. A row has the kind's icon, the title, the matching text, a mark when it is finished or archived, the pillar's dot and, when the app has no screen for it, an "opens the website" icon. A kind the app doesn't know has a neutral icon and still opens.
+- **Opening:** an Inbox result opens that item (a short one in a sheet with its actions); a journal result opens that day. A task or goal result opens its page.
+- **States:** searching (skeleton), "No matches.", "Some results are missing." above the results, and a failure with **Try again**. Offline: "Search needs a connection." with the recent searches, and **Go to** and **Create** still work. TalkBack hears the number of results.
+- **Recent searches:** the last five that were opened or entered with the keyboard's search key, **Clear recent searches** under them. Kept on the phone, erased on sign-out.
