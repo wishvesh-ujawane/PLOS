@@ -507,11 +507,11 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - The radar (decorative, hidden from screen readers): rings and dashed axes in `accent`, two orbiting dots (18 s and 30 s), a pinging core and a breathing four-point star.
 
 ### 8.30 Two panes: list and detail (V2 Phase 1, 22 Dec 2026)
-`SplitView` (`components/layout`): the list on the left, the open item on the right. **Use it** when people go through a list and work on one item at a time: Tasks, Inbox, Approvals, Relations. `SplitPanes` is the same layout without the open-item rules, for Chat and Journal. Don't use it for pages that are read from top to bottom (Board, Finance, reviews).
+`SplitView` (`components/layout`): the list on the left, the open item on the right. **Use it** when people go through a list and work on one item at a time: Tasks, Inbox, Approvals, Relations, Library. `SplitPanes` is the same layout without the open-item rules, for Chat and Journal. Don't use it for pages that are read from top to bottom (Board, Finance, reviews).
 
 - **From 700 px** the panes fill the space under the top bar and scroll on their own; the page itself doesn't scroll. The list is 40% of the width, 280–400 px (280 px in Chat and Journal), on `bg`, and holds the page's header, views and filters. A 1 px `line` divides them. The detail takes the rest, on `surface`, with its content at most 720 px wide and centred.
 - **Detail header:** the item's name (`heading`, h2) and a "Close details" icon button. It stays in place while the detail scrolls.
-- **Under 700 px** the page works as before: a task opens in a bottom sheet, a person has their own page, inbox items and approvals have their actions in the list.
+- **Under 700 px** the page works as before: a task or a Library item opens in a bottom sheet, a person has their own page, inbox items and approvals have their actions in the list.
 - **The open row** has `aria-current`, an `accent-soft` background and a 3 px `accent` rule on the left. It isn't marked on a phone.
 - **Nothing open:** the empty state (§8.18) centred in the detail pane, without a button: "No task selected." / "Pick one to see and edit it here."
 - **Loading:** a skeleton line for the name and the detail's own skeleton. An item that doesn't exist says so in the pane; the list keeps working.
@@ -521,7 +521,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
   - With unsaved changes, choosing another item, closing, Back, a link, the command palette and the shortcuts ask "Discard changes?" first (§8.15). Back asks each time it is pressed; only Discard leaves. A dialog with unsaved changes over the pane is asked about before the pane.
   - An action that finishes late (Mark done, Delete) never closes an item opened since.
 - **A double click decides one item:** for half a second after the next item takes the place of a decided one, another click on the same spot does nothing. The keyboard and other clicks aren't held back. The Board's Approvals follow the same rule.
-- **After an item is done with** (approved, sorted, deleted): in Approvals and Inbox the next one opens in its place. In Tasks and Relations the detail closes.
+- **After an item is done with** (approved, sorted, deleted): in Approvals and Inbox the next one opens in its place. In Tasks, Relations and the Library the detail closes.
 - **Keyboard and focus:** ↑ ↓ Home End move between rows, Enter opens, Esc closes. Focus goes to the item's name when it opens, back to its row when it closes, and to the next row (or the page's h1) when the item is gone.
 - **Landmarks:** each pane is a named region ("Task list", then the item's name).
 
@@ -850,7 +850,11 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
 Segmented: Active / Certifications / Completed. Certification rows show exam date and voucher expiry, and the countdown turns `attention` per the PRD thresholds.
 
 ### 14.9a Library (`/library`)
-Segmented: All / Notes / Decisions / Resources, then a search field and the items, newest change first: title, kind, date changed and the first line. A decision whose review date has come shows an `attention` "Review due" chip. A row opens the form dialog, which also deletes; the Decision type adds its four fields. From the Inbox, "To Library" opens the same dialog filled in with the item's text.
+Segmented: All / Notes / Decisions / Resources (wraps in the narrow list), then a search field and the items, newest change first: title, kind, date changed and the first line. A decision whose review date has come shows an `attention` "Review due" chip. "New item" opens the form dialog; the Decision type adds its four fields. From the Inbox, "To Library" opens the same dialog filled in with the item's text.
+- **An item opens to be read** (§8.30; 2 Jan 2027): beside the list from 700 px, in a sheet on a phone. Under the title: kind, pillar, date changed and "Review due"; **Edit** and **Delete**; a notice when "Don't use with AI" is on; the link, which opens in a new tab; the text by its format (§8.31); for a decision its options, reasoning, expected outcome and review date.
+- **Edit** turns the same detail into the form, with **Cancel** and **Save**; focus goes to the title and, after saving or cancelling, back to Edit. Cancel with typed text asks "Discard changes?". A field changed on another device asks which to keep (§9.3).
+- **Delete** asks first, then closes the detail and moves the focus to the next row.
+- An item that doesn't exist says "This item doesn't exist or was deleted." in the detail.
 
 ### 14.10 Weekly review (`/reviews`)
 - **Full-screen stepper:**

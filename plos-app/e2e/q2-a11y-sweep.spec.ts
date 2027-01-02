@@ -98,6 +98,18 @@ test.describe("Accessibility sweep", () => {
       const person = await createdId(
         await authedRequest.post("/api/people", { data: { name: "Mahima" } }),
       );
+      const note = await createdId(
+        await authedRequest.post("/api/notes", {
+          data: {
+            kind: "DECISION",
+            title: "Rent for one more year",
+            body: "## Why now\n\nSee https://example.com/flats",
+            reasoning: "Flexibility matters more",
+            reviewOn: "2026-01-01",
+            useWithAi: false,
+          },
+        }),
+      );
       expect((await authedRequest.patch("/api/me", { data: { theme } })).ok()).toBe(true);
       try {
         const found: string[] = [];
@@ -106,6 +118,7 @@ test.describe("Accessibility sweep", () => {
           `/projects/${project}`,
           `/businesses/${business}`,
           `/relations/${person}`,
+          `/library?item=${note}`,
         ]) {
           found.push(...(await blockingViolations(page, path)));
         }

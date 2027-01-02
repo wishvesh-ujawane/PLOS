@@ -1,6 +1,8 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import type { NoteKind } from "@/lib/notes";
+import { apiFetch } from "@/lib/query";
 
 /** Mirrors `NoteDto` (src/server/notes/service.ts, API §7.6b). */
 export interface Note {
@@ -20,3 +22,13 @@ export interface Note {
 }
 
 export const NOTES_KEY = ["notes"] as const;
+
+/** One item with all of its text; lists carry only the start of it. */
+export function useNote(id: string | null) {
+  return useQuery({
+    queryKey: [...NOTES_KEY, "item", id],
+    enabled: id !== null,
+    queryFn: () => apiFetch<Note>(`/api/notes/${id}`),
+    gcTime: 0,
+  });
+}

@@ -236,7 +236,10 @@ export function SplitView({
       returnToRef.current = null;
       window.setTimeout(() => {
         const active = document.activeElement;
-        if (active && active !== document.body && !paneRef.current?.contains(active)) return;
+        // A closing sheet gives the focus to the closed item's row, which may be leaving.
+        const onClosed = active?.closest(`[data-split-row="${CSS.escape(before)}"]`);
+        if (active && active !== document.body && !onClosed && !paneRef.current?.contains(active))
+          return;
         const row = listRef.current?.querySelector<HTMLElement>(
           `[data-split-row="${CSS.escape(target)}"] > :is(a, button)`,
         );
