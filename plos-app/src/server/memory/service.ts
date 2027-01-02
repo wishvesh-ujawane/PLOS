@@ -6,6 +6,7 @@ import type { MemoriesQuery, MemoryCreateInput, MemoryUpdateInput } from "@/lib/
 import { rankByWords, searchWords } from "@/server/ai/search";
 import { sourceLink } from "@/server/ai/sources";
 import { forgetMemoriesInChats } from "@/server/chat/memory-links";
+import { keepForgotten } from "./forget";
 import { activeExpiry, classifySensitivity, stricter } from "./rules";
 import { earlierVersions } from "./versions";
 
@@ -257,7 +258,8 @@ export async function updateMemory(
 
 /**
  * Deletes a memory with its earlier versions. Deleting only an earlier version
- * keeps the ones around it linked. The replies that used them forget them.
+ * keeps the ones around it linked. The replies that used them forget them, and
+ * their sources aren't asked to learn them again (C-07).
  */
 export async function deleteMemory(userId: string, id: string): Promise<null> {
   await prisma.$transaction(async (tx) => {
@@ -278,6 +280,7 @@ export async function deleteMemory(userId: string, id: string): Promise<null> {
           data: { supersedesId: row.supersedesId, updatedAt },
         });
       }
+      await keepForgotten(tx, userId, [id]);
       await tx.aiMemory.deleteMany({ where: { id, userId } });
       await forgetMemoriesInChats(tx, userId, [id]);
       return;
@@ -285,6 +288,7 @@ export async function deleteMemory(userId: string, id: string): Promise<null> {
     // A proposal has no history of its own: what it would replace belongs to another memory.
     const history = row.status === "PENDING" ? [] : await historyIds(tx, userId, row.supersedesId);
     const ids = [id, ...history];
+    await keepForgotten(tx, userId, ids);
     await tx.aiMemory.deleteMany({ where: { userId, id: { in: ids } } });
     await forgetMemoriesInChats(tx, userId, ids);
   });
@@ -393,6 +397,7 @@ export async function rejectMemory(
       },
     });
     if (history.length > 0) {
+      await keepForgotten(tx, userId, history);
       await tx.aiMemory.deleteMany({ where: { userId, id: { in: history } } });
       await forgetMemoriesInChats(tx, userId, history);
     }

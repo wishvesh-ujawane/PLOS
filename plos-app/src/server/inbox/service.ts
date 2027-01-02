@@ -18,10 +18,10 @@ import {
   moveToNote,
   type AttachmentDto,
 } from "@/server/attachments/service";
-import { removeLinks } from "@/server/links/remove";
 import { createNote, type NoteDto } from "@/server/notes/service";
 import { createProject, type ProjectDto } from "@/server/projects/service";
 import { createTask, type TaskDto } from "@/server/tasks/service";
+import { removeItem } from "./remove";
 
 /**
  * Capture inbox (PRD FR-INB-01..02, API §7.6). Items are sorted into a task, a
@@ -152,12 +152,10 @@ export async function updateItem(
   return toDto(item, item._count.attachments);
 }
 
-/** Deletes the item and its files. */
+/** Deletes the item, its files, and what only existed because of it (C-07). */
 export async function deleteItem(userId: string, id: string): Promise<null> {
   await deleteWithFiles(userId, { inboxItemId: id }, async (tx) => {
-    const { count } = await tx.inboxItem.deleteMany({ where: { id, userId } });
-    if (count === 0) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
-    await removeLinks(tx, userId, "inbox", id);
+    if (!(await removeItem(tx, userId, id))) throw new AppError("NOT_FOUND", ITEM_NOT_FOUND);
   });
   return null;
 }

@@ -11,10 +11,12 @@ import {
   type MemoryKind,
   type Sensitivity,
 } from "./rules";
+import { forgottenFrom } from "./forget";
 
 /**
  * AI memory proposals (ARCHITECTURE §9.6 server-side handling): blocked
- * look-alikes are dropped, the same text again refreshes a memory, NORMAL new
+ * look-alikes and texts deleted from the same source are dropped, the same text
+ * again refreshes a memory, NORMAL new
  * ones become ACTIVE (tier 0) and PERSONAL/SENSITIVE ones wait in Approvals for
  * 7 days (tier 2, FR-AIM-03). An ACTIVE memory's text is never overwritten: a
  * different text waits as its replacement, whatever its sensitivity (FR-AIM-04).
@@ -52,7 +54,7 @@ export async function proposeMemories(
 ): Promise<ProposeCounts> {
   const counts: ProposeCounts = { created: 0, pending: 0, updated: 0, blocked: 0 };
   if (proposals.length === 0) return counts;
-  const [pillars, rows] = await Promise.all([
+  const [pillars, rows, forgotten] = await Promise.all([
     prisma.pillar.findMany({ where: { userId }, select: { id: true, key: true } }),
     prisma.aiMemory.findMany({
       where: { userId, status: { in: ["ACTIVE", "PENDING", "REJECTED"] } },
@@ -60,6 +62,7 @@ export async function proposeMemories(
       take: MAX_EXISTING,
       include: { pillar: { select: { key: true } } },
     }),
+    forgottenFrom(userId, source),
   ]);
   const pillarIdOf = new Map(pillars.map((p) => [p.key as string, p.id]));
   const known: Known[] = rows.flatMap((r) =>
@@ -84,7 +87,11 @@ export async function proposeMemories(
   for (const p of proposals) {
     const pillarKey = p.pillarKey && pillarIdOf.has(p.pillarKey) ? p.pillarKey : null;
     const sensitivity = classifySensitivity(p.content, pillarKey, p.sensitivity);
-    const outcome = decideProposal({ kind: p.kind, pillarKey, content: p.content }, known);
+    const outcome = decideProposal(
+      { kind: p.kind, pillarKey, content: p.content },
+      known,
+      forgotten,
+    );
     if (outcome.action === "blocked") {
       counts.blocked += 1;
       continue;

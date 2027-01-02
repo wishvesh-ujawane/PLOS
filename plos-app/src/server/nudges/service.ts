@@ -164,6 +164,16 @@ export async function runNudgeDetectors(
   return result;
 }
 
+/** The reminders about a record that is being deleted: their titles name it (C-07). */
+export async function removeNudgesAbout(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  entityType: string,
+  entityId: string,
+): Promise<void> {
+  await tx.nudge.deleteMany({ where: { userId, entityType, entityId } });
+}
+
 function liveWhere(userId: string, now: Date): Prisma.NudgeWhereInput {
   return { userId, ...OPEN, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] };
 }

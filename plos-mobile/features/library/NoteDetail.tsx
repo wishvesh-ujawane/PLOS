@@ -1,3 +1,4 @@
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { NOTE_KIND_LABELS } from "@/lib/notes";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused, useNavigation, usePreventRemove } from "expo-router";
@@ -111,8 +112,8 @@ export function NoteDetail({
     const yes = await confirm(
       `Delete '${of.title}'?`,
       fileCountOf(of) > 0
-        ? "Its files are deleted too. This can't be undone."
-        : "This can't be undone.",
+        ? `Its files are deleted too. This can't be undone. ${QUOTED_IN_CHAT}`
+        : `This can't be undone. ${QUOTED_IN_CHAT}`,
       "Delete",
     );
     if (!yes) return;

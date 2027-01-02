@@ -6,7 +6,9 @@
  * - The same text again refreshes a memory. A different text about the same
  *   thing never overwrites an ACTIVE memory: it waits as its replacement.
  * - Rejected memories block look-alike proposals ("never remember this").
+ * - A deleted memory's words aren't proposed again from the same source (C-07).
  */
+import { sha256Hex } from "@/lib/ids";
 import { MEDICAL, MONEY } from "@/server/ai/actions/risk";
 
 export type Sensitivity = "NORMAL" | "PERSONAL" | "SENSITIVE";
@@ -96,6 +98,14 @@ export function isSameText(a: string, b: string): boolean {
   return normalise(a) === normalise(b);
 }
 
+/**
+ * What is kept of a deleted memory: a one-way hash that is the same whenever `isSameText`
+ * is, so a different wording isn't caught.
+ */
+export function contentKey(content: string): string {
+  return sha256Hex(normalise(content));
+}
+
 /** Words that turn a statement around: "is open to" and "is not open to" aren't the same fact. */
 const NEGATION =
   /\b(?:not|no|never|none|neither|nor|without|cannot|nothing|nobody|\w+n['’]t|dont|doesnt|didnt|isnt|arent|wasnt|wont|cant|stopped|quit|avoids?|dislikes?|hates?)\b/giu;
@@ -147,7 +157,8 @@ export interface Proposal {
 }
 
 export type ProposalOutcome =
-  | { action: "blocked"; matchId: string }
+  /** `matchId` is the rejected memory it looks like; null when it was deleted from this source. */
+  | { action: "blocked"; matchId: string | null }
   /** The same text again. */
   | { action: "refresh"; matchId: string }
   /** A better wording of a proposal the owner hasn't decided yet. */
@@ -159,10 +170,15 @@ export type ProposalOutcome =
 /**
  * What to do with one proposal (FR-AIM-04, FR-MEM-02). A REJECTED look-alike of
  * any kind or pillar blocks it, unless the owner already keeps this exact text.
- * Otherwise it's matched to an ACTIVE, then a PENDING memory of the same kind
- * and pillar.
+ * So does a deleted memory's text (`forgotten`: `contentKey`s of the proposal's
+ * source). Otherwise it's matched to an ACTIVE, then a PENDING memory of the
+ * same kind and pillar.
  */
-export function decideProposal(proposal: Proposal, existing: ExistingMemory[]): ProposalOutcome {
+export function decideProposal(
+  proposal: Proposal,
+  existing: ExistingMemory[],
+  forgotten: ReadonlySet<string> = new Set(),
+): ProposalOutcome {
   const rejected = existing.filter((m) => m.status === "REJECTED");
   const own = existing.filter(
     (m) =>
@@ -177,6 +193,7 @@ export function decideProposal(proposal: Proposal, existing: ExistingMemory[]): 
   const pending = own.filter((m) => m.status === "PENDING");
   const same = find(active, isSameText) ?? find(pending, isSameText);
   if (same) return { action: "refresh", matchId: same.id };
+  if (forgotten.has(contentKey(proposal.content))) return { action: "blocked", matchId: null };
   const blocked = find(rejected, isDuplicate);
   if (blocked) return { action: "blocked", matchId: blocked.id };
 

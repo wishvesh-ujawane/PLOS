@@ -25,6 +25,7 @@ import { useFilesEnabled } from "@/features/attachments/files-enabled";
 import { ItemFiles } from "@/features/attachments/ItemFiles";
 import type { Attachment } from "@/features/attachments/upload";
 import { relativeDayInText, todayIst } from "@/lib/dates";
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { findLink } from "@/lib/links";
 import { ApiError, apiFetch, apiFetchList, refreshAfter } from "@/lib/query";
 import { plainPreview } from "@/lib/note-format";
@@ -464,7 +465,7 @@ export function InboxPage() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this item?"
-        description="This can't be undone."
+        description={`This can't be undone. ${QUOTED_IN_CHAT}`}
         confirmLabel="Delete"
         onConfirm={() => {
           const item = deleting;

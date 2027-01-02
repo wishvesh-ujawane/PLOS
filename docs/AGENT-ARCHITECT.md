@@ -1217,6 +1217,16 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
   - It is untrusted data: chat sees only short excerpts of a Library item's files it may read.
 - **Consequences:** reading pictures needs a model that can see them (`AI_MODEL` or the one chosen in Settings). Scanned PDFs have no text; a PDF without Unicode maps (some older Asian-script ones) may read badly. Very large or hostile PDFs are limited by the function's memory and time, which is why a file isn't tried more than 3 times. The Android app doesn't show the text yet.
 
+### ADL #73 — Deleted means deleted (2027-01-02)
+- **Status:** Accepted (story C-07).
+- **Context:** Deleting a record removed its row, but copies of its words stayed: in waiting and decided AI actions, a decision's review reminder and the stored day lists, the Inbox item kept behind "To Library", and a deleted memory could be proposed again from the text it came from.
+- **Decision:**
+  - A delete removes or empties every copy PLOS made, in the same transaction (ARCHITECTURE §13). AI action rows stay as the log, without their words.
+  - The Inbox item filed into a note is deleted with the note.
+  - A deleted memory leaves only `(source, SHA-256 of the normalised words)` in `forgotten_memories` (DATABASE §9.3a), checked before a proposal from that source. No existing table could hold this without either keeping the words or expiring.
+  - Chat replies that quoted the item stay (O-6).
+- **Consequences:** an additive table, included in exports. A hash only catches the same words, so a different wording can be proposed again, and in chat the source is one message: "Never remember this" is the way to block a thing everywhere. AI-written prose that may paraphrase a memory (profile summaries, review drafts) is not rewritten by the delete. A new place that copies these words needs its own clean-up and an entry in `tests/integration/deletion.test.ts`.
+
 ### ADL #74 — The phone's Library shares the web's form rules (2027-01-02)
 - **Status:** Accepted (story C-06); to be confirmed in the release C report.
 - **Context:** "To Library" on the phone must fill the form by the same rule as the web (a saved link becomes a resource, long text is kept word for word). The rule lives in `features/library/note-form.ts`, which imports only pure code (`lib/links`, `lib/note-format`, `lib/notes`) and one type.

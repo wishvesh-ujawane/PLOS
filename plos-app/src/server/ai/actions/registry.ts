@@ -10,6 +10,7 @@ import { repeatDayOf } from "@/lib/tasks";
 import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
 import { noteCreateSchema } from "@/lib/validations/note";
 import { lockFiles } from "@/server/attachments/service";
+import { removeItem } from "@/server/inbox/remove";
 import { removeLinks } from "@/server/links/remove";
 import { routineChangeProblem } from "@/server/planning/routine-rules";
 
@@ -196,8 +197,7 @@ const IDEA_CREATE: ActionDefinition<IdeaCreate> = {
     ) {
       throw new AppError("CONFLICT", "You've changed this idea since, so it can't be undone.");
     }
-    await tx.inboxItem.delete({ where: { id: targetId } });
-    await removeLinks(tx, userId, "inbox", targetId);
+    await removeItem(tx, userId, targetId);
   },
 };
 

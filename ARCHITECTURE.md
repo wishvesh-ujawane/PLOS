@@ -576,7 +576,7 @@ model output → Zod validation (action registry) → risk.ts (deterministic tie
 - **Extraction** runs in `after()` following a chat turn, a review finalisation, a profile import, and journal saves (only when the "Let AI learn from journal" setting is on; at most once per entry every 30 minutes, and only for entries of 200+ characters, because the journal autosaves).
 - The small model proposes `{ kind, pillar, content, salience, sensitivity, evidence }[]` (at most 5), given the most salient known memories so it doesn't repeat them.
 - **Server-side handling:**
-  1. Blocked patterns are dropped.
+  1. Blocked patterns are dropped, and so is a text deleted from the same source (same words, ignoring case and punctuation; C-07, §13). In chat the source is the one message.
   2. The same normalised text again only refreshes the memory (salience, CONTEXT expiry). A different text about the same thing (≥80% word overlap, same kind and pillar) rewords a proposal that's still waiting, but **never overwrites an ACTIVE memory**: it becomes a PENDING replacement (`supersedes_id`), whatever its sensitivity, one per memory at a time. Approving it makes the old one `SUPERSEDED`: history only, never in context, search, extraction or merging. Texts that differ by a negation are never duplicates.
   3. New `NORMAL` ones → ACTIVE; `PERSONAL` / `SENSITIVE` → PENDING approval for 7 days. Pending memories live in `ai_memories` (not `ai_actions`) and are decided through the memory endpoints (API §7.16).
 - **Sensitivity is assigned by code rules** (health, money, other people's details → at least PERSONAL/SENSITIVE), and the model's own label can only make it stricter, never looser.
@@ -738,6 +738,17 @@ All variables are validated at startup by a Zod schema in `lib/env.ts`, which is
 **Logging policy** (enforced by a redacting logger in `lib/logger` and a test):
 - Allowed: `requestId`, route, method, status, duration, error code, `userId`, feature, counts.
 - **Never logged:** request/response bodies, amounts, notes, health values, names, emails, tokens, file contents, AI prompts or outputs, full URLs with query strings.
+
+**Deleting (C-07, ADL #73).** A delete takes every copy PLOS made of the words, in one transaction with the record:
+
+| Deleted | Goes with it |
+|---|---|
+| Library item | Its files and links; the Inbox item it was filed from with "To Library"; its review reminder and that reminder's place in the stored day lists; the words in the AI action that made it |
+| Inbox item | Its files and links; suggestions still waiting from it (actions expire, memory proposals are deleted); the words in the AI actions it didn't turn into anything. What was accepted is its own record |
+| Memory | Its earlier versions and its place in chat replies; a hash per source is kept so it isn't proposed again from there |
+| File | Its record and the Storage object (a failed removal is retried by the daily clean-up) |
+
+Kept on purpose: chat replies that quoted it (until the chat is deleted); AI-written prose that may paraphrase a memory (profile summaries and their versions, review drafts); `Idempotency-Key` answers (7 days, returned only to the same request); encrypted backups (RUNBOOK §4). `tests/integration/deletion.test.ts` lists every place that is checked: a new place that can hold these words is added there.
 
 **Data rights:**
 - Export: a full JSON file (`/api/data/export`).

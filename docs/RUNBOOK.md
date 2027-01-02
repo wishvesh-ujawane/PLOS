@@ -373,6 +373,7 @@ A backup is a copy of the database and the pictures, locked with your own key. O
 - If `DIRECT_URL_PROD` is stored in the `production` environment (5.2), a production backup waits for your approval like a migration does.
 - "… is not set for production. Nothing was backed up" means that secret is missing. Before 22 Dec 2026 the run silently backed up **stage** instead, so don't rely on older files named `plos-backup-production-…` until you've checked one.
 - A warning about the Storage secrets means the pictures aren't in the file.
+- **Deleted things stay in older backups.** PLOS removes what you delete from the app, its database and Storage, but not from backups already made. GitHub drops its copy after 7 days; a copy you downloaded keeps it until you delete that file. Restoring a backup (4.3) brings it back.
 
 **Check:** Settings → System shows **Last backup: Today**.
 

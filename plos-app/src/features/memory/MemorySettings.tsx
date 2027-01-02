@@ -15,6 +15,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { EmptyState } from "@/components/ui/states";
 import { notify } from "@/components/ui/toast";
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { ApiError } from "@/lib/query";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
 import { JournalLearning } from "./JournalLearning";
@@ -256,7 +257,7 @@ export function MemorySettings() {
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
         title="Delete this memory?"
-        description={`PLOS forgets it${deleting?.history?.length ? ", with its earlier versions" : ""}. It may learn it again later; use “Never remember this” to stop that.`}
+        description={`PLOS forgets it${deleting?.history?.length ? ", with its earlier versions" : ""}. It could learn it again from somewhere else; “Never remember this” stops that. ${QUOTED_IN_CHAT}`}
         confirmLabel="Delete"
         loading={remove.isPending}
         onConfirm={() => {

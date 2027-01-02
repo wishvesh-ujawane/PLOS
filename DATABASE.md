@@ -244,7 +244,7 @@ The "single owner" rule (sign-up only while there are 0 users) is enforced by th
 | request_hash | text | no | | Same key + a different body → `CONFLICT` |
 | response_status | smallint | yes | | NULL while the first request with this key is still running (API §3.6) |
 | response_body | jsonb | yes | | Zod: the API envelope; ≤64 KB |
-| created_at | timestamptz | no | | Purged after 24 h |
+| created_at | timestamptz | no | | Purged after 7 days |
 
 ---
 
@@ -381,7 +381,7 @@ Tier-2 (approval-needed) tasks **don't exist as rows** until they're approved. T
 | content | text | no | | ≤ 100,000 characters, checked by the app |
 | state | InboxState | no | `NEW` | |
 | converted_type | text | yes | CHECK (state = 'CONVERTED') = (converted_type IS NOT NULL) | `task` \| `project` \| `note` (CHECK) |
-| converted_id | text | yes | | Provenance only |
+| converted_id | text | yes | | Provenance only. A `note` item is deleted with its note (C-07): it holds the same words and is out of sight |
 
 ### 6.13 `daily_entries` [std]
 One row per day. It holds the daily journal (FR-JRN-01), the One Thing (FR-BRD-03), the day's work mode (FR-PLN-01) and the check-in's mood and energy (FR-HLT-01). Mood and energy are stored **only here**, not also in health logs.
@@ -815,7 +815,18 @@ Token usage is stored in `ai_usage` only. Action chips are read from `ai_actions
 | checked_at | timestamptz | yes | | When the owner last said it's still true (FR-MEM-04) |
 | decided_at | timestamptz | yes | | When the owner approved or rejected it **as a PENDING proposal** (success metrics, 14.8). "Never remember this" on an ACTIVE memory doesn't set it |
 
-Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row and its earlier versions; "Never remember this" sets REJECTED (and removes earlier versions). A memory the owner replaced stays as SUPERSEDED, linked from the newer one's `supersedes_id`, and is shown only as its earlier version.
+Rejected memories are kept, so the extractor can skip near-duplicates of them. Deleting a memory removes the row and its earlier versions, and leaves a hash per source in `forgotten_memories` (§9.3a); "Never remember this" sets REJECTED (and removes earlier versions). A memory the owner replaced stays as SUPERSEDED, linked from the newer one's `supersedes_id`, and is shown only as its earlier version.
+
+### 9.3a `forgotten_memories` [std-ro]
+What is left of a deleted memory so it isn't proposed again from the same source (C-07, ADL #73). It never holds the words. Migration `202701021850_forgotten_memories`.
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| source_type | SourceType | no | | The deleted memory's source |
+| source_id | text | no | | Memories typed by hand have none and get no row |
+| content_hash | text | no | CHECK 64 hex characters | SHA-256 of the words, lower-cased, without punctuation or extra spaces |
+
+Unique `(user_id, source_type, source_id, content_hash)`. Kept until the account is deleted. Exported, so a restored or moved account doesn't learn them again; restoring an export replaces the rows with the file's, as the memories themselves.
 
 ### 9.4 `ai_actions` [std]
 Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5). Tier-3 actions are never stored.
@@ -838,6 +849,8 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | decided_at | timestamptz | yes | | |
 | error_code | text | yes | | When FAILED |
 
+**When a record or source is deleted (C-07):** rows stay, the words go. Actions whose target is a deleted Library or Inbox item get `payload = {}` and no `proposed_payload`, `reason`, `undo_data` or `undo_until`. For a deleted Inbox item as the source, PENDING actions become EXPIRED, every action that made nothing gets the same emptying, and accepted ones keep only `payload`. A chat chip with an empty payload reads "(deleted)".
+
 ### 9.5 `nudges` [std]
 | Column | Type | Null | Constraint | Notes |
 |---|---|---|---|---|
@@ -850,6 +863,8 @@ Records every AI write and every approval request (PRD §8.4; ARCHITECTURE §9.5
 | entity_type, entity_id | text | yes | | |
 | dedupe_key | text | no | Partial UNIQUE (user_id, dedupe_key) WHERE dismissed_at IS NULL AND acted_at IS NULL | `kind:entityId[:period]`; regenerating the nudge updates the open one |
 | dismissed_at, acted_at, expires_at | timestamptz | yes | | |
+
+A deleted Library item's nudges are deleted with it, and so are its entries in `daily_rankings.items` (C-07).
 
 ### 9.6 `daily_rankings` [std]
 The ranked "Do now / Today" list stored for the day (ARCHITECTURE §9.7). It's a derived cache, so it's stored as `jsonb`. The morning job computes it; a read recomputes it when module data changed after `computed_at`.
@@ -1125,6 +1140,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `nudges` | Deleted 14 days after expiry, dismissal or action; a dismissed or acted-on `decision_review` after a year, because a decision stays due until it is reviewed | Daily upkeep |
 | `ai_actions` | PENDING → EXPIRED after 7 days; deleted after 12 months, except those that made a Library item from an Inbox item: they keep a private item's source text from the AI (FR-LIB-05) | Daily upkeep |
 | `ai_memories` | CONTEXT memories expire after 90 days unless pinned; PENDING proposals are deleted after 7 days (the count is logged); near-duplicate ACTIVE memories are merged; REJECTED kept (blocked list); SUPERSEDED kept with the memory that replaced them, deleted with it | Daily upkeep |
+| `forgotten_memories` | Kept until the account is deleted (hashes only) | — |
 | `daily_rankings` | Kept 30 days | Daily upkeep |
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
 | `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |

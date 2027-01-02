@@ -74,6 +74,9 @@ export function isPersonaId(value: string): value is PersonaId {
   return (PERSONA_IDS as readonly string[]).includes(value);
 }
 
+/** Said when a note, an Inbox item or a memory is deleted (C-07, USER-STORIES O-6). */
+export const QUOTED_IN_CHAT = "A chat reply that quoted it stays until you delete that chat.";
+
 /** Chat tool names → what the chat shows while one runs (API §7.15 `tool` event). */
 export const TOOL_LABELS: Record<string, string> = {
   get_spending: "Looking up spending…",

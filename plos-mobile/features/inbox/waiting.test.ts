@@ -129,9 +129,11 @@ describe("long notes (PRD FR-INB-01, FR-MOB-04)", () => {
     expect(startOf("   Call the bank  ", 80)).toBe("Call the bank");
   });
 
-  it("says that deleting takes the whole note", () => {
+  it("says that deleting takes the whole note, and that a chat's quote stays", () => {
     expect(deleteMessage({ content: "x", truncated: true })).toContain("the whole note");
-    expect(deleteMessage({ content: "x" })).toBe("This can't be undone.");
+    expect(deleteMessage({ content: "x" })).toBe(
+      "This can't be undone. A chat reply that quoted it stays until you delete that chat.",
+    );
   });
 
   it("refuses more than 100,000 characters without cutting", () => {

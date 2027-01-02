@@ -4,19 +4,22 @@ import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { addReview, NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
+import { addReview, libraryLink, NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
 import type { NoteCreateInput, NoteReviewInput, NoteUpdateInput } from "@/lib/validations/note";
 import { assertSaved, atVersion } from "@/lib/versions";
 import { searchWords } from "@/server/ai/search";
+import { forgetActionTarget } from "@/server/approvals/withdraw";
 import {
   ATTACHMENTS_OF_ITEM,
   attachmentDtos,
   deleteWithFiles,
   type AttachmentDto,
 } from "@/server/attachments/service";
+import { removeItemsFiledAs } from "@/server/inbox/remove";
 import { removeLinks } from "@/server/links/remove";
 import { DECISION_DETECTORS } from "@/server/nudges/decision-detectors";
-import { runNudgeDetectors } from "@/server/nudges/service";
+import { removeNudgesAbout, runNudgeDetectors } from "@/server/nudges/service";
+import { removeFromRankings } from "@/server/ranking/forget";
 import { matching } from "@/server/search/rules";
 
 /**
@@ -268,13 +271,16 @@ export async function reviewNote(
   return toShort(saved, saved._count.attachments);
 }
 
-/** Deletes the item and its files. */
+/** Deletes the item, its files and every other copy of its words (C-07). */
 export async function deleteNote(userId: string, id: string): Promise<null> {
   await deleteWithFiles(userId, { noteId: id }, async (tx) => {
     const { count } = await tx.note.deleteMany({ where: { id, userId } });
     if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
     await removeLinks(tx, userId, "note", id);
+    await removeItemsFiledAs(tx, userId, id);
+    await forgetActionTarget(tx, userId, "note", id);
+    await removeNudgesAbout(tx, userId, "note", id);
+    await removeFromRankings(tx, userId, libraryLink(id));
   });
-  await refreshReminders(userId);
   return null;
 }

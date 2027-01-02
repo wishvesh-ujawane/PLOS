@@ -1,3 +1,4 @@
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { INBOX_MAX_LENGTH, INBOX_PREVIEW_LENGTH } from "@/lib/validations/inbox";
 
 /**
@@ -52,12 +53,13 @@ export function titleFrom(content: string): string {
 
 export function deleteMessage(note: Note & { attachmentCount?: number | undefined }): string {
   const what = isLongNote(note) ? "the whole note" : "the item";
-  if ((note.attachmentCount ?? 0) > 0) {
-    return `This deletes ${what} and its files. This can't be undone.`;
-  }
-  return isLongNote(note)
-    ? "This deletes the whole note. This can't be undone."
-    : "This can't be undone.";
+  const deletes =
+    (note.attachmentCount ?? 0) > 0
+      ? `This deletes ${what} and its files. `
+      : isLongNote(note)
+        ? "This deletes the whole note. "
+        : "";
+  return `${deletes}This can't be undone. ${QUOTED_IN_CHAT}`;
 }
 
 /** What to say when a capture is too long. Nothing is ever cut to fit. */

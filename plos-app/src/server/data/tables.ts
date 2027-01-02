@@ -146,6 +146,12 @@ export const EXPORT_TABLES: readonly TableSpec[] = [
     model: "aiMemory",
     refs: { pillarId: "pillars", supersedesId: "ai_memories" },
   },
+  // Hashes only, so a restored or moved account doesn't learn the deleted ones again (ADL #73).
+  {
+    table: "forgotten_memories",
+    model: "forgottenMemory",
+    since: "202701021850_forgotten_memories",
+  },
   { table: "ai_usage", model: "aiUsage" },
   { table: "notification_prefs", model: "notificationPref" },
   { table: "notification_logs", model: "notificationLog" },
@@ -184,7 +190,7 @@ export const SETTINGS_FIELDS = [
 ] as const;
 
 /** The last migration, written into every export. */
-export const EXPORT_SCHEMA_VERSION = "202701021840_attachment_text";
+export const EXPORT_SCHEMA_VERSION = "202701021850_forgotten_memories";
 
 /**
  * Exports that can be restored: this version's, and earlier ones since which
@@ -203,6 +209,7 @@ export const RESTORABLE_VERSIONS: readonly string[] = [
   "202701021810_chat_memory_ids",
   "202701021820_links",
   "202701021830_decision_outcome",
+  "202701021840_attachment_text",
   EXPORT_SCHEMA_VERSION,
 ];
 export const EXPORT_FORMAT = "plos-export";

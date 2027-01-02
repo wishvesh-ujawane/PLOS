@@ -1,3 +1,4 @@
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { formatDay, todayIst } from "@/lib/dates";
 import { router } from "expo-router";
 import { Lock, MoreHorizontal, User } from "lucide-react-native";
@@ -121,7 +122,7 @@ export function MemoryScreen() {
       onPress: () =>
         void confirm(
           "Delete this memory?",
-          "PLOS forgets it. It may learn it again later; use “Never remember this” to stop that.",
+          `PLOS forgets it. It could learn it again from somewhere else; “Never remember this” stops that. ${QUOTED_IN_CHAT}`,
           "Delete",
         ).then((yes) => {
           if (yes) run(remove.mutateAsync(m.id), "Memory deleted");

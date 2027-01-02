@@ -435,6 +435,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - **Back, links, the palette and the shortcuts** (web, 2 Jan 2027) ask the same question while a dialog or sheet has unsaved changes. Back leaves the address as it is and asks again each time it is pressed; only Discard goes on, and a dialog with nothing typed doesn't ask. With several unsaved texts (a dialog over a pane), the top one is asked about first: Back then closes only that one, and the next Back asks about the one below; a link or the palette asks about each in turn before it goes.
 - **While a save is pending** (V2 Phase 1, 22 Dec 2026): Save shows its spinner, every field and button in the dialog is disabled and it can't be dismissed, by Back or a link either. It always ends: after 30 s without an answer (2 minutes with a picture) the form can be used again, with a message and everything still in it. A result that arrives when another form is open never touches that form; a toast says how the save ended.
 - **Destructive confirmation:** names the item ("Delete 'Plot loan prepayment'?"); the destructive button text repeats the verb ("Delete").
+- **Deleting a Library item, an Inbox item or a memory** (C-07, web and phone) adds one sentence: "A chat reply that quoted it stays until you delete that chat." (`QUOTED_IN_CHAT` in `lib/chat`). A memory's dialog first says it could be learnt again from somewhere else, and that "Never remember this" stops that.
 
 ### 8.16 Menus and popovers
 - An overflow menu (`more-horizontal` icon) holds secondary row actions. Destructive items come last, separated by a divider.
@@ -930,6 +931,7 @@ Two panes from 700 px (sessions list 280 px + conversation, §8.30; V2 Phase 1, 
 - **Memory:** a searchable list with filter chips; each row shows its source link and actions Details / Still true / Pin / Edit / Delete / "Never remember this". "Add a memory" (primary) in the header, and a "Let AI learn from journal" switch (off by default) above the list.
   - A memory that was used says so under its row ("Used 4 times · last used today"), and one with a past has "Earlier versions" (newest first, each with its date and Delete).
   - **Details** (`?item=<id>`; a side panel from 700 px, a sheet on a phone): the text and chips, source, use, last check, for an expiring one the day it will be forgotten, the last five chats that used it, earlier versions, and **Still true** for a memory in use. It has its own loading, error and "doesn't exist" states.
+- **Data & account, Restore:** the typed confirmation says before starting: "Everything in PLOS now is replaced by this file, so what you've deleted since it was made comes back. Photos and PDFs added since are removed after a day, and deleted ones can't be recovered. This can't be undone."
 - **Danger zone** (Account): separated by a divider at the end; uses Destructive ghost buttons that open typed-confirmation dialogs.
 
 ### 14.14 Onboarding (`/onboarding`) and Auth
@@ -1064,7 +1066,7 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - **Capture:** a text area that grows with the text, then scrolls inside. Enter starts a new line; **Capture** saves. Up to 100,000 characters, offline too. Over the limit it says so, with how much is over, and keeps all of it: a paste is never cut.
 - **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason; **To Library** works (§17.13) and is also in the sheet.
 - **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
-- **Delete:** the confirmation says "This deletes the whole note." ("… and its files." when it has any, §17.7).
+- **Delete:** the confirmation says "This deletes the whole note." ("… and its files." when it has any, §17.7), then "This can't be undone." and the chat sentence of §8.15.
 - **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.
 
 ### 17.12 Search

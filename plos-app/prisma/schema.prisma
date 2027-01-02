@@ -430,6 +430,7 @@ model User {
   notes             Note[]
   attachments       Attachment[]
   links             Link[]
+  forgottenMemories ForgottenMemory[]
 
   @@map("users")
 }
@@ -1058,6 +1059,22 @@ model AiMemory {
   @@index([userId, status, pinned(sort: Desc), salience(sort: Desc), updatedAt(sort: Desc)])
   @@index([userId, pillarId], map: "ai_memories_active_pillar_idx", where: raw("status = 'ACTIVE'"))
   @@map("ai_memories")
+}
+
+/// A deleted memory's source and a SHA-256 of its words, never the words, so it isn't proposed
+/// again from there (C-07, ADL #73). CHECK (raw SQL): content_hash is 64 hex characters.
+model ForgottenMemory {
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  sourceType  SourceType @map("source_type")
+  sourceId    String     @map("source_id")
+  contentHash String     @map("content_hash")
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceType, sourceId, contentHash], map: "forgotten_memories_source_key")
+  @@map("forgotten_memories")
 }
 
 /// Rule-based nudges (DATABASE §9.5, PRD §8.6). `kind` is a detector name from

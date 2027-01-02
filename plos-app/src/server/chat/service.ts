@@ -81,12 +81,14 @@ export function actionLink(
 export function toChip(a: AiAction): ActionChip {
   const def = getAction(a.type);
   const parsed = def?.schema.safeParse(a.payload);
+  // Empty once what it made, or came from, was deleted (C-07).
+  const deleted = JSON.stringify(a.payload) === "{}";
   return {
     id: a.id,
     type: a.type,
     tier: a.tier,
     status: a.status,
-    title: def && parsed?.success ? def.title(parsed.data) : a.type,
+    title: deleted ? "(deleted)" : def && parsed?.success ? def.title(parsed.data) : a.type,
     link: actionLink(a),
     undoUntil: a.undoUntil?.toISOString() ?? null,
   };

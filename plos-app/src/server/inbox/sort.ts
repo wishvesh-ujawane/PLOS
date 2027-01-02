@@ -12,6 +12,7 @@ import {
   expireSourceProposals,
   proposeAction,
 } from "@/server/approvals/service";
+import { withdrawSuggestions } from "@/server/approvals/withdraw";
 import { proposeMemories } from "@/server/memory/propose";
 import { madePrivateItem } from "@/server/notes/private";
 import {
@@ -197,6 +198,11 @@ export async function sortItem(
     now,
     { allPending: true },
   );
+  // Deleted while the AI was reading it: nothing of it may stay waiting (C-07).
+  if (!(await prisma.inboxItem.count({ where: { id, userId } }))) {
+    await prisma.$transaction((tx) => withdrawSuggestions(tx, userId, "INBOX", id, now));
+    throw new AppError("NOT_FOUND", "This inbox item was deleted.");
+  }
   return {
     suggestions: await listSuggestions(userId, id, now),
     part,

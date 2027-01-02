@@ -17,6 +17,7 @@ import { useEditForm } from "@/components/ui/use-synced-form";
 import { ItemFiles } from "@/features/attachments/ItemFiles";
 import { RelatedPanel } from "@/features/links/RelatedPanel";
 import { usePillarOptions } from "@/features/tasks/use-tasks";
+import { QUOTED_IN_CHAT } from "@/lib/chat";
 import { formatDay, todayIst } from "@/lib/dates";
 import { NOTE_KIND_LABELS, reviewDue } from "@/lib/notes";
 import { ApiError, apiFetch, refreshAfter } from "@/lib/query";
@@ -212,7 +213,7 @@ function NoteReading({
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete '${note.title}'?`}
-        description="This can't be undone."
+        description={`This can't be undone. ${QUOTED_IN_CHAT}`}
         confirmLabel="Delete"
         loading={deleting}
         onConfirm={() => void remove()}

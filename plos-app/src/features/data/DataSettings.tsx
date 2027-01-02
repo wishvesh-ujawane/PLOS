@@ -218,7 +218,7 @@ function RestoreCard() {
           open={file !== null}
           onOpenChange={(open) => !open && setFile(null)}
           title="Replace all your data?"
-          description="Everything in PLOS now is replaced by this file. This can't be undone."
+          description="Everything in PLOS now is replaced by this file, so what you've deleted since it was made comes back. Photos and PDFs added since are removed after a day, and deleted ones can't be recovered. This can't be undone."
           word="RESTORE"
           actionLabel="Restore"
           loading={packing || restore.isPending}

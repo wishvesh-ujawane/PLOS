@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   activeExpiry,
   classifySensitivity,
+  contentKey,
   decideProposal,
   isDuplicate,
   isHealthText,
@@ -171,6 +172,27 @@ describe("decideProposal", () => {
         existing,
       ),
     ).toEqual({ action: "create" });
+  });
+
+  it("drops a text deleted from this source, in any case or punctuation (C-07)", () => {
+    const forgotten = new Set([contentKey("Prefers the nightjar route.")]);
+    const proposal = (content: string) => ({ kind: "FACT" as const, pillarKey: null, content });
+    expect(decideProposal(proposal("prefers the Nightjar route!"), existing, forgotten)).toEqual({
+      action: "blocked",
+      matchId: null,
+    });
+    // A different wording, or the opposite, can't be known from a hash.
+    for (const text of ["Likes the nightjar route", "Never prefers the nightjar route"]) {
+      expect(decideProposal(proposal(text), existing, forgotten).action).toBe("create");
+    }
+    // A memory the owner keeps is still refreshed.
+    expect(
+      decideProposal(
+        health("Prefers morning workouts"),
+        existing,
+        new Set([contentKey("Prefers morning workouts")]),
+      ),
+    ).toEqual({ action: "refresh", matchId: "a" });
   });
 });
 

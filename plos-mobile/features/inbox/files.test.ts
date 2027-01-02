@@ -231,6 +231,6 @@ describe("items with files in the Inbox", () => {
       "An item with files can't be turned into a task or project.",
     );
     expect(convertBlocked({ ...row, attachmentCount: 0 }, true)).toBeUndefined();
-    expect(deleteMessage(row)).toBe("This deletes the item and its files. This can't be undone.");
+    expect(deleteMessage(row)).toContain("This deletes the item and its files.");
   });
 });

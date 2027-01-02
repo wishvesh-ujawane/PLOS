@@ -66,6 +66,7 @@ describe("versions", () => {
       "202612301330_inbox_source",
       "202612310100_goal_start_value",
       "202612311200_library_notes",
+      "202701021830_decision_outcome",
       EXPORT_SCHEMA_VERSION,
     ]) {
       expect(parseExport(JSON.stringify(file({ schemaVersion }))).schemaVersion).toBe(
