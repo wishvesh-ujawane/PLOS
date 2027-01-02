@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_PDF_BYTES } from "@/lib/validations/attachment";
+import { MAX_ATTACHMENT_BYTES } from "@/lib/validations/attachment";
 import { captureText, chosenProblem, fileName, fitWithin, formatSize, triesPng } from "./rules";
 
 const file = (name: string, type: string, size = 1000) => ({ name, type, size });
@@ -10,8 +10,8 @@ describe("chosenProblem", () => {
   });
 
   it("refuses a PDF over 10 MB and other types, in the server's words", () => {
-    expect(chosenProblem(file("scan.pdf", "application/pdf", MAX_PDF_BYTES))).toBeNull();
-    expect(chosenProblem(file("scan.pdf", "application/pdf", MAX_PDF_BYTES + 1))).toBe(
+    expect(chosenProblem(file("scan.pdf", "application/pdf", MAX_ATTACHMENT_BYTES))).toBeNull();
+    expect(chosenProblem(file("scan.pdf", "application/pdf", MAX_ATTACHMENT_BYTES + 1))).toBe(
       "Use a PDF of 10 MB or less.",
     );
     expect(chosenProblem(file("movie.gif", "image/gif"))).toBe(

@@ -470,7 +470,7 @@ Photos and PDFs kept with an Inbox or Library item (PRD FR-ATT-01..04, story B-0
 | note_id | text | yes | FK notes CASCADE | "To Library" moves the row here |
 | name | text | no | | 1–200 characters (app rule) |
 | content_type | text | no | | From the first bytes: `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
-| size_bytes | integer | no | CHECK > 0 | Of the stored object; pictures ≤5 MB, PDFs ≤10 MB, 500 MB per owner (app rules) |
+| size_bytes | integer | no | CHECK > 0 | Of the stored object; at most 10 MB, 500 MB per owner (app rules) |
 | path | text | no | UNIQUE; CHECK under `{user_id}/files/` | Storage path `{userId}/files/{uuid}`; never a public URL |
 | text | text | yes | CHECK: only with `text_status = 'DONE'`, 1–200,000 characters | Text inside the file (FR-ATT-05..07, story B-04); NULL when there is none. Longer text is cut, with a note |
 | text_status | TextStatus | no | `NONE` | `NONE`: not read; `FAILED`: a PDF that can't be read |

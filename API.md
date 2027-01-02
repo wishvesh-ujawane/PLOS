@@ -115,7 +115,7 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 | Numbers | Finite. Money ≥ 0 with at most 2 decimals; scores 1–10; mood/energy 1–5; minutes 0–1440; health values within DATABASE §8.5 ranges |
 | Dates | Real calendar dates; ranges are checked so that `from ≤ to` and they span ≤ 366 days unless stated |
 | Arrays | Bounded (e.g. `ids` ≤ 100, `leadDays` ≤ 5 values) |
-| Files | CSV ≤ 4 MB (`text/csv`, UTF-8); planner JSON ≤ 1 MB; Life-Board JSON ≤ 1 MB; PLOS export ≤ 4 MB as uploaded (`.json` or gzip `.json.gz`; ≤ 40 MB unpacked); images ≤ 5 MB (`image/jpeg`, `image/png`, `image/webp`) and, for attachments, PDFs ≤ 10 MB (`application/pdf`) through signed upload only. The type is checked from the content, not just the extension |
+| Files | CSV ≤ 4 MB (`text/csv`, UTF-8); planner JSON ≤ 1 MB; Life-Board JSON ≤ 1 MB; PLOS export ≤ 4 MB as uploaded (`.json` or gzip `.json.gz`; ≤ 40 MB unpacked); images (`image/jpeg`, `image/png`, `image/webp`) ≤ 5 MB for a vision and ≤ 10 MB for an attachment, and for attachments PDFs ≤ 10 MB (`application/pdf`), through signed upload only. The type is checked from the content, not just the extension |
 | Enums | Must match DATABASE §3 |
 
 ---
@@ -235,7 +235,7 @@ All endpoints in this section need an **owner session** unless marked **Public**
 **Implementation notes (6.7):**
 - `Focus` adds `endDate` (start + 89 days), `dayNumber` (1–90; 0 if the start is in the future) and `ended` (day 90 has passed). Reopening a closed focus while another is active is also a `409`.
 - `imagePath` must be the caller's own `<userId>/vision/…` path from `POST /api/uploads/sign`. Before saving, the server checks the object exists (`422` with `fields.imagePath` if not) and sniffs its first bytes: anything other than JPEG, PNG or WebP is deleted and refused with `415`. Replacing or clearing an image deletes the old one.
-- `POST /api/uploads/sign` refuses other content types with `415` and files over the limit with `413` (a picture 5 MB; for `ATTACHMENT` also PDFs to 10 MB); limited to 60 per hour per user (§11). Without Storage settings it returns `502 STORAGE_FAILED`.
+- `POST /api/uploads/sign` refuses other content types with `415` and files over the limit with `413` (a vision picture 5 MB; an `ATTACHMENT`, picture or PDF, 10 MB); limited to 60 per hour per user (§11). Without Storage settings it returns `502 STORAGE_FAILED`.
 - `archived: true` in `PATCH /api/visions/:id` hides a vision from the board; `GET` lists unarchived visions only.
 ### 7.5 Tasks and ranking feedback
 | Method & path | Purpose | Request | Response |
@@ -349,7 +349,7 @@ Photos and PDFs (FR-ATT-01..04). The client signs an upload (`POST /api/uploads/
 
 A PDF's text is read after the attach reply (no AI; at most 50 pages and 200,000 characters, cut with a note). If that work is lost, the daily upkeep reads it; after 3 tries, or for a broken or locked file, it is `FAILED`. A scanned PDF is `DONE` with no text.
 
-`POST /api/attachments` checks that `path` is the caller's own signed `<userId>/files/<uuid>` and the item is theirs (else `404`, and nothing is stored), that the item isn't already sorted and the file isn't already attached (`409`), that the file was uploaded (`422` on `path`), its type from the first bytes (`415`), its size (`413`: a picture 5 MB, a PDF 10 MB) and the limits (`422` on `path`: 10 files per item, 500 MB in total; checked one attach at a time). A file refused with `413`, `415` or a limit is deleted, so a retry starts again from signing. Without Storage settings: `502 STORAGE_FAILED`.
+`POST /api/attachments` checks that `path` is the caller's own signed `<userId>/files/<uuid>` and the item is theirs (else `404`, and nothing is stored), that the item isn't already sorted and the file isn't already attached (`409`), that the file was uploaded (`422` on `path`), its type from the first bytes (`415`), its size (`413`: 10 MB) and the limits (`422` on `path`: 10 files per item, 500 MB in total; checked one attach at a time). A file refused with `413`, `415` or a limit is deleted, so a retry starts again from signing. Without Storage settings: `502 STORAGE_FAILED`.
 
 ### 7.6d Related items
 | Method & path | Purpose | Request | Response |

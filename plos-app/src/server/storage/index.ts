@@ -2,7 +2,7 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { MAX_PDF_BYTES, type AttachmentType } from "@/lib/validations/attachment";
+import { MAX_ATTACHMENT_BYTES, type AttachmentType } from "@/lib/validations/attachment";
 import { MAX_IMAGE_BYTES, SNIFF_BYTES, sniffFileType, type ImageType } from "./sniff";
 
 /**
@@ -117,7 +117,7 @@ export async function inspectFile(path: string): Promise<StoredFileInfo | null> 
     (res.status === 206 ? null : res.headers.get("content-length"));
   const total = Number(declared);
   const sizeBytes = Number.isInteger(total) && total > 0 ? total : null;
-  if (sizeBytes !== null && sizeBytes > MAX_PDF_BYTES) return { type: null, sizeBytes };
+  if (sizeBytes !== null && sizeBytes > MAX_ATTACHMENT_BYTES) return { type: null, sizeBytes };
   const bytes = new Uint8Array(await res.arrayBuffer()).slice(0, SNIFF_BYTES);
   return { type: sniffFileType(bytes), sizeBytes };
 }

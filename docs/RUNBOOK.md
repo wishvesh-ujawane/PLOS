@@ -222,7 +222,7 @@ Vision board pictures and photos or PDFs attached to Inbox and Library items are
 
 **Good to know:**
 - The bucket stays private. The app gives the browser short-lived links (1 hour to view, 60 seconds to upload).
-- Pictures (JPEG, PNG, WebP) up to 5 MB and PDFs up to 10 MB are accepted. The app checks the file itself, not just its name.
+- Pictures (JPEG, PNG, WebP) and PDFs up to 10 MB are accepted. The app checks the file itself, not just its name.
 - Attached files are limited to 500 MB in total. Check your Supabase plan's storage limit; stage and production each have their own.
 - Deleting a vision deletes its picture; deleting a file, an item or a Library item deletes its files. Uploads that were never saved are removed by the daily job.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentProblem, MAX_IMAGE_BYTES, MAX_PDF_BYTES } from "@/lib/validations/attachment";
+import { attachmentProblem, MAX_ATTACHMENT_BYTES } from "@/lib/validations/attachment";
 import { ApiError, type ApiClient } from "~/lib/api/client";
 import { checkFiles, fileName, fileType, sizeText, type CaptureFile } from "./files";
 import { deleteMessage } from "./long-note";
@@ -25,10 +25,10 @@ describe("what can be uploaded (FR-ATT-01..02)", () => {
   it("takes JPEG, PNG, WebP and PDF within their limits", () => {
     const { files, refused } = checkFiles(
       [
-        picked("a.jpg", "image/jpeg", MAX_IMAGE_BYTES),
+        picked("a.jpg", "image/jpeg", MAX_ATTACHMENT_BYTES),
         picked("b.png", "image/png"),
         picked("c.webp", "image/webp"),
-        picked("d.pdf", "application/pdf", MAX_PDF_BYTES),
+        picked("d.pdf", "application/pdf", MAX_ATTACHMENT_BYTES),
       ],
       0,
     );
@@ -39,8 +39,8 @@ describe("what can be uploaded (FR-ATT-01..02)", () => {
   it("refuses with the reason before anything is sent", () => {
     const { files, refused } = checkFiles(
       [
-        picked("big.jpg", "image/jpeg", MAX_IMAGE_BYTES + 1),
-        picked("big.pdf", "application/pdf", MAX_PDF_BYTES + 1),
+        picked("big.jpg", "image/jpeg", MAX_ATTACHMENT_BYTES + 1),
+        picked("big.pdf", "application/pdf", MAX_ATTACHMENT_BYTES + 1),
         picked("phone.heic", "image/heic"),
         picked("clip.mp4", "video/mp4"),
         picked("gone.pdf", "application/pdf", null),
@@ -50,7 +50,7 @@ describe("what can be uploaded (FR-ATT-01..02)", () => {
     );
     expect(files).toEqual([]);
     expect(refused.map((r) => r.reason)).toEqual([
-      "Use a picture of 5 MB or less.",
+      "Use a picture of 10 MB or less.",
       "Use a PDF of 10 MB or less.",
       "Use a JPEG, PNG or WebP picture, or a PDF.",
       "Use a JPEG, PNG or WebP picture, or a PDF.",

@@ -6,8 +6,10 @@ export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export const ATTACHMENT_TYPES = [...IMAGE_TYPES, "application/pdf"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
 
+/** A vision picture, and what is sent to the AI to be read. */
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-export const MAX_PDF_BYTES = 10 * 1024 * 1024;
+/** A picture or PDF kept with an item: a phone's photo is often over 5 MB (O-8). */
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const MAX_FILES_PER_ITEM = 10;
 export const MAX_TOTAL_FILE_BYTES = 500 * 1024 * 1024;
 export const ATTACHMENT_NAME_MAX = 200;
@@ -32,11 +34,11 @@ export function attachmentProblem(
       message: "Use a JPEG, PNG or WebP picture, or a PDF.",
     };
   }
+  if (sizeBytes <= MAX_ATTACHMENT_BYTES) return null;
   const isPdf = contentType === "application/pdf";
-  if (sizeBytes <= (isPdf ? MAX_PDF_BYTES : MAX_IMAGE_BYTES)) return null;
   return {
     code: "PAYLOAD_TOO_LARGE",
-    message: isPdf ? "Use a PDF of 10 MB or less." : "Use a picture of 5 MB or less.",
+    message: `Use a ${isPdf ? "PDF" : "picture"} of 10 MB or less.`,
   };
 }
 

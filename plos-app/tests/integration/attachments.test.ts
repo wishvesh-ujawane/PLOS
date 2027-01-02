@@ -224,7 +224,7 @@ describe("attaching", () => {
     const sign = (contentType: string, sizeBytes: number) =>
       call(uploadSign, { method: "POST", body: { kind: "ATTACHMENT", contentType, sizeBytes } });
     expect((await sign("application/zip", 10)).status).toBe(415);
-    expect((await sign("image/png", 5 * MB + 1)).status).toBe(413);
+    expect((await sign("image/png", 10 * MB + 1)).status).toBe(413);
     expect((await sign("application/pdf", 10 * MB)).status).toBe(200);
 
     const itemId = await newItem();
@@ -233,10 +233,10 @@ describe("attaching", () => {
     expect(program.status).toBe(415);
     const photo = await attach(
       { inboxItemId: itemId },
-      { type: "image/png", sizeBytes: 5 * MB + 1 },
+      { type: "image/png", sizeBytes: 10 * MB + 1 },
     );
     expect(photo.status).toBe(413);
-    expect(photo.json.error?.message).toContain("5 MB");
+    expect(photo.json.error?.message).toContain("10 MB");
     const pdf = await attach({ inboxItemId: itemId }, { type: null, sizeBytes: 10 * MB + 1 });
     expect(pdf.status).toBe(413);
     expect(pdf.json.error?.message).toContain("10 MB");
@@ -579,6 +579,17 @@ describe("text in files (FR-ATT-05..07)", () => {
     expect(asked).toBe(1);
     const usage = await prisma.aiUsage.findMany({ where: { userId } });
     expect(usage.map((u) => u.feature)).toEqual(["attachment_read"]);
+  });
+
+  it("keeps a large phone photo, and says it's too large for AI to read", async () => {
+    const noteId = await newNote();
+    answer("never");
+    const big = await attach({ noteId }, { type: "image/jpeg", sizeBytes: 8 * MB });
+    expect(big.status).toBe(201);
+    const refused = await readText(big.json.data.id);
+    expect(refused.status).toBe(409);
+    expect(refused.json.error?.message).toContain("too large for AI");
+    expect(asked).toBe(0);
   });
 
   it("says when a picture has no text, and refuses a PDF", async () => {

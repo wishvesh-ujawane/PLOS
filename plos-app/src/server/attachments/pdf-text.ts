@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { MAX_PDF_BYTES } from "@/lib/validations/attachment";
+import { MAX_ATTACHMENT_BYTES } from "@/lib/validations/attachment";
 import { downloadFile, storageConfigured } from "@/server/storage";
 import { readPdfText } from "./pdf";
 import { cleanText, MAX_READ_TRIES } from "./text-rules";
@@ -34,7 +34,7 @@ export async function readPdfAttachment(userId: string, id: string): Promise<voi
     data: { textTries: file.textTries + 1 },
   });
   if (claimed.count === 0) return;
-  const bytes = await downloadFile(file.path, MAX_PDF_BYTES);
+  const bytes = await downloadFile(file.path, MAX_ATTACHMENT_BYTES);
   if (!bytes) return;
   const read = await readPdfText(bytes);
   await prisma.attachment.updateMany({

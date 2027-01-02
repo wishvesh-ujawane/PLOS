@@ -324,7 +324,7 @@ The owner asked on 2 Jan 2027 for the three releases in parallel, with one repor
 
 **Build**
 - **Table `attachments`:** `id`, `user_id`, `inbox_item_id` and `note_id` (both nullable, cascade, CHECK exactly one is set), `name` (≤ 200), `content_type`, `size_bytes`, `path` (unique), `created_at`, `updated_at`.
-- **Limits:** JPEG, PNG and WebP up to 5 MB; PDF up to 10 MB; 10 files per item; 500 MB in total per owner.
+- **Limits:** JPEG, PNG, WebP and PDF up to 10 MB (pictures were 5 MB until O-8); 10 files per item; 500 MB in total per owner.
 - **Endpoints**
 
 | Method & path | Does |
@@ -829,6 +829,6 @@ These are agreed in direction (V2 §14), not in detail. **Before starting a phas
 | O-5 | The Google, Meta, LinkedIn and voice accounts | P5, P7, P8 | Apply for LinkedIn now: it can take long |
 | O-6 | A chat reply may have quoted an item you later delete or hide from AI. Should that reply stay? | C-01, C-07 | Yes: it's your record, and deleting the chat removes it. PLOS says so at the switch and when deleting |
 | O-7 | May Replit's two leftovers be removed? | A-07 | Yes, now that Replit has stopped. Nothing else uses them |
-| O-8 | May a picture be up to 10 MB, like a PDF? The web makes photos smaller before the upload, the phone can't without another package, so a large phone photo (over 5 MB) is refused there | B-08 | Yes: one number changes, and the 500 MB limit stays |
+| O-8 | May a picture be up to 10 MB, like a PDF? The web makes photos smaller before the upload, the phone can't without another package | B-08 | **Answered: yes (2 Jan 2027).** The 500 MB limit stays; AI reads pictures up to 5 MB |
 
-O-1 and O-2 are answered; nothing blocks a story before Phase 5. For O-3, O-6 and O-7 the recommendation applies unless the owner says otherwise. Everything else can start.
+O-1, O-2 and O-8 are answered; nothing blocks a story before Phase 5. For O-3, O-6 and O-7 the recommendation applies unless the owner says otherwise. Everything else can start.

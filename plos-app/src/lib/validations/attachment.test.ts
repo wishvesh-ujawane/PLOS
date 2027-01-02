@@ -4,12 +4,12 @@ import { attachmentCreateSchema, attachmentProblem } from "./attachment";
 const MB = 1024 * 1024;
 
 describe("attachmentProblem (FR-ATT-02)", () => {
-  it("allows pictures to 5 MB and PDFs to 10 MB", () => {
-    expect(attachmentProblem("image/webp", 5 * MB)).toBeNull();
+  it("allows pictures and PDFs to 10 MB", () => {
+    expect(attachmentProblem("image/webp", 10 * MB)).toBeNull();
     expect(attachmentProblem("application/pdf", 10 * MB)).toBeNull();
-    expect(attachmentProblem("image/png", 5 * MB + 1)).toMatchObject({
+    expect(attachmentProblem("image/png", 10 * MB + 1)).toMatchObject({
       code: "PAYLOAD_TOO_LARGE",
-      message: expect.stringContaining("5 MB"),
+      message: expect.stringContaining("picture of 10 MB"),
     });
     expect(attachmentProblem("application/pdf", 10 * MB + 1)).toMatchObject({
       message: expect.stringContaining("10 MB"),

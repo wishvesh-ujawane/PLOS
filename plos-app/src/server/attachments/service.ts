@@ -8,7 +8,7 @@ import { logger } from "@/lib/logger";
 import {
   attachmentProblem,
   IMAGE_TYPES,
-  MAX_PDF_BYTES,
+  MAX_ATTACHMENT_BYTES,
   type AttachmentCreateInput,
   type UploadSignInput,
 } from "@/lib/validations/attachment";
@@ -167,12 +167,9 @@ async function checkStored(path: string): Promise<{ contentType: string; sizeByt
     throw new AppError("VALIDATION_FAILED", message, { fields: { path: message } });
   }
   const { type, sizeBytes } = file;
-  if (sizeBytes !== null && sizeBytes > MAX_PDF_BYTES) {
+  if (sizeBytes !== null && sizeBytes > MAX_ATTACHMENT_BYTES) {
     await removeObjects([path]);
-    throw new AppError(
-      "PAYLOAD_TOO_LARGE",
-      "Use a picture of 5 MB or less, or a PDF of 10 MB or less.",
-    );
+    throw new AppError("PAYLOAD_TOO_LARGE", "Use a picture or PDF of 10 MB or less.");
   }
   if (!type) {
     await removeObjects([path]);

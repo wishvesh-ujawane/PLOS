@@ -49,7 +49,14 @@ async function transcribe(userId: string, picture: AiPicture): Promise<string> {
 export async function readPictureText(userId: string, id: string): Promise<AttachmentState> {
   const file = await prisma.attachment.findFirst({
     where: { id, userId },
-    select: { path: true, contentType: true, text: true, noteId: true, inboxItemId: true },
+    select: {
+      path: true,
+      contentType: true,
+      sizeBytes: true,
+      text: true,
+      noteId: true,
+      inboxItemId: true,
+    },
   });
   if (!file) throw new AppError("NOT_FOUND", "This file doesn't exist.");
   if (!isPictureType(file.contentType)) {
@@ -64,6 +71,13 @@ export async function readPictureText(userId: string, id: string): Promise<Attac
   // Also keeps a correction from being replaced.
   if (file.text !== null) {
     throw new AppError("CONFLICT", "This picture's text was already read.");
+  }
+  // AI providers refuse larger ones. The web makes pictures smaller before it uploads them.
+  if (file.sizeBytes > MAX_IMAGE_BYTES) {
+    throw new AppError(
+      "CONFLICT",
+      "This picture is too large for AI to read (over 5 MB). Add it again on the web, which makes it smaller.",
+    );
   }
   const bytes = await downloadFile(file.path, MAX_IMAGE_BYTES);
   const mediaType = bytes && sniffImageType(bytes);
