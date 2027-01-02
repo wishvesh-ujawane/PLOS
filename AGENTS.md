@@ -16,6 +16,8 @@ These rules apply to **every coding agent, every task**, in this repository. The
 | `API.md` | **Endpoints**: paths, shapes, auth, errors, rate limits, integrations |
 | `AGENTS.md` (this file) | **Process**: how agents work, verify and commit |
 | `docs/AGENT-ARCHITECT.md` | Architecture Decisions Log (ADL). Every architectural change gets an entry |
+| `docs/plos_enhancement_V2.md` | The V2 plan: owner decisions, phases and what is done. Explains *why*; the files above still define *what* |
+| `docs/USER-STORIES-V2.md` | The work that comes next, as user stories with acceptance criteria. Take work from here, in its order, and update its status table |
 | `.github/agents/*.agent.md` | Module/role agent instructions. **Subordinate to all files above.** Where one contradicts them, the files above win; flag the contradiction |
 
 ### 1.2 Precedence and conflicts
