@@ -1,10 +1,10 @@
 # PLOS — Personal Life Operating System
 
-> **PLOS v2 rebuild in progress (Dec 2026).** The source of truth is now the root documents: [PRD.md](PRD.md), [DESIGN.md](DESIGN.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md), [API.md](API.md) and [AGENTS.md](AGENTS.md), with the plan in [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md). Where this README disagrees with them, they win. Setup instructions below are being rewritten in Phase 0.4 (no Docker).
+> **PLOS v2 is live; Enhancement V2 is in progress (Jan 2027).** The source of truth is the root documents: [PRD.md](PRD.md), [DESIGN.md](DESIGN.md), [ARCHITECTURE.md](ARCHITECTURE.md), [DATABASE.md](DATABASE.md), [API.md](API.md) and [AGENTS.md](AGENTS.md), with the plan in [docs/plos_enhancement_V2.md](docs/plos_enhancement_V2.md) and the next work in [docs/USER-STORIES-V2.md](docs/USER-STORIES-V2.md). [docs/IMPLEMENTATION-PLAN.md](docs/IMPLEMENTATION-PLAN.md) is the finished plan of the v2 rebuild. Where this README disagrees with them, they win.
 
 PLOS is a personal productivity & life-management web app: time-blocked daily planning, projects & tasks, habits, journaling, goals, health, learning, finance, ideas, relations, and periodic reviews — all in one workspace, with AI-assisted planning.
 
-**Status:** Phase 1 baseline shipped to Vercel. Authentication, planning, and core modules are live; AI re-plan is wired in.
+**Status (2 Jan 2027):** production has V2 Phases 0 and 1. `stage` also has most of Phase 2 on the web and the first step of Phase 3 (the Library).
 
 - **Production:** deployed on Vercel (auto-deploys from `main`)
 - **Repo:** https://github.com/wishvesh-ujawane/PLOS
@@ -18,16 +18,15 @@ PLOS is a personal productivity & life-management web app: time-blocked daily pl
 
 | Layer            | Choice                                                                          |
 | ---------------- | ------------------------------------------------------------------------------- |
-| Framework        | Next.js 14.2 (App Router) + TypeScript                                          |
+| Framework        | Next.js 16 (App Router), React 19, TypeScript                                   |
 | Styling          | Tailwind CSS + custom design tokens, lucide-react icons                         |
 | Auth             | In-house sessions (hashed 256-bit cookie token, ARCHITECTURE §7)                 |
 | Password hashing | bcryptjs                                                                        |
-| Database         | PostgreSQL via Supabase (pooler + direct URL); Prisma 6 ORM                     |
-| State / data     | TanStack Query, Zustand, React Hook Form + Zod                                  |
+| Database         | PostgreSQL via Supabase (pooler + direct URL); Prisma 7 ORM                     |
+| State / data     | TanStack Query, Zod                                                             |
 | Editor           | Tiptap (StarterKit) for rich-text journaling                                    |
-| DnD              | @dnd-kit (sortable lists, planning board)                                       |
-| Email            | Resend + Nodemailer (transactional)                                             |
-| Hosting          | Vercel (prod), GitHub Codespaces (dev)                                          |
+| Email            | Resend (transactional)                                                          |
+| Hosting          | Vercel (production and stage)                                                   |
 
 ---
 

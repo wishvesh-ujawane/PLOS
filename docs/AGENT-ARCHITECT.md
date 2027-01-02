@@ -1084,7 +1084,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - The Android app is unchanged.
 - Requirement ids: D16.
 
-**Status.** Proposed, for the owner to accept.
+**Status.** Accepted (owner, 2 Jan 2027).
 
 ---
 
@@ -1102,7 +1102,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - AI splitting is a later change.
 - Requirement ids: FR-INB-01, FR-INB-02.
 
-**Status.** Proposed, for the owner to accept.
+**Status.** Accepted (owner, 2 Jan 2027).
 
 ---
 
@@ -1120,7 +1120,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - The note's text goes to the AI provider when the owner presses the button.
 - Requirement ids: D16, FR-APR-01.
 
-**Status.** Proposed, for the owner to accept.
+**Status.** Accepted (owner, 2 Jan 2027).
 
 ---
 
@@ -1138,27 +1138,12 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - A text over 100,000 characters becomes several items, cut at line ends.
 - Requirement ids: D16, FR-INB-01.
 
-**Status.** Proposed, for the owner to accept.
+**Status.** Accepted (owner, 2 Jan 2027).
 
 ---
-
----
-
-| File | Status |
-|---|---|
-| `docs/AGENT-ARCHITECT.md` | this file |
-| `AGENT-BACKEND.md` | created just-in-time |
-| `AGENT-FRONTEND.md` | created just-in-time |
-| `AGENT-AI.md` | created just-in-time |
-| `AGENT-GIT.md` | created just-in-time |
-| `AGENT-LOCALDB.md` | created just-in-time |
-| `AGENT-AUDIT.md` | created just-in-time |
-| `AGENT-TEST-E2E.md` | created just-in-time |
-| `AGENT-TEST-MODULE.md` | created just-in-time |
-| `AGENT-BUILDER.md` | created just-in-time |
 
 ### ADL #64 — Speaking a capture uses the browser's speech-to-text (2026-12-30)
-- **Status:** Accepted (owner chose voice capture next, 30 Dec 2026).
+- **Status:** Accepted (owner chose voice capture next, 30 Dec 2026). The owner tested it on the web on 2 Jan 2027: it works.
 - **Context:** V2 §9.1 and §10.1 step 1 (Listen), Phase 2, web.
 - **Decision:** the Web Speech API, `en-IN`, on the capture boxes. No new package, endpoint, table or AI cost. `Permissions-Policy` allows the microphone to PLOS's own pages only.
 - **Consequences:** the browser's maker may receive the audio, so PLOS asks before the first use and stores only the text. Browsers without it show no button (the phone keyboard's dictation still works). The Android app's voice stays in Phase 6.
@@ -1174,7 +1159,7 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Status:** Accepted (owner's reports U-04 and U-06 of 23 Dec 2026).
 - **Context:** off-track goals and reminders about goals ranked into "Do now" (FR-BRD-04), where nothing can be done with them. The evening check-in asked about last night's sleep.
 - **Decision:** ranking keeps every candidate, but "Do now" skips goal items; they can show under "Today". Sleep is entered in Plan your day and left out of the check-in form. A sleep value alone doesn't count as a check-in, so the evening reminder is still sent.
-- **Consequences:** "Do now" can be empty while goals are off track. The Android app still asks sleep in its check-in until it gets its own change. PRD J4 and FR-HLT-01 still list sleep in the evening check-in; changing the PRD waits for the owner.
+- **Consequences:** "Do now" can be empty while goals are off track. The Android app still asks sleep in its check-in until it gets its own change. PRD J4 and FR-HLT-01 were changed to match on 2 Jan 2027, with the owner's approval.
 
 ### ADL #67 — Manual goals can count down (2026-12-31)
 - **Status:** Accepted (owner, after asking how a weight-loss goal updates).
@@ -1187,3 +1172,30 @@ A secondary drift compounded the bug: `.env.example` still shipped `DEFAULT_AI_P
 - **Context:** V2 §9 asks for notes, resources and decisions that can be found again.
 - **Decision:** one `notes` table with a kind; decision fields are nullable columns. Search is the existing Postgres text match. Each row has `use_with_ai`; no AI feature reads the Library yet, and any that does must skip rows where it is false.
 - **Consequences:** an additive table, and `inbox_items.converted_type` also allows `note`. Exports include it. Links between items, attachments, review reminders and the Android app are not part of this step.
+
+### ADL #69 — After the Replit work: order of work, files, next APK (2027-01-02)
+- **Status:** Accepted (owner, 2 Jan 2027).
+- **Context:** between 23 and 31 Dec 2026 Replit Agent built most of Phase 2 for the web, the first step of Phase 3 and the web part of voice. A review of those 12 commits (`docs/plos_enhancement_V2.md` §19) found them sound, with four problems to fix and documents that had fallen behind.
+- **Decision:**
+  - ADL #60 to #63 are accepted, and sleep is asked in the morning everywhere.
+  - Order: fix and align (release A), finish Phase 2 (B), finish Phase 3 (C), then Phases 4 to 8 as planned. `stage` is merged into production after A, not before.
+  - Photos and PDFs go to PLOS's own private Storage bucket, with size limits. Large documents move to Google Drive in Phase 5.
+  - The next APK comes after release B, because that is when the phone gets Phase 2. This replaces "none until Phase 6".
+  - One tool works on `stage` at a time. Replit has stopped; its two leftovers (`plos-app/scripts/post-merge.sh`, `allowedDevOrigins` in `next.config.mjs`) are to be removed by story A-07 (the agent's proposal, unless the owner objects).
+  - The work is written as user stories in `docs/USER-STORIES-V2.md`.
+- **Consequences:** the phone keeps its 500-character capture and evening sleep question until stories A-05 and B-07 are built and the APK after B is installed.
+
+---
+
+| File | Status |
+|---|---|
+| `docs/AGENT-ARCHITECT.md` | this file |
+| `AGENT-BACKEND.md` | created just-in-time |
+| `AGENT-FRONTEND.md` | created just-in-time |
+| `AGENT-AI.md` | created just-in-time |
+| `AGENT-GIT.md` | created just-in-time |
+| `AGENT-LOCALDB.md` | created just-in-time |
+| `AGENT-AUDIT.md` | created just-in-time |
+| `AGENT-TEST-E2E.md` | created just-in-time |
+| `AGENT-TEST-MODULE.md` | created just-in-time |
+| `AGENT-BUILDER.md` | created just-in-time |

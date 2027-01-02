@@ -661,7 +661,7 @@ Fixed-window counters in the `rate_limits` table (DATABASE §5.5). Keys are hash
 | Per email · per IP | `POST /api/auth/forgot` | 3 / hour · 10 / hour |
 | Per user | `POST /api/me/password` | 5 / hour |
 | Per user | `POST /api/chat/sessions/:id/messages`, `…/retry` | 30 / 10 min |
-| Per user | Other AI-triggering endpoints: `PUT ai/model`, `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh`, `goals/:id/plan`, `planning/templates/suggest` | 20 / hour (combined) |
+| Per user | Other AI-triggering endpoints: `PUT ai/model`, `businesses/:id/next-steps`, `health/coach`, `planning/days/:date/replan`, `reviews/:id/draft`, `onboarding/profile`, `profile/refresh`, `goals/:id/plan`, `planning/templates/suggest`, `inbox/:id/sort` | 20 / hour (combined) |
 | Per user | `POST /api/imports/*` (uploads) | 30 / hour |
 | Per token | `POST /api/ext/v1/ingest/planner` | 30 / hour |
 | Per user | `POST /api/uploads/sign` | 60 / hour |

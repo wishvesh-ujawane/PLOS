@@ -5,10 +5,10 @@
 | **Date** | 22 Dec 2026 |
 | **Audited** | Branch `stage` at `0383d13`, by reading the code, the CI history and running copies of the AI rule files. Nothing ran on a phone, a browser or a database |
 | **Blueprint** | [PLOS_Personal_Operating_System_Product_Blueprint_v1.1.docx](PLOS_Personal_Operating_System_Product_Blueprint_v1.1.docx) (17 sections plus appendices) |
-| **Status** | Approved by the owner on 22 Dec 2026. The decisions are in §2 |
+| **Status** | Approved by the owner on 22 Dec 2026. The decisions are in §2. **Progress (2 Jan 2027):** Phases 0 and 1 are in production; Phase 2 is mostly done on the web and not started on the phone; Phase 3 has its first step. Next work: [USER-STORIES-V2.md](USER-STORIES-V2.md) |
 | **Rules** | The root documents still govern (AGENTS §1). A phase's requirements are added to PRD, DESIGN, ARCHITECTURE, DATABASE and API in the same change that builds them |
 
-**Contents:** 1 North star · 2 Decisions · 3 Summary · 4 Architecture · 5 Features · 6 Blueprint matrix · 7 Bugs · 8 Pillars · 9 Second brain · 10 AI team and voice · 11 Devices and widgets · 12 Integrations · 13 Socials · 14 Roadmap · 15 How we work · 16 What the owner sets up · 17 Coverage · 18 Owner-reported issues
+**Contents:** 1 North star · 2 Decisions · 3 Summary · 4 Architecture · 5 Features · 6 Blueprint matrix · 7 Bugs · 8 Pillars · 9 Second brain · 10 AI team and voice · 11 Devices and widgets · 12 Integrations · 13 Socials · 14 Roadmap · 15 How we work · 16 What the owner sets up · 17 Coverage · 18 Owner-reported issues · 19 Review of the Replit work
 
 ---
 
@@ -38,11 +38,15 @@ This is the owner's stated goal. PLOS keeps it in view instead of filing it away
 | 6 | AI provider | Stays on the Perficient gateway. If the owner leaves, he gets another API key. The provider stays replaceable by configuration |
 | 7 | Refunds | Subtracted from that category's spending |
 | 8 | Widget titles | Hidden when app lock is on, with a switch to override |
-| 9 | Pushing | **Only when a phase is complete** |
-| 10 | APK | One after the bug fixes, then **none until Phase 6 is complete** |
+| 9 | Pushing | **Only when a phase is complete**; from 2 Jan 2027, when a *release* of the user stories is complete |
+| 10 | APK | One after the bug fixes (0.1.11); one on request on 31 Dec 2026 (0.1.18). **The next one after Phase 2 is finished on the phone** (release B; changed by the owner, 2 Jan 2027), then after Phase 6 |
 | 11 | Testing | Thorough, at phase boundaries; not a full run for every small feature |
 | 12 | Design | UI and UX quality is never traded for speed |
 | 13 | New scope | Drive for documents, several Gmail accounts, social accounts with a specialist, phone health data, brain dumps, a voice for every agent, one connected system |
+| 14 | Sleep (2 Jan 2027) | Asked in the morning, never in the evening check-in |
+| 15 | Photos and PDFs (2 Jan 2027) | In PLOS's private storage with size limits; large documents move to Google Drive in Phase 5 |
+| 16 | Who works on `stage` (2 Jan 2027) | One tool at a time. Replit has stopped |
+| 17 | Merging to production (2 Jan 2027) | After release A of the user stories, not before |
 
 ---
 
@@ -241,10 +245,12 @@ The owner has years of thoughts in his head, chats and apps, and **getting them 
 | **Import once:** Google Keep and ChatGPT exports, a WhatsApp chat export, Markdown files | One upload |
 | **Two-minute interview:** the Chief of Staff asks one question a day about something it doesn't know | Answer aloud |
 
+**Built so far (2 Jan 2027, web):** talk, paste, and import once. Sharing from the phone takes only text and links. Not built: photos and PDFs (B-01 to B-04), e-mail and the Drive folder (Phase 5), the interview question (Phase 4).
+
 What happens then:
 1. The original is always kept, word for word.
 2. The AI splits it into notes, tasks, ideas, people, decisions and memories, each with a suggested pillar and links.
-3. The owner sees one tidy card per dump: **Accept all**, or change single items. Sensitive items wait in Approvals as today.
+3. The owner sees one tidy card per dump: **Accept all**, or change single items. Sensitive items wait in Approvals as today (not yet true: A-01).
 4. Nothing blocks: an unsorted dump is searchable straight away.
 
 ---
@@ -279,8 +285,8 @@ The goal: talk to PLOS the way one talks to Gemini, with a distinct voice per sp
 
 | Step | What | Phase |
 |---|---|---|
-| 1. **Listen** | Speak instead of typing: capture, chat, journal, check-in | 2 (web), 6 (phone) |
-| 2. **Speak** | Read answers and the morning brief aloud. Each specialist has its own voice, pitch and pace, from the voices on the device: free, private, works offline | 6 |
+| 1. **Listen** | Speak instead of typing: capture, chat, journal, check-in. *Web: capture and chat are built, and the owner has tested capture* | 2 (web), 6 (phone) |
+| 2. **Speak** | Read answers and the morning brief aloud. Each specialist has its own voice, pitch and pace, from the voices on the device: free, private, works offline. *Web: chat's voice mode is built, with one voice for every specialist* | 6 |
 | 3. **Converse** | Real-time talk with interruptions, natural voices, and English, Hindi, Marathi or a mix | 8 |
 
 - Step 3 needs an AI provider with a real-time voice model. Whether the current gateway offers one is checked at the start of Phase 8; if not, it needs its own key and a monthly limit.
@@ -388,7 +394,7 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 - [ ] Board: approve and reject a proposal, and undo a rejection. A money, health or people proposal shows Review.
 - [ ] Settings, System: health, metrics, AI usage and AI model are on one page.
 
-**Owner's checks** (phone, with the APK after Phase 6)
+**Owner's checks** (phone, with APK 0.1.18 or later)
 - [ ] Update with changes still waiting: they all arrive.
 - [ ] In flight mode, change a task's title and notes, and change its title on the web; reconnect: the notes are saved and the title is asked about.
 - [ ] Tablet: two panes in Tasks and Approvals, two columns on the Board, in both directions.
@@ -401,6 +407,17 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Security | File type and size checks; captured text is untrusted |
 | Done when | Any thought is in PLOS within 5 seconds, a long dump is sorted with one tap, and anything saved can be found |
 
+**Progress (2 Jan 2027)**
+
+| Part | Web | Phone |
+|---|---|---|
+| Long text, word for word | Done | B-07 |
+| Voice capture | Done, tested by the owner | Phase 6 |
+| Import notes | Done | Not planned (a desktop job) |
+| Sort with AI | Built; A-01 and A-03 fix it, B-09 adds notes and decisions | Suggestions appear in Approvals |
+| Search | Nine kinds of record; B-05 adds the rest | B-06 |
+| Photos, PDFs, links | B-01 to B-04 | B-08 |
+
 ### Phase 3: Knowledge and memory
 | Field | Detail |
 |---|---|
@@ -408,6 +425,8 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Database / API | Notes, links |
 | Security | "Don't use with AI" per item |
 | Done when | "What did I decide about X?" is answered with a link, and a deleted item never comes back |
+
+**Progress (2 Jan 2027):** the Library (notes, decisions, resources) exists on the web, with search, export and the "Don't use with AI" switch. Everything else in this phase is release C (C-01 to C-08).
 
 ### Phase 4: Orchestration
 | Field | Detail |
@@ -425,7 +444,7 @@ A phase starts only when the one before it meets its "done" line. Each phase end
 | Tests | Expired access, removed access, duplicates, provider outage |
 | Done when | Meetings block the plan, bills become proposed tasks, documents live in Drive, and disconnecting is clean |
 
-### Phase 6: The phone as companion → **next APK**
+### Phase 6: The phone as companion → **APK**
 | Field | Detail |
 |---|---|
 | Build | Health Connect; Done and Snooze in notifications; Capture and Talk on the widget; speaking voices for the specialists; health and spending trends |
@@ -453,7 +472,9 @@ Life timeline, annual report, experiments, opportunities, semantic search, visua
 
 ## 15. How we work
 
-- **One push per phase.** CI may need a follow-up push if it finds something that can't be checked on the PC (there's no database here).
+- **The work is written as user stories** in [USER-STORIES-V2.md](USER-STORIES-V2.md): releases A, B and C in full, Phases 4 to 8 in outline.
+- **One tool on `stage` at a time**, starting from a fresh `git fetch`.
+- **One push per phase, or per release of the stories.** CI may need a follow-up push if it finds something that can't be checked on the PC (there's no database here).
 - **APK only on request.** `mobile.yml` builds one only when the pushed commit's message contains `[apk]`, or when it's run by hand.
 - **Testing:** type checks and the affected unit tests while building; the full lint, types, unit, integration, build, browser and accessibility runs at the end of a phase.
 - **Design:** every new screen follows DESIGN.md: tokens only, both themes, all states, keyboard and screen reader, phone, tablet and desktop.
@@ -488,10 +509,27 @@ Ongoing usability and functional issues noted by the owner on **23 Dec 2026** fo
 | ID | Area | Issue / user need | Suggested phase | Status |
 |---|---|---|---|---|
 | **U-01** | Goals | Cannot update the progress of goals (both on the Goals screen and for goals created inside a Pillar). Need a clear, working way to log or edit goal progress | Phase 4 (or bug-fix pass) | Fixed 30 Dec 2026: "Update progress" on each goal and on pillar pages |
-| **U-02** | Planning | Cannot update time blocks during "Plan my day" on the first attempt | Bug-fix pass | Changed 30 Dec 2026: blocks can be edited in Plan your day and the day-type buttons respond at once. No failing save could be reproduced; owner to confirm |
+| **U-02** | Planning | Cannot update time blocks during "Plan my day" on the first attempt | Bug-fix pass | Changed 30 Dec 2026: blocks can be edited in Plan your day and the day-type buttons respond at once. No failing save could be reproduced; **the owner still has to confirm** |
 | **U-03** | Morning briefing / Tasks | A task added earlier cannot be edited or updated during the Morning Briefing flow | Phase 4 (or bug-fix pass) | Fixed 30 Dec 2026: Edit on each task in Plan your day (web) |
 | **U-04** | Board ("Do now") | Goals are appearing under the "Do now" section. A goal isn't directly doable in the moment; "Do now" should surface actionable tasks or next steps rather than raw goals | Phase 4 (Goal → task flow) | Fixed 30 Dec 2026: goals are never in Do now |
 | **U-05** | Journal | Seven large, unlabeled rounded square boxes appear below the day navigator with only colour fills/borders and no day labels, dates or legend, making their purpose unclear. Redesign or label clearly (or remove if redundant) | UI polish / Phase 1–2 | Fixed 30 Dec 2026: weekday, date and colour key |
-| **U-06** | Routines (Morning & Evening) | Sleep and morning-readiness questions ("how was my sleep", etc.) should be asked only in the Morning Briefing, not in the Evening Check-in. The Evening Check-in should focus on journaling and end-of-day reflection ("how was my day", etc.) | Phase 4 (Routines) | Fixed on the website 30 Dec 2026; the Android app is unchanged |
+| **U-06** | Routines (Morning & Evening) | Sleep and morning-readiness questions ("how was my sleep", etc.) should be asked only in the Morning Briefing, not in the Evening Check-in. The Evening Check-in should focus on journaling and end-of-day reflection ("how was my day", etc.) | Phase 4 (Routines) | Fixed on the website 30 Dec 2026; the Android app is story A-05 |
 | **U-07** | Pillars | Unclear how to make progress in a pillar: the screen only shows three inputs (*Now*, *Target*, *Next*) and a goal creator (whose progress cannot be updated, see U-01), while *Signal* and *Score history* have no clear explanation or obvious use. Make pillars more interactive, self-explanatory, and visibly connected to goals and daily actions | Phase 4 (Orchestration & Pillars) | Fixed 30 Dec 2026: add buttons, progress updates and explanations on pillar pages |
 
+---
+
+## 19. Review of the Replit work (2 Jan 2027)
+
+Compared: `df20052` (end of Phase 1) with `928d401`, 12 commits and 107 files, by reading the code. Every CI run was green, and the web and Android checks also passed on the owner's PC. The problems below come from reading; none was reproduced in the running app.
+
+**Worth keeping, all of it:** long notes, voice capture, note import, sorting with AI, search, the Library, voice mode in chat, goals that count down, and the fixes for U-01 to U-07.
+
+| ID | Severity | Problem | Where | Story |
+|---|---|---|---|---|
+| R-01 | High | "Accept all" on a sorted note also approves people and personal or sensitive memories, against §9.1 | `features/inbox/SortSuggestions.tsx` | A-01 |
+| R-02 | High | The browser's Back button closes a Library item that is being edited, and the typed text is lost. Other dialogs have the same gap when Back leaves their page | `features/library/LibraryPage.tsx`, `components/ui/dialog.tsx` | A-02 |
+| R-03 | High | Sorting a long note can fail: more than 20 tasks, or an answer over 2,500 tokens, is refused, and the message only says that AI can't sort right now. The route sets no time limit, unlike the other long AI routes. Tests use a fake AI with short answers | `server/inbox/{sort,sort-rules}.ts` | A-03 |
+| R-04 | Medium | After a lost answer, a capture that was edited can't be saved again: the same request key with other text is refused. Older than the Replit work | `components/layout/CaptureForm.tsx`, two more forms | A-04 |
+| R-05 | Low | A Library item opens straight into a form; there is no reading view | `features/library/LibraryPage.tsx` | A-06 |
+| R-06 | Low | `server/ranking/rules.ts` cites FR-PRI-02, which doesn't exist (it is FR-BRD-04) | `server/ranking/rules.ts` | A-07 |
+| R-07 | Low | Documents behind the code (PRD, ARCHITECTURE, API §11, README) | — | Fixed 2 Jan 2027 |

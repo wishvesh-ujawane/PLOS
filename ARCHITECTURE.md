@@ -140,7 +140,7 @@ Every file under `server/` starts with the `server-only` marker. ESLint import-b
 - **Post-response work** (memory extraction after a chat turn or journal save, re-ranking after an import) runs in Next.js `after()`, so the user's request isn't slowed down. If it fails, it is logged and retried on the next tick (§5.6).
 
 ### 3.4 Module inventory (server)
-`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox`, `journal` (daily entry + rich journal), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
+`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox` (capture, import, sorting), `notes` (the Library), `search` (read-only, over every module's records), `journal` (daily entry + rich journal), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
 
 ---
 
@@ -167,7 +167,7 @@ PLOS/
    │  │  ├─ (auth)/login · forgot · reset
    │  │  ├─ (app)/layout.tsx                # requireUser() + app shell
    │  │  ├─ (app)/onboarding · board · pillars/[slug] · tasks · planning · projects/[id]
-   │  │  │        goals · habits · inbox · journal · finance/(tabs) · finance/import
+   │  │  │        goals · habits · inbox · library · journal · finance/(tabs) · finance/import
    │  │  │        businesses/[id] · health · relations · learning · reviews/[id]
    │  │  │        approvals · chat · settings/(sections)
    │  │  └─ api/
@@ -478,7 +478,8 @@ After the checklist passes, a security review of the auth module is done before 
 | auth | `sign-up` (only when there are 0 users), `sign-in`, `sign-out`, `forgot`, `reset` |
 | board | `GET /board?date=` |
 | pillars | list, update (name/icon/order), `GET /pillars/:slug`, `PATCH /pillars/:id/status` |
-| tasks / projects / goals / habits / inbox | Standard CRUD + actions: `complete`, `uncomplete`, `snooze`, `not-relevant`, `reorder`, `convert` (inbox), `log` (habit) |
+| tasks / projects / goals / habits / inbox | Standard CRUD + actions: `complete`, `uncomplete`, `snooze`, `not-relevant`, `reorder`, `convert`, `import` and `sort` (inbox), `log` (habit) |
+| library / search | `notes` CRUD; `GET /search` |
 | journal | `GET/PUT /daily-entries/:date`, `GET/PUT /journal/:date` |
 | planning | `GET /planning/day?date=` (creates from template once), block CRUD, `POST /planning/day/:date/replan` (proposal), `POST /planning/replan/:proposalId/apply` (selected changes), `POST /planning/day/:date/fill` (rule-based), templates CRUD |
 | reviews | `POST /reviews` (start/draft), `PATCH /reviews/:id/pillars/:pillarId`, `POST /reviews/:id/finalise`, list/detail |
@@ -529,7 +530,7 @@ Every feature uses one model: the owner's choice in Settings → System → AI m
 | Size | Features |
 |---|---|
 | `small` | Memory extraction, review lessons, ranking reason wording, morning brief, profile import, CSV/planner-related wording, health coach suggestions |
-| `large` | Chat, weekly review draft, business coach, planning re-plan |
+| `large` | Chat, weekly review draft, business coach, planning re-plan, sorting an inbox note |
 
 Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is 120 s).
 
@@ -845,7 +846,7 @@ After that, one module per pull request.
 | Integrations | Planner sync (token) | Finance Clarity sync (`import:finance`), MCP (`read:*`), GitHub/YouTube | Per PRD release plan |
 | Observability | Vercel logs + audit tables | Error tracker with redaction | Repeated undiagnosed failures |
 | Caching | TanStack Query (30 s), server-prefilled Board, 30 s client router cache; API responses `no-store` | Per-user server caching of the Board aggregate | Board p95 > 2 s |
-| Search | Postgres `ILIKE` / full-text on journal and memories | Postgres full-text indexes | Slow searches |
+| Search | Postgres `ILIKE` over the owner's records (`server/search`, ADL #60), without an index | Postgres full-text indexes | Slow searches |
 
 ---
 

@@ -5,7 +5,7 @@
 | **Document** | Product Requirements Document, the source of truth for coding agents |
 | **Product** | PLOS v2: a rebuild of `C:\PLOS` that puts the Life Board front and centre |
 | **Owner** | Wishvesh Ujawane |
-| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). D15 (Android app, §7.22) added by the owner on 17 Dec 2026. No open items |
+| **Status** | Approved for build. All assumptions confirmed and decisions D1–D14 resolved by the owner on 6 Dec 2026 (§17–§18). D15 (Android app, §7.22) added by the owner on 17 Dec 2026, D16 (Enhancement V2) on 22 Dec 2026. What is built next is in `docs/USER-STORIES-V2.md` |
 | **Labels** | **[A#]** = assumption · **[D#]** = decision needing approval · MUST / SHOULD = priority |
 | **Precedence** | PRD (scope) → `docs/AGENT-ARCHITECT.md` ADLs (architecture) → module agent files. If code and this PRD disagree, the PRD wins until it is changed. |
 
@@ -111,9 +111,9 @@ PLOS v2 is a single AI-powered personal system that runs your life across **8 pi
 | ID | Journey | Trigger | Outcome |
 |---|---|---|---|
 | J1 | **First run** | First login | Old Life-Board data imported, `profile.md` turned into memories and key dates, 8 pillars set up, first Board shown |
-| J2 | **Morning plan** | About 6:30 AM brief / opening the Board | You see the One Thing, Do now (≤3), Today (≤5) and approvals; accept or snooze in under 2 minutes |
+| J2 | **Morning plan** | About 6:30 AM brief / opening the Board | Plan your day asks how long you slept; you see the One Thing, Do now (≤3), Today (≤5) and approvals; accept or snooze in under 2 minutes |
 | J3 | **During the day** | Working | Tick tasks done, capture ideas into the inbox, chat with the AI; AI-created low-risk tasks appear with an undo option |
-| J4 | **Evening check-in** | About 9 PM prompt | Mark the One Thing done or not; write what you did and what pulled you off track; quick health log (sleep, steps, workout, weight, mood, energy) |
+| J4 | **Evening check-in** | About 9 PM prompt | Mark the One Thing done or not; write what you did and what pulled you off track; quick health log (steps, workout, weight, mood, energy). Last night's sleep is asked in the morning (J2), not here (owner, 2 Jan 2027) |
 | J5 | **Finance sync** | Weekly or after month end | Upload the Finance Clarity CSV, see a preview, confirm. In the Master Planner, press "Sync to PLOS" (file upload stays as a fallback). Budgets, net worth and goal funding refresh |
 | J6 | **Business progress** | Weekly or after a work session | Update KPIs and the stage checklist; the AI gives the next 3 steps for the current stage, sized to your available time |
 | J7 | **Weekly review** | Sunday | AI-drafted summary per pillar; you set scores (1–10) and now/target/next; you pick next week's focus; proposed tasks go to approvals |
@@ -160,7 +160,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-BRD-01 | Show, in this order: Alerts ("Needs your attention", N) → One Thing for today → Today's progress → Do now (≤3) → Today (≤5) → Your day (timeline) → Approvals (count + top 3) → 8 pillar cards → 90-day Focus → Vision board → Key dates in the next 14 days. On phones (<700 px), Do now comes directly after One Thing and Today's progress comes after Today (22 Dec 2026). The approvals shown are decided in place (FR-APR-03) (V2 Phase 1, 22 Dec 2026) | MUST |
 | FR-BRD-02 | Pillar card shows: name, icon, latest score (1–10) with change since last week, one headline signal (e.g. "3 overdue", "Budget 92% used", "No workout in 5 days"), and the "Next" step. Tap opens the pillar page | MUST |
 | FR-BRD-03 | **One Thing:** the single must-do for today; editable; tick when done. If it's empty, the AI suggests one from the top Do-now item | MUST |
-| FR-BRD-04 | **Do now / Today** items come from the ranking engine (§8.3). Each shows title, pillar, reason, rough effort, and the actions Done / Snooze (choose a date) / Not relevant | MUST |
+| FR-BRD-04 | **Do now / Today** items come from the ranking engine (§8.3). Each shows title, pillar, reason, rough effort, and the actions Done / Snooze (choose a date) / Not relevant. **Do now never holds a goal**, or a reminder about one: it isn't something to do in the moment. Goals can appear under Today (owner's report U-04, ADL #66) | MUST |
 | FR-BRD-05 | **90-day Focus:** focus text, why, start date, day X of 90 progress bar; alert when the 90 days are up | MUST |
 | FR-BRD-06 | **Vision board:** cards with icon or image, title, target date; alert when the target date is ≤7 days away or has passed | MUST |
 | FR-BRD-07 | **Alerts** are built from rules (nudges, §8.6) plus Life-Board's existing rules: one focus set, One Thing set, evening close-out after 8 PM, weekly review due, exactly one "Focus now" project, vision dates | MUST |
@@ -197,7 +197,7 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.5 Goals
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-GOL-01 | Keep v1 goals. The category field becomes pillar. Add an optional `measure` source: manual, linked finance goal (from the planner), linked business KPI, habit streak, or a health metric. Progress is calculated automatically when a measure is linked | MUST |
+| FR-GOL-01 | Keep v1 goals. The category field becomes pillar. Add an optional `measure` source: manual, linked finance goal (from the planner), linked business KPI, habit streak, or a health metric. Progress is calculated automatically when a measure is linked. A manual goal can have a **starting value**; with a target below it, progress measures the way down (80 kg to 70 kg, ADL #67). **Update progress** is one tap away on every open goal, on the Goals and pillar pages | MUST |
 | FR-GOL-02 | A goal with a target date and progress shows status: On track / At risk / Off track (expected progress compared with actual) | SHOULD |
 | FR-GOL-03 | **"Done when" criteria** (added 9 Dec 2026, owner request F7): a goal can have up to 20 criteria, each ticked met or open; the goal shows "criteria met / total" next to its progress, and when every criterion is met a nudge suggests marking it done. Existing goal milestones became open criteria | SHOULD |
 | FR-GOL-04 | **Goal planner** (added 11 Dec 2026, Autopilot R2a, Ideas #5): "Plan this goal" (goal row menu), and automatically when the owner approves an AI-proposed goal. The AI proposes up to 5 "done when" criteria, 3 repeating tasks (daily, or weekly on a weekday, starting tomorrow), 2 supporting habits (days and a time) and 5 dated milestones between tomorrow and the target date (within a year without one). Each item waits in Approvals and is accepted on its own; what the goal already has is skipped; planning again replaces the undecided items. Without AI, a weekly "check progress" task is offered | SHOULD |
@@ -213,9 +213,20 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 ### 7.7 Inbox (capture, `/inbox`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-INB-01 | One-line capture from the Board, the command palette or chat | MUST |
-| FR-INB-02 | Sorting actions: → Task, → Project idea, → Parked, → Delete. Parked items have their own list | MUST |
+| FR-INB-01 | Capture from the Board, the top bar, the Inbox or chat: one line, or a long text of up to 100,000 characters kept word for word. *Phone: 500 characters until story B-07* | MUST |
+| FR-INB-02 | Sorting actions: → Task, → Project idea, → Library (FR-LIB-03), → Parked, → Delete. Parked items have their own list. An item over 500 characters can't become one task or project, because that would cut it | MUST |
 | FR-INB-03 | Alert when items are waiting in the inbox and the weekly review is due | MUST |
+| FR-INB-04 | **Speak a capture** (added 30 Dec 2026, V2 Phase 2; tested by the owner on the web, 2 Jan 2027): speech becomes text in the capture box, to check before saving. PLOS keeps only the text. The first use explains that the browser may send the audio to its maker. *Phone: Phase 6* | MUST |
+| FR-INB-05 | **Import notes** (added 30 Dec 2026): Markdown, text and JSON files, including Google Keep, ChatGPT and WhatsApp exports. The number found is shown first; they go to Parked; a text already in the Inbox is skipped | SHOULD |
+| FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people and memories. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1). *The exception isn't built yet: story A-01* | MUST |
+
+### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-SRC-01 | One text search over your own records, in the command palette: tasks, projects, goals, people, businesses, active memories, journal days, inbox items and Library items. Every meaningful word must match (common words such as "the" are ignored); up to 5 results per kind, newest first; each opens the record | MUST |
+| FR-SRC-02 | Search also covers everything else you save (habits, learning, health, finance notes, reviews, key dates, life events, visions, focuses, chats, files). *Not built yet: story B-05* | MUST |
+| FR-SRC-03 | The same search on the phone, online. *Not built yet: story B-06* | MUST |
+| FR-SRC-04 | Text search first. Semantic search only if real questions fail (D16) | — |
 
 ### 7.8 Habits
 | ID | Requirement | Pri |
@@ -314,7 +325,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 ### 7.11 Health (`/health`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-HLT-01 | **Evening check-in** (one screen, ≤30 seconds): sleep hours, steps, workout minutes + type, weight (optional), mood 1–5, energy 1–5, water (optional) | MUST |
+| FR-HLT-01 | **Evening check-in** (one screen, ≤30 seconds): steps, workout minutes + type, weight (optional), mood 1–5, energy 1–5, water (optional). **Sleep hours are asked in the morning**, in Plan your day (FR-PLN-10); sleep alone doesn't count as the day's check-in (owner, 2 Jan 2027, ADL #66). *Phone: story A-05* | MUST |
 | FR-HLT-02 | Trends: 7-day and 30-day averages per metric; streaks for workout days | MUST |
 | FR-HLT-03 | **Medicines:** name, dose, schedule (times of day, days), start/end date, active flag. Reminders at the scheduled times; mark taken or skipped | MUST |
 | FR-HLT-04 | **Checkups:** type (e.g. blood work, dental, eye), how often it repeats, last done, next due. Reminders 14 and 3 days before | MUST |
@@ -363,6 +374,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 | FR-CHT-02 | The assistant uses: your profile memories, memories relevant to the question, today's Board state, and pillar summaries (§8.1) | MUST |
 | FR-CHT-03 | Actions from chat follow the risk tiers (§8.4); "Saved X" / "Needs approval" chips appear on the message | MUST |
 | FR-CHT-04 | The assistant can answer questions about your own data (e.g. "how much did I spend on dining last month?") using read-only data tools on the server. Answers link to the PLOS page they come from and tell recorded facts from the AI's own inference. It can search the journal only while "Let AI learn from journal" is on | MUST |
+| FR-CHT-05 | **Voice mode** (added 30 Dec 2026, web, ADL #65): PLOS sends what you say after a pause, reads the reply aloud with a voice from the browser, then listens again. Voice never approves anything | SHOULD |
 
 ### 7.16 Approvals (Board panel + `/approvals`)
 | ID | Requirement | Pri |
@@ -472,7 +484,7 @@ A native Android app that works without a connection. It is a second way to use 
 ### 8.3 Next-best-action ranking
 - **Candidates:** open tasks, goal gaps, nudges that ask for an action, business stage steps, health plan steps, key-date preparation, overdue reviews.
 - **Score** = urgency (how close the due date is, or overdue) × importance (priority / goal weight) × pillar neglect (low score or no activity in the pillar for 7+ days) × time fit (fits the current or next free slot in the routine) ÷ effort.
-- **Output:** Do now (≤3) and Today (≤5), each with a reason under 15 words and a concrete first step.
+- **Output:** Do now (≤3, never goals: FR-BRD-04) and Today (≤5), each with a reason under 15 words and a concrete first step.
 - The rules compute the ranking; the AI only writes the wording (reason and first step). If the AI is unavailable, items show a reason generated from the rules.
 - **Why am I seeing this?** (added 9 Dec 2026, owner request F8): each Do now / Today item can show the factors behind its place in plain words (for example "Overdue by 2 days", "P1 priority", "This pillar has had no activity for 7 days", "Fits your next free slot"), whether each raised or lowered it, and a link to the task, goal, key date or alert it came from (principle 4).
 - **Feedback:** "Not relevant" lowers the score of similar candidates for 14 days; snoozed items are hidden until their snooze date.

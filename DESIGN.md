@@ -280,7 +280,7 @@ Follows PRD §10. Groups and order are fixed:
 
 ### 7.4 Command palette
 - **Opens with:** Ctrl/⌘ K, or the top-bar search.
-- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories, journal days, inbox items). Search results start at 2 characters; while they load, or if they fail, a line says so and the other sections keep working.
+- **Sections:** Go to (all pages) · Create (task, capture, transaction import, check-in, contact log) · Search results (tasks, projects, goals, people, businesses, memories, journal days, inbox items, Library items). Search results start at 2 characters; while they load, or if they fail, a line says so and the other sections keep working.
 - Results show their icon and pillar dot. Fully usable by keyboard (arrow keys, Enter, Esc).
 
 ### 7.4a Top bar and page header
@@ -528,7 +528,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 A saved note is shown by its format: JSON is laid out; anything else is read as Markdown (headings, lists, check lists, quotes, code, bold, italic, web links; tables keep their spacing; no images or HTML). Plain text keeps its line breaks. When the formatted view differs, **Show original** gives the text as written.
 
 ### 8.32 Speak a capture
-Under every capture box, a ghost **Speak** button, only where the browser can turn speech into text. The first press explains that the browser may send the audio to its maker and asks before starting; the answer is remembered on the device. While listening it reads **Stop**, "Listening…" shows the words being heard, finished phrases join the box, and Save waits. Silence stops it. Nothing is saved until you press Save or Capture; what was heard can be edited first.
+Under every capture box, a ghost **Speak** button, only where the browser can turn speech into text. The first press explains that the browser may send the audio to its maker and asks before starting; the answer is remembered on the device. While listening it reads **Stop listening**, "Listening…" shows the words being heard, finished phrases join the box, and Save waits. Silence stops it. Nothing is saved until you press Save or Capture; what was heard can be edited first.
 
 ### 8.27 Push permission prompt
 - Never shown when a page loads. It appears only after you turn on a push notification type (Settings → Notifications, or the onboarding step).
