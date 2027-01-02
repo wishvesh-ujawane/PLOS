@@ -47,6 +47,7 @@ function findRoutes(dir: string, prefix = ""): string[] {
 /** Which of A's rows a path segment before `[id]` points at. */
 const RESOURCE_BY_PREFIX: [RegExp, string][] = [
   [/^ai-actions\/\[id\]/, "aiAction"],
+  [/^attachments\/\[id\]/, "attachment"],
   [/^backlog\/\[id\]/, "backlogItem"],
   [/^businesses\/\[id\]/, "business"],
   [/^chat\/messages\/\[id\]/, "chatMessage"],
@@ -152,6 +153,7 @@ const SNAPSHOT: Record<string, () => Promise<unknown>> = {
     }),
   memory: () => prisma.aiMemory.findUnique({ where: { id: ids.memory } }),
   note: () => prisma.note.findUnique({ where: { id: ids.note } }),
+  attachment: () => prisma.attachment.findUnique({ where: { id: ids.attachment } }),
   nudge: () => prisma.nudge.findUnique({ where: { id: ids.nudge } }),
   aiAction: () => prisma.aiAction.findUnique({ where: { id: ids.aiAction } }),
   category: () => prisma.financeCategory.findUnique({ where: { id: ids.category } }),
@@ -199,6 +201,18 @@ async function seedOwnerA(userId: string) {
   ids.habit = (await prisma.habit.create({ data: { ...u, title: "A habit" } })).id;
   ids.inboxItem = (await prisma.inboxItem.create({ data: { ...u, content: "A idea" } })).id;
   ids.note = (await prisma.note.create({ data: { ...u, title: "A note" } })).id;
+  ids.attachment = (
+    await prisma.attachment.create({
+      data: {
+        ...u,
+        noteId: ids.note,
+        name: "A paper",
+        contentType: "application/pdf",
+        sizeBytes: 100,
+        path: `${userId}/files/00000000-0000-4000-8000-00000000000a`,
+      },
+    })
+  ).id;
   ids.backlogItem = (await prisma.backlogItem.create({ data: { ...u, title: "A backlog" } })).id;
   ids.learningItem = (await prisma.learningItem.create({ data: { ...u, title: "A course" } })).id;
   ids.business = (
@@ -392,6 +406,7 @@ beforeAll(async () => {
   const b = await prisma.user.create({ data: { email: "own-b@example.test", passwordHash: "x" } });
   await ensureDefaultPillars(prisma, b.id);
   await seedOwnerA(a.id);
+  ids.userB = b.id;
   tokenB = (await createSession(b.id, "vitest")).token;
 });
 
@@ -458,6 +473,19 @@ describe("linked ids in request bodies (API §2.2 rule 3)", () => {
     );
     expect(res.status).not.toBe(500);
     expect(await prisma.timeBlock.count({ where: { taskId: ids.task } })).toBe(0);
+  });
+
+  it.each([
+    ["noteId", "note"],
+    ["inboxItemId", "inboxItem"],
+  ])("POST /api/attachments refuses A's %s", async (field, resource) => {
+    // B's own upload path, so the parent's ownership is what refuses it.
+    const res = await post("attachments", {
+      path: `${ids.userB}/files/00000000-0000-4000-8000-00000000000b`,
+      name: "x",
+      [field]: ids[resource],
+    });
+    expect(res.status).toBe(404);
   });
 
   it("no row of B's points at A's parents", async () => {

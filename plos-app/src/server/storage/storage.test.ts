@@ -37,6 +37,65 @@ describe("inspectImage size check (API §4: images ≤ 5 MB)", () => {
   });
 });
 
+describe("inspectFile (attachments)", () => {
+  async function inspect(body: string, headers: Record<string, string>, status = 206) {
+    configure();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { status, headers })),
+    );
+    const { inspectFile } = await import("./index");
+    return inspectFile("u1/files/abc");
+  }
+
+  it("reads the type and the stored size of a PDF", async () => {
+    expect(await inspect("%PDF-1.7", { "content-range": "bytes 0-11/9000" })).toEqual({
+      type: "application/pdf",
+      sizeBytes: 9000,
+    });
+  });
+
+  it("doesn't take the length of a ranged reply for the file's size", async () => {
+    expect(await inspect("%PDF-1.7", { "content-length": "12" })).toEqual({
+      type: "application/pdf",
+      sizeBytes: null,
+    });
+  });
+});
+
+describe("listFiles", () => {
+  async function list(entries: unknown, status = 200) {
+    configure();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify(entries), { status })),
+    );
+    const { listFiles } = await import("./index");
+    return listFiles("u1/files");
+  }
+
+  it("dates a file by its latest change, and not at all without a creation date", async () => {
+    const created_at = "2027-01-01T00:00:00.000Z";
+    const updated_at = "2027-01-02T00:00:00.000Z";
+    expect(
+      await list([
+        { name: "a", id: "1", created_at },
+        { name: "b", id: "2", created_at, updated_at },
+        { name: "c", id: "3", updated_at },
+      ]),
+    ).toEqual([
+      { path: "u1/files/a", changedAt: Date.parse(created_at) },
+      { path: "u1/files/b", changedAt: Date.parse(updated_at) },
+      { path: "u1/files/c", changedAt: null },
+    ]);
+  });
+
+  it("answers null, not a partial list, when Storage fails", async () => {
+    expect(await list({}, 500)).toBeNull();
+    expect(await list({ error: "unexpected" })).toBeNull();
+  });
+});
+
 describe("removeFolder (account deletion)", () => {
   /** A tiny Storage: lists the direct children of a prefix, deletes by exact path. */
   function fakeStorage(files: Set<string>, listStatus = 200) {

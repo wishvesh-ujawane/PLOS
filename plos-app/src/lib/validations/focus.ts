@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { expectedUpdatedAt } from "./expected-version";
 
-/** Focus, visions and uploads (API §7.4, §4). Unknown fields are rejected. */
+/** Focus and visions (API §7.4, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
 const isoDate = z.string().refine(isIsoDate, "Enter a real date.");
 const optionalText = (max: number) =>
@@ -52,18 +52,9 @@ export const visionUpdateSchema = z
 
 export const visionReorderSchema = z.object({ ids: z.array(id).min(1).max(100) }).strict();
 
-export const uploadSignSchema = z
-  .object({
-    kind: z.literal("VISION_IMAGE"),
-    contentType: z.string().min(1).max(100),
-    sizeBytes: z.number().int().positive(),
-  })
-  .strict();
-
 export const idParamsSchema = z.object({ id });
 
 export type FocusCreateInput = z.infer<typeof focusCreateSchema>;
 export type FocusUpdateInput = z.infer<typeof focusUpdateSchema>;
 export type VisionCreateInput = z.infer<typeof visionCreateSchema>;
 export type VisionUpdateInput = z.infer<typeof visionUpdateSchema>;
-export type UploadSignInput = z.infer<typeof uploadSignSchema>;

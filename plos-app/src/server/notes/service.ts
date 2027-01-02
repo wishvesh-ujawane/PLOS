@@ -1,5 +1,5 @@
 import "server-only";
-import type { Note } from "@/generated/prisma/client";
+import type { Note, Prisma } from "@/generated/prisma/client";
 import { fromDbDate, toDbDate } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -7,6 +7,11 @@ import { NOTE_PREVIEW_LENGTH, type NoteKind } from "@/lib/notes";
 import type { NoteCreateInput, NoteUpdateInput } from "@/lib/validations/note";
 import { assertSaved, atVersion } from "@/lib/versions";
 import { searchWords } from "@/server/ai/search";
+import {
+  ATTACHMENTS_OF_ITEM,
+  deleteWithFiles,
+  type AttachmentDto,
+} from "@/server/attachments/service";
 import { matching } from "@/server/search/rules";
 
 /**
@@ -31,11 +36,14 @@ export interface NoteDto {
   expected: string | null;
   reviewOn: string | null;
   useWithAi: boolean;
+  attachmentCount: number;
+  /** In `GET /api/notes/:id` and the answer to a PATCH only. */
+  attachments?: AttachmentDto[];
   createdAt: string;
   updatedAt: string;
 }
 
-function toDto(n: Note): NoteDto {
+function toDto(n: Note, attachmentCount = 0): NoteDto {
   return {
     id: n.id,
     kind: n.kind,
@@ -49,6 +57,7 @@ function toDto(n: Note): NoteDto {
     expected: n.expected,
     reviewOn: n.reviewOn ? fromDbDate(n.reviewOn) : null,
     useWithAi: n.useWithAi,
+    attachmentCount,
     createdAt: n.createdAt.toISOString(),
     updatedAt: n.updatedAt.toISOString(),
   };
@@ -58,9 +67,9 @@ function toDto(n: Note): NoteDto {
 const startOf = (text: string) =>
   text.slice(0, NOTE_PREVIEW_LENGTH).replace(/[\uD800-\uDBFF]$/, "");
 
-function toPreview(n: Note): NoteDto {
+function toPreview(n: Note, attachmentCount = 0): NoteDto {
   return {
-    ...toDto(n),
+    ...toDto(n, attachmentCount),
     body: startOf(n.body),
     truncated: n.body.length > NOTE_PREVIEW_LENGTH,
   };
@@ -103,9 +112,10 @@ export async function listNotes(
     orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
     skip: offset,
     take: limit + 1,
+    include: { _count: { select: { attachments: true } } },
   });
   return {
-    items: rows.slice(0, limit).map(toPreview),
+    items: rows.slice(0, limit).map((row) => toPreview(row, row._count.attachments)),
     nextCursor: rows.length > limit ? String(offset + limit) : null,
   };
 }
@@ -116,24 +126,36 @@ async function owned(userId: string, id: string): Promise<Note> {
   return note;
 }
 
+/** One item with all of its text and its files. */
 export async function getNote(userId: string, id: string): Promise<NoteDto> {
-  return toDto(await owned(userId, id));
+  const note = await prisma.note.findFirst({
+    where: { id, userId },
+    include: { attachments: ATTACHMENTS_OF_ITEM },
+  });
+  if (!note) throw new AppError("NOT_FOUND", NOT_FOUND);
+  return { ...toDto(note, note.attachments.length), attachments: note.attachments };
 }
 
-async function checkPillar(userId: string, pillarId: string | null | undefined) {
+type Db = Prisma.TransactionClient | typeof prisma;
+
+async function checkPillar(db: Db, userId: string, pillarId: string | null | undefined) {
   if (!pillarId) return;
-  const found = await prisma.pillar.count({ where: { id: pillarId, userId } });
+  const found = await db.pillar.count({ where: { id: pillarId, userId } });
   if (!found) throw new AppError("NOT_FOUND", "This pillar doesn't exist.");
 }
 
 /** The fields only a decision has (FR-LIB-02); other kinds keep none. */
 const NO_DECISION = { options: null, reasoning: null, expected: null, reviewOn: null };
 
-export async function createNote(userId: string, input: NoteCreateInput): Promise<NoteDto> {
-  await checkPillar(userId, input.pillarId);
+export async function createNote(
+  userId: string,
+  input: NoteCreateInput,
+  db: Db = prisma,
+): Promise<NoteDto> {
+  await checkPillar(db, userId, input.pillarId);
   const { reviewOn, ...rest } = input;
   return toCreated(
-    await prisma.note.create({
+    await db.note.create({
       data: {
         ...rest,
         userId,
@@ -150,7 +172,7 @@ export async function updateNote(
   input: NoteUpdateInput,
 ): Promise<NoteDto> {
   const current = await owned(userId, id);
-  await checkPillar(userId, input.pillarId);
+  await checkPillar(prisma, userId, input.pillarId);
   const { reviewOn, expectedUpdatedAt, ...rest } = input;
   const { count } = await prisma.note.updateMany({
     where: { id, userId, ...atVersion(expectedUpdatedAt) },
@@ -164,8 +186,11 @@ export async function updateNote(
   return getNote(userId, id);
 }
 
+/** Deletes the item and its files. */
 export async function deleteNote(userId: string, id: string): Promise<null> {
-  const { count } = await prisma.note.deleteMany({ where: { id, userId } });
-  if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
+  await deleteWithFiles(userId, { noteId: id }, async (tx) => {
+    const { count } = await tx.note.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new AppError("NOT_FOUND", NOT_FOUND);
+  });
   return null;
 }

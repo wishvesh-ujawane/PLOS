@@ -3,6 +3,7 @@ import { addDays, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { IDEMPOTENCY_TTL_MS } from "@/server/auth/idempotency";
 import { expirePendingActions } from "@/server/approvals/service";
+import { removeUnusedFiles } from "@/server/attachments/service";
 import { expirePreviews } from "@/server/imports/service";
 import { runMemoryUpkeep } from "@/server/memory/retrieval";
 
@@ -56,6 +57,8 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
   const rankingFeedback = await prisma.rankingFeedback.deleteMany({
     where: { untilDate: { lt: monthAgo } },
   });
+  // Last: it talks to Storage, after the database rules are done.
+  const unusedFiles = await removeUnusedFiles(now);
 
   return {
     sessions: sessions.count,
@@ -72,5 +75,6 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
     notificationLogs: notificationLogs.count,
     rankings: rankings.count,
     rankingFeedback: rankingFeedback.count,
+    unusedFiles,
   };
 }

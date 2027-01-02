@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sniffImageType } from "./sniff";
+import { sniffFileType, sniffImageType } from "./sniff";
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -17,5 +17,17 @@ describe("sniffImageType", () => {
     expect(sniffImageType(bytes(...ascii("<svg ")))).toBeNull();
     expect(sniffImageType(bytes(...ascii("GIF89a")))).toBeNull();
     expect(sniffImageType(bytes())).toBeNull();
+  });
+});
+
+describe("sniffFileType", () => {
+  it("knows a PDF too, which a vision picture may not be", () => {
+    const pdf = bytes(...ascii("%PDF-1.7\n"));
+    expect(sniffFileType(pdf)).toBe("application/pdf");
+    expect(sniffImageType(pdf)).toBeNull();
+    expect(sniffFileType(bytes(0xff, 0xd8, 0xff))).toBe("image/jpeg");
+    // A Windows program, whatever its name says.
+    expect(sniffFileType(bytes(...ascii("MZ"), 0x90, 0))).toBeNull();
+    expect(sniffFileType(bytes(...ascii(" %PDF-")))).toBeNull();
   });
 });

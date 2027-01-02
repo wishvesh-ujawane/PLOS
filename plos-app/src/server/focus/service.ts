@@ -5,10 +5,10 @@ import { fromDbDate, toDbDate, todayIst } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { focusDayNumber, focusEndDate, focusEnded } from "@/lib/focus";
+import type { UploadSignInput } from "@/lib/validations/attachment";
 import type {
   FocusCreateInput,
   FocusUpdateInput,
-  UploadSignInput,
   VisionCreateInput,
   VisionUpdateInput,
 } from "@/lib/validations/focus";

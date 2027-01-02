@@ -153,7 +153,7 @@ This deletes everything in stage, which only ever holds test data. Then repeat s
 | `NEXT_PUBLIC_APP_URL` | Same as `APP_URL` |
 | `APP_SECRET` | A new random value, **at least 32 characters**. Use your password manager's generator (letters and numbers). Needed for access tokens |
 | `CRON_SECRET` | Another new random value, **at least 16 characters**. Needed to run jobs (step 2.6) |
-| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | For vision pictures. See step 2.7. Without them, the app works but picture uploads show an error. You can add these later |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `STORAGE_BUCKET` | For vision pictures and attached photos and PDFs. See step 2.7. Without them, the app works but uploads show an error. You can add these later |
 | `RESEND_API_KEY`, `EMAIL_FROM` | From Resend. Without them, "forgot password" emails aren't sent. You can add these later |
 
 **Rules for secrets:**
@@ -204,11 +204,11 @@ Stage has no automatic scheduler. To run the jobs (daily clean-up, nudge checks)
 - Running it again within the same hour or day does nothing new. Each job runs once per period.
 - If a job failed, the next call retries it, 3 times at most.
 
-### 2.7 Turn on picture uploads (stage)
-Vision board pictures are kept in a private Supabase Storage bucket. You only need this if you want pictures; emojis work without it.
+### 2.7 Turn on uploads (stage)
+Vision board pictures and photos or PDFs attached to Inbox and Library items are kept in a private Supabase Storage bucket. You only need this if you want them; everything else works without it.
 
 1. In Supabase `plos-stage`, open **Storage → New bucket**.
-2. Name it `plos-private`. Leave **Public bucket** off. Click **Create**.
+2. Name it `plos-private`. Leave **Public bucket** off. If you restrict the file size or the file types (also on a bucket you already made: **Edit bucket**), allow **10 MB** and `image/jpeg`, `image/png`, `image/webp`, `application/pdf`. Click **Create**.
 3. Open **Project Settings → API** (or **API Keys**) and copy:
    - the **Project URL** (`https://<ref>.supabase.co`),
    - the **service_role** secret key. Treat it like a password: it can read everything.
@@ -222,8 +222,9 @@ Vision board pictures are kept in a private Supabase Storage bucket. You only ne
 
 **Good to know:**
 - The bucket stays private. The app gives the browser short-lived links (1 hour to view, 60 seconds to upload).
-- Only JPEG, PNG and WebP up to 5 MB are accepted. The app checks the file itself, not just its name.
-- Deleting a vision deletes its picture.
+- Pictures (JPEG, PNG, WebP) up to 5 MB and PDFs up to 10 MB are accepted. The app checks the file itself, not just its name.
+- Attached files are limited to 500 MB in total. Check your Supabase plan's storage limit; stage and production each have their own.
+- Deleting a vision deletes its picture; deleting a file, an item or a Library item deletes its files. Uploads that were never saved are removed by the daily job.
 
 ### 2.8 Connect the Master Planner (stage)
 The planner sends your plan to PLOS when you press **Sync to PLOS**. You set it up once.
@@ -383,7 +384,7 @@ Practise this once before go-live, and again after big schema changes. Use a **n
 3. In the new Supabase project, copy the **direct** connection string (port 5432).
 4. Restore the database:
    `pg_restore --no-owner --no-privileges --dbname "<direct connection string>" database.dump`
-5. Pictures (if any): in the new project create the private bucket `plos-private` and upload the `storage/` folder's contents, keeping the same folders (`<user id>/vision/…`).
+5. Pictures and files (if any): in the new project create the private bucket `plos-private` and upload the `storage/` folder's contents, keeping the same folders (`<user id>/vision/…`, `<user id>/files/…`).
 6. Point a test deployment at it (`DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) and sign in.
 
 **Check:** you can sign in, the Board shows your data, and a vision picture loads. Write the date of the drill and anything that went wrong at the end of this section.

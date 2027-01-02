@@ -6,6 +6,7 @@ import {
   dropForeignPictures,
   exportText,
   fillScheduleFrom,
+  ownFileRows,
   parseExport,
 } from "./restore-file";
 import { EXPORT_FORMAT, EXPORT_SCHEMA_VERSION, EXPORT_TABLES } from "./tables";
@@ -63,6 +64,7 @@ describe("versions", () => {
       "202612221930_trust_fixes",
       "202612301330_inbox_source",
       "202612310100_goal_start_value",
+      "202612311200_library_notes",
       EXPORT_SCHEMA_VERSION,
     ]) {
       expect(parseExport(JSON.stringify(file({ schemaVersion }))).schemaVersion).toBe(
@@ -106,5 +108,23 @@ describe("references and pictures", () => {
     ];
     expect(dropForeignPictures(rows, "me")).toBe(1);
     expect(rows.map((r) => r.imagePath)).toEqual(["me/vision/a", null, null]);
+  });
+
+  it("keeps a file record only for a file in the owner's own folder", () => {
+    const id = "0b9c1c1e-1f57-4d0a-9a54-3f6a8c1d2e3f";
+    const rows = [
+      { id: "a1", path: `me/files/${id}` },
+      { id: "a2", path: `someone/files/${id}` },
+      { id: "a3", path: `me/files/../../someone/files/${id}` },
+      { id: "a4" },
+    ];
+    expect(ownFileRows(rows, "me").map((r) => r.id)).toEqual(["a1"]);
+  });
+
+  it("reads an export from before attachments as having none", () => {
+    const { attachments: _attachments, ...tables } = file().tables;
+    void _attachments;
+    const old = file({ schemaVersion: "202612311200_library_notes", tables });
+    expect(parseExport(JSON.stringify(old)).tables.attachments).toEqual([]);
   });
 });

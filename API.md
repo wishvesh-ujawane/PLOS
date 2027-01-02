@@ -115,7 +115,7 @@ Server Actions and GraphQL aren't used. Every change of data goes through the en
 | Numbers | Finite. Money ≥ 0 with at most 2 decimals; scores 1–10; mood/energy 1–5; minutes 0–1440; health values within DATABASE §8.5 ranges |
 | Dates | Real calendar dates; ranges are checked so that `from ≤ to` and they span ≤ 366 days unless stated |
 | Arrays | Bounded (e.g. `ids` ≤ 100, `leadDays` ≤ 5 values) |
-| Files | CSV ≤ 4 MB (`text/csv`, UTF-8); planner JSON ≤ 1 MB; Life-Board JSON ≤ 1 MB; PLOS export ≤ 4 MB as uploaded (`.json` or gzip `.json.gz`; ≤ 40 MB unpacked); images ≤ 5 MB (`image/jpeg`, `image/png`, `image/webp`) through signed upload only. The type is checked from the content, not just the extension |
+| Files | CSV ≤ 4 MB (`text/csv`, UTF-8); planner JSON ≤ 1 MB; Life-Board JSON ≤ 1 MB; PLOS export ≤ 4 MB as uploaded (`.json` or gzip `.json.gz`; ≤ 40 MB unpacked); images ≤ 5 MB (`image/jpeg`, `image/png`, `image/webp`) and, for attachments, PDFs ≤ 10 MB (`application/pdf`) through signed upload only. The type is checked from the content, not just the extension |
 | Enums | Must match DATABASE §3 |
 
 ---
@@ -230,12 +230,12 @@ All endpoints in this section need an **owner session** unless marked **Public**
 | `POST /api/visions` | Add a vision | `{ title, icon?, imagePath?, targetDate? }` | `201 Vision` |
 | `PATCH /api/visions/:id` · `DELETE /api/visions/:id` | Edit / remove (deleting also removes the image) | Partial fields + `expectedUpdatedAt?` (§3.5) | `Vision` / `null` |
 | `POST /api/visions/reorder` | Change the order | `{ ids }` | `Vision[]` |
-| `POST /api/uploads/sign` | Get a signed upload URL | `{ kind: "VISION_IMAGE", contentType, sizeBytes }` | `{ uploadUrl, path, expiresAt }` (60 s). The client uploads straight to Storage, then sends `path` in `POST/PATCH /visions` |
+| `POST /api/uploads/sign` | Get a signed upload URL | `{ kind: "VISION_IMAGE"\|"ATTACHMENT", contentType, sizeBytes }` | `{ uploadUrl, path, expiresAt }` (60 s). The client `PUT`s the file straight to `uploadUrl` with its `Content-Type`, then sends `path` in `POST/PATCH /visions` (`<userId>/vision/…`) or `POST /attachments` (`<userId>/files/…`, §7.6c) |
 
 **Implementation notes (6.7):**
 - `Focus` adds `endDate` (start + 89 days), `dayNumber` (1–90; 0 if the start is in the future) and `ended` (day 90 has passed). Reopening a closed focus while another is active is also a `409`.
 - `imagePath` must be the caller's own `<userId>/vision/…` path from `POST /api/uploads/sign`. Before saving, the server checks the object exists (`422` with `fields.imagePath` if not) and sniffs its first bytes: anything other than JPEG, PNG or WebP is deleted and refused with `415`. Replacing or clearing an image deletes the old one.
-- `POST /api/uploads/sign` refuses other content types with `415` and files over 5 MB with `413`; limited to 60 per hour per user (§11). Without Storage settings it returns `502 STORAGE_FAILED`.
+- `POST /api/uploads/sign` refuses other content types with `415` and files over the limit with `413` (a picture 5 MB; for `ATTACHMENT` also PDFs to 10 MB); limited to 60 per hour per user (§11). Without Storage settings it returns `502 STORAGE_FAILED`.
 - `archived: true` in `PATCH /api/visions/:id` hides a vision from the board; `GET` lists unarchived visions only.
 ### 7.5 Tasks and ranking feedback
 | Method & path | Purpose | Request | Response |
@@ -279,13 +279,13 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | `POST /api/habits` · `PATCH/DELETE /api/habits/:id` | CRUD (`DELETE` removes the history; `archived: true` keeps it) | `{ title, description?, pillarId?, workModes?, ritualType?, daysOfWeek? (ISO 1–7, each once; [] = every day), timeMin? (0–1439 or null), sortOrder?, archived? }` (FR-HAB-02); PATCH adds `expectedUpdatedAt?` (§3.5) | `Habit` (with `daysOfWeek`, `timeMin`) |
 | `GET /api/habits/logs` | Logs for a range | `?from&to` (≤ 92 days) | `[{ habitId, date }]` |
 | `PUT /api/habits/:id/logs/:date` · `DELETE …` | Mark done / undone (repeat-safe; no future days) | `{ note? }` | `HabitLog` / `null` |
-| `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]`; `content` is at most the first 500 characters, with `truncated: true` when there is more |
-| `GET /api/inbox/:id` | One item with all of its text | — | `InboxItem` |
-| `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete | `{ content }` / `{ content?, state? }`. `content` ≤ 100,000 characters; multi-line or over 500 is kept exactly, a shorter single line is trimmed | `InboxItem` (preview, as in the list) |
+| `GET /api/inbox` | Inbox | `?state=NEW\|PARKED&cursor&limit` (`createdAt` desc) | `InboxItem[]`; `content` is at most the first 500 characters, with `truncated: true` when there is more. Every `InboxItem` answer has `attachmentCount` |
+| `GET /api/inbox/:id` | One item with all of its text and its files | — | `InboxItem` + `attachments: [{ id, name, contentType, sizeBytes }]` (oldest first) |
+| `POST /api/inbox` · `PATCH/DELETE /api/inbox/:id` | Capture / park / edit / delete (deleting also removes its files) | `{ content }` / `{ content?, state? }`. `content` ≤ 100,000 characters; multi-line or over 500 is kept exactly, a shorter single line is trimmed | `InboxItem` (preview, as in the list) |
 | `POST /api/inbox/import` | Add a batch of notes read from exported files (V2 §9.1) | `{ items: string[] }` (1–50, each as for capture, ≤ 1,000,000 characters together) | `{ added, skipped }`. Added as `PARKED`; a text already in the inbox is skipped |
 | `POST /api/inbox/:id/sort` | Ask the AI to sort one part of the note into suggestions (V2 §9.1) | `{ part? }` (from 1, default 1) | `{ suggestions, part, parts, more }`. A note over 20,000 characters has several parts, cut at a blank line, else a line end, else a space; ask for them one at a time (`422` on `part` past the last). `suggestions` is everything from the note still waiting: `[{ id, kind: "ACTION"\|"MEMORY", type, title, needsReview, noteKind? }]` (`noteKind`: `NOTE`\|`DECISION`, on `note.create` only). `needsReview` (FR-INB-06) is `true` for money, health and people proposals, for any proposal whose text the risk rules find sensitive, and for memories that aren't `NORMAL`: "Accept all" leaves these waiting. All wait for approval (source `INBOX`); the note is unchanged. Part 1 replaces the note's undecided actions, later parts add to them, and nothing already decided (or, after part 1, waiting) is suggested again. Up to 40 tasks, 20 ideas, 20 people, 20 memories, 10 notes and 10 decisions per part; `more` is `true` when one of those lists was full. A bad item is left out. A decision's `options`, `reasoning` and `expected` keep only the lines that are in the note, word for word (case, punctuation and spacing aside). `503 AI_UNAVAILABLE` or `504 AI_TIMEOUT` when the AI can't be reached, `502 AI_INVALID_OUTPUT` when its answer is unusable twice. Each part counts towards the AI rate limit (§11) |
 | `GET /api/inbox/:id/sort` | Suggestions from the note still waiting | — | `suggestions`, as above |
-| `POST /api/inbox/:id/convert` | Convert to a task, project or Library item | `{ to: "TASK"\|"PROJECT"\|"NOTE", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project \| Note }`. `409` for an item over 500 characters, except to `NOTE` |
+| `POST /api/inbox/:id/convert` | Convert to a task, project or Library item | `{ to: "TASK"\|"PROJECT"\|"NOTE", fields: <create body of the target> }` | `{ inboxItem, created: Task \| Project \| Note }`. `409` for an item over 500 characters, except to `NOTE`. To `NOTE`, the item's files move to the new note in the same transaction (all or nothing); to a task or project they stay with the converted item |
 
 ### 7.6a Search
 | Method & path | Purpose | Request | Response |
@@ -327,7 +327,18 @@ Completing a repeating task creates the next one from the task's own date, skipp
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/notes` | List, newest change first (FR-LIB-01) | `?kind=NOTE\|DECISION\|RESOURCE&q&cursor&limit` | `{ items: Note[], nextCursor }`. `body` holds at most 300 characters, with `truncated` |
-| `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only | `Note`. `POST` (and "To Library", `POST /api/inbox/:id/convert`) answers with a preview: `body`, `options`, `reasoning` and `expected` hold at most 300 characters, and `truncated` says something was cut, so the answer is small enough to be replayed (§3.6). `GET /:id` has all of it |
+| `POST /api/notes` · `GET/PATCH/DELETE /api/notes/:id` | CRUD | `{ kind?, title, body?, url?, pillarId?, options?, reasoning?, expected?, reviewOn?, useWithAi? }`; PATCH adds `expectedUpdatedAt?` (§3.5). `options`, `reasoning`, `expected` and `reviewOn` are kept for decisions only | `Note`. `POST` (and "To Library", `POST /api/inbox/:id/convert`) answers with a preview: `body`, `options`, `reasoning` and `expected` hold at most 300 characters, and `truncated` says something was cut, so the answer is small enough to be replayed (§3.6). `GET /:id` has all of it. Every `Note` has `attachmentCount`; `GET` and `PATCH /:id` add `attachments: [{ id, name, contentType, sizeBytes }]` (oldest first). `DELETE` also removes the files |
+
+### 7.6c Files on Inbox and Library items
+Photos and PDFs (FR-ATT-01..04). The client signs an upload (`POST /api/uploads/sign` with `kind: "ATTACHMENT"`, §7.4), `PUT`s the file to the `uploadUrl` with its `Content-Type`, then attaches it.
+
+| Method & path | Purpose | Request | Response |
+|---|---|---|---|
+| `POST /api/attachments` | Keep an uploaded file with an item | `{ path, name, inboxItemId }` or `{ path, name, noteId }` (exactly one; `name` 1–200 characters, trimmed) | `201 { id, name, contentType, sizeBytes }` |
+| `GET /api/attachments/:id/url` | A fresh link to open it | — | `{ url }`, signed for 1 hour. The browser shows a PDF or picture; Storage can't give it the file's name without making it a download |
+| `DELETE /api/attachments/:id` | Remove it | — | `null`. The record first, then the file; if Storage fails, the daily clean-up removes it later |
+
+`POST /api/attachments` checks that `path` is the caller's own signed `<userId>/files/<uuid>` and the item is theirs (else `404`, and nothing is stored), that the item isn't already sorted and the file isn't already attached (`409`), that the file was uploaded (`422` on `path`), its type from the first bytes (`415`), its size (`413`: a picture 5 MB, a PDF 10 MB) and the limits (`422` on `path`: 10 files per item, 500 MB in total; checked one attach at a time). A file refused with `413`, `415` or a limit is deleted, so a retry starts again from signing. Without Storage settings: `502 STORAGE_FAILED`.
 
 ### 7.7 Daily entries and journal
 | Method & path | Purpose | Request | Response |
@@ -524,7 +535,7 @@ Action type `note.create` (FR-INB-06), from sorting a note or from chat, always 
 | Method & path | Purpose | Request | Response |
 |---|---|---|---|
 | `GET /api/data/export` | Download everything | — | `application/json` attachment `plos-export-YYYY-MM-DD.json`, or from 3 MB on `application/gzip` `plos-export-YYYY-MM-DD.json.gz` with the same JSON inside: `{ format: "plos-export", schemaVersion (the last migration), exportedAt, settings, tables: { <table>: rows[] } }`, read as one consistent snapshot. Every user table except sessions, reset tokens, access tokens, push devices, idempotency keys and job runs (DATABASE §15.2); `settings` never includes email or password |
-| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (JSON or gzip, told by its content; ≤ 4 MB, ≤ 40 MB unpacked, else `413`) + `confirmation: "RESTORE"` | `{ restoredCounts, picturesLeftOut }`; `picturesLeftOut` counts vision pictures stored under another account, which are left out. Sessions other than the current one are deleted. `IMPORT_INVALID_FORMAT` (nothing changed) when the file isn't an export, comes from a schema version that isn't compatible (this one and those since `202612112100_autopilot_r2a` are; columns they lack take their defaults), has a row without an id, or has a reference to a row that isn't in the file (a file can't link to anything outside it) |
+| `POST /api/data/restore` | Restore from an export (replaces all data, all-or-nothing) | `multipart` `file` (JSON or gzip, told by its content; ≤ 4 MB, ≤ 40 MB unpacked, else `413`) + `confirmation: "RESTORE"` | `{ restoredCounts, picturesLeftOut }`; `picturesLeftOut` counts vision pictures stored under another account, which are left out, as are records of attached files outside the owner's `<userId>/files/`. Sessions other than the current one are deleted. `IMPORT_INVALID_FORMAT` (nothing changed) when the file isn't an export, comes from a schema version that isn't compatible (this one and those since `202612112100_autopilot_r2a` are; columns they lack take their defaults), has a row without an id, or has a reference to a row that isn't in the file (a file can't link to anything outside it) |
 | `POST /api/account/delete` | Delete the account and all data (incl. Storage files) | `{ password, confirmation: "DELETE" }` | `{ data: null }`, cookie cleared. Wrong password → `422` with `fields.password`. Everything stored under `{userId}/` is removed after the rows (a Storage failure is logged, not undone) |
 
 ### 7.19 Onboarding helpers
@@ -649,11 +660,11 @@ All outbound calls are made **only from the server**. Credentials never reach th
 ### 10.4 Supabase Storage
 | Item | Contract |
 |---|---|
-| Calls | `createSignedUploadUrl` (60 s) for `POST /api/uploads/sign`; `createSignedUrl` (1 h) when returning `imageUrl`; `remove` when a vision is deleted or the account is deleted |
+| Calls | `createSignedUploadUrl` (60 s) for `POST /api/uploads/sign`; a ranged object read when a file is attached to a vision or an item (type and size); `createSignedUrl` (1 h) when returning `imageUrl` or `GET /api/attachments/:id/url`; `remove` when a vision, attachment, item or account is deleted; `list` for account deletion and the daily clean-up of `{userId}/files/` |
 | Auth | `SUPABASE_SERVICE_ROLE_KEY`, server only |
-| Paths | `{userId}/vision/{visionId}` in bucket `STORAGE_BUCKET` (private) |
-| Checks | Content type and size are checked when signing; the object's existence is checked before saving `imagePath` |
-| Failure | `STORAGE_FAILED`; the vision is saved without an image only if the client chooses to |
+| Paths | `{userId}/vision/{visionId}` and `{userId}/files/{uuid}` in bucket `STORAGE_BUCKET` (private) |
+| Checks | Content type and size are checked when signing; existence, type from the first bytes and stored size before saving `imagePath` or an attachment |
+| Failure | `STORAGE_FAILED`; the vision is saved without an image only if the client chooses to. A failed removal is logged as a count (never a name) |
 
 ### 10.5 Supabase Postgres
 Accessed only through Prisma (ARCHITECTURE §6). Connection failures map to `INTERNAL` with a safe message; nothing is half-written (transactions).

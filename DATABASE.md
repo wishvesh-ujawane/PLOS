@@ -455,6 +455,22 @@ Library items (PRD FR-LIB-01..05, V2 Phase 3).
 
 Index: `(user_id, updated_at DESC)`.
 
+### 6.15c `attachments` [std]
+Photos and PDFs kept with an Inbox or Library item (PRD FR-ATT-01..04, story B-01). The bytes are in Storage (§15.2).
+
+| Column | Type | Null | Constraint | Notes |
+|---|---|---|---|---|
+| inbox_item_id | text | yes | FK inbox_items CASCADE | CHECK: exactly one of this and `note_id` is set |
+| note_id | text | yes | FK notes CASCADE | "To Library" moves the row here |
+| name | text | no | | 1–200 characters (app rule) |
+| content_type | text | no | | From the first bytes: `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
+| size_bytes | integer | no | CHECK > 0 | Of the stored object; pictures ≤5 MB, PDFs ≤10 MB, 500 MB per owner (app rules) |
+| path | text | no | UNIQUE; CHECK under `{user_id}/files/` | Storage path `{userId}/files/{uuid}`; never a public URL |
+
+At most 10 per item (app rule). The limits are checked under a lock on the owner's `users` row, so two attaches at once can't pass them together.
+
+Indexes: `(user_id)`, `(inbox_item_id)`, `(note_id)`.
+
 ### 6.16 `template_blocks` [std]
 These are the routine (FR-PLN-02). Each row is a block in one work mode's default day. They replace v1 `TimeBlockTemplate.slots` JSON, so links to habits and projects are real foreign keys.
 
@@ -958,6 +974,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
   - `learning_items` exam/voucher rules
   - `ai_actions` undo/expiry rules
   - `push_subscriptions` keys match the kind (Web Push has keys, FCM has none)
+  - `attachments` exactly one parent, and a path under the owner's files folder
 - **Partial unique indexes** (declared in `schema.prisma` via the `partialIndexes` preview feature, not raw SQL):
   - `focuses` one ACTIVE per user
   - `nudges` one open per dedupe key
@@ -967,7 +984,7 @@ Written as raw SQL in the migration that creates the table, because Prisma can't
 | Pattern | Rule |
 |---|---|
 | `user_id` → `users` | `CASCADE` everywhere (account deletion, PRD FR-DAT-02); `ai_usage.user_id` → `SET NULL` |
-| Child → parent it belongs to (subtasks, habit_logs, contact_logs, review_pillars, checklist items, KPIs, KPI entries, doses, chat messages, planner snapshot children, aliases) | `CASCADE` |
+| Child → parent it belongs to (subtasks, habit_logs, contact_logs, review_pillars, checklist items, KPIs, KPI entries, doses, chat messages, planner snapshot children, aliases, attachments) | `CASCADE` |
 | Optional link (pillar, project, goal, business, person, habit, task, template block, KPI, category on note rules) | `SET NULL` |
 | Audit links (`finance_transactions.import_batch_id`, `finance_transactions.category_id`, `planner_snapshots.import_batch_id`) | `RESTRICT`. History can't be orphaned; a category is archived, not deleted, once it has transactions |
 
@@ -989,6 +1006,7 @@ Unique constraints listed in §5–§10 also serve as indexes and aren't repeate
 | Projects grouped by stage | `projects(user_id, stage)` |
 | Habit streaks for a day range | `habit_logs(user_id, date)` |
 | Inbox list | `inbox_items(user_id, state, created_at DESC)` |
+| Files of an item; an owner's total size | `attachments(inbox_item_id)`, `attachments(note_id)`, `attachments(user_id)` |
 | Goals by pillar (active) | `goals(user_id, pillar_id) WHERE archived_at IS NULL` |
 | Goal criteria in order | `goal_criteria(goal_id, sort_order)` |
 | Planning day view | `time_blocks(user_id, date, start_min)` |
@@ -1050,7 +1068,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 |---|---|---|
 | **Secret** | Lets someone act as the owner | `users.password_hash`, `sessions.token_hash`, `password_reset_tokens.token_hash`, `api_tokens.secret_hash`, `push_subscriptions.p256dh/auth` (an FCM token in `endpoint` is not a secret by itself: sending needs the server's Firebase key) |
 | **S3 sensitive** | Money and health | `finance_*`, `planner_*`, `liability_terms`, `health_logs`, `medications`, `medication_doses`, `checkups`, memories with `sensitivity = SENSITIVE`, AI payloads about money or health |
-| **S2 personal** | Private life and other people | `daily_entries`, `journals`, `people`, `contact_logs`, `key_dates`, `chat_messages`, `ai_memories` (PERSONAL), `reviews`, `pillars` status text, `visions` |
+| **S2 personal** | Private life and other people | `daily_entries`, `journals`, `people`, `contact_logs`, `key_dates`, `chat_messages`, `ai_memories` (PERSONAL), `reviews`, `pillars` status text, `visions`, `attachments` |
 | **S1 normal** | Everything else | Tasks, projects, habits, goals, learning, businesses, KPIs, settings, operational tables |
 
 ### 15.2 Rules
@@ -1062,7 +1080,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | No sensitive content in operational tables | `ai_usage`, `job_runs.counts`, `notification_logs` and `nudges.title` contain no amounts, health values, names or note text |
 | Logs | Never log row contents from S2/S3/Secret tables (ARCHITECTURE §13) |
 | Export | `/data/export` includes S1–S3 data but **excludes** every Secret column: `sessions`, `password_reset_tokens`, `api_tokens` and `push_subscriptions` aren't exported, nor the short-lived `idempotency_keys` and `job_runs`; from `users` only the settings travel |
-| Files | Vision images: private bucket, path `{userId}/vision/{id}`; removed with the row. Account deletion removes everything under `{userId}/` |
+| Files | Private bucket. Vision images `{userId}/vision/{id}`, removed with the row. Attachments `{userId}/files/{uuid}`, removed with their row, item or Library item; the daily clean-up removes any file there that's older than 24 hours and has no row. Account deletion removes everything under `{userId}/`. A file's name is never logged |
 | Test data | Seeds and fixtures contain only made-up data. Production data is never copied into development or test databases |
 
 ---
@@ -1082,6 +1100,7 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `daily_rankings` | Kept 30 days | Daily upkeep |
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |
 | `notification_logs`, `job_runs`, `ai_usage` | Kept 180 days | Daily upkeep |
+| Files under `{userId}/files/` without an `attachments` row | Removed once older than 24 hours; skipped when the folder can't be listed completely | Daily upkeep |
 | Everything else | Kept until the owner deletes it or the account | — |
 
 ---

@@ -417,6 +417,7 @@ model User {
   pushSubscriptions PushSubscription[]
   notificationLogs  NotificationLog[]
   notes Note[]
+  attachments Attachment[]
 
   @@map("users")
 }
@@ -808,7 +809,8 @@ model InboxItem {
   createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attachments Attachment[]
 
   @@index([userId, state, createdAt(sort: Desc)])
   @@map("inbox_items")
@@ -2016,9 +2018,35 @@ model Note {
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  pillar Pillar? @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pillar      Pillar?      @relation(fields: [pillarId], references: [id], onDelete: SetNull)
+  attachments Attachment[]
 
   @@index([userId, updatedAt(sort: Desc)])
   @@map("notes")
+}
+
+/// Files kept with an Inbox or Library item (PRD FR-ATT-01..04); the bytes are in private Storage.
+/// CHECKs (raw SQL): exactly one of inbox_item_id and note_id; path under the owner's files
+/// folder; size above 0.
+model Attachment {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  inboxItemId String?  @map("inbox_item_id")
+  noteId      String?  @map("note_id")
+  name        String
+  contentType String   @map("content_type")
+  sizeBytes   Int      @map("size_bytes")
+  path        String   @unique
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inboxItem InboxItem? @relation(fields: [inboxItemId], references: [id], onDelete: Cascade)
+  note      Note?      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([inboxItemId])
+  @@index([noteId])
+  @@map("attachments")
 }

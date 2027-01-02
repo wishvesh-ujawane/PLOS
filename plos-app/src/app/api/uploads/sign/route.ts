@@ -1,5 +1,6 @@
 import { defineRoute } from "@/lib/http";
-import { uploadSignSchema } from "@/lib/validations/focus";
+import { uploadSignSchema } from "@/lib/validations/attachment";
+import { signAttachmentUpload } from "@/server/attachments/service";
 import { signVisionUpload } from "@/server/focus/service";
 
 /**
@@ -13,5 +14,8 @@ export const POST = defineRoute(
     idempotent: false,
     rateLimit: ({ userId }) => [{ key: `uploads:user:${userId}`, limit: 60, windowSeconds: 3600 }],
   },
-  async ({ userId, body }) => signVisionUpload(userId!, body),
+  async ({ userId, body }) =>
+    body.kind === "ATTACHMENT"
+      ? signAttachmentUpload(userId!, body)
+      : signVisionUpload(userId!, body),
 );

@@ -3,6 +3,7 @@ import { gunzip } from "node:zlib";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { AppError } from "@/lib/errors";
+import { isOwnFilePath } from "@/server/attachments/rules";
 import { EXPORT_FORMAT, EXPORT_TABLES, RESTORABLE_VERSIONS } from "./tables";
 
 /**
@@ -123,6 +124,16 @@ export function dropForeignPictures(visions: Row[], userId: string): number {
     leftOut += 1;
   }
   return leftOut;
+}
+
+/**
+ * A restored file record is kept only when its file is in this owner's own folder, as
+ * for vision pictures: a record without its file is of no use.
+ */
+export function ownFileRows(attachments: Row[], userId: string): Row[] {
+  return attachments.filter(
+    (row) => typeof row.path === "string" && isOwnFilePath(userId, row.path),
+  );
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   exportText,
   fillScheduleFrom,
   invalidFile,
+  ownFileRows,
   parseExport,
 } from "./restore-file";
 import { EXPORT_TABLES, SETTINGS_FIELDS, type TableSpec } from "./tables";
@@ -44,6 +45,7 @@ export async function restoreData(
   const file = parseExport(await exportText(bytes));
   checkReferences(file.tables);
   const picturesLeftOut = dropForeignPictures(file.tables.visions!, userId);
+  file.tables.attachments = ownFileRows(file.tables.attachments!, userId);
   fillScheduleFrom(file.tables.medications!);
   const settings = Object.fromEntries(
     SETTINGS_FIELDS.filter((f) => f in file.settings).map((f) => [f, file.settings[f]]),

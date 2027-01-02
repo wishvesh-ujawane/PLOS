@@ -1,10 +1,11 @@
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, type AttachmentType } from "@/lib/validations/attachment";
+
 /**
- * Image type from the first bytes (API §4: "the type is checked from the
+ * File type from the first bytes (API §4: "the type is checked from the
  * content, not just the extension"). Pure; unit-tested.
  */
-export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export { IMAGE_TYPES, MAX_IMAGE_BYTES };
 export type ImageType = (typeof IMAGE_TYPES)[number];
-export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Bytes needed to recognise every allowed type. */
 export const SNIFF_BYTES = 12;
 
@@ -20,4 +21,10 @@ export function sniffImageType(bytes: Uint8Array): ImageType | null {
   const ascii = (from: number, to: number) => String.fromCharCode(...bytes.slice(from, to));
   if (bytes.length >= 12 && ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "image/webp";
   return null;
+}
+
+/** An image or a PDF. Visions use `sniffImageType`, so they never accept a PDF. */
+export function sniffFileType(bytes: Uint8Array): AttachmentType | null {
+  const isPdf = String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
+  return isPdf ? "application/pdf" : sniffImageType(bytes);
 }

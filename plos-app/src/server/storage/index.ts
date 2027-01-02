@@ -2,7 +2,8 @@ import "server-only";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { MAX_IMAGE_BYTES, SNIFF_BYTES, sniffImageType, type ImageType } from "./sniff";
+import { MAX_PDF_BYTES, type AttachmentType } from "@/lib/validations/attachment";
+import { MAX_IMAGE_BYTES, SNIFF_BYTES, sniffFileType, type ImageType } from "./sniff";
 
 /**
  * Supabase Storage over its REST API (API §10.4, ARCHITECTURE §6.4), with
@@ -22,7 +23,7 @@ interface StorageConfig {
 function config(): StorageConfig {
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, STORAGE_BUCKET } = env;
   if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !STORAGE_BUCKET) {
-    throw new AppError("STORAGE_FAILED", "Image uploads aren't set up on this server yet.");
+    throw new AppError("STORAGE_FAILED", "File uploads aren't set up on this server yet.");
   }
   return {
     base: `${SUPABASE_URL.replace(/\/$/, "")}/storage/v1`,
@@ -46,13 +47,13 @@ async function call(path: string, init: RequestInit, c = config()): Promise<Resp
     });
   } catch {
     logger.error("storage_unreachable", { outcome: "network" });
-    throw new AppError("STORAGE_FAILED", "Couldn't reach image storage. Try again.");
+    throw new AppError("STORAGE_FAILED", "Couldn't reach file storage. Try again.");
   }
 }
 
 function failed(res: Response, action: string): never {
   logger.error("storage_failed", { outcome: action, status: res.status });
-  throw new AppError("STORAGE_FAILED", "Image storage didn't respond as expected. Try again.");
+  throw new AppError("STORAGE_FAILED", "File storage didn't respond as expected. Try again.");
 }
 
 /** A 60 s URL the browser uploads the file to directly (PUT). */
@@ -90,14 +91,18 @@ export async function signRead(path: string): Promise<string | null> {
   return body.signedURL ? `${c.base}${body.signedURL}` : null;
 }
 
+export interface StoredFileInfo {
+  /** From the first bytes; null for any other type, or when too large to be worth reading. */
+  type: AttachmentType | null;
+  sizeBytes: number | null;
+}
+
 /**
- * The stored object's real type from its first bytes; null if it doesn't
- * exist. Used before a path is saved on a record. The signed upload URL can't
- * cap the size, so the stored size is checked here too (API §4: images ≤ 5 MB).
+ * The stored object's real type and size; null if it doesn't exist. Used
+ * before a path is saved on a record. The signed upload URL can't cap the
+ * size, so the stored size is checked after the upload.
  */
-export async function inspectImage(
-  path: string,
-): Promise<ImageType | "other" | "too_large" | null> {
+export async function inspectFile(path: string): Promise<StoredFileInfo | null> {
   const c = config();
   const res = await call(
     `/object/authenticated/${c.bucket}/${encodePath(path)}`,
@@ -106,20 +111,53 @@ export async function inspectImage(
   );
   if (res.status === 400 || res.status === 404) return null;
   if (!res.ok) failed(res, "inspect");
-  // "bytes 0-15/123456" for a ranged reply; the whole body's length otherwise.
-  const total = Number(
-    res.headers.get("content-range")?.split("/")[1] ?? res.headers.get("content-length"),
-  );
-  if (Number.isFinite(total) && total > MAX_IMAGE_BYTES) return "too_large";
+  // "bytes 0-11/123456" for a ranged reply; the whole body's length otherwise.
+  const declared =
+    res.headers.get("content-range")?.split("/")[1] ??
+    (res.status === 206 ? null : res.headers.get("content-length"));
+  const total = Number(declared);
+  const sizeBytes = Number.isInteger(total) && total > 0 ? total : null;
+  if (sizeBytes !== null && sizeBytes > MAX_PDF_BYTES) return { type: null, sizeBytes };
   const bytes = new Uint8Array(await res.arrayBuffer()).slice(0, SNIFF_BYTES);
-  return sniffImageType(bytes) ?? "other";
+  return { type: sniffFileType(bytes), sizeBytes };
+}
+
+/** `inspectFile` for a vision picture, which is a JPEG, PNG or WebP of at most 5 MB. */
+export async function inspectImage(
+  path: string,
+): Promise<ImageType | "other" | "too_large" | null> {
+  const file = await inspectFile(path);
+  if (!file) return null;
+  if (file.sizeBytes !== null && file.sizeBytes > MAX_IMAGE_BYTES) return "too_large";
+  return file.type && file.type !== "application/pdf" ? file.type : "other";
 }
 
 const LIST_PAGE = 100;
 
-/** Every object path under a folder, its subfolders included; null when listing fails. */
-async function listFolder(folder: string, c: StorageConfig): Promise<string[] | null> {
-  const paths: string[] = [];
+export interface StoredFile {
+  path: string;
+  /** The later of created and last changed, in ms; null when Storage doesn't say. */
+  changedAt: number | null;
+}
+
+interface ListedEntry {
+  name: string;
+  /** A subfolder is listed without an id or dates. */
+  id: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+function changedAt(entry: ListedEntry): number | null {
+  const created = Date.parse(entry.created_at ?? "");
+  const updated = Date.parse(entry.updated_at ?? "");
+  if (Number.isNaN(created)) return null;
+  return Number.isNaN(updated) ? created : Math.max(created, updated);
+}
+
+/** Every object under a folder, its subfolders included; null when listing fails. */
+async function listFolder(folder: string, c: StorageConfig): Promise<StoredFile[] | null> {
+  const files: StoredFile[] = [];
   for (let offset = 0; ; offset += LIST_PAGE) {
     const res = await call(
       `/object/list/${c.bucket}`,
@@ -136,20 +174,26 @@ async function listFolder(folder: string, c: StorageConfig): Promise<string[] | 
       c,
     ).catch(() => null);
     if (!res?.ok) return null;
-    // A subfolder is listed as an entry without an id.
-    const entries = (await res.json()) as Array<{ name: string; id: string | null }>;
+    const entries = (await res.json().catch(() => null)) as ListedEntry[] | null;
+    if (!Array.isArray(entries)) return null;
     for (const entry of entries) {
       const path = `${folder}/${entry.name}`;
       if (entry.id) {
-        paths.push(path);
+        files.push({ path, changedAt: changedAt(entry) });
         continue;
       }
       const inside = await listFolder(path, c);
       if (inside === null) return null;
-      paths.push(...inside);
+      files.push(...inside);
     }
-    if (entries.length < LIST_PAGE) return paths;
+    if (entries.length < LIST_PAGE) return files;
   }
+}
+
+/** The files under `{folder}/`; null when the list can't be read completely. */
+export async function listFiles(folder: string): Promise<StoredFile[] | null> {
+  if (!folder || !storageConfigured()) return null;
+  return listFolder(folder, config());
 }
 
 /**
@@ -158,28 +202,29 @@ async function listFolder(folder: string, c: StorageConfig): Promise<string[] | 
  */
 export async function removeFolder(folder: string): Promise<void> {
   if (!folder || !storageConfigured()) return;
-  const paths = await listFolder(folder, config());
-  if (paths === null) {
+  const files = await listFiles(folder);
+  if (files === null) {
     logger.warn("storage_list_failed", { outcome: "remove_folder" });
     return;
   }
-  for (let i = 0; i < paths.length; i += LIST_PAGE) {
-    await removeObjects(paths.slice(i, i + LIST_PAGE));
-  }
+  await removeObjects(files.map((f) => f.path));
 }
 
 /** Removes objects; failures are logged, never thrown (the record is already gone). */
 export async function removeObjects(paths: string[]): Promise<void> {
   if (paths.length === 0 || !storageConfigured()) return;
   const c = config();
-  const res = await call(
-    `/object/${c.bucket}`,
-    {
-      method: "DELETE",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ prefixes: paths }),
-    },
-    c,
-  ).catch(() => null);
-  if (!res?.ok) logger.warn("storage_remove_failed", { count: paths.length });
+  for (let i = 0; i < paths.length; i += LIST_PAGE) {
+    const batch = paths.slice(i, i + LIST_PAGE);
+    const res = await call(
+      `/object/${c.bucket}`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ prefixes: batch }),
+      },
+      c,
+    ).catch(() => null);
+    if (!res?.ok) logger.warn("storage_remove_failed", { count: batch.length });
+  }
 }

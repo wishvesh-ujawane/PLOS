@@ -220,6 +220,16 @@ Format: *As the owner, I want … so that …* Acceptance criteria are in §7.
 | FR-INB-05 | **Import notes** (added 30 Dec 2026): Markdown, text and JSON files, including Google Keep, ChatGPT and WhatsApp exports. The number found is shown first; they go to Parked; a text already in the Inbox is skipped | SHOULD |
 | FR-INB-06 | **Sort with AI** (added 30 Dec 2026): one note becomes suggested tasks, ideas, people, memories, notes and decisions. A note or decision is in the owner's own words: no reason the note doesn't give is added. The note itself never changes and every suggestion waits for approval. "Accept all" leaves out what needs a look first (money, health, people, and personal or sensitive memories): those stay waiting (V2 §9.1) | MUST |
 
+### 7.7b Photos and PDFs (added 2 Jan 2027, V2 §9 "Files", decision 15)
+The server part is built (story B-01). *Screens: stories B-02 (web) and B-08 (phone).*
+
+| ID | Requirement | Pri |
+|---|---|---|
+| FR-ATT-01 | Photos (JPEG, PNG, WebP) and PDFs can be kept with an Inbox item or a Library item, opened and removed. "To Library" keeps an Inbox item's files | MUST |
+| FR-ATT-02 | Limits: a picture up to 5 MB, a PDF up to 10 MB, 10 files per item, 500 MB in total. The type is checked from the file's content, not its name | MUST |
+| FR-ATT-03 | Files are in private storage: only the owner can open one, through a link that works for 1 hour. A file's name and content are never written to logs | MUST |
+| FR-ATT-04 | Deleting a file, its item or the account removes the stored file; an upload that was never attached, or a removal that failed, is cleaned up after a day. The export lists the files (their contents are in the backup); a restore keeps a file's record only when the file is in the owner's own storage folder | MUST |
+
 ### 7.7a Search (added 30 Dec 2026, V2 Phase 2)
 | ID | Requirement | Pri |
 |---|---|---|
@@ -538,7 +548,7 @@ All jobs are safe to re-run (running one twice produces no duplicates) and are t
 |---|---|
 | Performance | Board first meaningful paint ≤2 s at p95 on mid-range Android over 4G. Board data from 1 aggregated request. Lists paginated at 50. AI never blocks Board render (AI parts load progressively) |
 | Availability | Hosted (Vercel + Supabase). Short outages are acceptable (single user). Scheduled jobs log success/failure |
-| Security | All data scoped to the user ID on the server for every query; auth checked in every route handler (middleware cookie check is not enough on its own). Scheduled jobs and import endpoints protected by a secret or session. Secure, HTTP-only cookies. Rate limiting on auth endpoints. Uploads checked for file type and size (CSV ≤4 MB and JSON ≤1 MB through the API; images ≤5 MB uploaded straight to private storage with signed URLs; ARCHITECTURE AD4) |
+| Security | All data scoped to the user ID on the server for every query; auth checked in every route handler (middleware cookie check is not enough on its own). Scheduled jobs and import endpoints protected by a secret or session. Secure, HTTP-only cookies. Rate limiting on auth endpoints. Uploads checked for file type and size (CSV ≤4 MB and JSON ≤1 MB through the API; images ≤5 MB and PDFs ≤10 MB uploaded straight to private storage with signed URLs; ARCHITECTURE AD4) |
 | Privacy | Sensitivity classes: S1 normal, S2 personal (journal, relationships), S3 sensitive (finance, health). Logs and error reports contain error codes and operation names only, never amounts, notes, health values, names or file contents. Raw import files are discarded after parsing (only the file hash and batch metadata are kept). No third-party analytics |
 | AI safety | Health guardrail (FR-HLT-07); no financial product recommendations (the AI may model your own numbers but must not recommend specific securities); every AI statement about your data links to its source |
 | Reliability | Imports are all-or-nothing and safe to repeat. Scheduled jobs are safe to re-run. **Database backups are manual:** an encrypted backup through CI, run by the owner weekly or monthly (ARCHITECTURE AD2 §16.5), plus an on-demand JSON export. Data written since the last backup can be lost if the database is lost (accepted risk) |

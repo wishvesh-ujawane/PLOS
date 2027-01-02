@@ -140,7 +140,7 @@ Every file under `server/` starts with the `server-only` marker. ESLint import-b
 - **Post-response work** (memory extraction after a chat turn or journal save, re-ranking after an import) runs in Next.js `after()`, so the user's request isn't slowed down. If it fails, it is logged and retried on the next tick (§5.6).
 
 ### 3.4 Module inventory (server)
-`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox` (capture, import, sorting), `notes` (the Library), `search` (read-only, over every module's records), `journal` (daily entry + rich journal), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
+`auth`, `user` (profile, routine, settings), `pillars`, `board`, `tasks`, `projects`, `goals`, `habits`, `inbox` (capture, import, sorting), `notes` (the Library), `attachments` (photos and PDFs on inbox and Library items), `search` (read-only, over every module's records), `journal` (daily entry + rich journal), `planning`, `reviews`, `finance`, `businesses`, `health`, `relations`, `learning`, `approvals`, `memory`, `chat`, `ranking`, `nudges` (detectors), `notifications`, `tokens`, `imports`, `ai`, `jobs`, `data` (export/restore/delete).
 
 ---
 
@@ -324,7 +324,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 ### 6.4 Supabase-specific protections
 - **Row Level Security is enabled on every table with no policies.** The app connects as the database owner through Prisma and isn't affected. Supabase's automatic REST/GraphQL APIs (the `anon`/`authenticated` roles) can read nothing. This is added in the baseline migration and checked in CI.
 - The Supabase anon key is **not used** anywhere. The service-role key is server-only and used only for Storage.
-- The Storage bucket `plos-private` is private. Uploads use signed upload URLs (60 s) created by the server after an auth check; downloads use signed URLs (1 h). Object paths are `{userId}/{kind}/{id}`.
+- The Storage bucket `plos-private` is private. Uploads use signed upload URLs (60 s) created by the server after an auth check; downloads use signed URLs (1 h). Object paths are `{userId}/{kind}/{id}` (`vision`, `files`). A signed upload can't cap the size, so the stored size and the type (from the first bytes) are checked before a path is saved.
 
 ### 6.5 Retention jobs (daily upkeep)
 | What | Rule |
@@ -335,6 +335,7 @@ Each job claims a `JobRun` row with a unique key (e.g. `morning:{userId}:{date}`
 | Sessions, reset tokens | Deleted when expired |
 | `RateLimit` rows | Deleted when older than their window |
 | Pending approvals | Marked EXPIRED after 7 days |
+| Unused files | `{userId}/files/` objects older than 24 hours without an `attachments` row are removed; nothing when the folder can't be listed completely |
 
 ---
 
@@ -494,7 +495,7 @@ After the checklist passes, a security review of the auth module is done before 
 | ai actions | `POST /ai-actions/:id/undo`, `GET /ai-actions/:id/why` |
 | notifications | prefs `GET/PUT`, push subscriptions `POST/DELETE`, `POST /notifications/test` |
 | tokens | list, create (secret returned once), revoke |
-| storage | `POST /uploads/sign` (kind: vision-image) → signed upload URL |
+| storage | `POST /uploads/sign` (kind: vision image or attachment) → signed upload URL; `POST /attachments`, `GET /attachments/:id/url`, `DELETE /attachments/:id` |
 | data | `GET /data/export` (JSON download), `POST /data/restore` (all-or-nothing), `POST /account/delete` (typed confirmation) |
 | onboarding | `POST /onboarding/lifeboard/preview`, `…/confirm`, `POST /onboarding/profile/propose` |
 | external | `POST /api/ext/v1/ingest/planner`, `OPTIONS` (CORS) |
@@ -827,7 +828,7 @@ After that, one module per pull request.
 |---|---|
 | Mechanism | GitHub Actions workflow `backup.yml`, triggered by hand only (`workflow_dispatch`, target `stage` or `production`). The owner runs it weekly (RUNBOOK §4). Each target reads only its own secrets, and a missing one stops the run |
 | Steps | 1. Run `pg_dump` (custom format) against `DIRECT_URL_PROD`, using a Postgres client image that matches the server's major version.<br>2. Encrypt the dump with **age** using the owner's public key (`BACKUP_AGE_RECIPIENT` secret). **The unencrypted dump never leaves the runner.**<br>3. Upload the encrypted file (a tar of `database.dump` and the bucket's files) as a workflow artifact with 7-day retention, named `plos-backup-<target>-<YYYY-MM-DD>.tar.gz.age`.<br>4. The owner downloads it and keeps it offline (their own storage) |
-| What's included | The database. Storage files (vision images) are exported by the same workflow from the private bucket into the same encrypted archive |
+| What's included | The database. Storage files (vision images and attachments) are exported by the same workflow from the private bucket into the same encrypted archive |
 | Keys | The private age key stays only with the owner (never in GitHub, Vercel or the repo). Losing it means losing the backups |
 | Restore | Documented in `docs/RUNBOOK.md`: decrypt with the private key → `pg_restore` into a new Supabase project or a local Postgres → point `DATABASE_URL`/`DIRECT_URL` at it → smoke check. **Practise a restore once before go-live**, then after major schema changes |
 | Second layer | The in-app JSON export (PRD FR-DAT-01) remains available any time |
