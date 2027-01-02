@@ -351,6 +351,7 @@ export function SplitView({
           onOpenChange={(open) => !open && selection.closeDiscarding()}
           title={title ?? "Details"}
           dirty={selection.dirty}
+          guardsPage={false}
         >
           {node ? <DetailSlot node={node} inSheet /> : null}
         </Sheet>

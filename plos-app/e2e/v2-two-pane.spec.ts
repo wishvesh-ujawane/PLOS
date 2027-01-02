@@ -262,6 +262,93 @@ test.describe("Two panes", () => {
     await expect(page.getByText("No proposal selected.")).toBeVisible();
   });
 
+  test("Back asks about a dialog before the text in the pane under it", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    await addTasks(authedRequest, ["Pay rent"]);
+    await page.goto("/tasks");
+    await row(page, "Pay rent").click();
+    await titleField(page).fill("Pay rent early");
+    await page.getByRole("button", { name: "New task" }).first().click();
+    const dialog = page.getByRole("dialog", { name: "New task" });
+    await dialog.getByRole("textbox", { name: "Title" }).fill("Buy stamps");
+
+    await page.goBack();
+    await ask(page).getByRole("button", { name: "Discard" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(ask(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/\/tasks\?item=/);
+    await expect(titleField(page)).toHaveValue("Pay rent early");
+
+    await page.goBack();
+    await ask(page).getByRole("button", { name: "Keep editing" }).click();
+    await expect(page).toHaveURL(/\/tasks\?item=/);
+    await expect(titleField(page)).toHaveValue("Pay rent early");
+  });
+
+  test("a new task is asked about before Back or the palette, and an empty one isn't", async ({
+    authedPage: page,
+  }) => {
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    const dialog = page.getByRole("dialog", { name: "New task" });
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    const openNewTask = async () => {
+      await nav.getByRole("link", { name: "Tasks" }).click();
+      await page.getByRole("button", { name: "New task" }).first().click();
+      await expect(dialog).toBeVisible();
+    };
+    await page.goto("/habits");
+
+    await openNewTask();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/habits$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(ask(page)).toHaveCount(0);
+
+    await openNewTask();
+    await title.fill("Buy stamps");
+    await page.goBack();
+    await expect(ask(page)).toBeVisible();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await ask(page).getByRole("button", { name: "Keep editing" }).click();
+    await expect(title).toHaveValue("Buy stamps");
+
+    await page.keyboard.press("Control+k");
+    await page
+      .getByRole("dialog", { name: "Command palette" })
+      .getByRole("option", { name: "Habits" })
+      .click();
+    await ask(page).getByRole("button", { name: "Keep editing" }).click();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(title).toHaveValue("Buy stamps");
+
+    await page.goBack();
+    await ask(page).getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(/\/habits$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // A save that is on its way can't be left; afterwards Back works again.
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/tasks", async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    await openNewTask();
+    await title.fill("Buy stamps");
+    await dialog.getByRole("button", { name: "Add task" }).click();
+    await expect(title).toBeDisabled();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/tasks$/);
+    await expect(ask(page)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    answer();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/habits$/);
+  });
+
   test("chats and conversation share the screen; an unsent message stays with its chat", async ({
     authedPage: page,
   }) => {

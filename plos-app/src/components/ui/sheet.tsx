@@ -7,13 +7,14 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { DiscardDialog, focusFirstField, overlayClass, useReturnFocus } from "./dialog";
 import { SessionNotice } from "./session-notice";
-import { useUnsavedGuard } from "./use-unsaved-guard";
+import { useDiscardGuard } from "./use-unsaved-guard";
 
 /**
  * Sheet (DESIGN §8.15): `bottom` = mobile bottom sheet (drag handle; a swipe
  * down closes it), `right` = desktop side panel (420 px) for item details while
  * the list stays visible. `dirty` asks "Discard changes?" before closing by any
- * route (swipe, backdrop, Esc, Close), and the browser asks before leaving.
+ * route (swipe, backdrop, Esc, Close), before Back or a link, and the browser asks
+ * before leaving.
  */
 export function Sheet({
   open,
@@ -24,6 +25,7 @@ export function Sheet({
   children,
   footer,
   dirty = false,
+  guardsPage = true,
   className,
 }: {
   open: boolean;
@@ -35,21 +37,17 @@ export function Sheet({
   footer?: React.ReactNode;
   /** Unsaved changes: closing asks for confirmation. */
   dirty?: boolean;
+  /** `false` when the page already asks before Back and links (`SplitView`). */
+  guardsPage?: boolean;
   className?: string;
 }) {
   const contentRef = React.useRef<HTMLDivElement>(null);
   const dragStart = React.useRef<number | null>(null);
-  const [confirming, setConfirming] = React.useState(false);
+  const guard = useDiscardGuard({ open, dirty, guardsPage, onOpenChange });
   const returnFocus = useReturnFocus(open);
-  useUnsavedGuard(open && dirty);
-
-  const requestChange = (next: boolean) => {
-    if (!next && dirty) setConfirming(true);
-    else onOpenChange(next);
-  };
 
   return (
-    <RadixDialog.Root open={open} onOpenChange={requestChange}>
+    <RadixDialog.Root open={open} onOpenChange={guard.requestChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={overlayClass} />
         <RadixDialog.Content
@@ -74,7 +72,7 @@ export function Sheet({
               }}
               onPointerUp={(e) => {
                 if (dragStart.current !== null && e.clientY - dragStart.current > 80) {
-                  requestChange(false);
+                  guard.requestChange(false);
                 }
                 dragStart.current = null;
               }}
@@ -118,9 +116,9 @@ export function Sheet({
         </RadixDialog.Content>
       </RadixDialog.Portal>
       <DiscardDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        onDiscard={() => onOpenChange(false)}
+        open={guard.question.open}
+        onOpenChange={(next) => !next && guard.question.keep()}
+        onDiscard={guard.question.discard}
       />
     </RadixDialog.Root>
   );

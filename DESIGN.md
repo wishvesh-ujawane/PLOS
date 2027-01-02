@@ -430,7 +430,8 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 
 - **Dialog anatomy:** title (h2) → body → footer (secondary action on the left, primary on the right; on mobile they stack full width with the primary on top).
 - **Unsaved changes:** closing asks "Discard changes?" with "Keep editing" (default focus) / "Discard".
-- **While a save is pending** (V2 Phase 1, 22 Dec 2026): Save shows its spinner, every field and button in the dialog is disabled and it can't be dismissed. It always ends: after 30 s without an answer (2 minutes with a picture) the form can be used again, with a message and everything still in it. A result that arrives when another form is open never touches that form; a toast says how the save ended.
+- **Back, links, the palette and the shortcuts** (web, 2 Jan 2027) ask the same question while a dialog or sheet has unsaved changes. Back leaves the address as it is and asks again each time it is pressed; only Discard goes on, and a dialog with nothing typed doesn't ask. With several unsaved texts (a dialog over a pane), the top one is asked about first: Back then closes only that one, and the next Back asks about the one below; a link or the palette asks about each in turn before it goes.
+- **While a save is pending** (V2 Phase 1, 22 Dec 2026): Save shows its spinner, every field and button in the dialog is disabled and it can't be dismissed, by Back or a link either. It always ends: after 30 s without an answer (2 minutes with a picture) the form can be used again, with a message and everything still in it. A result that arrives when another form is open never touches that form; a toast says how the save ended.
 - **Destructive confirmation:** names the item ("Delete 'Plot loan prepayment'?"); the destructive button text repeats the verb ("Delete").
 
 ### 8.16 Menus and popovers
@@ -517,7 +518,7 @@ At most one page banner at a time. Priority: Offline > Session > AI paused > Sta
 - **The URL holds the open item** (`?item=<id>`). A link, a refresh, Back and Forward all work. Closing goes back to the list's own entry, so Back doesn't step through closed items.
 - **Nothing typed is lost:**
   - The same mounted form is used in the pane and in the sheet, so turning the tablet or resizing the window keeps the text, the caret and the open item.
-  - With unsaved changes, choosing another item, closing, Back, a link, the command palette and the shortcuts ask "Discard changes?" first (§8.15). Back asks each time it is pressed; only Discard leaves.
+  - With unsaved changes, choosing another item, closing, Back, a link, the command palette and the shortcuts ask "Discard changes?" first (§8.15). Back asks each time it is pressed; only Discard leaves. A dialog with unsaved changes over the pane is asked about before the pane.
   - An action that finishes late (Mark done, Delete) never closes an item opened since.
 - **A double click decides one item:** for half a second after the next item takes the place of a decided one, another click on the same spot does nothing. The keyboard and other clicks aren't held back. The Board's Approvals follow the same rule.
 - **After an item is done with** (approved, sorted, deleted): in Approvals and Inbox the next one opens in its place. In Tasks and Relations the detail closes.

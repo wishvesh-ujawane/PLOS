@@ -51,4 +51,38 @@ test.describe("Library", () => {
     await page.goto("/library");
     await expect(page.getByText("Read about tides")).toBeVisible();
   });
+
+  test("Back asks before it throws away what was typed in an item", async ({
+    authedPage: page,
+    authedRequest,
+  }) => {
+    const res = await authedRequest.post("/api/notes", { data: { title: "Tide tables" } });
+    expect(res.ok()).toBe(true);
+    // Arrive from another page, so that Back stays in the app.
+    await page.goto("/inbox");
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Library" })
+      .click();
+    await page.getByRole("button", { name: /^Tide tables/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit Library item" });
+    const title = dialog.getByRole("textbox", { name: "Title" });
+    await title.fill("Tide tables for June");
+
+    const ask = page.getByRole("alertdialog", { name: "Discard changes?" });
+    await page.goBack();
+    await expect(ask).toBeVisible();
+    await expect(page).toHaveURL(/\/library\?item=/);
+    await page.goBack();
+    await expect(ask).toBeVisible();
+    await expect(page).toHaveURL(/\/library\?item=/);
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(title).toHaveValue("Tide tables for June");
+
+    await page.goBack();
+    await ask.getByRole("button", { name: "Discard" }).click();
+    await expect(page).toHaveURL(/\/library$/);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Tide tables/ })).toBeVisible();
+  });
 });

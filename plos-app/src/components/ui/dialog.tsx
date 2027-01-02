@@ -7,14 +7,15 @@ import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { SessionNotice } from "./session-notice";
 import { useBusyFocus } from "./use-dialog-save";
-import { useUnsavedGuard } from "./use-unsaved-guard";
+import { useDiscardGuard } from "./use-unsaved-guard";
 
 /**
  * Dialog (DESIGN §8.15, §11.3). Centred, max 560 px on tablet and desktop; a
  * bottom sheet on mobile. Radix traps focus, closes on Esc and returns focus to
  * the opener. Focus starts on the first field, or the title when there is none.
- * `dirty` asks "Discard changes?" before closing, and the browser asks before leaving.
- * `busy`: while a save is pending nothing in it can be changed and it stays open.
+ * `dirty` asks "Discard changes?" before closing, before Back or a link, and the
+ * browser asks before leaving. `busy`: while a save is pending nothing in it can be
+ * changed and it stays open.
  */
 export interface DialogProps {
   open: boolean;
@@ -82,19 +83,12 @@ export function Dialog({
   role = "dialog",
 }: DialogProps) {
   const contentRef = React.useRef<HTMLDivElement>(null);
-  const [confirming, setConfirming] = React.useState(false);
+  const guard = useDiscardGuard({ open, dirty, busy, onOpenChange });
   const returnFocus = useReturnFocus(open);
-  useUnsavedGuard(open && (dirty || busy));
   useBusyFocus(busy, contentRef);
 
-  const requestChange = (next: boolean) => {
-    if (!next && busy) return;
-    if (!next && dirty) setConfirming(true);
-    else onOpenChange(next);
-  };
-
   return (
-    <RadixDialog.Root open={open} onOpenChange={requestChange}>
+    <RadixDialog.Root open={open} onOpenChange={guard.requestChange}>
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={overlayClass} />
         <RadixDialog.Content
@@ -164,9 +158,9 @@ export function Dialog({
         </RadixDialog.Content>
       </RadixDialog.Portal>
       <DiscardDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        onDiscard={() => onOpenChange(false)}
+        open={guard.question.open}
+        onOpenChange={(next) => !next && guard.question.keep()}
+        onDiscard={guard.question.discard}
       />
     </RadixDialog.Root>
   );

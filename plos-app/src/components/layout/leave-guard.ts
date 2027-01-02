@@ -1,36 +1,73 @@
-import { depthState, nextDepth } from "./split-selection";
+import { depthOf, depthState, itemOf, nextDepth } from "./split-selection";
 
 /**
- * Unsaved text beside a list (DESIGN §8.30) isn't behind an overlay, so the sidebar, the
- * palette and the shortcuts can still be used. While something is unsaved, they ask first.
+ * Unsaved text (DESIGN §8.15, §8.30): Back, links, the palette and the shortcuts ask first.
+ * Several things can hold the page at once, such as a dialog over a pane; the newest is asked.
  */
-type Ask = (proceed: () => void) => void;
+export type Leave = (close?: () => void) => void;
+/**
+ * Asks the owner. To discard, release the hold first and then call `leave`, with what
+ * closes the asker if it doesn't go with the page.
+ */
+type Ask = (leave: Leave) => void;
 
-let ask: Ask | null = null;
+interface Holder {
+  ask: Ask;
+  navigate: (path: string) => void;
+}
+
+const holders: Holder[] = [];
+const newest = () => holders[holders.length - 1];
 /** The history entry with the unsaved text in it. */
 let held: { path: string; pathname: string; search: string; state: object | null } | null = null;
+
+function remember() {
+  const { pathname, search, hash } = window.location;
+  held = {
+    path: `${pathname}${search}${hash}`,
+    pathname,
+    search,
+    state: window.history.state as object | null,
+  };
+}
 
 /**
  * Back and Forward. The browser has already moved when it reports them, so the entry that was
  * left is put back at once; pressing Back again only asks again.
  */
 function onPop(event: PopStateEvent) {
+  const holder = newest();
   const to = window.location;
   // A jump to a heading on this page is reported too.
-  if (!ask || !held || (to.pathname === held.pathname && to.search === held.search)) return;
+  if (!holder || !held || (to.pathname === held.pathname && to.search === held.search)) return;
   event.stopImmediatePropagation();
-  const depth = to.pathname === held.pathname ? nextDepth(window.history.state, to.search) : 0;
+  const depth =
+    itemOf(held.search) === null
+      ? depthOf(held.state)
+      : to.pathname === held.pathname
+        ? nextDepth(window.history.state, to.search)
+        : 0;
   window.history.pushState({ ...held.state, ...depthState(depth) }, "", held.path);
-  ask(() => window.history.back());
+  holder.ask((close) => {
+    // While something below still has unsaved text, Back only closes what was on top of it.
+    if (newest()) return close?.();
+    // Added after the router's listener, so it runs once the page has moved.
+    if (close) window.addEventListener("popstate", () => close(), { once: true });
+    window.history.back();
+  });
 }
 // `window` calls its listeners in the order they were added, and the router must not hear of
 // a Back that didn't happen. So this is added when the app loads (see `banners.tsx`).
 if (typeof window !== "undefined") window.addEventListener("popstate", onPop);
 
-/** Goes on at once, or after the owner chose to discard. */
+/** Goes on at once, or after the owner chose to discard everything that holds the page. */
 export function leavePage(proceed: () => void): void {
-  if (ask) ask(proceed);
-  else proceed();
+  const holder = newest();
+  if (!holder) return proceed();
+  holder.ask((close) => {
+    close?.();
+    leavePage(proceed);
+  });
 }
 
 /** The path a plain click on this link opens in the app; `null` when it isn't our concern. */
@@ -50,28 +87,32 @@ export const isPlainClick = (e: {
   altKey: boolean;
 }) => e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
 
-/** Holds the page until the returned function is called: links, Back and Forward ask first. */
-export function holdPage(next: Ask, navigate: (path: string) => void): () => void {
-  ask = next;
-  const { pathname, search, hash } = window.location;
-  held = {
-    path: `${pathname}${search}${hash}`,
-    pathname,
-    search,
-    state: window.history.state as object | null,
-  };
-  const onClick = (event: MouseEvent) => {
-    if (event.defaultPrevented || !isPlainClick(event)) return;
-    const link = event.target instanceof Element ? event.target.closest("a") : null;
-    const path = link?.href ? appPath(link, window.location) : null;
-    if (path === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    next(() => navigate(path));
-  };
-  document.addEventListener("click", onClick, true);
+function onClick(event: MouseEvent) {
+  const holder = newest();
+  if (!holder || event.defaultPrevented || !isPlainClick(event)) return;
+  const link = event.target instanceof Element ? event.target.closest("a") : null;
+  const path = link?.href ? appPath(link, window.location) : null;
+  if (path === null) return;
+  event.preventDefault();
+  event.stopPropagation();
+  leavePage(() => holder.navigate(path));
+}
+
+/**
+ * Holds the page until the returned function is called: links, Back and Forward ask first.
+ * Releasing gives the page back to the holder below and never moves through the history.
+ */
+export function holdPage(ask: Ask, navigate: (path: string) => void): () => void {
+  const holder: Holder = { ask, navigate };
+  holders.push(holder);
+  remember();
+  if (holders.length === 1) document.addEventListener("click", onClick, true);
   return () => {
-    if (ask === next) ask = null;
+    const index = holders.indexOf(holder);
+    if (index === -1) return;
+    holders.splice(index, 1);
+    if (holders.length > 0) return remember();
+    held = null;
     document.removeEventListener("click", onClick, true);
   };
 }

@@ -143,7 +143,16 @@ export function MobileTabBar() {
           </ul>
         </nav>
       </Sheet>
-      <Sheet open={captureOpen} onOpenChange={setCaptureOpen} title="Capture" dirty={captureDirty}>
+      <Sheet
+        open={captureOpen}
+        onOpenChange={(open) => {
+          // A closed box keeps no text, so it has nothing left to ask about.
+          setCaptureDirty(false);
+          setCaptureOpen(open);
+        }}
+        title="Capture"
+        dirty={captureDirty}
+      >
         <CaptureForm onDone={() => setCaptureOpen(false)} onDirtyChange={setCaptureDirty} />
       </Sheet>
     </>
