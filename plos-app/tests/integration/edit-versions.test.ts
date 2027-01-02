@@ -10,6 +10,8 @@ import { PATCH as learningPatch } from "@/app/api/learning/[id]/route";
 import { PATCH as lifeEventPatch } from "@/app/api/life-events/[id]/route";
 import { PATCH as medicationPatch } from "@/app/api/medications/[id]/route";
 import { PATCH as personPatch } from "@/app/api/people/[id]/route";
+import { PATCH as blockPatch } from "@/app/api/planning/blocks/[id]/route";
+import { PATCH as templateBlockPatch } from "@/app/api/planning/template-blocks/[id]/route";
 import { PATCH as projectPatch } from "@/app/api/projects/[id]/route";
 import { PATCH as taskPatch } from "@/app/api/tasks/[id]/route";
 import { PATCH as visionPatch } from "@/app/api/visions/[id]/route";
@@ -141,6 +143,26 @@ const cases: Array<{
     create: (d) => prisma.vision.create({ data: { ...d, title: "Before", sortOrder: 0 } }),
     read: (id) => prisma.vision.findUniqueOrThrow({ where: { id } }),
   },
+  {
+    name: "planning/blocks",
+    handler: blockPatch,
+    field: "title",
+    create: (d) =>
+      prisma.timeBlock.create({
+        data: { ...d, date, startMin: 540, endMin: 600, title: "Before", kind: "FLEX" },
+      }),
+    read: (id) => prisma.timeBlock.findUniqueOrThrow({ where: { id } }),
+  },
+  {
+    name: "planning/template-blocks",
+    handler: templateBlockPatch,
+    field: "title",
+    create: (d) =>
+      prisma.templateBlock.create({
+        data: { ...d, workMode: "WFH", startMin: 540, endMin: 600, title: "Before", kind: "FLEX" },
+      }),
+    read: (id) => prisma.templateBlock.findUniqueOrThrow({ where: { id } }),
+  },
 ];
 
 async function patch(handler: Handler, id: string, body: Record<string, unknown>) {
@@ -216,6 +238,16 @@ describe.each(cases)("PATCH /api/$name/:id", ({ handler, field, create, read }) 
     const res = await patch(handler, id, { [field]: "After" });
     expect([res.status, res.data?.[field]]).toEqual([200, "After"]);
   });
+});
+
+it("refuses a stale version when a block is ticked with it, and needs none without", async () => {
+  const { id } = await prisma.timeBlock.create({
+    data: { userId, date, startMin: 540, endMin: 600, title: "Before", kind: "FLEX" },
+  });
+  const stale = await patch(blockPatch, id, { done: true, expectedUpdatedAt: OLDER });
+  expect([stale.status, stale.error?.code]).toEqual([409, "CONFLICT"]);
+  const ticked = await patch(blockPatch, id, { done: true });
+  expect([ticked.status, ticked.data?.done]).toEqual([200, true]);
 });
 
 it("refuses a version that isn't a date and time", async () => {

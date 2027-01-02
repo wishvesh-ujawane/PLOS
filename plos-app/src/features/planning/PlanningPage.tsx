@@ -8,7 +8,6 @@ import { Card } from "@/components/ui/card";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
-import { isEmpty } from "@/components/ui/changed-fields";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { SegmentedControl } from "@/components/ui/field";
 import { DayNavigator } from "@/components/ui/flow";
@@ -41,6 +40,7 @@ import { DayGlance, FocusBlocks } from "./PlanningSide";
 import { durationLabel, rangeLabel } from "./timeline";
 import {
   dayKey,
+  savedDayBlock,
   useDay,
   useNowMinutes,
   useRefreshPlanning,
@@ -281,17 +281,15 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
     const from = date === today ? istMinutes() : 0;
     return freeSegments(plan, from)[0]?.startMin ?? DEFAULT_WINDOW.startMin;
   })();
-  const blockInitial: BlockValues = editingBlock
-    ? editingBlock
-    : {
-        title: "",
-        kind: "DEEP_WORK",
-        startMin: newBlockStart,
-        endMin: Math.min(newBlockStart + 60, 1440),
-        locked: false,
-        movable: true,
-        notes: null,
-      };
+  const blockInitial: BlockValues = {
+    title: "",
+    kind: "DEEP_WORK",
+    startMin: newBlockStart,
+    endMin: Math.min(newBlockStart + 60, 1440),
+    locked: false,
+    movable: true,
+    notes: null,
+  };
 
   return (
     <div className="mx-auto max-w-[1280px] space-y-6">
@@ -443,26 +441,11 @@ export function PlanningPage({ initialDate }: { initialDate: string }) {
         title={editingBlock ? "Edit block" : "New block"}
         submitLabel={editingBlock ? "Save" : "Add block"}
         initial={blockInitial}
+        saved={editingBlock ? savedDayBlock(editingBlock) : null}
         refresh={refresh}
-        onSubmit={async (values, changes, send) => {
-          if (editingBlock) {
-            if (!isEmpty(changes)) {
-              await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
-                method: "PATCH",
-                body: changes,
-                signal: send.signal,
-              });
-            }
-            notify("Saved");
-          } else {
-            await apiFetch(`/api/planning/days/${date}/blocks`, {
-              method: "POST",
-              body: values,
-              ...send,
-            });
-            notify(`Added '${values.title.trim()}'`);
-          }
-        }}
+        onCreate={(values, send) =>
+          apiFetch(`/api/planning/days/${date}/blocks`, { method: "POST", body: values, ...send })
+        }
       />
       {scheduling ? (
         <ScheduleDialog

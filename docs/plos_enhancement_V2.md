@@ -194,7 +194,7 @@ Four things made it unsafe as the only system:
 
 **Found again by two independent reviews of the fixes** (all fixed, with tests): text typed while the phone's queue was sending could be dropped; "Try again" could bring back older text; leaving the web journal during a conflict dropped the typed text; a refresh while typing could hide that the same field had changed elsewhere.
 
-**Closed in Phase 1:** plain edit forms (tasks, projects, people and so on) now name the version they were filled from. If the *same* field was changed on another device, PLOS asks which one to keep; other fields are saved without asking. This applies on the phone from the next APK. Quick actions (tick, move, reorder) still save directly, and so do the routine and planning blocks.
+**Closed in Phase 1:** plain edit forms (tasks, projects, people and so on) now name the version they were filled from. If the *same* field was changed on another device, PLOS asks which one to keep; other fields are saved without asking. This applies on the phone from the next APK. Quick actions (tick, move, reorder) still save directly. The edit forms of routine and planning blocks do the same since story A-07 (on the web; dragging and ticking a block still save directly).
 
 **No bug found in:** cross-user access, session handling, planner sync, money arithmetic, IST day boundaries, or private data cached by the browser.
 

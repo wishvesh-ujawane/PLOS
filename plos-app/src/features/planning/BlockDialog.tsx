@@ -2,13 +2,13 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { changedFields } from "@/components/ui/changed-fields";
+import { ClashNotices, sayOnOff, wordsFor } from "@/components/ui/clash-notice";
 import { Dialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/notice";
 import { useDialogSave } from "@/components/ui/use-dialog-save";
-import { useFormOnOpen } from "@/features/tasks/TaskForm";
+import { useEditForm, type Versioned } from "@/components/ui/use-synced-form";
 import { BLOCK_KINDS, type BlockKind } from "@/lib/planning";
 import { KIND_META } from "./kinds";
 import { fromTimeInput, toTimeInput } from "./timeline";
@@ -21,6 +21,13 @@ export interface BlockValues {
   locked: boolean;
   movable: boolean;
   notes?: string | null;
+}
+
+/** A saved block being edited: where its changes go and how it is read again (API §3.5). */
+export interface SavedBlock {
+  record: BlockValues & Versioned;
+  url: string;
+  load: () => Promise<(BlockValues & Versioned) | undefined>;
 }
 
 interface FormState {
@@ -45,37 +52,51 @@ const toForm = (v: BlockValues): FormState => ({
 
 /**
  * Add or edit a block (day or routine), DESIGN §8.26. "Change time…" uses it too.
- * An edit saves `changes`, only what differs from the block the dialog opened with.
+ * An edit saves only what was changed, and asks when the same field was changed elsewhere.
  */
 export function BlockDialog({
   open,
   onOpenChange,
   title,
   initial,
+  saved,
   submitLabel,
   withNotes = true,
   refresh,
-  onSubmit,
+  onCreate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** What a new block starts with. */
   initial: BlockValues;
+  /** The block being edited; null for a new one. */
+  saved: SavedBlock | null;
   submitLabel: string;
   withNotes?: boolean;
   refresh: () => Promise<unknown>;
   /** `send`: pass it to the request, so it stops in time and is applied once. */
-  onSubmit: (
+  onCreate?: (
     values: BlockValues,
-    changes: Partial<BlockValues>,
     send: { signal: AbortSignal; idempotencyKey: string },
-  ) => Promise<void>;
+  ) => Promise<unknown>;
 }) {
-  const [form, patch, dirty, seed] = useFormOnOpen(open, () => toForm(initial));
+  const edit = useEditForm(open, saved?.record, (record) => toForm(record ?? initial));
+  const { form, patch, dirty } = edit;
   const { fields, saving, save, invalid } = useDialogSave({
     open,
     onClose: () => onOpenChange(false),
     refresh,
+  });
+
+  const bodyFrom = (f: FormState) => ({
+    title: f.title,
+    kind: f.kind,
+    startMin: fromTimeInput(f.start),
+    endMin: fromTimeInput(f.end, true),
+    locked: f.locked,
+    movable: f.locked ? false : f.movable,
+    ...(withNotes ? { notes: f.notes } : {}),
   });
 
   function submit() {
@@ -84,24 +105,16 @@ export function BlockDialog({
     if (startMin === null) return invalid({ startMin: "Enter a start time." });
     if (endMin === null || endMin <= startMin)
       return invalid({ endMin: "End after the start, on the same day." });
-    const values = (f: FormState) => ({
-      title: f.title,
-      kind: f.kind,
-      locked: f.locked,
-      movable: f.locked ? false : f.movable,
-      ...(withNotes ? { notes: f.notes } : {}),
-    });
-    const next = { ...values(form), startMin, endMin };
-    const changes = changedFields(next, {
-      ...values(seed),
-      startMin: fromTimeInput(seed.start),
-      endMin: fromTimeInput(seed.end, true),
-    });
-    void save(
-      (signal, keyFor) => onSubmit(next, changes, { signal, idempotencyKey: keyFor(next) }),
-      {
-        name: form.title.trim(),
+    const name = form.title.trim();
+    void save<unknown>(
+      async (limit, keyFor) => {
+        if (saved) {
+          return edit.save({ url: saved.url, toBody: bodyFrom, load: saved.load, limit });
+        }
+        const values = { ...bodyFrom(form), startMin, endMin };
+        return onCreate?.(values, { signal: limit, idempotencyKey: keyFor(values) });
       },
+      { name, message: saved ? "Saved" : `Added '${name}'` },
     );
   }
 
@@ -132,6 +145,18 @@ export function BlockDialog({
         }}
       >
         {fields._root ? <Notice tone="danger">{fields._root}</Notice> : null}
+        <ClashNotices
+          edit={edit}
+          describe={wordsFor<FormState>({
+            title: "Title",
+            kind: ["Type", (kind) => KIND_META[kind].label],
+            start: "Start",
+            end: "End",
+            locked: ["Locked", sayOnOff],
+            movable: ["The AI may move it", sayOnOff],
+            notes: "Notes",
+          })}
+        />
         <Field label="Title" error={fields.title}>
           {(p) => (
             <Input

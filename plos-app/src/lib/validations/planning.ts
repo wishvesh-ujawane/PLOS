@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isIsoDate } from "@/lib/dates";
 import { BLOCK_KINDS, DAY_MINUTES, WORK_MODES } from "@/lib/planning";
+import { expectedUpdatedAt } from "./expected-version";
 
 /** Planning (API §7.8, §4). Unknown fields are rejected. */
 const id = z.string().min(1);
@@ -44,7 +45,7 @@ export const blockCreateSchema = z
 
 export const blockUpdateSchema = blockCreateSchema
   .partial()
-  .extend({ done: z.boolean().optional() })
+  .extend({ done: z.boolean().optional(), expectedUpdatedAt })
   .strict();
 
 export const scheduleTaskSchema = z
@@ -66,7 +67,10 @@ export const templateBlockCreateSchema = z
   })
   .strict();
 
-export const templateBlockUpdateSchema = templateBlockCreateSchema.partial().strict();
+export const templateBlockUpdateSchema = templateBlockCreateSchema
+  .partial()
+  .extend({ expectedUpdatedAt })
+  .strict();
 
 export const templatesQuerySchema = z.object({ workMode: workModeSchema.optional() }).strict();
 

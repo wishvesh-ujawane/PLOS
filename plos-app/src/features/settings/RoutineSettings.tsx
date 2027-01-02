@@ -8,13 +8,13 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { QueryRegion } from "@/components/layout/RegionBoundary";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { isEmpty } from "@/components/ui/changed-fields";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field, SegmentedControl } from "@/components/ui/field";
 import { Select } from "@/components/ui/input";
 import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { notify } from "@/components/ui/toast";
+import { loadFromList } from "@/components/ui/use-synced-form";
 import { APPROVALS_KEY } from "@/features/approvals/use-approvals";
 import { BlockDialog, type BlockValues } from "@/features/planning/BlockDialog";
 import { DayTimeline, type TimelineBlock } from "@/features/planning/DayTimeline";
@@ -259,7 +259,7 @@ function RoutineCard() {
 
   const editingBlock = editing && editing !== "new" ? editing : null;
   const last = rows.at(-1);
-  const initial: BlockValues = editingBlock ?? {
+  const initial: BlockValues = {
     title: "",
     kind: "DEEP_WORK",
     startMin: last ? Math.min(last.endMin, 1380) : 9 * 60,
@@ -310,27 +310,28 @@ function RoutineCard() {
         title={editingBlock ? "Edit routine block" : `New ${WORK_MODE_NAMES[mode]} block`}
         submitLabel={editingBlock ? "Save" : "Add block"}
         initial={initial}
+        saved={
+          editingBlock
+            ? {
+                record: editingBlock,
+                url: `/api/planning/template-blocks/${editingBlock.id}`,
+                load: () =>
+                  loadFromList<TemplateBlock>(
+                    `/api/planning/templates?workMode=${editingBlock.workMode}`,
+                    editingBlock.id,
+                  ),
+              }
+            : null
+        }
         withNotes={false}
         refresh={refresh}
-        onSubmit={async (values, changes, send) => {
-          if (editingBlock) {
-            if (!isEmpty(changes)) {
-              await apiFetch(`/api/planning/template-blocks/${editingBlock.id}`, {
-                method: "PATCH",
-                body: changes,
-                signal: send.signal,
-              });
-            }
-            notify("Saved");
-          } else {
-            await apiFetch(`/api/planning/templates/${mode}/blocks`, {
-              method: "POST",
-              body: values,
-              ...send,
-            });
-            notify(`Added '${values.title.trim()}'`);
-          }
-        }}
+        onCreate={(values, send) =>
+          apiFetch(`/api/planning/templates/${mode}/blocks`, {
+            method: "POST",
+            body: values,
+            ...send,
+          })
+        }
       />
       <ConfirmDialog
         open={deleting !== null}

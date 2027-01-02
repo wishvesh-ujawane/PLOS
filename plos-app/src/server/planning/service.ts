@@ -22,6 +22,7 @@ import type {
   TemplateBlockUpdateInput,
 } from "@/lib/validations/planning";
 import { completeTaskIn, todayTasks, uncompleteTaskIn, type TaskDto } from "@/server/tasks/service";
+import { assertSaved, atVersion } from "@/lib/versions";
 import { STARTER_TEMPLATES, blocksFromTemplate } from "./rules";
 
 /**
@@ -57,6 +58,8 @@ export interface BlockDto {
   overlapsWith: string[];
   /** The focus block it sits inside, if any. */
   containerId: string | null;
+  /** The version an edit names (API §3.5). */
+  updatedAt: string;
 }
 
 export interface DayDto {
@@ -79,6 +82,7 @@ export interface TemplateBlockDto {
   locked: boolean;
   habitId: string | null;
   projectId: string | null;
+  updatedAt: string;
 }
 
 const BLOCK_INCLUDE = {
@@ -127,6 +131,7 @@ function toBlockDtos(rows: BlockRow[]): BlockDto[] {
       : null,
     overlapsWith: overlaps.get(b.id) ?? [],
     containerId: containerOf(plan[i]!, plan),
+    updatedAt: b.updatedAt.toISOString(),
   }));
 }
 
@@ -141,6 +146,7 @@ const toTemplateDto = (t: TemplateBlock): TemplateBlockDto => ({
   locked: t.locked,
   habitId: t.habitId,
   projectId: t.projectId,
+  updatedAt: t.updatedAt.toISOString(),
 });
 
 function invalid(field: string, message: string): never {
@@ -257,12 +263,13 @@ export async function updateTemplateBlock(
   if (!current) throw new AppError("NOT_FOUND", BLOCK_NOT_FOUND);
   checkTimes(input.startMin ?? current.startMin, input.endMin ?? current.endMin);
   await checkLinks(prisma, userId, input);
-  const { locked, movable, ...rest } = input;
-  const row = await prisma.templateBlock.update({
-    where: { id },
+  const { locked, movable, expectedUpdatedAt, ...rest } = input;
+  const { count } = await prisma.templateBlock.updateMany({
+    where: { id, userId, ...atVersion(expectedUpdatedAt) },
     data: { ...rest, ...lockFlags(locked, movable, current) },
   });
-  return toTemplateDto(row);
+  assertSaved(count, expectedUpdatedAt, "routine block");
+  return toTemplateDto(await prisma.templateBlock.findUniqueOrThrow({ where: { id } }));
 }
 
 /** Days already created keep their copy (FR-PLN-03). */
@@ -444,14 +451,17 @@ export async function createBlock(
   return blockDto(userId, block.id);
 }
 
-/** Move, resize or edit (FR-PLN-04). `done` marks it done or open again. */
+/**
+ * Move, resize or edit (FR-PLN-04). `done` marks it done or open again. An edit form names
+ * the version it started from (`expectedUpdatedAt`, API §3.5).
+ */
 export async function updateBlock(
   userId: string,
   id: string,
   input: BlockUpdateInput,
 ): Promise<BlockDto> {
   const current = await ownedBlock(userId, id);
-  const { done, locked, movable, ...rest } = input;
+  const { done, locked, movable, expectedUpdatedAt, ...rest } = input;
   const moving =
     (input.startMin !== undefined && input.startMin !== current.startMin) ||
     (input.endMin !== undefined && input.endMin !== current.endMin);
@@ -460,12 +470,15 @@ export async function updateBlock(
   }
   checkTimes(input.startMin ?? current.startMin, input.endMin ?? current.endMin);
   await checkLinks(prisma, userId, input);
-  if (done !== undefined) return setBlockDone(userId, current, done, rest, { locked, movable });
+  if (done !== undefined) {
+    return setBlockDone(userId, current, done, rest, { locked, movable }, expectedUpdatedAt);
+  }
   await prisma.$transaction(async (tx) => {
-    await tx.timeBlock.update({
-      where: { id },
+    const { count } = await tx.timeBlock.updateMany({
+      where: { id, userId, ...atVersion(expectedUpdatedAt) },
       data: { ...rest, ...lockFlags(locked, movable, current) },
     });
+    assertSaved(count, expectedUpdatedAt, "block");
     await markEdited(tx, userId, current.date);
   });
   return blockDto(userId, id);
@@ -475,19 +488,21 @@ async function setBlockDone(
   userId: string,
   current: TimeBlock,
   done: boolean,
-  rest: Omit<BlockUpdateInput, "done" | "locked" | "movable">,
+  rest: Omit<BlockUpdateInput, "done" | "locked" | "movable" | "expectedUpdatedAt">,
   flags: { locked?: boolean; movable?: boolean },
+  expectedUpdatedAt?: string,
 ): Promise<BlockDto> {
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.timeBlock.update({
-      where: { id: current.id },
+    const { count } = await tx.timeBlock.updateMany({
+      where: { id: current.id, userId, ...atVersion(expectedUpdatedAt) },
       data: {
         ...rest,
         ...lockFlags(flags.locked, flags.movable, current),
         doneAt: done ? (current.doneAt ?? now) : null,
       },
     });
+    assertSaved(count, expectedUpdatedAt, "block");
     await markEdited(tx, userId, current.date);
     // Finishing either the block or its task finishes both, or neither (FR-PLN-05).
     const taskId = rest.taskId !== undefined ? rest.taskId : current.taskId;

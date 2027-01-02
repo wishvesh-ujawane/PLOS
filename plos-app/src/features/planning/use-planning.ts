@@ -26,6 +26,8 @@ export interface Block {
   task: { id: string; title: string; pillarId: string | null; completed: boolean } | null;
   overlapsWith: string[];
   containerId: string | null;
+  /** Missing only in data saved by an older version. */
+  updatedAt?: string;
 }
 
 export interface Day {
@@ -71,10 +73,19 @@ export interface TemplateBlock {
   locked: boolean;
   habitId: string | null;
   projectId: string | null;
+  updatedAt?: string;
 }
 
 export const PLANNING_KEY = ["planning"] as const;
 export const dayKey = (date: string) => queryKeys.planningDay(date);
+
+/** What the edit of a day's block needs: where it is saved and how it is read again (API §3.5). */
+export const savedDayBlock = (block: Block) => ({
+  record: block,
+  url: `/api/planning/blocks/${block.id}`,
+  load: async () =>
+    (await apiFetch<Day>(`/api/planning/days/${block.date}`)).blocks.find((b) => b.id === block.id),
+});
 
 export function useDay(date: string) {
   return useQuery({

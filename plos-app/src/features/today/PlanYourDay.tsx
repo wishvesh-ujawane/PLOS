@@ -8,7 +8,6 @@ import { CalendarCheck, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { StaleNotice } from "@/components/layout/RegionBoundary";
 import { useToday } from "@/components/layout/use-today";
 import { Button } from "@/components/ui/button";
-import { isEmpty } from "@/components/ui/changed-fields";
 import { Card, CardContent } from "@/components/ui/card";
 import { ConfirmDialog, Dialog } from "@/components/ui/dialog";
 import { Field, NumberUnitInput, SegmentedControl } from "@/components/ui/field";
@@ -27,6 +26,7 @@ import { DayTimeline } from "@/features/planning/DayTimeline";
 import { WORK_MODE_LABELS, WORK_MODE_NAMES } from "@/features/planning/kinds";
 import { ReviewPanel } from "@/features/planning/ReviewPanel";
 import {
+  savedDayBlock,
   useDay,
   useNowMinutes,
   useRefreshPlanning,
@@ -769,18 +769,9 @@ function DayPlan({ date, today, onToday }: { date: string; today: string; onToda
         onOpenChange={(open) => !open && setEditingBlock(null)}
         title="Edit block"
         submitLabel="Save"
-        initial={editingBlock ?? NO_BLOCK}
+        initial={NO_BLOCK}
+        saved={editingBlock ? savedDayBlock(editingBlock) : null}
         refresh={replace}
-        onSubmit={async (_values, changes, send) => {
-          if (editingBlock && !isEmpty(changes)) {
-            await apiFetch(`/api/planning/blocks/${editingBlock.id}`, {
-              method: "PATCH",
-              body: changes,
-              signal: send.signal,
-            });
-          }
-          notify("Saved");
-        }}
       />
       <ConfirmDialog
         open={deletingBlock !== null}
