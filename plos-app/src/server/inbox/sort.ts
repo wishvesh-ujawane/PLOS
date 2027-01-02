@@ -1,8 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { splitNote } from "@/lib/inbox-sort";
 import { logger } from "@/lib/logger";
-import type { Suggestion } from "@/lib/validations/inbox";
+import type { SortResult, Suggestion } from "@/lib/validations/inbox";
 import { completeJson } from "@/server/ai/gateway";
 import { DATA_RULES, dataSection } from "@/server/ai/guardrails";
 import { AiError } from "@/server/ai/types";
@@ -12,20 +13,33 @@ import {
   proposeAction,
 } from "@/server/approvals/service";
 import { proposeMemories } from "@/server/memory/propose";
-import { actionsFrom, needsReview, sortSchema, type Sorted } from "./sort-rules";
+import {
+  actionsFrom,
+  needsReview,
+  SORT_LIMITS,
+  sortSchema,
+  suggestionKey,
+  unseen,
+  type Sorted,
+} from "./sort-rules";
 
 /**
  * Sorting a note with AI (V2 §9.1, API §7.6, ADL #62). Everything suggested
- * waits for the owner (source INBOX); the note itself is never changed.
+ * waits for the owner (source INBOX); the note itself is never changed. A long
+ * note is read in parts, one request and one AI call each.
  */
-const SYSTEM = `You sort one note from the owner of PLOS, a personal life organiser, into suggestions. The owner accepts or rejects each one.
+const SYSTEM = `You sort one note from the owner of PLOS, a personal life organiser, into suggestions. The owner accepts or rejects each one. The note may be one part of a longer one.
 - tasks: things the owner intends to do, each a short title and a pillar or null.
 - ideas: thoughts worth keeping that aren't tasks, in the owner's words.
 - people: people named, with their relationship to the owner when the note says it.
 - memories: durable facts or preferences about the owner, one short third-person sentence each. Never passwords, account or card numbers, or exact addresses. sensitivity: SENSITIVE for health or money, PERSONAL for family, friends or private life, otherwise NORMAL.
+At most ${SORT_LIMITS.tasks} tasks, ${SORT_LIMITS.ideas} ideas, ${SORT_LIMITS.people} people and ${SORT_LIMITS.memories} memories. Leave out what the data section "already_suggested" lists.
 Only suggest what the note says. No advice. Use empty lists when nothing fits.
 Reply with JSON only: {"tasks": [{"title", "pillar"}], "ideas": [{"text"}], "people": [{"name", "relationship"}], "memories": [{"kind", "pillar", "content", "salience", "sensitivity"}]}.
 ${DATA_RULES}`;
+
+/** How much of what was already suggested goes back to the AI. */
+const ALREADY_LINES = 200;
 
 async function ownedItem(userId: string, id: string) {
   const item = await prisma.inboxItem.findFirst({ where: { id, userId } });
@@ -74,38 +88,88 @@ export async function listSuggestions(
   ];
 }
 
-async function askAi(userId: string, text: string): Promise<Sorted> {
+async function askAi(userId: string, text: string, already: string[]): Promise<Sorted> {
+  const note = dataSection("note", text);
   try {
     return await completeJson({
       feature: "inbox_sort",
       size: "large",
+      maxOutputTokens: 6_000,
       userId,
       schema: sortSchema,
       messages: [
         { role: "system", content: SYSTEM },
-        { role: "user", content: dataSection("note", text) },
+        {
+          role: "user",
+          content: already.length
+            ? `${note}\n${dataSection("already_suggested", already.join("\n"))}`
+            : note,
+        },
       ],
     });
   } catch (error) {
     if (!(error instanceof AiError)) throw error;
-    throw new AppError("AI_UNAVAILABLE", "AI can't sort this right now. Your note is safe.");
+    throw new AppError(
+      error.code,
+      error.code === "AI_INVALID_OUTPUT"
+        ? "The AI's answer couldn't be used. Try again."
+        : "AI can't be reached right now. Your note is safe.",
+    );
   }
 }
 
-/** Sorting again replaces the note's undecided suggestions. */
+/**
+ * What this note has suggested that a new answer must not repeat: what the owner decided and,
+ * after part 1 (which replaces the undecided ones), what still waits.
+ */
+async function alreadySuggested(userId: string, id: string, part: number, now: Date) {
+  const [all, memories] = await Promise.all([
+    approvalsForSource(userId, "INBOX", id),
+    prisma.aiMemory.findMany({
+      where: { userId, sourceType: "INBOX", sourceId: id },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { content: true },
+    }),
+  ]);
+  const actions = all.filter((a) =>
+    a.status === "PENDING" ? part > 1 && new Date(a.expiresAt) > now : a.status !== "EXPIRED",
+  );
+  return {
+    keys: actions.map((a) => suggestionKey(a.type, a.proposal)),
+    lines: [
+      ...actions.map((a) => `${a.type.split(".")[0]}: ${a.title}`),
+      ...memories.map((m) => `memory: ${m.content}`),
+    ]
+      .slice(-ALREADY_LINES)
+      .map((line) => line.slice(0, 200)),
+  };
+}
+
+/**
+ * Sorts one part of the note (API §7.6). Part 1 replaces the note's undecided actions; later
+ * parts add to them.
+ */
 export async function sortItem(
   userId: string,
   id: string,
+  part = 1,
   now = new Date(),
-): Promise<Suggestion[]> {
+): Promise<SortResult> {
   const item = await ownedItem(userId, id);
   if (item.state === "CONVERTED") {
     throw new AppError("CONFLICT", "This item was already sorted.");
   }
-  const sorted = await askAi(userId, item.content);
+  const parts = splitNote(item.content);
+  const text = parts[part - 1];
+  if (text === undefined) {
+    const message = "This note doesn't have that part.";
+    throw new AppError("VALIDATION_FAILED", message, { fields: { part: message } });
+  }
+  const already = await alreadySuggested(userId, id, part, now);
+  const sorted = await askAi(userId, text, already.lines);
 
-  await expireSourceProposals(userId, "INBOX", id, now);
-  for (const action of actionsFrom(sorted)) {
+  if (part === 1) await expireSourceProposals(userId, "INBOX", id, now);
+  for (const action of unseen(actionsFrom(sorted), already.keys)) {
     await proposeAction(userId, { ...action, sourceType: "INBOX", sourceId: id }, now).catch(
       (error: unknown) => {
         if (!(error instanceof AppError)) throw error;
@@ -120,5 +184,10 @@ export async function sortItem(
     now,
     { allPending: true },
   );
-  return listSuggestions(userId, id, now);
+  return {
+    suggestions: await listSuggestions(userId, id, now),
+    part,
+    parts: parts.length,
+    more: sorted.more,
+  };
 }

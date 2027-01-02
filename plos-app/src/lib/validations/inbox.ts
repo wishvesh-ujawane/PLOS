@@ -64,6 +64,19 @@ export interface Suggestion {
   needsReview: boolean;
 }
 
+/** API §7.6: which part of a long note to sort. */
+export const inboxSortSchema = z.object({ part: z.number().int().min(1).default(1) }).strict();
+
+/** The answer to sorting one part of a note (API §7.6). */
+export interface SortResult {
+  /** Everything from this note that still waits, whichever part suggested it. */
+  suggestions: Suggestion[];
+  part: number;
+  parts: number;
+  /** A list in this part's answer was full, so the note may hold more. */
+  more: boolean;
+}
+
 export const inboxParamsSchema = z.object({ id: z.string().min(1) });
 
 export type InboxUpdateInput = z.infer<typeof inboxUpdateSchema>;

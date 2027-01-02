@@ -534,6 +534,8 @@ Every feature uses one model: the owner's choice in Settings → System → AI m
 
 Timeouts: `small` 20 s, `large` 60 s (chat streams; the route's `maxDuration` is 120 s).
 
+Sorting an inbox note reads a long note in parts of at most 20,000 characters, one request and one call each, with an output cap of 6,000 tokens; its route's `maxDuration` is 150 s (a call and its one retry).
+
 ### 9.3 Structured output
 - Every feature except free chat text asks for JSON (`response_format: json_object`) and validates it with the feature's Zod schema.
 - On a validation failure: one retry that includes the validation error. If that fails too → `AI_INVALID_OUTPUT` → the feature's rule-based fallback.

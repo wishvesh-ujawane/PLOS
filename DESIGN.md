@@ -771,6 +771,8 @@ Order is top to bottom on mobile; desktop placement is noted in brackets.
   - Money, health, people and private suggestions are listed below it under "Needs your review", with **Review in Approvals**. When every suggestion needs review there is no button, only that link.
   - With nothing to review, the link beside the button reads **Edit or reject in Approvals**.
   - If some can't be accepted, the others are still saved, a Notice says how many couldn't, and those stay listed.
+  - A long note is read in parts: "Sorting part 2 of 5…" beside the button, and each part's suggestions appear as they arrive. If a part fails, what was found stays, a Notice says why (AI can't be reached, or its answer couldn't be used) and **Continue from part 3** tries again from there.
+  - When a part's answer was full: "There may be more in this note. Decide these, then sort again."
 - **Import notes** (inbox and Board): choose Markdown, text or JSON files, including Google Keep and ChatGPT exports; a dialog gives the count before they are added to Parked.
 - **Projects:** "Focus now" is shown as a highlighted group at the top, with a notice if the count isn't exactly 1.
 - **Goals:** a row's secondary line adds "2 of 5 criteria met" when the goal has criteria (F7). The row menu's **Criteria** opens a Dialog "Done when: <goal>" with the Checklist (§8.24, with remove), an "Add a criterion" field, and, once every criterion is met on an open goal, "Every criterion is met. Mark the goal done?" with **Mark goal done**. The New goal form has an optional "Done when" field (one per line).
