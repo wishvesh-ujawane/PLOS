@@ -13,9 +13,12 @@ import { Notice } from "~/components/ui/Notice";
 import { RoundCheck } from "~/components/ui/RoundCheck";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { Skeleton } from "~/components/ui/Skeleton";
+import { useCheckIn } from "~/features/health/hooks";
+import { saveCheckIn } from "~/features/health/schemas";
 import { ApiError } from "~/lib/api/client";
-import { useSyncStatus } from "~/lib/sync/provider";
+import { useSyncActions, useSyncStatus } from "~/lib/sync/provider";
 import { space } from "~/lib/theme";
+import { sleepAnswer } from "./sleep";
 import { useStart, useStartChanges, type StartData } from "./start";
 import { MODE_LABELS, type Proposal } from "./schemas";
 
@@ -96,8 +99,17 @@ function Steps({ date, data, online }: { date: string; data: StartData; online: 
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
+  const { queueChange } = useSyncActions();
+  const { checkIn } = useCheckIn(date);
+  /** Last night's sleep as typed; null until touched. */
+  const [sleep, setSleep] = useState<string | null>(null);
+  // What was saved here, until the day is read again.
+  const [sentSleep, setSentSleep] = useState<{ hours: number | null } | null>(null);
+  const [sleepError, setSleepError] = useState<string | null>(null);
+  const [savingSleep, setSavingSleep] = useState(false);
+  const savedSleep = sentSleep ? sentSleep.hours : (checkIn?.sleepHours ?? null);
   const tasks = [...data.candidates, ...added];
-  const busy = changes.place.isPending || changes.finish.isPending;
+  const busy = savingSleep || changes.place.isPending || changes.finish.isPending;
   const b = data.brief;
 
   const toggle = (set: ReadonlySet<string>, id: string, on: boolean) => {
@@ -161,12 +173,44 @@ function Steps({ date, data, online }: { date: string; data: StartData; online: 
     );
   }
 
-  function finish(skip: boolean) {
+  /** Saves last night's sleep if it was changed here. `false`: not saved, and why is shown. */
+  async function saveSleep(): Promise<boolean> {
+    const answer = sleepAnswer(sleep, savedSleep);
+    if (!answer.ok) {
+      setSleepError(answer.error);
+      return false;
+    }
+    setSleepError(null);
+    if (answer.hours !== undefined) {
+      setSavingSleep(true);
+      try {
+        await queueChange(saveCheckIn, { date, fields: { sleepHours: answer.hours } });
+        setSentSleep({ hours: answer.hours });
+      } catch {
+        setSleepError("Couldn't save that on this phone. Try again.");
+        return false;
+      } finally {
+        setSavingSleep(false);
+      }
+    }
+    setSleep(null);
+    return true;
+  }
+
+  async function finish(skip: boolean) {
+    if (!(await saveSleep())) return;
     setError(null);
     changes.finish.mutate(
       { skip, oneThing, proposalId: proposal?.proposalId ?? null, changeIds: [...selected] },
       { onSuccess: () => router.replace("/board"), onError: (err) => setError(errorText(err)) },
     );
+  }
+
+  async function onContinue() {
+    if (step === 0 && !(await saveSleep())) return;
+    if (step === 2) return place();
+    if (step === 3) return void finish(false);
+    setStep((s) => s + 1);
   }
 
   const hint = online ? undefined : "Needs a connection";
@@ -218,7 +262,7 @@ function Steps({ date, data, online }: { date: string; data: StartData; online: 
           variant="ghost"
           disabled={busy || !online}
           accessibilityHint={hint}
-          onPress={() => finish(true)}
+          onPress={() => void finish(true)}
         />
       )}
       {error ? <Notice tone="danger">{error}</Notice> : null}
@@ -236,6 +280,19 @@ function Steps({ date, data, online }: { date: string; data: StartData; online: 
               onChange={changeMode}
             />
             {modeNote ? <Notice tone="attention">{modeNote}</Notice> : null}
+            <Field
+              label="How long did you sleep last night? (optional)"
+              accessibilityLabel="How long did you sleep last night? In hours, optional"
+              unit="hrs"
+              value={sleep ?? savedSleep?.toString() ?? ""}
+              error={sleepError ?? undefined}
+              keyboardType="decimal-pad"
+              maxLength={5}
+              onChangeText={(v) => {
+                setSleep(v);
+                setSleepError(null);
+              }}
+            />
           </>
         ) : null}
         {step === 1 ? (
@@ -330,9 +387,7 @@ function Steps({ date, data, online }: { date: string; data: StartData; online: 
             disabled={step >= 2 && !online}
             accessibilityHint={step >= 2 ? hint : undefined}
             loading={busy}
-            onPress={() =>
-              step === 2 ? place() : step === 3 ? finish(false) : setStep((s) => s + 1)
-            }
+            onPress={() => void onContinue()}
           />
         </View>
       </Card>

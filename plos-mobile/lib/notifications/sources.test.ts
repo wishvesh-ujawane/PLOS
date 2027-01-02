@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApiClient } from "~/lib/api/client";
+import { planReminders } from "./plan";
 import { readReminderInputs } from "./sources";
 
 // Friday 18 Dec 2026, 06:00 IST. Made-up data.
@@ -36,14 +37,37 @@ const ANSWERS: Record<string, unknown> = {
   ],
 };
 
-const api = {
-  request: vi.fn(async (path: string, options: { schema: { parse(v: unknown): unknown } }) => ({
-    data: options.schema.parse(ANSWERS[path]),
-    meta: undefined,
-  })),
-} as unknown as ApiClient;
+const api = apiFor(ANSWERS);
+
+function apiFor(answers: Record<string, unknown>) {
+  return {
+    request: vi.fn(async (path: string, options: { schema: { parse(v: unknown): unknown } }) => ({
+      data: options.schema.parse(answers[path]),
+      meta: undefined,
+    })),
+  } as unknown as ApiClient;
+}
 
 describe("reading the reminders' inputs (ARCHITECTURE §19.6)", () => {
+  it("still reminds about the check-in when only sleep was logged (FR-HLT-01)", async () => {
+    // The server's answer both once the sleep has arrived and while it still
+    // waits on the phone: neither counts as the day's check-in.
+    for (const sleepHours of [7.5, null]) {
+      const inputs = await readReminderInputs(
+        apiFor({
+          ...ANSWERS,
+          "/api/notifications/prefs": [
+            { type: "EVENING_CHECKIN", channel: "PUSH", enabled: true, timeMin: 1260 },
+          ],
+          "/api/health/check-in/2026-12-18": { logged: false, sleepHours },
+        }),
+        NOW,
+      );
+      expect(inputs.checkedInToday).toBe(false);
+      expect(planReminders(inputs)[0]?.key).toBe("EVENING_CHECKIN:2026-12-18");
+    }
+  });
+
   it("keeps push preferences for the phone's types, and today's recorded doses by IST time", async () => {
     const inputs = await readReminderInputs(api, NOW);
     expect(inputs.push).toEqual({

@@ -4,10 +4,10 @@ import type { CheckIn, CheckInFields } from "./schemas";
 /**
  * The health check-in form (PRD FR-HLT-01). The server leaves out-of-body
  * fields as they are and clears `null` ones, so only what the owner changed is
- * sent: a form filled in before the day was loaded can't erase saved values. Pure.
+ * sent: a form filled in before the day was loaded can't erase saved values.
+ * Sleep isn't a field here: it is asked in Plan your day. Pure.
  */
 export const NUMBER_FIELDS = [
-  { key: "sleepHours", label: "Sleep (hours)", pad: "decimal-pad" },
   { key: "steps", label: "Steps", pad: "number-pad" },
   { key: "workoutMin", label: "Workout (minutes)", pad: "number-pad" },
   { key: "weightKg", label: "Weight (kg)", pad: "decimal-pad" },
@@ -21,9 +21,15 @@ export interface CheckInForm extends Record<NumberKey, string> {
   energy: number | null;
 }
 
+/** What the check-in card says about sleep, in place of a field. */
+export function sleepLine(hours: number | null | undefined): string {
+  return hours === null || hours === undefined
+    ? "Last night's sleep is asked in Plan your day."
+    : `Last night's sleep: ${hours} hrs`;
+}
+
 export function formFromCheckIn(checkIn: CheckIn | null): CheckInForm {
   return {
-    sleepHours: checkIn?.sleepHours?.toString() ?? "",
     steps: checkIn?.steps?.toString() ?? "",
     workoutMin: checkIn?.workoutMin?.toString() ?? "",
     weightKg: checkIn?.weightKg?.toString() ?? "",

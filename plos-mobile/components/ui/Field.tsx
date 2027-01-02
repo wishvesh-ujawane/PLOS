@@ -19,16 +19,47 @@ export interface FieldProps extends Omit<TextInputProps, "style" | "ref"> {
   label: string;
   hint?: string | undefined;
   error?: string | undefined;
+  /** Shown after the control, e.g. "hrs". Put the unit in `accessibilityLabel` too. */
+  unit?: string | undefined;
 }
 
 export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
-  { label, hint, error, onFocus, onBlur, editable, onChangeText, ...props },
+  { label, hint, error, unit, onFocus, onBlur, editable, onChangeText, ...props },
   ref,
 ) {
   const { colors } = useTheme();
   const busy = useBusy();
   const [focused, setFocused] = useState(false);
   const borderColor = error ? colors.danger : focused ? colors.accent : colors.lineStrong;
+  const control = (
+    <TextInput
+      ref={ref}
+      editable={!busy && editable !== false}
+      // A last key still on its way when the save began.
+      onChangeText={busy ? undefined : onChangeText}
+      accessibilityLabel={label}
+      accessibilityHint={[hint, error].filter(Boolean).join(" ") || undefined}
+      aria-invalid={error ? true : undefined}
+      placeholderTextColor={colors.inkMuted}
+      selectionColor={colors.accent}
+      maxFontSizeMultiplier={2}
+      style={[
+        styles.input,
+        { backgroundColor: colors.surfaceSunken, borderColor, color: colors.ink },
+        focused && !error && styles.focused,
+        unit ? styles.beside : undefined,
+      ]}
+      onFocus={(event) => {
+        setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        setFocused(false);
+        onBlur?.(event);
+      }}
+      {...props}
+    />
+  );
   return (
     <View style={styles.field}>
       <AppText variant="small" strong>
@@ -39,32 +70,16 @@ export const Field = forwardRef<TextInputInstance, FieldProps>(function Field(
           {hint}
         </AppText>
       ) : null}
-      <TextInput
-        ref={ref}
-        editable={!busy && editable !== false}
-        // A last key still on its way when the save began.
-        onChangeText={busy ? undefined : onChangeText}
-        accessibilityLabel={label}
-        accessibilityHint={[hint, error].filter(Boolean).join(" ") || undefined}
-        aria-invalid={error ? true : undefined}
-        placeholderTextColor={colors.inkMuted}
-        selectionColor={colors.accent}
-        maxFontSizeMultiplier={2}
-        style={[
-          styles.input,
-          { backgroundColor: colors.surfaceSunken, borderColor, color: colors.ink },
-          focused && !error && styles.focused,
-        ]}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
-        {...props}
-      />
+      {unit ? (
+        <View style={styles.withUnit}>
+          {control}
+          <AppText tone="inkMuted" importantForAccessibility="no">
+            {unit}
+          </AppText>
+        </View>
+      ) : (
+        control
+      )}
       {error ? (
         <View style={styles.error} accessibilityLiveRegion="polite">
           <CircleX size={size.icon} color={colors.danger} />
@@ -88,6 +103,8 @@ const styles = StyleSheet.create({
     fontSize: text.subheading.fontSize,
   },
   focused: { borderWidth: size.focusRing },
+  withUnit: { flexDirection: "row", alignItems: "center", gap: space[2] },
+  beside: { flex: 1 },
   error: { flexDirection: "row", alignItems: "center", gap: space[1] },
   errorText: { flex: 1 },
 });

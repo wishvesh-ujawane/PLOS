@@ -99,5 +99,12 @@ TalkBack and font-size pass · Maestro journeys on a CI emulator · start-up tim
 
 ---
 
+## V2 stories on the phone (docs/USER-STORIES-V2.md)
+| Story | What changed | Check on the phone |
+|---|---|---|
+| **A-05** Sleep is asked in the morning | Plan your day, step "Day type", asks "How long did you sleep last night?" (saved through the check-in's offline change, only when changed). The health check-in has no sleep field; a line shows last night's sleep and opens Plan your day. A check-in queued by an older version is still sent | Enter "7,5" and continue, then look at Health and the web; TalkBack reads the field and its unit; the evening reminder still comes when only sleep was logged |
+
+---
+
 ## Not in R3
 iOS · Google Play · Expo account services · on-device AI · an on-phone replica database · product features the web app doesn't have · a production build before the owner asks for it.

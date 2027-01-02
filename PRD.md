@@ -325,7 +325,7 @@ In scope: Interview Prep SaaS, Apexoria Learning, the personal website, Journey 
 ### 7.11 Health (`/health`)
 | ID | Requirement | Pri |
 |---|---|---|
-| FR-HLT-01 | **Evening check-in** (one screen, ≤30 seconds): steps, workout minutes + type, weight (optional), mood 1–5, energy 1–5, water (optional). **Sleep hours are asked in the morning**, in Plan your day (FR-PLN-10); sleep alone doesn't count as the day's check-in (owner, 2 Jan 2027, ADL #66). *Phone: story A-05* | MUST |
+| FR-HLT-01 | **Evening check-in** (one screen, ≤30 seconds): steps, workout minutes + type, weight (optional), mood 1–5, energy 1–5, water (optional). **Sleep hours are asked in the morning**, in Plan your day (FR-PLN-10); sleep alone doesn't count as the day's check-in (owner, 2 Jan 2027, ADL #66). | MUST |
 | FR-HLT-02 | Trends: 7-day and 30-day averages per metric; streaks for workout days | MUST |
 | FR-HLT-03 | **Medicines:** name, dose, schedule (times of day, days), start/end date, active flag. Reminders at the scheduled times; mark taken or skipped | MUST |
 | FR-HLT-04 | **Checkups:** type (e.g. blood work, dental, eye), how often it repeats, last done, next due. Reminders 14 and 3 days before | MUST |

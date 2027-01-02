@@ -6,9 +6,10 @@ import {
   WELLNESS_DISCLAIMER,
   type HealthMetric,
 } from "@/lib/health";
-import { Clock } from "lucide-react-native";
+import { router } from "expo-router";
+import { ChevronRight, Clock } from "lucide-react-native";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { AppText } from "~/components/ui/AppText";
 import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
@@ -30,6 +31,7 @@ import {
   checkInChanges,
   formFromCheckIn,
   NUMBER_FIELDS,
+  sleepLine,
   storedCheckIn,
   type CheckInForm,
 } from "./check-in";
@@ -143,6 +145,7 @@ function CheckInFields({
       {failed ? (
         <Notice tone="danger">Couldn&apos;t save that on this phone. Try again.</Notice>
       ) : null}
+      <SleepLine hours={checkIn?.sleepHours} />
       {NUMBER_FIELDS.map((f) => (
         <Field
           key={f.key}
@@ -172,6 +175,25 @@ function CheckInFields({
     </View>
   );
 }
+/** Sleep is asked in Plan your day; the card only says what was logged and leads there. */
+function SleepLine({ hours }: { hours: number | null | undefined }) {
+  const { colors } = useTheme();
+  const line = sleepLine(hours);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={line}
+      accessibilityHint="Opens Plan your day"
+      android_ripple={{ color: colors.surfaceSunken }}
+      style={styles.sleep}
+      onPress={() => router.push("/today")}
+    >
+      <AppText style={styles.grow}>{line}</AppText>
+      <ChevronRight size={size.iconLg} color={colors.inkMuted} />
+    </Pressable>
+  );
+}
+
 function DosesCard({ date }: { date: string }) {
   const { colors } = useTheme();
   const { query, doses } = useDoses(date);
@@ -455,6 +477,7 @@ function CheckupsCard({ today }: { today: string }) {
 
 const styles = StyleSheet.create({
   form: { gap: space[3] },
+  sleep: { minHeight: size.touch, flexDirection: "row", alignItems: "center", gap: space[3] },
   dose: {
     flexDirection: "row",
     alignItems: "center",
