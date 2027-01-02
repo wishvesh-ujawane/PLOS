@@ -15,8 +15,8 @@ export const POST = defineRoute(
     rateLimit: ({ userId }) => [{ key: `delete:user:${userId}`, limit: 3, windowSeconds: 86_400 }],
   },
   async ({ userId, body, secure, setCookie }) => {
-    await deleteAccount(userId!, body);
+    const result = await deleteAccount(userId!, body);
     setCookie(clearedSessionCookie(secure));
-    return null;
+    return result;
   },
 );

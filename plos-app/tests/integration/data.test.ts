@@ -361,10 +361,17 @@ describe("delete account (FR-DAT-03)", () => {
     expect(untyped.json.error?.code).toBe("VALIDATION_FAILED");
 
     const removed: string[] = [];
-    await deleteAccount(userId, { password: PASSWORD, confirmation: "DELETE" }, async (folder) => {
-      removed.push(folder);
-    });
-    expect(removed).toEqual([userId]);
+    const result = await deleteAccount(
+      userId,
+      { password: PASSWORD, confirmation: "DELETE" },
+      async (folder) => {
+        removed.push(folder);
+        return false;
+      },
+    );
+    // Storage failed twice: the account is gone all the same, and the owner is told.
+    expect(removed).toEqual([userId, userId]);
+    expect(result).toEqual({ filesLeft: true });
     const left = await prisma.$queryRawUnsafe<Array<{ n: number }>>(
       [...EXPORT_TABLES.map((t) => t.table), ...NOT_EXPORTED]
         .map((t) => `SELECT count(*)::int AS n FROM "${t}" WHERE user_id = $1`)

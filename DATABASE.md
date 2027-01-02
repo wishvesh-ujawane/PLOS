@@ -1116,8 +1116,8 @@ The app connects as the database owner through Prisma and enforces access in cod
 | `password_reset_tokens` | Deleted 24 h after expiry or use | Daily upkeep |
 | `idempotency_keys` | Deleted after 7 days | Daily upkeep |
 | `rate_limits` | Deleted once older than their window | Daily upkeep |
-| `nudges` | Deleted 14 days after expiry, dismissal or action | Daily upkeep |
-| `ai_actions` | PENDING → EXPIRED after 7 days; all rows deleted after 12 months | Daily upkeep |
+| `nudges` | Deleted 14 days after expiry, dismissal or action; a dismissed or acted-on `decision_review` after a year, because a decision stays due until it is reviewed | Daily upkeep |
+| `ai_actions` | PENDING → EXPIRED after 7 days; deleted after 12 months, except those that made a Library item from an Inbox item: they keep a private item's source text from the AI (FR-LIB-05) | Daily upkeep |
 | `ai_memories` | CONTEXT memories expire after 90 days unless pinned; PENDING proposals are deleted after 7 days (the count is logged); near-duplicate ACTIVE memories are merged; REJECTED kept (blocked list); SUPERSEDED kept with the memory that replaced them, deleted with it | Daily upkeep |
 | `daily_rankings` | Kept 30 days | Daily upkeep |
 | `ranking_feedback` | Deleted 30 days after `until_date` | Daily upkeep |

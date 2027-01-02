@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { lockFiles } from "@/server/attachments/service";
 import { delegate } from "./export";
 import {
   checkReferences,
@@ -56,6 +57,8 @@ export async function restoreData(
   try {
     return await prisma.$transaction(
       async (tx) => {
+        // In the same order as deleting or converting an item, so they wait for each other.
+        await lockFiles(tx, userId);
         for (const spec of [...EXPORT_TABLES].reverse()) {
           await delegate(tx, spec.model).deleteMany({ where: { userId } });
         }

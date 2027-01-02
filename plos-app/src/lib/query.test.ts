@@ -178,7 +178,17 @@ describe("refreshAfter", () => {
 
   it("covers everything an approved proposal can create", async () => {
     const client = new QueryClient();
-    const keys = ["goals", "habits", "planning", "tasks", "people", "key-dates", "inbox"];
+    const keys = [
+      "goals",
+      "habits",
+      "planning",
+      "tasks",
+      "people",
+      "key-dates",
+      "inbox",
+      "notes",
+      "links",
+    ];
     keys.forEach((key) => client.setQueryData([key], 1));
     await refreshAfter(client, "approvals");
     expect(keys.filter((key) => !client.getQueryState([key])?.isInvalidated)).toEqual([]);

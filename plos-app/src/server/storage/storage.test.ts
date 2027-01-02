@@ -133,14 +133,14 @@ describe("removeFolder (account deletion)", () => {
     const mine = Array.from({ length: 130 }, (_, i) => `u1/vision/v${i}`).concat("u1/other/x");
     const deleted = fakeStorage(new Set([...mine, "u10/vision/theirs", "u2/vision/theirs"]));
     const { removeFolder } = await import("./index");
-    await removeFolder("u1");
+    expect(await removeFolder("u1")).toBe(true);
     expect(deleted.sort()).toEqual(mine.sort());
   });
 
-  it("never throws when Storage fails", async () => {
+  it("never throws when Storage fails, and says something may be left", async () => {
     const deleted = fakeStorage(new Set(["u1/vision/a"]), 500);
     const { removeFolder } = await import("./index");
-    await expect(removeFolder("u1")).resolves.toBeUndefined();
+    await expect(removeFolder("u1")).resolves.toBe(false);
     expect(deleted).toEqual([]);
   });
 });

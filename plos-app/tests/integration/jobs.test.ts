@@ -215,6 +215,10 @@ describe("daily upkeep", () => {
         { ...nudge, dedupeKey: "x:1", dismissedAt: ago(15 * DAY) },
         { ...nudge, dedupeKey: "x:2", expiresAt: ago(15 * DAY) },
         { ...nudge, dedupeKey: "x:3", actedAt: ago(13 * DAY) },
+        // Kept for a year once dismissed, or the same review would be asked for again.
+        { ...nudge, kind: "decision_review", dedupeKey: "d:1", dismissedAt: ago(15 * DAY) },
+        { ...nudge, kind: "decision_review", dedupeKey: "d:2", dismissedAt: ago(366 * DAY) },
+        { ...nudge, kind: "decision_review", dedupeKey: "d:3", expiresAt: ago(15 * DAY) },
       ],
     });
     const action = { userId, type: "task.create", payload: {}, sourceType: "MANUAL" as const };
@@ -223,6 +227,18 @@ describe("daily upkeep", () => {
         { ...action, tier: 2, status: "PENDING", expiresAt: ago(1000) },
         { ...action, tier: 0, status: "APPLIED", createdAt: ago(366 * DAY) },
         { ...action, tier: 0, status: "APPLIED" },
+        // Says which Inbox text a Library item came from (FR-LIB-05).
+        {
+          ...action,
+          type: "note.create",
+          tier: 2,
+          status: "APPROVED",
+          sourceType: "INBOX",
+          sourceId: "item",
+          targetType: "note",
+          targetId: "note",
+          createdAt: ago(366 * DAY),
+        },
       ],
     });
     await prisma.jobRun.create({
@@ -268,7 +284,13 @@ describe("daily upkeep", () => {
     expect((await prisma.nudge.findMany({ where: { kind: "x" } })).map((r) => r.dedupeKey)).toEqual(
       ["x:3"],
     );
-    expect(await prisma.aiAction.count()).toBe(2);
+    expect(
+      await prisma.nudge.findMany({
+        where: { kind: "decision_review" },
+        select: { dedupeKey: true },
+      }),
+    ).toEqual([{ dedupeKey: "d:1" }]);
+    expect(await prisma.aiAction.count()).toBe(3);
     expect(await prisma.aiAction.count({ where: { status: "EXPIRED", decidedBy: "SYSTEM" } })).toBe(
       1,
     );
@@ -285,7 +307,7 @@ describe("daily upkeep", () => {
       resetTokens: 2,
       idempotencyKeys: 1,
       rateLimits: 1,
-      nudges: 2,
+      nudges: 4,
       aiActionsExpired: 1,
       aiActionsDeleted: 1,
       jobRuns: 1,

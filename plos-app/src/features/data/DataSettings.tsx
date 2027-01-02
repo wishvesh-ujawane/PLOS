@@ -240,12 +240,17 @@ function DangerZone() {
   const [open, setOpen] = React.useState(false);
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
+  const [filesLeft, setFilesLeft] = React.useState(false);
 
   async function confirm() {
     setError(null);
     try {
-      await remove.mutateAsync(password);
-      router.replace("/login");
+      const deleted = await remove.mutateAsync(password);
+      // Said on this page: the next one is the sign-in form.
+      if (deleted.filesLeft) {
+        setOpen(false);
+        setFilesLeft(true);
+      } else router.replace("/login");
     } catch (err) {
       setError(
         err instanceof ApiError && err.fields?.password ? err.fields.password : message(err),
@@ -262,9 +267,24 @@ function DangerZone() {
         Delete your account and everything in it, including pictures. Download your data first if
         you want to keep it.
       </p>
-      <Button variant="destructive-ghost" onClick={() => setOpen(true)}>
-        Delete my account
-      </Button>
+      {filesLeft ? (
+        <Notice
+          tone="attention"
+          role="alert"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => router.replace("/login")}>
+              Close
+            </Button>
+          }
+        >
+          Your account and data are deleted, but some photos or PDFs are still in Storage. Delete
+          them in Supabase, under Storage.
+        </Notice>
+      ) : (
+        <Button variant="destructive-ghost" onClick={() => setOpen(true)}>
+          Delete my account
+        </Button>
+      )}
       <TypedConfirm
         open={open}
         onOpenChange={(next) => {

@@ -9,6 +9,7 @@ import { BLOCK_KINDS, WORK_MODES, type WorkMode } from "@/lib/planning";
 import { repeatDayOf } from "@/lib/tasks";
 import { MAX_GOAL_CRITERIA } from "@/lib/validations/goal";
 import { noteCreateSchema } from "@/lib/validations/note";
+import { lockFiles } from "@/server/attachments/service";
 import { removeLinks } from "@/server/links/remove";
 import { routineChangeProblem } from "@/server/planning/routine-rules";
 
@@ -180,13 +181,19 @@ const IDEA_CREATE: ActionDefinition<IdeaCreate> = {
   },
   undo: async ({ userId, tx }, { targetId, undoData }) => {
     if (!targetId) return;
+    // Adding a file doesn't change the item itself, and deleting it would delete the file.
+    await lockFiles(tx, userId);
     const item = await tx.inboxItem.findFirst({
       where: { id: targetId, userId },
-      select: { updatedAt: true },
+      select: { updatedAt: true, _count: { select: { attachments: true } } },
     });
     if (!item) return;
     const stored = taskUndoData.safeParse(undoData);
-    if (!stored.success || item.updatedAt.toISOString() !== stored.data.updatedAt) {
+    if (
+      !stored.success ||
+      item.updatedAt.toISOString() !== stored.data.updatedAt ||
+      item._count.attachments > 0
+    ) {
       throw new AppError("CONFLICT", "You've changed this idea since, so it can't be undone.");
     }
     await tx.inboxItem.delete({ where: { id: targetId } });
@@ -589,7 +596,7 @@ const NOTE_CREATE: ActionDefinition<NoteCreate> = {
     if (p.pillarKey === "RELATIONSHIPS") return "PEOPLE";
     const words = [p.title, p.body, p.options, p.reasoning, p.expected].join("\n");
     if (p.pillarKey === "FINANCE" || MONEY_HINT.test(words)) return "MONEY";
-    return HEALTH_HINT.test(words) ? "HEALTH" : "TASK";
+    return p.pillarKey === "HEALTH" || HEALTH_HINT.test(words) ? "HEALTH" : "TASK";
   },
   apply: async ({ userId, tx }, p) => {
     const pillar = p.pillarKey

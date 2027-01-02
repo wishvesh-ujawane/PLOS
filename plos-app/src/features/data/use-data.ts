@@ -76,7 +76,7 @@ export function useRestore() {
 export function useDeleteAccount() {
   return useMutation({
     mutationFn: (password: string) =>
-      apiFetch("/api/account/delete", {
+      apiFetch<{ filesLeft: boolean }>("/api/account/delete", {
         method: "POST",
         body: { password, confirmation: "DELETE" },
       }),

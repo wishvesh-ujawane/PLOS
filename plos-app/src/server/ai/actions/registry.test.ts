@@ -33,6 +33,7 @@ describe("note.create (B-09)", () => {
     expect(group({})).toBe("TASK");
     expect(group({ body: "Pay the deposit first" })).toBe("MONEY");
     expect(group({ pillarKey: "FINANCE" })).toBe("MONEY");
+    expect(group({ body: "Sore back after sitting", pillarKey: "HEALTH" })).toBe("HEALTH");
     expect(group({ reasoning: "The doctor advised it" })).toBe("HEALTH");
     expect(group({ pillarKey: "RELATIONSHIPS", body: "Pay the deposit" })).toBe("PEOPLE");
   });

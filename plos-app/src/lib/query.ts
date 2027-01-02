@@ -64,6 +64,8 @@ export const REFRESHES = {
     "habits",
     "planning",
     "inbox",
+    "notes",
+    "links",
     "projects",
     "businesses",
     "health",

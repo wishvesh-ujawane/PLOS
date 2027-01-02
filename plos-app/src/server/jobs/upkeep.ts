@@ -27,6 +27,7 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
   const rateLimits = await prisma.rateLimit.deleteMany({
     where: { windowStart: { lt: ago(RATE_LIMIT_MAX_WINDOW_MS) } },
   });
+  const yearAgo = ago(365 * DAY_MS);
   const nudges = await prisma.nudge.deleteMany({
     where: {
       OR: [
@@ -34,11 +35,28 @@ export async function runUpkeep(now: Date): Promise<Record<string, number>> {
         { dismissedAt: { lt: twoWeeksAgo } },
         { actedAt: { lt: twoWeeksAgo } },
       ],
+      // A decision stays due until it's reviewed, and only the decided row keeps its
+      // reminder from being made again (FR-LIB-02).
+      AND: [
+        {
+          OR: [
+            { kind: { not: "decision_review" } },
+            { dismissedAt: null, actedAt: null },
+            { dismissedAt: { lt: yearAgo } },
+            { actedAt: { lt: yearAgo } },
+          ],
+        },
+      ],
     },
   });
   const aiActionsExpired = await expirePendingActions(now);
   const aiActionsDeleted = await prisma.aiAction.deleteMany({
-    where: { createdAt: { lt: ago(365 * DAY_MS) } },
+    where: {
+      createdAt: { lt: yearAgo },
+      // Which Inbox text a Library item was made from: needed for as long as both exist, to
+      // keep a private item's text from the AI (FR-LIB-05).
+      OR: [{ sourceType: { not: "INBOX" } }, { targetType: null }, { targetType: { not: "note" } }],
+    },
   });
   const jobRuns = await prisma.jobRun.deleteMany({
     where: { startedAt: { lt: ago(180 * DAY_MS) } },

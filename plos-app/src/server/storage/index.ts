@@ -198,22 +198,27 @@ export async function listFiles(folder: string): Promise<StoredFile[] | null> {
 
 /**
  * Removes everything under `{folder}/`, also files no record points at (an
- * upload that was never saved). Failures are logged, never thrown.
+ * upload that was never saved). Failures are logged, never thrown; false when
+ * something may be left.
  */
-export async function removeFolder(folder: string): Promise<void> {
-  if (!folder || !storageConfigured()) return;
+export async function removeFolder(folder: string): Promise<boolean> {
+  if (!folder || !storageConfigured()) return true;
   const files = await listFiles(folder);
   if (files === null) {
     logger.warn("storage_list_failed", { outcome: "remove_folder" });
-    return;
+    return false;
   }
-  await removeObjects(files.map((f) => f.path));
+  return removeObjects(files.map((f) => f.path));
 }
 
-/** Removes objects; failures are logged, never thrown (the record is already gone). */
-export async function removeObjects(paths: string[]): Promise<void> {
-  if (paths.length === 0 || !storageConfigured()) return;
+/**
+ * Removes objects; failures are logged, never thrown (the record is already gone). False
+ * when something may be left.
+ */
+export async function removeObjects(paths: string[]): Promise<boolean> {
+  if (paths.length === 0 || !storageConfigured()) return true;
   const c = config();
+  let removed = true;
   for (let i = 0; i < paths.length; i += LIST_PAGE) {
     const batch = paths.slice(i, i + LIST_PAGE);
     const res = await call(
@@ -225,6 +230,10 @@ export async function removeObjects(paths: string[]): Promise<void> {
       },
       c,
     ).catch(() => null);
-    if (!res?.ok) logger.warn("storage_remove_failed", { count: batch.length });
+    if (!res?.ok) {
+      removed = false;
+      logger.warn("storage_remove_failed", { count: batch.length });
+    }
   }
+  return removed;
 }

@@ -282,6 +282,28 @@ describe("approvals API", () => {
     expect((await undo(late!.id)).status).toBe(409);
   });
 
+  it("undo keeps an idea the owner has added a file to since", async () => {
+    const idea = await proposeAction(userId, {
+      type: "idea.create",
+      payload: { text: "A garden bench" },
+      reason: "Mentioned in chat",
+      sourceType: "CHAT_MESSAGE",
+      sourceId: "m1",
+    });
+    const inboxItemId = idea!.target!.id;
+    const file = { name: "Plan.pdf", contentType: "application/pdf", sizeBytes: 10 };
+    const path = `${userId}/files/00000000-0000-4000-8000-000000000001`;
+    await prisma.attachment.create({ data: { ...file, userId, inboxItemId, path } });
+    const undo = () =>
+      call(undoRoute as Handler, `/api/ai-actions/${idea!.id}/undo`, { params: { id: idea!.id } });
+    expect((await undo()).status).toBe(409);
+    expect(await prisma.attachment.count()).toBe(1);
+
+    await prisma.attachment.deleteMany();
+    expect((await undo()).status).toBe(200);
+    expect(await prisma.inboxItem.count()).toBe(0);
+  });
+
   it("bulk decides each item separately", async () => {
     const a = await propose({ title: "Buy a lamp" });
     const b = await propose({ title: "Buy a chair" });
