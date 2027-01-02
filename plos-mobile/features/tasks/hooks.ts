@@ -3,9 +3,8 @@ import type { TaskView } from "@/lib/tasks";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { z } from "zod";
+import { useServerId } from "~/features/shared/use-server-id";
 import { isTempId } from "~/lib/sync/temp-ids";
-import { outboxStore } from "~/lib/store/database";
-import { appDatabase } from "~/lib/store/open";
 import { useApi, useWaitingChanges } from "~/lib/sync/provider";
 import {
   aiActionReasonSchema,
@@ -56,26 +55,6 @@ export function useTaskList(view: TaskView, filters: TaskFilters, lingering: Rea
     [query.data, view, today, waiting, filters, lingering],
   );
   return { query, rows };
-}
-
-/**
- * The id the server gave an item made on this phone, once it has been sent;
- * any other id as it is. The temporary id stays valid for changes: the queue
- * swaps it when it sends them (ARCHITECTURE §19.5).
- */
-function useServerId(id: string | null): string | null {
-  const waiting = useWaitingChanges();
-  const sent = isTempId(id) && !waiting.some((change) => change.createsId === id);
-  const { data } = useQuery({
-    queryKey: ["sync", "server-id", id],
-    queryFn: async () => {
-      const ids = await outboxStore(await appDatabase()).idMap();
-      return (id && ids.get(id)) || null;
-    },
-    enabled: sent,
-    gcTime: 0,
-  });
-  return (sent && data) || id;
 }
 
 /**

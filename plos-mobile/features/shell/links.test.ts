@@ -13,8 +13,8 @@ vi.mock("~/lib/build", () => ({ build: { apiUrl: "https://plos.example" } }));
 vi.mock("lucide-react-native", () => {
   const names =
     "Activity BarChart3 Bell BookText Brain CalendarDays CheckCheck ClipboardCheck FolderKanban " +
-    "GraduationCap HeartPulse Inbox LayoutGrid Link2 Lock MessageSquare Repeat Settings Sparkle " +
-    "SquareCheck Store Target Users Wallet";
+    "GraduationCap HeartPulse Inbox LayoutGrid Library Link2 Lock MessageSquare Repeat Settings " +
+    "Sparkle SquareCheck Store Target Users Wallet";
   return Object.fromEntries(names.split(" ").map((name) => [name, () => null]));
 });
 
@@ -38,6 +38,7 @@ const IN_THE_APP: [type: string, href: string][] = [
   ["medicine and checkup", "/health"],
   ["transaction", "/finance?tab=transactions"],
   ["chat", "/chat?s=a1"],
+  ["note", "/library?item=a1"],
 ];
 
 describe("search result links (FR-SRC-03)", () => {
@@ -48,13 +49,8 @@ describe("search result links (FR-SRC-03)", () => {
     expect(opened.browser).toEqual([]);
   });
 
-  it("opens the Library, which has no screen yet, on the website", async () => {
-    opened.pushed.length = 0;
-    opened.browser.length = 0;
-    expect(appRouteFor("/library?item=a1")).toBeNull();
-    await openLink("/library?item=a1");
-    expect(opened.browser).toEqual(["https://plos.example/library?item=a1"]);
-    expect(opened.pushed).toEqual([]);
+  it("knows no screen for a link it has never heard of", () => {
+    expect(appRouteFor("/something-new/a1")).toBeNull();
   });
 
   it("opens a kind this app has never heard of wherever its link leads", async () => {

@@ -20,6 +20,7 @@ vi.mock("lucide-react-native", () => {
     "HeartPulse",
     "Inbox",
     "LayoutGrid",
+    "Library",
     "Link2",
     "Lock",
     "MessageSquare",

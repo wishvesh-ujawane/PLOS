@@ -15,18 +15,34 @@ import { useInboxItem } from "./hooks";
 import { fileUrlSchema, type Attachment } from "./schemas";
 import type { InboxRow } from "./waiting";
 
-/**
- * An item's files (DESIGN §17.7). Each opens through a fresh signed link, valid for an
- * hour, in the browser or the phone's viewer.
- */
+/** An Inbox item's files, read with the item (DESIGN §17.7). */
 export function ItemFiles({ item }: { item: InboxRow }) {
+  const query = useInboxItem(item);
+  if ((item.attachmentCount ?? 0) === 0) return null;
+  return <Files files={query.data?.attachments} query={query} />;
+}
+
+/**
+ * The files of an Inbox or Library item. Each opens through a fresh signed link,
+ * valid for an hour, in the browser or the phone's viewer.
+ */
+export function Files({
+  files,
+  query,
+}: {
+  /** Undefined until the item has been read. */
+  files: readonly Attachment[] | undefined;
+  /** The request that reads the item. */
+  query: {
+    fetchStatus: "fetching" | "paused" | "idle";
+    isError: boolean;
+    refetch: () => unknown;
+  };
+}) {
   const api = useApi();
   const { online } = useSyncStatus();
-  const query = useInboxItem(item);
   const [opening, setOpening] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-
-  if ((item.attachmentCount ?? 0) === 0) return null;
 
   async function open(file: Attachment) {
     if (opening) return;
@@ -45,7 +61,6 @@ export function ItemFiles({ item }: { item: InboxRow }) {
     }
   }
 
-  const files = query.data?.attachments;
   return (
     <View style={styles.block}>
       <AppText variant="small" strong accessibilityRole="header">

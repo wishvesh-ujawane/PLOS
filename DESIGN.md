@@ -1057,7 +1057,7 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 
 ### 17.11 Capture and long notes
 - **Capture:** a text area that grows with the text, then scrolls inside. Enter starts a new line; **Capture** saves. Up to 100,000 characters, offline too. Over the limit it says so, with how much is over, and keeps all of it: a paste is never cut.
-- **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason.
+- **A long note** (over 500 characters): its row ends with "…" and opens a sheet headed "Captured {day}" with the whole text, drawn as it is scrolled, and **Park** (or **Move back to New**) and **Delete item** under it with "A long note can't be turned into one task or project." In the row's menu **To task** and **To project idea** are switched off with that reason; **To Library** works (§17.13) and is also in the sheet.
 - **Offline:** a note opened before shows in full. One that wasn't shows its start and "The rest needs a connection." A note captured on this phone and not yet sent always shows in full.
 - **Delete:** the confirmation says "This deletes the whole note." ("… and its files." when it has any, §17.7).
 - **Sync, Sync issues and notices** name a waiting change by at most the first 80 characters of the note.
@@ -1066,6 +1066,16 @@ Settings (§14.13) gains one group, **This phone**: Sync (§17.2), App lock (§1
 - **Opened from** the search button in the Board's app bar, and **Search**, the first row of More. A full screen with a back arrow; the field has the focus and the keyboard is up. **X** clears the text.
 - **Order:** before two characters, **Recent searches**, then **Go to** (every page) and **Create** (Capture). While typing, **Go to** and **Create** show only what matches, followed by the results.
 - **Results:** asked for 250 ms after typing stops, at two characters or more. One card per kind, under the web's headings and in its order. A row has the kind's icon, the title, the matching text, a mark when it is finished or archived, the pillar's dot and, when the app has no screen for it, an "opens the website" icon. A kind the app doesn't know has a neutral icon and still opens.
-- **Opening:** an Inbox result opens that item (a short one in a sheet with its actions); a journal result opens that day. A task or goal result opens its page.
+- **Opening:** an Inbox result opens that item (a short one in a sheet with its actions); a journal result opens that day; a Library result opens that item (§17.13). A task or goal result opens its page.
 - **States:** searching (skeleton), "No matches.", "Some results are missing." above the results, and a failure with **Try again**. Offline: "Search needs a connection." with the recent searches, and **Go to** and **Create** still work. TalkBack hears the number of results.
-- **Recent searches:** the last five that were opened or entered with the keyboard's search key, **Clear recent searches** under them. Kept on the phone, erased on sign-out.
+### 17.13 Library
+- **Reached from** More → Library (under Reflect, as on the web), a search result and any `/library?item=<id>` link. It has a back arrow.
+- **List** (§14.9a): the sentence under the title, **New item**, the tabs All / Notes / Decisions / Resources (scrolling sideways when the text is large), the search field, then rows with the title; kind, site name (resources), number of files and date changed; and the first line of the text. "Review due" chip and the waiting clock at the right. **Load more** as on other lists (offline: switched off, "Needs a connection").
+- **Search:** online the server searches; offline what is saved on the phone is searched and a notice says so, and that a long item not opened yet is searched by its start.
+- **Reading** (§8.30): a sheet on a phone, beside the list from 700 dp. Kind, pillar, date changed, "Review due"; a notice when "Don't use with AI" is on; the link, which opens in the browser; the text by its format (§8.31, code in Android's monospace font, **Show original**); a decision's fields and review date; **Files** (§17.7); **Related** (§8.33, read only: linking is on the web; a row opens in the app). **Edit** and **Delete** are under it.
+- **Only the start on the phone** (a long item never opened): the start, then "The rest needs a connection." **Edit** is switched off with "Editing needs the whole text, which needs a connection."; Delete still works.
+- **Editing** turns the same view into the form, with **Save** and **Cancel**. Unsaved text is asked about ("Discard changes?") on Cancel, Close, Back and choosing another item. A field also changed elsewhere asks which to keep (§9.3). Saving, adding and deleting work offline.
+- **Delete** asks first; files go with the item.
+- **New item** and **To Library** are a sheet with the web's fields (Type, title, link for a resource, text, the decision's fields, Pillar, Don't use with AI).
+- **To Library** is in an Inbox item's menu, its sheet and a long note's sheet. It needs a connection and an item already sent ("Needs a connection" / "Waiting to sync"). The sheet reads the whole item first, then fills in the form as on the web (§14.9a); the item's files go with it.
+- **Not on the phone:** adding files to a Library item, and linking or unlinking.

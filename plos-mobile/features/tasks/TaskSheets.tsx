@@ -44,7 +44,8 @@ type WaitingTask = TaskDetail & { waiting: boolean };
 type FieldErrors = Partial<Record<keyof TaskFormValues, string>>;
 const SAVE_FAILED = "Couldn't save that on this phone. Try again.";
 
-function confirm(title: string, message: string, verb: string): Promise<boolean> {
+/** A destructive action, asked about first (DESIGN §8.15). */
+export function confirm(title: string, message: string, verb: string): Promise<boolean> {
   return new Promise((resolve) => {
     Alert.alert(
       title,

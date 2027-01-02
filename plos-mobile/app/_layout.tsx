@@ -136,6 +136,7 @@ function App({ s }: { s: Services }) {
         <Stack.Screen name="onboarding" />
         <Stack.Screen name="inbox" />
         <Stack.Screen name="journal" />
+        <Stack.Screen name="library" />
         <Stack.Screen name="approvals" />
         <Stack.Screen name="habits" />
         <Stack.Screen name="planning" />

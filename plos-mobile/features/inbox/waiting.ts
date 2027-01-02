@@ -17,13 +17,18 @@ function itemId(change: QueuedChange): string | null {
   return ITEM_PATH.exec(change.path)?.[1] ?? null;
 }
 
+/** Why "To Library" is switched off. A long note and files go with it (FR-LIB-03). */
+export function toLibraryBlocked(row: InboxRow, online: boolean): string | undefined {
+  // A capture the server doesn't have yet can't be turned into anything there.
+  if (isTempId(row.id)) return "Waiting to sync";
+  return online ? undefined : "Needs a connection";
+}
+
 /** Why "To task" and "To project idea" are switched off, or nothing when they work. */
 export function convertBlocked(row: InboxRow, online: boolean): string | undefined {
   if (isLongNote(row)) return LONG_NOTE_REASON;
   if ((row.attachmentCount ?? 0) > 0) return FILES_CONVERT_REASON;
-  // A capture the server doesn't have yet can't be turned into anything there.
-  if (isTempId(row.id)) return "Waiting to sync";
-  return online ? undefined : "Needs a connection";
+  return toLibraryBlocked(row, online);
 }
 
 /**

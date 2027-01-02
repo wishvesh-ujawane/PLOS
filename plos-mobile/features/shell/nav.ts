@@ -9,6 +9,7 @@ import {
   HeartPulse,
   Inbox,
   LayoutGrid,
+  Library,
   MessageSquare,
   Repeat,
   Settings,
@@ -68,6 +69,7 @@ export const DESTINATION_GROUPS: DestinationGroup[] = [
     items: [
       { label: "Journal", icon: BookText, route: "/journal" },
       { label: "Reviews", icon: ClipboardCheck, route: "/reviews" },
+      { label: "Library", icon: Library, route: "/library" },
     ],
   },
   {

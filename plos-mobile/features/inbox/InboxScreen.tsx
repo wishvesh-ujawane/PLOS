@@ -12,6 +12,7 @@ import { MenuSheet, type MenuAction } from "~/components/ui/MenuSheet";
 import { Notice } from "~/components/ui/Notice";
 import { SegmentedControl } from "~/components/ui/SegmentedControl";
 import { useToast } from "~/components/ui/Toast";
+import { ToLibrarySheet } from "~/features/library/ToLibrarySheet";
 import { QueryRegion } from "~/features/shell/QueryRegion";
 import { ApiError } from "~/lib/api/client";
 import { useSyncActions, useSyncStatus, useWaitingChanges } from "~/lib/sync/provider";
@@ -25,7 +26,7 @@ import { deleteMessage, isLongNote, LABEL_LENGTH, rowTitle, startOf } from "./lo
 import { NoteSheet } from "./NoteSheet";
 import { deleteInboxItem, setInboxState } from "./offline";
 import type { InboxView } from "./schemas";
-import { convertBlocked, type InboxRow } from "./waiting";
+import { convertBlocked, toLibraryBlocked, type InboxRow } from "./waiting";
 
 const VIEWS = [
   { value: "NEW", label: "New" },
@@ -65,6 +66,7 @@ export function InboxScreen() {
   const [capturing, setCapturing] = useState(false);
   const [menuFor, setMenuFor] = useState<InboxRow | null>(null);
   const [opened, setOpened] = useState<InboxRow | null>(null);
+  const [toLibrary, setToLibrary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const today = todayIst();
   // A link can name an item (`?item=`): it's opened once, when it has been read.
@@ -138,6 +140,13 @@ export function InboxScreen() {
     );
   }
 
+  /** The form opens over the list; the item's own sheet closes first. */
+  const openToLibrary = (row: InboxRow) => {
+    setOpened(null);
+    setError(null);
+    setToLibrary(row.id);
+  };
+
   function actionsFor(
     row: InboxRow,
     after: (done: Promise<boolean>) => void = (done) => void done,
@@ -149,6 +158,11 @@ export function InboxScreen() {
         label: "To project idea",
         onPress: () => turnInto(row, "PROJECT"),
         disabledReason: blocked,
+      },
+      {
+        label: "To Library",
+        onPress: () => openToLibrary(row),
+        disabledReason: toLibraryBlocked(row, online),
       },
       {
         label: view === "NEW" ? "Park" : "Move back to New",
@@ -263,6 +277,8 @@ export function InboxScreen() {
         error={error}
         onMove={(row) => closeAfter(move(row))}
         onDelete={(row) => closeAfter(remove(row))}
+        toLibraryBlocked={note ? toLibraryBlocked(note, online) : undefined}
+        onToLibrary={openToLibrary}
         onClose={closeOpened}
       />
       <ItemSheet
@@ -279,6 +295,9 @@ export function InboxScreen() {
         onClose={closeOpened}
       />
       <CaptureSheet open={capturing} onClose={() => setCapturing(false)} />
+      {toLibrary ? (
+        <ToLibrarySheet key={toLibrary} id={toLibrary} onClose={() => setToLibrary(null)} />
+      ) : null}
     </>
   );
 }

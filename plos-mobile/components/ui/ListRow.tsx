@@ -13,6 +13,7 @@ import { OpenMark } from "./OpenMark";
 export function ListRow({
   title,
   secondary,
+  detail,
   icon: Icon,
   leading,
   trailing,
@@ -24,6 +25,8 @@ export function ListRow({
 }: {
   title: string;
   secondary?: string | undefined;
+  /** The start of the item's text, on one line under the secondary line. */
+  detail?: string | undefined;
   icon?: LucideIcon | undefined;
   /** Something other than an icon before the title, e.g. a picture's preview. */
   leading?: ReactNode;
@@ -50,6 +53,11 @@ export function ListRow({
         {secondary ? (
           <AppText variant="small" tone="inkMuted" numberOfLines={2}>
             {secondary}
+          </AppText>
+        ) : null}
+        {detail ? (
+          <AppText variant="small" tone="inkMuted" numberOfLines={1}>
+            {detail}
           </AppText>
         ) : null}
       </View>

@@ -23,6 +23,8 @@ export function NoteSheet({
   error,
   onMove,
   onDelete,
+  toLibraryBlocked,
+  onToLibrary,
   onClose,
 }: {
   note: InboxRow | null;
@@ -32,6 +34,9 @@ export function NoteSheet({
   /** Park it, or move it back to New. */
   onMove: (note: InboxRow) => void;
   onDelete: (note: InboxRow) => void;
+  /** Why "To Library" is switched off. */
+  toLibraryBlocked: string | undefined;
+  onToLibrary: (note: InboxRow) => void;
   onClose: () => void;
 }) {
   const captured = note
@@ -49,8 +54,16 @@ export function NoteSheet({
             {error ? <Notice tone="danger">{error}</Notice> : null}
             <AppText variant="small" tone="inkMuted">
               {LONG_NOTE_REASON}
+              {toLibraryBlocked ? ` To Library: ${toLibraryBlocked.toLowerCase()}.` : ""}
             </AppText>
             <View style={styles.actions}>
+              <Button
+                label="To Library"
+                variant="secondary"
+                disabled={toLibraryBlocked !== undefined}
+                accessibilityHint={toLibraryBlocked}
+                onPress={() => onToLibrary(note)}
+              />
               <Button
                 label={view === "NEW" ? "Park" : "Move back to New"}
                 variant="secondary"
